@@ -369,17 +369,20 @@ func namesNumber(title, digits string) bool {
 	return false
 }
 
+// slabGraders are the graders a Slab may name.
+var slabGraders = mtgban.Graders()
+
 // gradedSlab is the slab a sale was of, as the stores list it, and whether
 // the Graded page lists that grader.
 func gradedSlab(company string, grade float64, label string) (mtgban.Slab, bool) {
 	tier, found := gradedLabels[label]
-	grader := slices.IndexFunc(mtgban.Graders, func(name string) bool {
+	grader := slices.IndexFunc(slabGraders, func(name string) bool {
 		return strings.EqualFold(name, company)
 	})
 	if !found || grader < 0 {
 		return mtgban.Slab{}, false
 	}
-	return mtgban.Slab{Grader: mtgban.Graders[grader], Score: grade, Label: tier}, true
+	return mtgban.Slab{Grader: slabGraders[grader], Score: grade, Label: tier}, true
 }
 
 // gradedStats counts what a load read and could not keep.

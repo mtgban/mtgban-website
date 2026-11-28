@@ -112,11 +112,14 @@ func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []s
 	}
 }
 
+// slabGraders are the graders in the order the Graded page lists them.
+var slabGraders = mtgban.Graders()
+
 // slabOrder orders slabs as the Graded page lists them: by grader, best score
 // first, its labels above the plain score and one with no score below them all.
 func slabOrder(x, y mtgban.Slab) int {
 	return cmp.Or(
-		cmp.Compare(slices.Index(mtgban.Graders, x.Grader), slices.Index(mtgban.Graders, y.Grader)),
+		cmp.Compare(slices.Index(slabGraders, x.Grader), slices.Index(slabGraders, y.Grader)),
 		cmp.Compare(y.Score, x.Score),
 		cmp.Compare(slabLabelRank(x.Label), slabLabelRank(y.Label)),
 		strings.Compare(x.Label, y.Label),
