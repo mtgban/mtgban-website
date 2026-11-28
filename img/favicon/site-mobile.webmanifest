@@ -1,0 +1,22 @@
+{
+    "name": "BAN",
+    "short_name": "BAN",
+    "description": "Trading card price comparison and buylist arbitrage",
+    "start_url": "/search",
+    "scope": "/",
+    "display": "fullscreen",
+    "theme_color": "#f8f8f8",
+    "background_color": "#f8f8f8",
+    "icons": [
+        {
+            "src": "/img/favicon/android-chrome-96x96.png",
+            "sizes": "96x96",
+            "type": "image/png"
+        },
+        {
+            "src": "/img/favicon/apple-touch-icon.png",
+            "sizes": "120x120",
+            "type": "image/png"
+        }
+    ]
+}
