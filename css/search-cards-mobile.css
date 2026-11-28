@@ -428,6 +428,12 @@ html:has(.m-landing) {
         transition: none;
     }
 
+    /* Lit while the deck shows a reader the next card */
+    .m-layout-cards .m-scrub.m-scrub-hint::before,
+    .m-layout-cards .m-scrub.m-scrub-hint .m-scrub-thumb {
+        opacity: 1;
+    }
+
     /* While dragging, the card it is on, above the thumb and the finger */
     .m-layout-cards .m-scrub.m-scrubbing .m-scrub-thumb::after {
         content: attr(data-n);

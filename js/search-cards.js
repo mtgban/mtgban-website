@@ -224,6 +224,7 @@
         if (el === deck) {
             land(cards()[current()]);
             remember();
+            if (current() > 0) markNudged();
             return;
         }
         // A swipe that ends back where it began still sets the bar by where
@@ -387,6 +388,68 @@
     });
 
     cards().forEach(function (card) { shown.set(card, 'picture'); });
+
+    // Once on a device, the deck lifts an eighth of a card and drops back
+    // with a hop, since nothing on a card says more cards follow.
+    var NUDGE_KEY = 'mtgban_cards_swipe_shown';
+    var nudging = false, touched = false;
+    function nudged() {
+        try { return localStorage.getItem(NUDGE_KEY) === '1'; } catch (e) { return true; }
+    }
+    function markNudged() {
+        try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {}
+    }
+    function nudge() {
+        if (touched || nudged() || reduced.matches || !portrait.matches) return;
+        if (cards().length < 2 || deck.scrollTop !== 0) return;
+        markNudged();
+        nudging = true;
+        if (scrub) scrub.classList.add('m-scrub-hint');
+        deck.style.scrollSnapType = 'none';
+        var lift = Math.round(pitch() / 8), t0 = null;
+        // Up just past the mark in 260 ms, a beat at the top, dropped in
+        // 220 ms, then one small hop off the bottom: 700 ms in all
+        function at(t) {
+            var k;
+            if (t < 260) {
+                k = t / 260 - 1;
+                return lift * (1 + 2 * k * k * k + k * k);
+            }
+            if (t < 340) return lift;
+            if (t < 560) {
+                k = (t - 340) / 220;
+                return lift * (1 - k * k);
+            }
+            if (t < 700) return lift * 0.15 * Math.sin(Math.PI * (t - 560) / 140);
+            return 0;
+        }
+        function step(t) {
+            if (!nudging) return;
+            if (t0 === null) t0 = t;
+            deck.scrollTop = Math.max(at(t - t0), 0);
+            if (t - t0 < 700) requestAnimationFrame(step);
+            else stop();
+        }
+        requestAnimationFrame(step);
+    }
+    function stop() {
+        if (!nudging) return;
+        nudging = false;
+        deck.style.scrollSnapType = '';
+        if (scrub) scrub.classList.remove('m-scrub-hint');
+    }
+    // A finger on the cards first, or mid-slide, takes over.
+    stage.addEventListener('touchstart', function () { touched = true; stop(); }, { passive: true });
+    stage.addEventListener('pointerdown', function () { touched = true; stop(); });
+    if (!nudged()) {
+        var first = deck.querySelector(':scope > .m-card img');
+        var later = function () { setTimeout(nudge, 700); };
+        if (!first || first.complete) later();
+        else {
+            first.addEventListener('load', later, { once: true });
+            first.addEventListener('error', later, { once: true });
+        }
+    }
 
     window.SearchCards = {
         // New cards have been drawn: each on its picture, the deck on the
