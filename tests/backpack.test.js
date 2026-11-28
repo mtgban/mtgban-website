@@ -146,6 +146,7 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
         querySelectorAll: (sel) => body.querySelectorAll(sel),
         querySelector: (sel) => body.querySelector(sel),
         activeElement: null,
+        title: '2 cards - BAN Upload',
     };
     currentDoc = document;
     // key fires a keydown on the document and says whether it was prevented.
@@ -824,9 +825,11 @@ describe('taking from the open backpack on a send', () => {
         const p = page({ store, tabs: 2, active: 1, tabList, session, ban: { canUpload: true, priced: ['uuid-1'] }, heading: true });
         expect(ids['upload-pack-from'].hidden).toBe(false);
         expect(ids['upload-pack-from'].textContent).toBe(' from Trades');
+        expect(p.document.title).toBe('Trades - BAN Upload');
         p.m.mtgban_backpack_tabs = JSON.stringify([{ pack: 1 }, { pack: 2, name: 'Binder' }]);
         p.fireStorage('mtgban_backpack_tabs');
         expect(ids['upload-pack-from'].textContent).toBe(' from Binder');
+        expect(p.document.title).toBe('Binder - BAN Upload');
     });
 
     test('the send page names no backpack once its backpack is deleted', () => {
@@ -836,6 +839,14 @@ describe('taking from the open backpack on a send', () => {
         p.window.renderBackpack();
         expect(ids['upload-pack-from'].hidden).toBe(true);
         expect(ids['upload-pack-from'].textContent).toBe('');
+        expect(p.document.title).toBe('2 cards - BAN Upload');
+    });
+
+    test('a send from the only backpack keeps the card count in the tab title', () => {
+        const session = sent();
+        const p = page({ store: [store[1]], tabs: 1, active: 2, tabList: [{ pack: 2, name: 'Trades' }], session, ban: { canUpload: true, priced: ['uuid-1'] }, heading: true });
+        expect(ids['upload-pack-from'].hidden).toBe(false);
+        expect(p.document.title).toBe('2 cards - BAN Upload');
     });
 
     test('an Upload page of other cards names no backpack', () => {

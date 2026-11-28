@@ -1965,14 +1965,21 @@
         searchBtn.disabled = entries.length === 0;
     }
 
-    // nameSent names, beside Results, the backpack a send's cards came from,
-    // and nothing once that backpack is deleted.
+    // nameSent names, beside Results and in the tab title, the backpack a
+    // send's cards came from, and nothing once that backpack is deleted.
+    var sentTitle = null;
     function nameSent() {
         var el = document.getElementById("upload-pack-from");
         if (!el) return;
         var kept = sentPack && tabs().some(function (t) { return t.pack === sentPack; });
         el.textContent = kept ? " from " + packName(sentPack) : "";
         el.hidden = !kept;
+        // The name takes the place of the card count the title leads with,
+        // where there is more than one backpack for it to tell apart.
+        if (sentTitle === null) sentTitle = document.title || "";
+        var cut = sentTitle.indexOf(" - ");
+        var named = kept && cut >= 0 && tabs().length > 1;
+        document.title = named ? packName(sentPack) + sentTitle.slice(cut) : sentTitle;
     }
 
     function render() {
