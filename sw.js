@@ -75,7 +75,8 @@ var SHELL_URLS = [
     '/img/misc/patreon.png',
     '/img/misc/discord.png',
     '/img/favicon/favicon-32x32.png',
-    '/img/favicon/site.webmanifest'
+    '/img/favicon/site.webmanifest',
+    '/img/favicon/site-mobile.webmanifest'
 ];
 // The game's card back: what card-art-fallback.js shows for a card whose
 // image was never synced, so it has to be here when the network is not.
