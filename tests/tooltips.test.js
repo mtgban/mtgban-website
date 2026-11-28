@@ -91,10 +91,15 @@ function loadPage() {
             }
             return false;
         }
+        // Selector lists of tag, [name], [name="value"] and tag[name].
         closest(selector) {
-            const name = selector.slice(1, -1);
+            const parts = selector.split(',').map(part => part.trim().match(/^([a-z]*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/));
             for (let node = this; node; node = node.parent) {
-                if (node.hasAttribute(name)) return node;
+                if (parts.some(([, tag, name, value]) =>
+                    (!tag || (node.tagName || '').toLowerCase() === tag) &&
+                    (!name || (node.hasAttribute(name) && (value === undefined || node.getAttribute(name) === value))))) {
+                    return node;
+                }
             }
             return null;
         }
@@ -123,7 +128,9 @@ function loadPage() {
         createTextNode: text => ({ textContent: text }),
         addEventListener: on,
     };
+    const tracked = [];
     const window = {
+        BAN: { track: (...args) => tracked.push(args) },
         MutationObserver: FakeMutationObserver,
         getComputedStyle: el => el.computed,
         addEventListener: (type, fn) => on('window:' + type, fn),
@@ -141,7 +148,17 @@ function loadPage() {
         banTooltipPlace,
         flush,
         fire,
+        tracked,
         el: (attrs, parent = body, text = '') => new FakeElement(attrs, parent, text),
+        tag: (tagName, attrs, parent = body, text = '') => Object.assign(new FakeElement(attrs, parent, text), { tagName }),
+        // A finger down and up on target, as the browser reports a tap.
+        tap(target) {
+            const pointerType = 'touch';
+            fire('pointerover', { target, relatedTarget: null, pointerType });
+            fire('pointerdown', { target, pointerType });
+            fire('pointerup', { target, pointerType });
+            fire('pointerout', { target, relatedTarget: null, pointerType });
+        },
         // The pointer going from one element to the next, as the browser
         // reports it.
         move(from, to, pointerType = 'mouse') {
@@ -376,6 +393,78 @@ test('a click or Escape puts the tooltip away until the pointer comes back', () 
 
     page.fire('keydown', { key: 'Escape' });
     expect(page.shown()).toBeNull();
+});
+
+test('a tap shows the tooltip, and the next tap puts it away or moves it', () => {
+    const page = loadPage();
+    const pill = page.el({ title: '62% chance CK buys it again within a month' }, page.body, 'Paused 11d');
+    const credit = page.el({ title: 'Credit: $ 6.50' }, page.body, '5.00');
+
+    page.tap(pill);
+    expect(page.shown()).toBe('62% chance CK buys it again within a month');
+    expect(pill.getAttribute('title')).toBeNull();
+
+    // The same element again closes it.
+    page.tap(pill);
+    expect(page.shown()).toBeNull();
+    expect(pill.getAttribute('title')).toBe('62% chance CK buys it again within a month');
+
+    page.tap(pill);
+    page.tap(credit);
+    expect(page.shown()).toBe('Credit: $ 6.50');
+    expect(pill.getAttribute('title')).toBe('62% chance CK buys it again within a month');
+
+    page.tap(page.body);
+    expect(page.shown()).toBeNull();
+    expect(credit.getAttribute('title')).toBe('Credit: $ 6.50');
+    expect(page.tracked).toEqual([['ui.tooltip.tap'], ['ui.tooltip.tap'], ['ui.tooltip.tap']]);
+});
+
+test('a tap on a control is the control\'s, and one beside it shows the row\'s tooltip', () => {
+    const page = loadPage();
+    const row = page.el({ title: 'Ratio: 62.50%' });
+    const store = page.tag('A', { href: 'https://example.com', 'data-track': 'ui.row.store' }, row, 'Card Kingdom');
+    const price = page.el({}, row, '5.00');
+    const edge = page.tag('BUTTON', { 'data-pane': 'buyers', title: 'Buyers' });
+    const chevron = page.el({}, edge);
+    const plain = page.tag('A', { title: 'Wait for CK' }, row, 'Card Kingdom');
+
+    for (const target of [store, edge, chevron]) {
+        page.tap(target);
+        expect(page.shown()).toBeNull();
+    }
+    expect(row.getAttribute('title')).toBe('Ratio: 62.50%');
+
+    page.tap(price);
+    expect(page.shown()).toBe('Ratio: 62.50%');
+    // A link with nowhere to go, a restricted store's name, is not a control.
+    page.tap(plain);
+    expect(page.shown()).toBe('Wait for CK');
+
+    // A tracked mark that does nothing on a tap is not one either.
+    const locked = page.el({ title: 'Increase your tier', 'data-track': 'ui.search.sort_locked' }, page.body, 'Velocity');
+    page.tap(locked);
+    expect(page.shown()).toBe('Increase your tier');
+
+    // A summary's tap opens its details, its titled parts included.
+    const summary = page.tag('SUMMARY', {});
+    const rate = page.el({ title: 'Fast for a $10-30 card' }, summary, '1.2');
+    page.tap(rate);
+    expect(page.shown()).toBeNull();
+    expect(rate.getAttribute('title')).toBe('Fast for a $10-30 card');
+});
+
+test('a touch that turns into a scroll or a swipe shows nothing', () => {
+    const page = loadPage();
+    const price = page.el({ title: 'Sell now' }, page.body, '5.00');
+    page.fire('pointerdown', { target: price, pointerType: 'touch' });
+    page.fire('pointercancel', { target: price, pointerType: 'touch' });
+    expect(page.shown()).toBeNull();
+
+    page.tap(price);
+    page.fire('window:scroll', {});
+    expect(page.shown()).toBeNull();
+    expect(price.getAttribute('title')).toBe('Sell now');
 });
 
 test('scrolling hides the tooltip and gives the title back', () => {

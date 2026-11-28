@@ -18,11 +18,19 @@
 // Text an ellipsis cuts short shows in full the same way, with no title to
 // write: the check runs when the pointer arrives, so it holds for any width
 // and for rows a script adds.
+//
+// A touch screen has no hover, so there a tap shows the tooltip, and the
+// next tap or a scroll puts it away. A tap on a control (BAN_TOOLTIP_CONTROLS)
+// is the control's and shows nothing.
 
 // Pixels kept between the tooltip and the viewport edge, and between the
 // tooltip and its element.
 var BAN_TOOLTIP_MARGIN = 8;
 var BAN_TOOLTIP_GAP = 6;
+
+// What a tap acts on, so a tap there shows no tooltip.
+var BAN_TOOLTIP_CONTROLS = 'a[href], button, input, select, textarea, label, summary, ' +
+    '[role="button"], [onclick], [data-pane]';
 
 // banTooltipPlace returns where a tooltip of the given size goes for an
 // element at rect (viewport coordinates): centred above it, or below it when
@@ -292,13 +300,44 @@ function installTitleTooltips(document, window) {
         }
     }, true);
 
+    // A lifted finger leaves its element too: a tooltip a tap showed stays
+    // until the next touch.
     document.addEventListener('pointerout', function (e) {
+        if (e.pointerType === 'touch') {
+            return;
+        }
         if (current && !(e.relatedTarget && current.contains(e.relatedTarget))) {
             hide();
         }
     }, true);
 
-    document.addEventListener('pointerdown', dismiss, true);
+    // A touch puts the tooltip away, and the tap that ends it shows the one
+    // it landed on, unless that was the one up: a second tap closes it. A
+    // touch the browser takes for a scroll or a swipe ends with no pointerup.
+    var tapped = null;
+    document.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'touch') {
+            dismiss();
+            return;
+        }
+        tapped = current && !tip.hidden ? current : null;
+        hide();
+    }, true);
+    document.addEventListener('pointerup', function (e) {
+        var was = tapped;
+        tapped = null;
+        if (e.pointerType !== 'touch' || !e.target.closest || e.target.closest(BAN_TOOLTIP_CONTROLS)) {
+            return;
+        }
+        var el = speaker(e.target);
+        if (!el || el === was) {
+            return;
+        }
+        show(el);
+        if (current && window.BAN && window.BAN.track) {
+            window.BAN.track('ui.tooltip.tap');
+        }
+    }, true);
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             dismiss();

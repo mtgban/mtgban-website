@@ -137,7 +137,8 @@ What the phone page already has, and this decision builds on:
    does: the price columns close up to one and the store names keep their
    room. What follows a price stacks under it, a buyer's ratio, credit and
    quantity included, and the row grows to hold them; desktop's band hides
-   those behind the row's tooltip, which a touch screen cannot open. The
+   those behind the row's tooltip, which a touch screen opens only with a
+   tap. The
    phone's own row markup and
    its tap-to-open details go from search. The card itself keeps the phone
    header (`m-card`, `m-layout-cards`); what is new is small: the edge
