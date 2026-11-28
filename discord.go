@@ -1091,13 +1091,7 @@ func prepareCard(b *matcher.Backend, p *prices, searchRes *EmbedSearchResult, og
 	if lastSold {
 		title = "TCG Last Sold prices for " + name
 
-		tcgID := findTCGproductID(b, p, co.UUID)
-		productID, _ := strconv.Atoi(tcgID)
-		printing := "Normal"
-		if co.Etched || co.Foil {
-			printing = "Foil"
-		}
-		link = tcgplayer.GenerateProductURL(productID, printing, Affiliates().Codes["TCG"], "", co.Language, false)
+		link = lastSoldLink(b, p, co, link)
 	}
 
 	// Add a tag for ease of debugging
@@ -1154,4 +1148,18 @@ func prepareCard(b *matcher.Backend, p *prices, searchRes *EmbedSearchResult, og
 	}
 
 	return &embed
+}
+
+// lastSoldLink is TCGplayer's page for co's product, or fallback for a card
+// with no product id.
+func lastSoldLink(b *matcher.Backend, p *prices, co *matcher.CardObject, fallback string) string {
+	productID, err := strconv.Atoi(findTCGproductID(b, p, co.UUID))
+	if err != nil {
+		return fallback
+	}
+	printing := "Normal"
+	if co.Etched || co.Foil {
+		printing = "Foil"
+	}
+	return tcgplayer.GenerateProductURL(productID, printing, Affiliates().Codes["TCG"], "", co.Language, false)
 }
