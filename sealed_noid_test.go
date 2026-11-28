@@ -65,3 +65,29 @@ func TestSealedWithoutTCGIDHasNoLink(t *testing.T) {
 		t.Errorf("BuildSealedProductMap = %v, want only product 5", sealed)
 	}
 }
+
+// The price API's mkm id mode answers a sealed product's Cardmarket id, with
+// or without a TCGplayer id beside it.
+func TestBanpriceMkmIDForSealed(t *testing.T) {
+	b, _, linked := sealedWithoutTCGID(t)
+	b.AddSealed("set-both", "Both Box", "SET", "", map[string]string{"tcgplayerProductId": "6", "mcmId": "7"})
+	b.AddSealed("set-mkm", "Cardmarket Box", "SET", "", map[string]string{"mcmId": "9"})
+	p := &prices{}
+
+	for uuid, want := range map[string]string{"set-both": "7", linked.UUID: "", "set-mkm": "9"} {
+		co, err := b.GetUUID(uuid)
+		if err != nil {
+			t.Fatalf("GetUUID(%s): %v", uuid, err)
+		}
+		if got := getIDFromMode(b, p, "mkm", "", co); got != want {
+			t.Errorf("getIDFromMode(mkm, %s) = %q, want %q", uuid, got, want)
+		}
+	}
+	co, err := b.GetUUID("set-mkm")
+	if err != nil {
+		t.Fatalf("GetUUID(set-mkm): %v", err)
+	}
+	if got := getIDFromMode(b, p, "tcg", "", co); got != "" {
+		t.Errorf("getIDFromMode(tcg, set-mkm) = %q, want none", got)
+	}
+}
