@@ -134,6 +134,7 @@ var settings = []Setting{
 	// Transient and admin: never snapshotted, never served.
 	{Name: "ArbitFiltersOpen", Storage: "cookie", Path: "root", Kind: "flag", Class: "transient"},
 	{Name: "mtgban_popular_collapsed", Storage: "local", Path: "root", Kind: "flag", Class: "transient"},
+	{Name: "mtgban_cards_swipe_shown", Storage: "local", Path: "root", Kind: "flag", Class: "transient"},
 	{Name: "cartPromptSkip", Storage: "local", Path: "root", Kind: "flag", Class: "transient"},
 	{Name: "mtgban_nav_hint_dismissed", Storage: "local", Path: "root", Kind: "flag", Class: "transient"},
 	{Name: "uploadTab", Storage: "local", Path: "root", Kind: "blob", Class: "transient"},
