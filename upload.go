@@ -874,6 +874,8 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	pageVars.TotalQuantity = rows.totalQuantity
 	pageVars.SinglesQuantity = rows.singlesQuantity
 	pageVars.SealedQuantity = rows.sealedQuantity
+	isFile := in.handler != nil && in.handler.Filename == pageVars.UploadQuery
+	pageVars.Title = uploadTabLabel(pageVars.UploadQuery, isFile, rows.totalQuantity) + " - " + pageVars.Title
 
 	// Avoid printing the credit conversion if the price source is already in store credit
 	if rows.anyCounted {
@@ -968,6 +970,25 @@ func fillUploadEntries(pageVars *UploadVars, r *http.Request, b *matcher.Backend
 			pageVars.UnpackedFrom++
 		}
 	}
+}
+
+// uploadTabLabel names a list in the browser tab, so two uploads open side
+// by side can be told apart: the list's own name where it has one, and how
+// many cards it holds where it does not.
+func uploadTabLabel(query string, isFile bool, quantity int) string {
+	switch query {
+	case "", "hashes", "pasted text", "a shared list", "remote URL":
+		return plural(quantity, "card")
+	}
+	name := query
+	if isFile && path.Ext(name) != name {
+		name = strings.TrimSuffix(name, path.Ext(name))
+	}
+	const maxRunes = 24
+	if runes := []rune(name); len(runes) > maxRunes {
+		name = string(runes[:maxRunes-1]) + "…"
+	}
+	return name
 }
 
 // uploadMetadata reads what the page shows of every matched card, and of the
