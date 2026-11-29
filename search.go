@@ -106,6 +106,8 @@ type SearchEntry struct {
 	// Restricted marks a store the config's default search blocklist hides,
 	// so only a tier that lifts it sees the row.
 	Restricted bool
+	// Selected marks a store the search's store filter names.
+	Selected bool
 	// IsEV marks a row produced by the sealed expected-value collapse. The
 	// EV/Median/StdDev columns only mean anything for those, so the header
 	// naming them follows this rather than the mere presence of index rows.
@@ -2439,6 +2441,7 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 		info := seller.Info()
 		name := p.scraperName(info.Shorthand)
 		restricted := slices.Contains(Config().Stores.SearchRetailBlockList, info.Shorthand)
+		selected := storeSelected(config.PostFilters, info.Shorthand, true)
 
 		for _, cardID := range cardIDs {
 			entries, found := inventory[cardID]
@@ -2475,6 +2478,7 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 					Country:     Country2flag[info.CountryFlag],
 					ExtraValues: entry.ExtraValues,
 					Restricted:  restricted,
+					Selected:    selected,
 					Grade:       entry.Conditions,
 					Slab:        entry.Slab,
 				}
@@ -2534,6 +2538,7 @@ func searchVendors(p *prices, cardIDs []string, config SearchConfig) (foundVendo
 		info := vendor.Info()
 		name := p.scraperName(info.Shorthand)
 		restricted := slices.Contains(Config().Stores.SearchBuylistBlockList, info.Shorthand)
+		selected := storeSelected(config.PostFilters, info.Shorthand, false)
 
 		for _, cardID := range cardIDs {
 			entries, found := buylist[cardID]
@@ -2568,6 +2573,7 @@ func searchVendors(p *prices, cardIDs []string, config SearchConfig) (foundVendo
 					PriceUnit:    quantityUnit(info.QuantityPriority),
 					Country:      Country2flag[info.CountryFlag],
 					Restricted:   restricted,
+					Selected:     selected,
 					Grade:        entry.Conditions,
 				}
 
