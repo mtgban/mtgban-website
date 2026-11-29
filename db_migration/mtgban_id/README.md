@@ -30,7 +30,7 @@ build, and the backfill runs before the deploy.
    header line.
 3. Backfill (`02_backfill.sql`), from this directory with the TSV beside it:
    dry run first, then `-v apply=1`.
-4. Deploy the Magic site. The other games' sites and `cmd/tcgcsvd` deploy
+4. Deploy the Magic site. The other games' sites and `tcgcsvd` (mtgban/tcgcsv) deploy
    from the same commit for the `timeseries` change, in any order, but only
    after step 1: a build started before the column exists relies on the
    startup ensure, whose failure is only logged and then breaks the variant

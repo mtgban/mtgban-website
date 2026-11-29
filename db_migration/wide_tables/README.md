@@ -33,7 +33,8 @@ runs.
 Only after the build without the wide write path has served for two nights of
 the daily ingest and the stash, with the long tables and `price_dates` fresh,
 and after a snapshot of the database volume exists. The standalone ingest,
-`/usr/local/bin/tcgcsvd`, must be reinstalled from this build before the drop:
+`/usr/local/bin/tcgcsvd`, must be rebuilt from mtgban/tcgcsv at a commit whose mtgban-website pin
+includes this change and reinstalled before the drop:
 an older copy recreates the table through `EnsureTCGSchema` at its next run and
 writes to it again. Run it from this directory
 on the direct port, with the connection in the usual `PG*` variables:

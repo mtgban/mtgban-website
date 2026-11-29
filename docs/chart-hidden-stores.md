@@ -81,7 +81,7 @@ store. `DatasetConfig` (chart.go) lists the scrapers feeding a series as
 several shorthands; a derived series has no scraper of its own (Sealed EV
 is `kind = 'derived'` in db_migration/02_seed_providers.sql); and
 non-Magic deployments write TCGplayer series straight under provider ids,
-via the tcgcsv ingest (tcgcsvd/prices.go, `timeseries.ProviderTCGLow`
+via the tcgcsv ingest (tcgcsvd/prices.go in mtgban/tcgcsv, `timeseries.ProviderTCGLow`
 through `ProviderTCGDirectLow`, defined in timeseries/variants.go), with
 no scraper at all. A series has exactly one name, but zero, one, or
 several shorthands.

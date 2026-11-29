@@ -34,7 +34,7 @@ anything runs.
 ## Running it
 
 Only after the build with the `UpsertLongPrices` change is serving everywhere
-that writes prices (the Magic droplet, the non-Magic apps, `cmd/tcgcsvd`),
+that writes prices (the Magic droplet, the non-Magic apps, `tcgcsvd` (mtgban/tcgcsv)),
 otherwise a write for a dropped month lands in `prices_default`. Run it from
 this directory on the direct port, outside the write windows, with the
 connection in the usual `PG*` variables:

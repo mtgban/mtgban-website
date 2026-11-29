@@ -31,7 +31,7 @@ partition and no default one. They are retired in the docs pass after
 The Phase C build serves every writer before the census starts: the
 Magic, Pokemon and Yu-Gi-Oh droplets, the six App Platform apps (Lorcana,
 One Piece, Flesh and Blood, Riftbound, Gundam and Palworld, of which
-Gundam and Palworld have no app yet) and `cmd/tcgcsvd`. It reads which
+Gundam and Palworld have no app yet) and `tcgcsvd` (mtgban/tcgcsv). It reads which
 column `prices` is partitioned on, so on the monthly layout it behaves as
 before, and after the swap it creates `prices_cat_<n>` for a new category
 itself. An old build left on any of them would try to create a monthly
@@ -94,7 +94,7 @@ Steps 8 to 10 run inside the hold, a window in which nothing writes
   Platform apps (Lorcana, One Piece, Flesh and Blood, Riftbound, and
   Gundam and Palworld once they have one);
 - the sealed analysis (`30 */12 * * *`), 30 minutes after each stash;
-- `cmd/tcgcsvd`, run by `.github/workflows/tcgcsvd.yml` at its daily
+- `tcgcsvd` (mtgban/tcgcsv), run by its `.github/workflows/tcgcsvd.yml` at its daily
   and weekly crons, or by hand from that workflow or a command line (its
   03:15 run falls inside the hold below, so disable the workflow for it);
 - the admin page's Take Snapshot button (`tool=snapshot` in `admin.go`),
@@ -320,7 +320,7 @@ keep child foreign keys named `prices_v2_*_fk` while later ones get
 ## The restart after the swap
 
 Right after the commit, restart the sites on the Magic, Pokemon and
-Yu-Gi-Oh droplets and re-enable the tcgcsvd workflow (`cmd/tcgcsvd` is a
+Yu-Gi-Oh droplets and re-enable the tcgcsvd workflow (`tcgcsvd` is a
 one-shot run, so there is nothing to restart; run the workflow by hand if
 the hold cost a day); the App Platform apps restart at their next deploy
 or by hand. Their chart and history reads are prepared

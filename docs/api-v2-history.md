@@ -134,7 +134,7 @@ product's history is filed under the same providers (`CKSealed`,
 One Piece deployments list no datasets of their own, so their history is
 the TCGplayer series (Low, Market, Mid, High, Direct Low) the daily tcgcsv
 ingest writes, from 2024-02-08 on. tcgcsv withdrew its archive in September
-2026 (`docs/tcgcsv-archive-withdrawal.md`), so a day the ingest misses can
+2026 (`docs/archive-withdrawal.md` in `mtgban/tcgcsv`), so a day the ingest misses can
 no longer be backfilled and stays a gap in the series. The endpoint's docs
 say this beside the Magic sources, so a client reads a missing day as a
 missing day and not as a bug.
@@ -369,11 +369,11 @@ response changes only when a snapshot runs:
 - The site sends `Cache-Control: public` with a `max-age` running to the
   next archive write (00:00 or 12:00 on the host's clock, and on every
   game but Magic also the hours of the daily runs in
-  `.github/workflows/tcgcsvd.yml`, where the tcgcsv ingest writes, read
+  the `mtgban/tcgcsv` workflow (`.github/workflows/tcgcsvd.yml`), where the tcgcsv ingest writes, read
   in UTC like the workflow's crons whatever the host's clock), and
   the same `ETag` for an unchanged response. For 30 minutes after the
   snapshot hours and 90 after the workflow's `max-age` is a minute: the
-  workflow's `cmd/tcgcsvd`, which starts at a quarter past and can start
+  workflow's `tcgcsvd`, which starts at a quarter past and can start
   late, and the other instance of a blue-green deploy write without this
   process seeing it.
 - A response depends on the path, its extension, `range`, `id`, `page`
