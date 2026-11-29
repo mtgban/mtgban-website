@@ -9,7 +9,6 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
 
@@ -112,31 +111,20 @@ func withTCGCatalog(t *testing.T, ownCategory int, ingested []int) {
 }
 
 // The ingest runs outside the site, so only the archive's ingest days say it
-// owns the TCGplayer series; tcgcsv_config is ignored. With no catalog yet the
+// owns the TCGplayer series. With no catalog yet the
 // snapshot defers rather than overwrite a whole-category pass.
 func TestTCGCSVOwnsTCGSeries(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		ownCategory int   // 0: no catalog loaded yet
 		ingested    []int // categories the archive saw lately
-		listed      []int // tcgcsv_config.games, which must not matter
 		want        bool
 	}{
-		{"ingested lately", 71, []int{71}, nil, true},
-		{"not ingested lately", 71, []int{3}, nil, false},
-		{"config lists the game, archive does not", 71, nil, []int{71}, false},
-		{"no catalog yet", 0, nil, nil, true},
+		{"ingested lately", 71, []int{71}, true},
+		{"not ingested lately", 71, []int{3}, false},
+		{"no catalog yet", 0, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			withConfigCopy(t)
-			Config().TCGCSVConfig = nil
-			if tc.listed != nil {
-				cfg := &tcgcsv.Config{}
-				for _, id := range tc.listed {
-					cfg.Games = append(cfg.Games, tcgcsv.GameConfig{CategoryID: id})
-				}
-				Config().TCGCSVConfig = cfg
-			}
 			withTCGCatalog(t, tc.ownCategory, tc.ingested)
 			if got := tcgcsvOwnsTCGSeries(); got != tc.want {
 				t.Errorf("tcgcsvOwnsTCGSeries() = %v, want %v", got, tc.want)

@@ -28,7 +28,6 @@ import (
 	"github.com/mtgban/mtgban-website/internal/palette"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 	"github.com/mtgban/mtgban-website/observability"
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
 	"github.com/mtgban/mtgban-website/userstate"
 
@@ -150,9 +149,7 @@ type ConfigType struct {
 	// through Infrastructure(), never directly.
 	infrastructure.Config
 
-	// read by cmd/tcgcsvd only; kept so the admin editor accepts configs that carry it
-	TCGCSVConfig *tcgcsv.Config   `json:"tcgcsv_config"`
-	APIGateway   APIGatewayConfig `json:"api_gateway"`
+	APIGateway APIGatewayConfig `json:"api_gateway"`
 
 	// The location of the configuation file (always last)
 	sourcePath string

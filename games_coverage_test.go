@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"github.com/mtgban/go-mtgban/matcher"
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
+
+// categoryLorcana is TCGplayer's category id for Disney Lorcana.
+const categoryLorcana = 71
 
 // registeredGames is every game matcher activates through its games
 // package, which is what a deployment can be configured as. Read from
@@ -53,17 +55,11 @@ func TestVariantScopeWithoutCatalog(t *testing.T) {
 }
 
 func TestVariantCacheScope(t *testing.T) {
-	origGame, origTCGCSV, origCatalog := Config().Game, Config().TCGCSVConfig, tcgCatalogPtr.Load()
+	origGame, origCatalog := Config().Game, tcgCatalogPtr.Load()
 	t.Cleanup(func() {
-		Config().Game, Config().TCGCSVConfig = origGame, origTCGCSV
+		Config().Game = origGame
 		tcgCatalogPtr.Store(origCatalog)
 	})
-
-	// A config listing other games must not widen the scope: the site ingests nothing.
-	listing := &tcgcsv.Config{Games: []tcgcsv.GameConfig{
-		{Name: "Disney Lorcana", CategoryID: tcgcsv.CategoryLorcana},
-		{Name: "Riftbound", CategoryID: tcgcsv.CategoryRiftbound},
-	}}
 
 	cases := []struct {
 		name string
@@ -71,7 +67,6 @@ func TestVariantCacheScope(t *testing.T) {
 		// catalog is the TCGplayer category the loaded dump names, which is
 		// how a non-Magic site learns its own; 0 stands for no dump loaded.
 		catalog int
-		tcgcsv  *tcgcsv.Config
 		want    timeseries.VariantScope
 	}{
 		{
@@ -82,15 +77,8 @@ func TestVariantCacheScope(t *testing.T) {
 		{
 			name:    "a non-magic site reads only its own category",
 			game:    "lorcana",
-			catalog: tcgcsv.CategoryLorcana,
-			want:    timeseries.VariantScope{TCGCategoryIDs: []int{tcgcsv.CategoryLorcana}},
-		},
-		{
-			name:    "a tcgcsv_config listing other games does not widen the scope",
-			game:    "onepiece",
-			catalog: tcgcsv.CategoryOnePiece,
-			tcgcsv:  listing,
-			want:    timeseries.VariantScope{TCGCategoryIDs: []int{tcgcsv.CategoryOnePiece}},
+			catalog: categoryLorcana,
+			want:    timeseries.VariantScope{TCGCategoryIDs: []int{categoryLorcana}},
 		},
 		{
 			name: "a site whose catalog has not loaded falls back to the whole table",
@@ -100,7 +88,7 @@ func TestVariantCacheScope(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			Config().Game, Config().TCGCSVConfig = tc.game, tc.tcgcsv
+			Config().Game = tc.game
 			if tc.catalog != 0 {
 				tcgCatalogPtr.Store(&tcgCatalogSnapshot{CategoryID: tc.catalog})
 			} else {

@@ -110,7 +110,7 @@ func historyWrites() []historyWrite {
 	if Config().Game == DefaultGame {
 		return snapshot
 	}
-	// The snapshot's 0 and 12, plus the daily crons in .github/workflows/tcgcsvd.yml, in UTC.
+	// The snapshot's 0 and 12, plus mtgban/tcgcsv's daily crons (03:15, 21:15, 23:15), in UTC.
 	return []historyWrite{
 		snapshot[0], {3, historyIngestWindow, true}, snapshot[1],
 		{21, historyIngestWindow, true}, {23, historyIngestWindow, true},
