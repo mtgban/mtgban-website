@@ -136,14 +136,13 @@ test('buylist rows carry ratio against best CK-or-TCG retail', () => {
     const html = R.buildHTML([result()], CTX);
     // ref = min(CK 30, TCGLow 27.5, TCGMarket 29.1) = 27.5; 20/27.5*100 = 72.73
     expect(html).toContain('class="price-right has-buylist-extra"');
-    expect(html).toContain('data-ratio="72.73"');
-    expect(html).toContain('data-credit=""');
+    expect(html).toContain('>72.73 %</span>');
 });
 
 test('ratio only on NM rows', () => {
     const html = R.buildHTML([result()], CTX);
     const sp = html.slice(html.lastIndexOf('Condition: SP'));
-    expect(sp).toContain('data-ratio=""');
+    expect(sp).toContain('<span class="buylist-extra"></span>');
 });
 
 test('hidden stores are filtered per side', () => {
@@ -321,14 +320,12 @@ test('notices: unsupported, empty', () => {
 
 test('buylist ratio renders as visible text in the default mode', () => {
     const html = R.buildHTML([result()], Object.assign({}, CTX, {buylistSecondary: ''}));
-    expect(html).toContain('data-ratio="72.73"');
     expect(html).toContain('>72.73 %</span>');
 });
 
 test('credit secondary modes render a blank buylist cell offline', () => {
     const html = R.buildHTML([result()], Object.assign({}, CTX, {buylistSecondary: 'creditPrice'}));
     expect(html).not.toContain('72.73 %');
-    expect(html).toContain('data-ratio="72.73"');
 });
 
 test('card without image key renders empty data-image-url', () => {

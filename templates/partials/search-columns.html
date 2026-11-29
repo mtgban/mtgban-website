@@ -253,8 +253,7 @@
                 {{/* A price that looks off is never one to take. */}}
                 {{if $blPriceWarn}}{{$blState = ""}}{{end}}
                 {{$blTitle := buylist_title .Shorthand $conditions $blState $card.GoodBuylist $card.HighestBuylist $card.CKFacts $card.CKSignalTip}}
-                {{/* A card CK has paused shows its pill in the ratio/credit column,
-                     with no data for that column's script to write over it. */}}
+                {{/* A card CK has paused shows its pill in the ratio/credit column. */}}
                 {{$pausePill := buylist_pause .Shorthand $conditions $card.CKPause $card.CKPauseTip}}
                 <span class="price-right has-buylist-extra">
                 <span class="price{{if $blPriceWarn}} price-warn{{end}}{{if eq $blState "best"}} price-best{{end}}{{if eq $blState "wait"}} price-wait{{end}}" {{if $blPriceWarn}}{{$warnTip := price_warning_tip .Price $card.TCGMarketPrice}}title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}"{{else if $blTitle}}title="{{plain_tip $blTitle}}" data-tip="{{$blTitle}}"{{end}}>
@@ -263,10 +262,10 @@
                 {{if $pausePill}}
                 <span class="buylist-extra">{{$pausePill}}</span>
                 {{else}}
-                <span class="buylist-extra{{if .OrigCredit}} adjusted{{end}}"
-                    data-ratio='{{if and .Ratio (eq $conditions "NM")}}{{printf "%.02f" .Ratio}}{{end}}'
-                    data-credit='{{if .Credit}}{{printf "%.02f" .Credit}}{{end}}'
-                    data-marketcredit='{{if .MarketCredit}}{{printf "%.02f" .MarketCredit}}{{end}}'>
+                <span class="buylist-extra{{if .OrigCredit}} adjusted{{end}}">
+                    {{- if eq $page.BuylistSecondary "marketCredit"}}{{if .MarketCredit}}$ {{printf "%.02f" .MarketCredit}}{{end}}
+                    {{- else if eq $page.BuylistSecondary "creditPrice"}}{{if .Credit}}$ {{printf "%.02f" .Credit}}{{end}}
+                    {{- else if and .Ratio (eq $conditions "NM")}}{{printf "%.02f" .Ratio}} %{{end -}}
                 </span>
                 {{end}}
                 <span class="qty">

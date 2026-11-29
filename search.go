@@ -761,6 +761,9 @@ type SearchVars struct {
 	BuyersMode string
 	CanSales   bool
 	HasSales   map[string]bool
+	// BuylistSecondary is what a buyer row prints beside its price, from
+	// SearchBuylistSecondary: "creditPrice", "marketCredit", or else the ratio.
+	BuylistSecondary string
 	// The Graded page's Last Sold column, per card: its listed grades' sales,
 	// drawn as the Sales pane draws the recent orders.
 	GradedSales map[string][]salesvelocity.Group
@@ -1242,6 +1245,7 @@ func fillSearchPrefs(pageVars *SearchVars, r *http.Request) {
 	pageVars.MaxLookbackDays = chartLookback(sig).Days()
 
 	pageVars.VelocityOpen = readCookie(r, "SearchVelocityOpen") == "open"
+	pageVars.BuylistSecondary = readCookie(r, "SearchBuylistSecondary")
 
 	// The Alphabetical button asks for the sort grouped by set where that is
 	// the reader's saved default, and for plain alpha otherwise
