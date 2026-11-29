@@ -192,6 +192,9 @@ func (s *trackScan) readMarks(file, text string) {
 		if end < len(text) && text[end] == '=' {
 			continue // a comparison, not a mark
 		}
+		if loc[2] >= 0 && strings.HasSuffix(strings.TrimRight(text[:loc[0]], " \t"), "[") {
+			continue // an attribute selector, which matches marks and sets none
+		}
 		rest := text[end:]
 		if i := strings.IndexAny(rest, "\r\n"); i >= 0 {
 			rest = rest[:i]
@@ -403,6 +406,8 @@ func TestTrackValuesAreLiterals(t *testing.T) {
 		{"js/a.js", `el.setAttribute('data-track-scope', 'search');`},
 		{"js/a.js", `el.dataset.trackScope = "search";`},
 		{"js/a.js", `if (el.dataset.trackValue === q) {}`},
+		{"templates/a.html", `.store-name[data-track-value="{{.Shorthand}}" i][ data-track-scope="{{.}}"] { font-weight: bold; }`},
+		{"js/a.js", `document.querySelector('[data-track-value="' + q + '"]');`},
 	}
 	for _, c := range passing {
 		if _, problems := scanFixture(c.file, c.text); len(problems) != 0 {
