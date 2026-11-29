@@ -228,7 +228,7 @@ func TestInviteAcceptSignsTheInvite(t *testing.T) {
 	if want := []string{"Pioneer"}; !slices.Equal(store.lastTiers, want) {
 		t.Errorf("allowed tiers %v, want %v", store.lastTiers, want)
 	}
-	if !strings.Contains(logged.String(), "Invite abc… accepted") || strings.Contains(logged.String(), "abcdefgh") {
+	if !strings.Contains(logged.String(), "Invite #"+inviteLogID("abcdefgh")+" accepted") || strings.Contains(logged.String(), "abcdefgh") {
 		t.Errorf("admin log %q", logged)
 	}
 
@@ -237,7 +237,7 @@ func TestInviteAcceptSignsTheInvite(t *testing.T) {
 	if rec.Code != http.StatusGone || len(rec.Result().Cookies()) != 0 {
 		t.Fatalf("second visitor = %d, cookies %v", rec.Code, rec.Result().Cookies())
 	}
-	if !strings.Contains(logged.String(), "Invite abc… refused") {
+	if !strings.Contains(logged.String(), "Invite #"+inviteLogID("abcdefgh")+" refused") {
 		t.Errorf("refusal not logged: %q", logged)
 	}
 }

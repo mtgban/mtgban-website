@@ -47,6 +47,20 @@ func TestNewCodeIsValid(t *testing.T) {
 	}
 }
 
+// The log id is fixed by the key and the code, and moves with either.
+func TestLogID(t *testing.T) {
+	key := []byte("test-secret")
+	if got := LogID(key, "abcdefgh"); got != "dd7048" {
+		t.Errorf("LogID(abcdefgh) = %q", got)
+	}
+	if LogID(key, "abcdefgh") == LogID(key, "abcdefgj") {
+		t.Error("two codes share a log id")
+	}
+	if LogID([]byte("other"), "abcdefgh") == LogID(key, "abcdefgh") {
+		t.Error("the id does not depend on the key")
+	}
+}
+
 func TestNewNonceIsValid(t *testing.T) {
 	nonce, err := NewNonce()
 	if err != nil || !ValidNonce(nonce) {

@@ -6,8 +6,11 @@
 package invites
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -78,6 +81,17 @@ func ValidCode(code string) bool {
 		}
 	}
 	return true
+}
+
+// LogID names an invite where its code must not appear, the Admin log and
+// the staff channel it reaches: six hex digits of the code's HMAC-SHA256
+// under key. A code is short enough to hash every one of, so only a key
+// the channel lacks keeps the id from narrowing the guess; the tag keeps
+// another MAC under the same key from giving ids out.
+func LogID(key []byte, code string) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("invite-log-id:" + code))
+	return hex.EncodeToString(mac.Sum(nil)[:3])
 }
 
 // nonceLen is 16 random bytes as unpadded base64url.

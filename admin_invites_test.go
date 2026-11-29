@@ -218,7 +218,7 @@ func TestAdminInvitesTabRenders(t *testing.T) {
 		rec := httptest.NewRecorder()
 		render(rec, "admin.html", pageVars)
 		body := rec.Body.String()
-		for _, want := range []string{"Mint invite", "open one", "1 / 2", "203.0.113.4", "revoked one", "/invite/abcdefgh"} {
+		for _, want := range []string{"Mint invite", "open one", "1 / 2", "203.0.113.4", "revoked one", "/invite/abcdefgh", "#" + inviteLogID("abcdefgh"), "#" + inviteLogID("bcdefghj")} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: no %q", ua, want)
 			}

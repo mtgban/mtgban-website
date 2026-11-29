@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -168,7 +169,7 @@ func (s *site) acceptInvite(w http.ResponseWriter, r *http.Request, store invite
 		observe(r, "invite.accept", "repeat")
 	} else {
 		observe(r, "invite.accept", "first")
-		adminLog("Invite %s… accepted from %s on %s", codePrefix(code), where.IP, where.Site)
+		adminLog("Invite #%s accepted from %s on %s", inviteLogID(code), where.IP, where.Site)
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -181,7 +182,7 @@ func (s *site) logRefusedInvite(r *http.Request, store inviteStore, code string,
 	if err != nil {
 		return
 	}
-	adminLog("Invite %s… refused from %s on %s", codePrefix(code), where.IP, where.Site)
+	adminLog("Invite #%s refused from %s on %s", inviteLogID(code), where.IP, where.Site)
 }
 
 // renderInvite renders the invite page with vars, at status.
@@ -269,10 +270,10 @@ func inviteFeatureLines(overrides map[string]map[string]string) []string {
 	return lines
 }
 
-// codePrefix is as much of a code as a log line shows: enough to tell
-// invites apart, too little to accept one with.
-func codePrefix(code string) string {
-	return code[:min(3, len(code))]
+// inviteLogID names an invite in the Admin log, keyed by BAN_SECRET as
+// signatures are.
+func inviteLogID(code string) string {
+	return invites.LogID([]byte(os.Getenv("BAN_SECRET")), code)
 }
 
 // adminLog writes a line to the Admin log, which also reaches the staff
