@@ -24,7 +24,7 @@
             '<span class="store-cell"><a class="store-name dim">' + escapeHtml(name) + '</a>' + slabName + '</span>' +
             '<span class="price-right">' +
             priceSpan(price) +
-            '<span class="qty">' + (qty > 0 ? qty : '') + '</span>' +
+            '<span class="qty">' + (qty > 0 ? '<span class="qty-label">qty</span> ' + qty : '') + '</span>' +
             '</span>' +
             '</div>';
     }
@@ -70,7 +70,7 @@
             '<span class="buylist-extra"' +
             ' data-ratio="' + ((ratio > 0 && isNM) ? ratio.toFixed(2) : '') + '"' +
             ' data-credit="" data-marketcredit="">' + escapeHtml(extra || '') + '</span>' +
-            '<span class="qty">' + ((isNM && qty > 0) ? qty : '') + '</span>' +
+            '<span class="qty">' + ((isNM && qty > 0) ? '<span class="qty-label">max</span> ' + qty : '') + '</span>' +
             '</span>' +
             '</div>';
     }

@@ -503,6 +503,12 @@ html.admin-fix-mode .raw-record { display: inline-block; }
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+/* What the number is, only in the compact rows where it sits under the
+   price: the copies a seller has, or the most a buyer takes */
+.price-row .qty-label {
+    display: none;
+    font-size: 0.7em;
+}
 /* TCGplayer's sellers/copies for the grade (tcglistings.go), beside the
    store's name: the row's second price slot holds its item price. */
 .price-row .store-cell .tcg-listings {
@@ -643,6 +649,7 @@ html.admin-fix-mode .raw-record { display: inline-block; }
         font-size: 0.8em;
         opacity: 0.7;
     }
+    .rows-main .price-right > .qty .qty-label { display: inline; }
     .price-row .store-cell .bundle-icon { display: block; }
     .price-right .bundle-icon { display: none; }
 
@@ -726,6 +733,7 @@ html.admin-fix-mode .raw-record { display: inline-block; }
             font-size: 0.8em;
             opacity: 0.7;
         }
+        .with-sales .rows-main .price-right > .qty .qty-label { display: inline; }
         .with-sales .rows-main .has-buylist-extra > .qty { display: none; }
         .with-sales .price-row .store-cell .bundle-icon { display: block; }
         .with-sales .price-right .bundle-icon { display: none; }
