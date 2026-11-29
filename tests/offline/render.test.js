@@ -103,7 +103,7 @@ test('price row shape', () => {
     const html = R.buildHTML([result()], CTX);
     expect(html).toContain('<span class="store-cell"><a class="store-name dim">Card Kingdom</a></span>');
     expect(html).toContain('<span class="cur">$</span><span class="amt">30.00</span>');
-    expect(html).toContain('<span class="qty">4</span>');
+    expect(html).toContain('<span class="qty"><span class="qty-label">qty</span> 4</span>');
 });
 
 test('index stores pair into single rows', () => {
@@ -375,7 +375,7 @@ test('a graded store has a row per slab under the condition it folds to', () => 
         {'NM|PSA 9': 3})], GRADED_CTX);
     expect(html).toContain('<span class="store-cell"><a class="store-name dim">Card Kingdom Graded</a><span class="slab-name" title="PSA 9">PSA 9</span></span>');
     expect(html).toContain('<span class="slab-name" title="CGC 10 Pristine">CGC 10 Pristine</span>');
-    expect(html).toContain('<span class="qty">3</span>');
+    expect(html).toContain('<span class="qty"><span class="qty-label">qty</span> 3</span>');
     // The base price is the PSA 9, so it adds no row of its own
     expect(html.split('Card Kingdom Graded').length - 1).toBe(3);
     const sp = html.indexOf('Condition: SP');

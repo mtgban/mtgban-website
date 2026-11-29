@@ -140,7 +140,7 @@
                                 {{if and .BundleIcon .Price}}
                                     <img class="bundle-icon" style="padding-top:4px;" src="{{.BundleIcon}}" alt="">
                                 {{else if not .NoQuantity}}
-                                    {{.Quantity}}
+                                    <span class="qty-label">qty</span> {{.Quantity}}
                                 {{end}}
                             </span>
                         {{end}}
@@ -271,7 +271,7 @@
                 {{end}}
                 <span class="qty">
                     {{if and .Quantity (eq $conditions "NM")}}
-                        {{.Quantity}}
+                        <span class="qty-label">max</span> {{.Quantity}}
                     {{end}}
                 </span>
                 </span>
