@@ -18,6 +18,8 @@ here and what changing one of them takes.
 | `timeseries` | the price-history client | `SQLConfig` and `OpenDB` for its own Postgres pools |
 | `mailer` | sends the price-alert mail (Resend over HTTP, or SMTP) | sends sign-in links, key and trial notices over SMTP |
 
+`mtgban/tcgcsv` imports `timeseries` too, pinned by commit, so a change to it needs a pin bump there.
+
 The first three are the contracts. They import only the standard library, and
 golden tests freeze their bytes. The site is the server for the price API the
 gateway calls, and `apiproductlist` sells that API's own scopes (`ALL_ACCESS`,

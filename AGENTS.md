@@ -46,8 +46,7 @@ b2 sync b2://mtgban-dumps/magic/cardkingdom/ ~/mtgban-dumps/magic/cardkingdom/
 # only those stores' dumps at startup), -nonews, -sig (force signature
 # checks in dev), -alerts-send (deliver alert DMs and mail in dev),
 # -log <dir>.
-# The tcgcsv ingest is not the server's: .github/workflows/tcgcsvd.yml
-# runs cmd/tcgcsvd on a schedule, and tcgcsvd/README.md covers its jobs.
+# The tcgcsv ingest is not the server's: it lives in github.com/mtgban/tcgcsv.
 ```
 
 Switching the `go-mtgban` dependency during local work:
@@ -218,8 +217,6 @@ output, not a claim written here.
 | `timeseries/` | PostgreSQL price-history client (charts) |
 | `userstate/`, `observability/` | Postgres stores for per-user favorites, recents, preferences and the search backpack, and for shared upload links (upload_shares, seven days), and for page visits (the admin usage tab) and search votes (the popular-searches ranking); `observability/` also holds the metrics registry (`names.go`, `settings.go`), the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
 | `banprice/` | The price API's wire types |
-| `tcgcsv/` | tcgcsv.com client that `tcgcsvd/` ingests through |
-| `tcgcsvd/` | Non-Magic price/catalog ingest from tcgcsv.com, run by `cmd/tcgcsvd` from `.github/workflows/tcgcsvd.yml`, never by the site; see its own README |
 | `apisig/` | Holds the API signature format (`Sign`, `Payload`, `Mint`, `Decode`, `Verify`); the API gateway repo imports it, so its payload bytes are frozen by golden tests |
 | `apihandoff/` | The signed Patreon handoff token (`Mint`, `Verify`) the game sites hand to the API gateway for trials and sign-in; the gateway imports it, so the golden test freezes its bytes |
 | `apiproductlist/` | The API price list (`products.json`, embedded; amounts in cents): packages, add-ons, intervals, store families. The API gateway repo pins this module by commit and seeds Stripe from it, so a price edit needs a gateway dependency bump; the pricing page renders from it |
@@ -392,8 +389,9 @@ stale the moment an item lands.
   off. The `hidden` is for Safari before 16, which has no `clip`.
 - The API gateway (`mtgban/api-gatewahy`) imports seven packages from this
   module: `apisig`, `apihandoff`, `apiproductlist`, `observability`,
-  `ratelimit`, `timeseries` and `mailer`. A change to any of them is a change to the
-  gateway too; `docs/api-gateway-dependency.md` has why the dependency points
+  `ratelimit`, `timeseries` and `mailer`. A change to any of them is a
+  change to the gateway too, and `mtgban/tcgcsv` imports `timeseries` the
+  same way; `docs/api-gateway-dependency.md` has why the dependency points
   this way and which side deploys first.
 - `embed.go` is Discord **embed** formatting, not Go `//go:embed` asset
   embedding — don't be misled by the name.

@@ -13,7 +13,8 @@ With `sql_config`'s connection in the usual `PG*` variables, from this
 directory:
 
 1. Before the build goes live: `psql -f price_dates.sql`.
-2. Deploy the site, and reinstall `tcgcsvd` from the same commit. Both write
+2. Deploy the site, and build `tcgcsvd` (mtgban/tcgcsv) at a commit whose mtgban-website pin
+   includes this change and reinstall it. Both write
    prices, and a build without this change writes no days, which leaves its
    game's screener anchored on the day the old build last ran.
 3. Once both are running the new build, repeat the days written in between:
