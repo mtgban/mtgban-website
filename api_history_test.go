@@ -132,28 +132,17 @@ func TestHistoryWrites(t *testing.T) {
 	}
 }
 
-// The non-Magic writes cover every daily run of the tcgcsv workflow, from its
-// start minute to an hour past it.
-func TestHistoryWritesMatchWorkflow(t *testing.T) {
-	body, err := os.ReadFile(".github/workflows/tcgcsvd.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Daily crons only: "M H * * *". The weekly products cron ends in a weekday.
-	daily := regexp.MustCompile(`cron: '(\d+) (\d+) \* \* \*'`).FindAllStringSubmatch(string(body), -1)
-	if len(daily) != 3 {
-		t.Fatalf("found %d daily crons, want 3", len(daily))
-	}
+// The non-Magic writes cover each daily ingest run: its start minute plus an
+// hour, in UTC.
+func TestHistoryWritesCoverIngestHours(t *testing.T) {
 	withConfigCopy(t)
 	Config().Game = "lorcana"
 	writes := historyWrites()
-	for _, m := range daily {
-		minute, _ := strconv.Atoi(m[1])
-		hour, _ := strconv.Atoi(m[2])
-		need := time.Duration(minute+60) * time.Minute
+	need := 75 * time.Minute
+	for _, hour := range []int{3, 21, 23} {
 		i := slices.IndexFunc(writes, func(w historyWrite) bool { return w.hour == hour })
 		if i < 0 || writes[i].window < need || !writes[i].utc {
-			t.Errorf("workflow runs the daily ingest at %02d:%02d UTC, historyWrites %v lacks a UTC window of %v at that hour", hour, minute, writes, need)
+			t.Errorf("historyWrites %v lacks a UTC window of %v at hour %02d", writes, need, hour)
 		}
 	}
 	var hours []int
@@ -162,22 +151,6 @@ func TestHistoryWritesMatchWorkflow(t *testing.T) {
 	}
 	if want := []int{0, 3, 12, 21, 23}; !slices.Equal(hours, want) {
 		t.Errorf("historyWrites hours = %v, want %v", hours, want)
-	}
-}
-
-// The weekly products cron sits at 18:15 Monday, clear of the daily runs'
-// crawl lock, and the pick step names the same schedule.
-func TestWorkflowProductsCron(t *testing.T) {
-	body, err := os.ReadFile(".github/workflows/tcgcsvd.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	weekly := regexp.MustCompile(`cron: '[^']*\* \* \d'`).FindAllString(string(body), -1)
-	if want := []string{"cron: '15 18 * * 1'"}; !slices.Equal(weekly, want) {
-		t.Errorf("weekly crons = %q, want %q", weekly, want)
-	}
-	if n := strings.Count(string(body), "15 18 * * 1"); n != 2 {
-		t.Errorf("found %q %d times, want 2: the schedule and the pick step", "15 18 * * 1", n)
 	}
 }
 

@@ -42,3 +42,15 @@ func TestAPIGatewayConfigDefaults(t *testing.T) {
 		t.Errorf("relative url %q, want the fallback", relative.URL)
 	}
 }
+
+// A config that still carries tcgcsv_config loads: the ingest has its own repository.
+func TestConfigLoadsWithTCGCSVKey(t *testing.T) {
+	var c ConfigType
+	text := `{"game":"lorcana","tcgcsv_config":{"games":[{"name":"Disney Lorcana","category_id":71}]}}`
+	if err := json.Unmarshal([]byte(text), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Game != "lorcana" {
+		t.Errorf("game %q, want lorcana", c.Game)
+	}
+}
