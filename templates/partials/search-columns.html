@@ -40,9 +40,9 @@
                             {{end}}
                         </span>
                     {{else if eq .URL ""}}
-                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
+                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
                     {{else}}
-                        <a class="store-name{{if .Restricted}} store-restricted{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
+                        <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
                     {{end}}
                     {{if not .Locked}}
                     {{if and (eq $conditions "INDEX") $card.Sealed}}
@@ -94,9 +94,9 @@
                     {{else}}
                         <span class="store-cell">
                         {{if eq .URL ""}}
-                            <a class="store-name dim{{if .Restricted}} store-restricted{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
+                            <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
                         {{else}}
-                            <a class="store-name{{if .Restricted}} store-restricted{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
+                            <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
                         {{end}}
                         {{with .SlabName}}{{if ne . (print $conditions)}}<span class="slab-name" title="{{.}}">{{.}}</span>{{end}}{{end}}
                         {{if and .BundleIcon .Price (not .Secondary)}}<img class="bundle-icon" src="{{.BundleIcon}}" alt="">{{end}}
@@ -235,9 +235,9 @@
                 {{else}}
                     <span class="store-cell">
                     {{if eq .URL ""}}
-                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}"{{with .RuleTip}} title="{{.}}"{{end}}>{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
+                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}"{{with .RuleTip}} title="{{.}}"{{end}}>{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
                     {{else}}
-                        <a class="store-name{{if .Restricted}} store-restricted{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="buyer">{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
+                        <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="buyer">{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
                     {{end}}
                     {{if and $page.CanFixSearch (ne .Shorthand "AvgCopies")}}
                         <a class="store-fix" href="/admin?page=overrides&fixstore={{.Shorthand}}&fixkind=buylist&fixwrong={{$cardId}}" target="_blank" rel="noopener" title="Fix this card's match for {{.ScraperName}}" data-track="ui.row.admin_fix" data-track-value="buylist">FIX</a>

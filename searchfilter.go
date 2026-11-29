@@ -3336,6 +3336,21 @@ func shouldSkipStoreNG(scraper mtgban.Scraper, filters []FilterStoreElem) bool {
 	return false
 }
 
+// storeSelected reports whether a store:, seller: or vendor: filter names
+// the store, on the side it applies to, so its rows can stand out.
+func storeSelected(filters []FilterPostElem, shorthand string, seller bool) bool {
+	shorthand = strings.ToLower(shorthand)
+	for _, f := range filters {
+		if (seller && f.OnlyForVendor) || (!seller && f.OnlyForSeller) {
+			continue
+		}
+		if slices.Contains(f.Values, shorthand) {
+			return true
+		}
+	}
+	return false
+}
+
 // These functions include the referenced Price so that users can visualize it
 func priceGreaterThan(filters []float64, refPrice float64) bool {
 	for i := range filters {

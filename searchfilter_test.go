@@ -512,3 +512,31 @@ func findNumberFilter(t *testing.T, config SearchConfig, name string) *FilterEle
 	t.Fatalf("missing %s filter", name)
 	return nil
 }
+
+func TestStoreSelected(t *testing.T) {
+	filters := []FilterPostElem{
+		{Name: "empty"},
+		{Name: "any", Values: []string{"ck"}},
+		{Name: "any", Values: []string{"tcgplayer"}, OnlyForSeller: true},
+		{Name: "empty", Values: []string{"abu"}, OnlyForVendor: true},
+	}
+	tests := []struct {
+		shorthand string
+		seller    bool
+		want      bool
+	}{
+		{"CK", true, true},
+		{"CK", false, true},
+		{"TCGPlayer", true, true},
+		{"TCGPlayer", false, false},
+		{"ABU", true, false},
+		{"ABU", false, true},
+		{"SCG", true, false},
+	}
+	for _, tc := range tests {
+		got := storeSelected(filters, tc.shorthand, tc.seller)
+		if got != tc.want {
+			t.Errorf("storeSelected(%q, seller=%v) = %v, want %v", tc.shorthand, tc.seller, got, tc.want)
+		}
+	}
+}
