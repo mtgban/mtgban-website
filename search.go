@@ -681,6 +681,8 @@ type SearchVars struct {
 	CondKeys       []mtgban.Condition
 	FoundSellers   map[string]map[mtgban.Condition][]SearchEntry
 	FoundVendors   map[string]map[mtgban.Condition][]SearchEntry
+	// The stores the search's store filters name, which the rows bold
+	SelectedStores []selectedStore
 	// Which of SellerKeys and VendorKeys trade sealed product
 	SealedStores map[string]bool
 	SetKeyrunes  map[string]string
@@ -1582,6 +1584,7 @@ func fillSearchResults(pageVars *SearchVars, b *matcher.Backend, query string, c
 	pageVars.AllKeys = keys
 	pageVars.FoundSellers = result.sellers
 	pageVars.FoundVendors = result.vendors
+	pageVars.SelectedStores = selectedStores(config.PostFilters)
 }
 
 // searchPage is the page of results to show: its cards in the order asked

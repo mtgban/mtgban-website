@@ -198,6 +198,32 @@ type FilterPostElem struct {
 	OnlyForVendor bool
 }
 
+// selectedStore is a store a store:, seller: or vendor: filter names, as a
+// lowercase shorthand, and the column the filter covers: "seller", "buyer",
+// or empty for both.
+type selectedStore struct {
+	Shorthand string
+	Scope     string
+}
+
+// selectedStores lists the stores the post filters name; only the store
+// filters give them values.
+func selectedStores(filters []FilterPostElem) []selectedStore {
+	var out []selectedStore
+	for _, f := range filters {
+		scope := ""
+		if f.OnlyForSeller {
+			scope = "seller"
+		} else if f.OnlyForVendor {
+			scope = "buyer"
+		}
+		for _, v := range f.Values {
+			out = append(out, selectedStore{Shorthand: v, Scope: scope})
+		}
+	}
+	return out
+}
+
 // Return a comma-separated string of set codes, from a comma-separated
 // list of codes or edition names. If no match is found, the input code
 // segment is returned as-is.

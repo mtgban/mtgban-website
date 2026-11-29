@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -511,4 +512,20 @@ func findNumberFilter(t *testing.T, config SearchConfig, name string) *FilterEle
 	}
 	t.Fatalf("missing %s filter", name)
 	return nil
+}
+
+func TestSelectedStores(t *testing.T) {
+	filters := []FilterPostElem{
+		{Name: "empty"},
+		{Name: "any", Values: []string{"ck", "scg"}},
+		{Name: "any", Values: []string{"tcgplayer"}, OnlyForSeller: true},
+		{Name: "empty", Values: []string{"abu"}, OnlyForVendor: true},
+	}
+	want := []selectedStore{
+		{"ck", ""}, {"scg", ""}, {"tcgplayer", "seller"}, {"abu", "buyer"},
+	}
+	got := selectedStores(filters)
+	if !slices.Equal(got, want) {
+		t.Errorf("selectedStores = %v, want %v", got, want)
+	}
 }

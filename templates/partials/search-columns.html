@@ -3,6 +3,16 @@
      by css/search-rows.css. Called with dict "Page" $ "Card" $card "CardID"
      $cardId. */}}
 
+{{/* Bolds the stores a store:, seller: or vendor: filter names, matched by
+     the row links' data-track marks, case-insensitively since the filter
+     holds lowercase shorthands. Called from the page's extra-css. */}}
+{{define "selected-stores-style"}}{{with .SelectedStores}}
+<style>
+{{range $i, $s := .}}{{if $i}},
+{{end}}.price-row .store-name[data-track-value="{{$s.Shorthand}}" i]{{with $s.Scope}}[data-track-scope="{{.}}"]{{end}}{{end}} { font-weight: bold; }
+</style>
+{{end}}{{end}}
+
 {{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 <div class="result-col">
     <div class="result-col-header">Sellers</div>
