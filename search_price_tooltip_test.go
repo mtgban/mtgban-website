@@ -247,3 +247,50 @@ func TestAdjustedPricesOnMobile(t *testing.T) {
 		t.Error("the buylist row does not show the adjusted credit with its face value")
 	}
 }
+
+// A buyer row prints the figure the reader's SearchBuylistSecondary picks, on
+// desktop and phone, with the ratio for an unset or unknown value.
+func TestBuylistSecondaryPrinted(t *testing.T) {
+	var none []mtgban.Seller
+	withPrices(t, none, currentPrices().vendors)
+
+	const id = "card"
+	cell := regexp.MustCompile(`<span class="buylist-extra">([^<]*)</span>`)
+	for cookie, want := range map[string]string{
+		"":             "62.50 %",
+		"priceRatio":   "62.50 %",
+		"creditPrice":  "$ 3.25",
+		"marketCredit": "$ 2.60",
+		"unknown":      "62.50 %",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/search?q=a+card", nil)
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "SearchBuylistSecondary", Value: cookie})
+		}
+		var vars SearchVars
+		fillSearchPrefs(&vars, r)
+		vars.SearchRan = true
+		vars.AllKeys = []string{id}
+		vars.CondKeys = []mtgban.Condition{"NM"}
+		vars.FoundVendors = map[string]map[mtgban.Condition][]SearchEntry{id: {"NM": {
+			{ScraperName: "Card Kingdom", Shorthand: "CK", Price: 5, Ratio: 62.5, Credit: 3.25, MarketCredit: 2.6},
+		}}}
+		vars.SearchQuery = "a card"
+		for _, mobile := range []bool{false, true} {
+			out := renderPage(t, "search.html", mobile, PageVars{
+				IsMobile:   mobile,
+				UserNav:    &NavElem{Short: "b"},
+				SearchVars: vars,
+				Metadata:   map[string]GenericCard{id: {Name: "A Card", SetCode: "TST"}},
+			})
+			got := cell.FindStringSubmatch(out)
+			if got == nil {
+				t.Errorf("cookie %q (mobile=%v): no buyer secondary cell", cookie, mobile)
+				continue
+			}
+			if got[1] != want {
+				t.Errorf("cookie %q (mobile=%v): the cell prints %q, want %q", cookie, mobile, got[1], want)
+			}
+		}
+	}
+}

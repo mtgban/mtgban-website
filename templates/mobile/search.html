@@ -442,7 +442,6 @@
     {{/* Before first paint: each card opens on its picture, not its buyers */}}
     <script>document.querySelectorAll('.m-results > .m-card').forEach(function(c){if(c.querySelector(':scope > [id^="sellers"]'))c.scrollLeft=c.clientWidth;});</script>
     <script type="text/javascript" src="/js/search-cards.js?hash={{.Hash}}" defer></script>
-    <script type="text/javascript" src="/js/buylist-extra.js?hash={{.Hash}}" defer></script>
 
     {{/* Filter overlay sheet */}}
     <div class="m-filter-overlay" id="m-filter-overlay" onclick="this.classList.remove('open'); document.getElementById('m-filter-sheet').classList.remove('open');"></div>

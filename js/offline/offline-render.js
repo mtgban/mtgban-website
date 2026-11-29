@@ -46,13 +46,13 @@
             '<span class="store-cell"><a class="store-name dim">' + escapeHtml(name) + '</a></span>' +
             '<span class="price-right has-buylist-extra">' +
             '<span class="price"><span class="cur">#</span><span class="amt">' + qty + '</span></span>' +
-            '<span class="buylist-extra" data-ratio="" data-credit="" data-marketcredit=""></span>' +
+            '<span class="buylist-extra"></span>' +
             '<span class="qty"></span>' +
             '</span>' +
             '</div>';
     }
 
-    // Visible secondary cell text, mirroring renderCell (js/buylist-extra.js).
+    // The secondary cell's text, as the result-buyers partial prints it.
     // Credit modes have no offline data so they render blank like empty online cells.
     function buylistExtraText(ctx, ratio, isNM) {
         var mode = ctx.buylistSecondary || '';
@@ -67,9 +67,7 @@
             '<span class="store-cell"><a class="store-name dim">' + escapeHtml(name) + '</a></span>' +
             '<span class="price-right has-buylist-extra">' +
             priceSpan(price) +
-            '<span class="buylist-extra"' +
-            ' data-ratio="' + ((ratio > 0 && isNM) ? ratio.toFixed(2) : '') + '"' +
-            ' data-credit="" data-marketcredit="">' + escapeHtml(extra || '') + '</span>' +
+            '<span class="buylist-extra">' + escapeHtml(extra || '') + '</span>' +
             '<span class="qty">' + ((isNM && qty > 0) ? '<span class="qty-label">max</span> ' + qty : '') + '</span>' +
             '</span>' +
             '</div>';
