@@ -193,7 +193,7 @@ func TestSearchShowsTCGListings(t *testing.T) {
 			FoundSellers: map[string]map[mtgban.Condition][]SearchEntry{cardID: {
 				"NM": {
 					{ScraperName: "TCGplayer", Shorthand: tcgListingsStore, Price: 7.5, NoQuantity: true, URL: "https://example.test",
-						Listings: "51/83", ListingsTitle: title, Secondary: 6, SecondaryTip: "Without shipping"},
+						Listings: "51/83", ListingsTitle: title, Secondary: 6, PriceTip: "Price with Shipping", SecondaryTip: "Price without Shipping"},
 					{ScraperName: "Other Store", Shorthand: "OS", Price: 8, Quantity: 3, URL: "https://example.test"},
 				},
 			}},
@@ -214,8 +214,11 @@ func TestSearchShowsTCGListings(t *testing.T) {
 		if strings.Count(page, `class="tcg-listings"`) != 1 {
 			t.Errorf("%s: counts on more than the TCGplayer row", name)
 		}
-		if strings.Count(page, `title="Without shipping"`) != 1 || !strings.Contains(page, "6.00") {
+		if strings.Count(page, `title="Price without Shipping"`) != 1 || !strings.Contains(page, "6.00") {
 			t.Errorf("%s: want the item price once on the TCGplayer row, rendered:\n%s", name, page)
+		}
+		if strings.Count(page, `title="Price with Shipping"`) != 1 {
+			t.Errorf("%s: want the delivered price labelled once on the TCGplayer row", name)
 		}
 	}
 }
