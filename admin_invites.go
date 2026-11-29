@@ -45,6 +45,7 @@ type inviteChoice struct {
 type InviteAdminRow struct {
 	userstate.Invite
 	URL            string
+	LogID          string
 	State          string
 	Features       []string
 	LastAccessEnds time.Time
@@ -98,7 +99,7 @@ func (s *site) adminInviteActions(w http.ResponseWriter, r *http.Request, store 
 			log.Println("invites: revoke:", err)
 			v.Set("msg", "Revoking failed: "+err.Error())
 		default:
-			adminLog("Invite %s… revoked by %s", codePrefix(code), minter)
+			adminLog("Invite #%s revoked by %s", inviteLogID(code), minter)
 			v.Set("msg", "Invite revoked")
 		}
 	}
@@ -166,7 +167,7 @@ func mintInvite(r *http.Request, store inviteAdminStore, minter string) string {
 		log.Println("invites: mint:", err)
 		return "Minting failed: " + err.Error()
 	}
-	adminLog("Invite %s… minted by %s: %s, %d uses", codePrefix(inv.Code), minter, inv.Tier, inv.MaxUses)
+	adminLog("Invite #%s minted by %s: %s, %d uses", inviteLogID(inv.Code), minter, inv.Tier, inv.MaxUses)
 	return "Invite minted; copy its link from the table"
 }
 
@@ -248,6 +249,7 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 		view.Rows = append(view.Rows, InviteAdminRow{
 			Invite:         inv,
 			URL:            absoluteURL(r, "/invite/"+inv.Code),
+			LogID:          inviteLogID(inv.Code),
 			State:          life.State(now, view.Tiers),
 			Features:       inviteFeatureLines(inv.Overrides),
 			LastAccessEnds: life.LastAccessEnds(),

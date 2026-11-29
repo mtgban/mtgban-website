@@ -219,12 +219,15 @@ helper, `clientAddress`, which applies `BAN_CLIENT_IP_HEADER` the way
 `apiLimitAddress` is rewritten on top of it.
 
 Only acceptances that spend a use (or re-issue) are rows. A refused POST
-on a code that exists is a line in the Admin log with the code's first
-three characters and the address, so a forwarded single-use link shows
+on a code that exists is a line in the Admin log with the invite's log
+id and the address, so a forwarded single-use link shows
 up. A POST on an unknown code is not logged, so a stranger cannot fill
 the staff channel. Mint and revoke go to `LogPages["Admin"]` as grant
-edits do, with the code's first three characters, never the full code
-or the note: that log reaches a Discord channel wider than the Admin ACL.
+edits do, with the log id, never the code or the note: that log reaches
+a Discord channel wider than the Admin ACL. The log id is six hex digits
+of the code's HMAC-SHA256 under `BAN_SECRET` (`invites.LogID`), shown in
+the table's Minted cell too. A slice of the code, or an unkeyed hash of
+it, would shrink what is left to guess: every code can be hashed offline.
 
 ### 5. The table shows every invite; revoking stops acceptances
 
