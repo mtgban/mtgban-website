@@ -284,7 +284,8 @@ func yugioh(co *matcher.CardObject) (Tier, bool) {
 }
 
 func pokemon(co *matcher.CardObject) (Tier, bool) {
-	if slices.Contains(organizedPlay, co.SetCode) {
+	// The datastore tags an event's promos wherever their set
+	if slices.Contains(organizedPlay, co.SetCode) || co.HasPromoType("organizedplay") {
 		return Tier{}, false
 	}
 	if co.IsPromo || co.Rarity == "promo" {

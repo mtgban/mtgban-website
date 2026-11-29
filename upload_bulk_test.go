@@ -136,6 +136,13 @@ func TestBulkOffersGames(t *testing.T) {
 			{"002-146_185033", ""},          // Dragonite, League & Championship
 			{"105-109_176625", ""},          // Fighting Energy, Professor Program
 			{"662992", ""},                  // No. 3 Trainer
+			// Refused wherever the set: Play! Pokemon's event stamps
+			{"045_583700", ""},                 // Paradise Resort, World Championships
+			{"004_85934", ""},                  // Grovyle, e-League winner
+			{"133_580334_reverseholofoil", ""}, // Ledian, prerelease staff
+			{"023_87374", ""},                  // Metang, Stadium Challenge
+			// A prerelease promo also comes in retail boxes
+			{"swsh068_224361_holofoil", "Bulk Promos"}, // Snorlax
 		},
 	} {
 		t.Run(string(game), func(t *testing.T) {
