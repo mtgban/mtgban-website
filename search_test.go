@@ -405,6 +405,14 @@ func TestSearchSellersCarryTCGItemLow(t *testing.T) {
 			if entry.Shorthand == tcgListingsStore && got != want {
 				t.Errorf("%s: TCGplayer item price %v, want %v", grade, got, want)
 			}
+			// Two prices on the row get a label each; one alone gets none.
+			wantPrice, wantSecondary := "", ""
+			if want > 0 {
+				wantPrice, wantSecondary = "Price with Shipping", "Price without Shipping"
+			}
+			if entry.Shorthand == tcgListingsStore && (entry.PriceTip != wantPrice || entry.SecondaryTip != wantSecondary) {
+				t.Errorf("%s: TCGplayer tips %q / %q", grade, entry.PriceTip, entry.SecondaryTip)
+			}
 			if entry.Shorthand != tcgListingsStore && got != 0 {
 				t.Errorf("%s: %s carries item price %v", grade, entry.Shorthand, got)
 			}

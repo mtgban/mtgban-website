@@ -181,10 +181,13 @@ func (e SearchEntry) AdjustTip() string {
 	return ""
 }
 
-// RetailTip is the retail price's one tooltip: its credit equivalent, the
-// adjustment, or both on two lines.
+// RetailTip is the retail price's one tooltip: what the price is, its
+// credit equivalent and the adjustment, a line each.
 func (e SearchEntry) RetailTip() string {
 	var lines []string
+	if e.PriceTip != "" {
+		lines = append(lines, e.PriceTip)
+	}
 	if e.Credit > 0 {
 		lines = append(lines, fmt.Sprintf("Equivalent price if paid with credit: $ %.2f", e.Credit))
 	}

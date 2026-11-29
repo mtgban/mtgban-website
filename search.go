@@ -96,6 +96,8 @@ type SearchEntry struct {
 	Secondary float64
 	// SecondaryTip says what Secondary is, where the row does not say it.
 	SecondaryTip string
+	// PriceTip says what Price is, where Secondary needs telling apart.
+	PriceTip string
 
 	ExtraValues map[string]float64
 
@@ -2479,7 +2481,8 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 					res.Listings, res.ListingsTitle = tcgListingsFor(cardID, conditions)
 					res.Secondary = tcgItemLowFor(itemLow[cardID], entry.InstanceID)
 					if res.Secondary > 0 {
-						res.SecondaryTip = "Without shipping"
+						res.PriceTip = "Price with Shipping"
+						res.SecondaryTip = "Price without Shipping"
 					}
 				}
 

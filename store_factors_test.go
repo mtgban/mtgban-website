@@ -158,10 +158,13 @@ func TestDiscountWithoutCredit(t *testing.T) {
 // TestDiscountScalesTheItemPrice keeps a TCGplayer row's item price under
 // the same discount as its delivered price.
 func TestDiscountScalesTheItemPrice(t *testing.T) {
-	e := SearchEntry{Shorthand: "TCGPlayer", Price: 10, Secondary: 8.5, SecondaryTip: "Without shipping"}
+	e := SearchEntry{Shorthand: "TCGPlayer", Price: 10, Secondary: 8.5, PriceTip: "Price with Shipping", SecondaryTip: "Price without Shipping"}
 	e.discount(10)
 	if e.Price != 9 || e.Secondary != 7.65 {
 		t.Errorf("got price %v, item price %v; want 9, 7.65", e.Price, e.Secondary)
+	}
+	if tip := e.RetailTip(); !strings.HasPrefix(tip, "Price with Shipping\n") {
+		t.Errorf("retail tip %q", tip)
 	}
 }
 
