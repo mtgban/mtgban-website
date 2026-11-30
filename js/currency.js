@@ -54,12 +54,34 @@
         return (Number(usd) * display.rate).toFixed(display.decimals);
     }
 
+    // niceStep rounds a tick spacing up to 1, 2 or 5 times a power of ten.
+    function niceStep(raw) {
+        var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        var f = raw / mag;
+        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag;
+    }
+
+    // axisTicks is a Chart.js afterBuildTicks: it moves a dollar axis's
+    // ticks to round amounts in the display currency, as many as Chart.js
+    // placed.
+    function axisTicks(axis) {
+        var r = display.rate;
+        if (r === 1 || !axis.ticks || axis.ticks.length < 2 || !(axis.max > axis.min)) return;
+        var min = axis.min * r, max = axis.max * r;
+        var step = niceStep((max - min) / (axis.ticks.length - 1));
+        var first = Math.ceil(min / step);
+        var ticks = [];
+        for (var i = first; i * step <= max + step * 1e-9; i++) ticks.push({value: i * step / r});
+        axis.ticks = ticks;
+    }
+
     root.BanCurrency = {
         code: function () { return display.code; },
         cur: function () { return display.symbol; },
         rate: function () { return display.rate; },
         amt: amt,
         money: function (usd) { return display.symbol + ' ' + amt(usd); },
+        axisTicks: axisTicks,
         resolve: resolve,
         units: UNITS
     };

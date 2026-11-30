@@ -198,7 +198,7 @@ function getChartOpts(xAxisLabels, gaps) {
                     label: function (ctx) {
                         var val = parseFloat(ctx.raw);
                         if (isNaN(val)) return null;
-                        return ctx.dataset.label + ': $' + val.toFixed(2);
+                        return ctx.dataset.label + ': ' + BanCurrency.money(val);
                     },
                 },
             },
@@ -254,9 +254,10 @@ function getChartOpts(xAxisLabels, gaps) {
                     padding: 8,
                     font: { size: 10 },
                     callback: function (value) {
-                        return '$' + value.toFixed(2);
+                        return BanCurrency.cur() + BanCurrency.amt(value);
                     },
                 },
+                afterBuildTicks: BanCurrency.axisTicks,
                 border: { display: false },
                 afterDataLimits: function (axis) {
                     axis.max *= 1.1;

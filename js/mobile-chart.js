@@ -301,7 +301,7 @@
                             label: function(ctx) {
                                 var val = parseFloat(ctx.raw);
                                 if (isNaN(val)) return null;
-                                return ctx.dataset.label + ': $' + val.toFixed(2);
+                                return ctx.dataset.label + ': ' + BanCurrency.money(val);
                             },
                         },
                     },
@@ -340,8 +340,9 @@
                             color: textColor,
                             padding: 6,
                             font: { size: 9 },
-                            callback: function(v) { return '$' + v.toFixed(2); },
+                            callback: function(v) { return BanCurrency.cur() + BanCurrency.amt(v); },
                         },
+                        afterBuildTicks: BanCurrency.axisTicks,
                         border: { display: false },
                         afterDataLimits: function(axis) { axis.max *= 1.1; },
                     },

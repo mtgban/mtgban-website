@@ -109,13 +109,13 @@
         var html = '';
         if (p.sellPrice != null) {
             html += mobile
-                ? '<span class="m-fav-price sell">Sellers' + (p.sellVendor ? ' (' + escapeHtml(p.sellVendor) + ')' : '') + ': $ ' + Number(p.sellPrice).toFixed(2) + '</span>'
-                : '<span class="landing-item-price-label sell">Sellers' + (p.sellVendor ? ' (' + escapeHtml(p.sellVendor) + ')' : '') + '</span><span class="landing-item-price-value sell">$ ' + Number(p.sellPrice).toFixed(2) + '</span>';
+                ? '<span class="m-fav-price sell">Sellers' + (p.sellVendor ? ' (' + escapeHtml(p.sellVendor) + ')' : '') + ': ' + BanCurrency.money(p.sellPrice) + '</span>'
+                : '<span class="landing-item-price-label sell">Sellers' + (p.sellVendor ? ' (' + escapeHtml(p.sellVendor) + ')' : '') + '</span><span class="landing-item-price-value sell">' + BanCurrency.money(p.sellPrice) + '</span>';
         }
         if (p.buyPrice != null) {
             html += mobile
-                ? '<span class="m-fav-price buy">Buyers' + (p.buyVendor ? ' (' + escapeHtml(p.buyVendor) + ')' : '') + ': $ ' + Number(p.buyPrice).toFixed(2) + '</span>'
-                : '<span class="landing-item-price-label buy">Buyers' + (p.buyVendor ? ' (' + escapeHtml(p.buyVendor) + ')' : '') + '</span><span class="landing-item-price-value buy">$ ' + Number(p.buyPrice).toFixed(2) + '</span>';
+                ? '<span class="m-fav-price buy">Buyers' + (p.buyVendor ? ' (' + escapeHtml(p.buyVendor) + ')' : '') + ': ' + BanCurrency.money(p.buyPrice) + '</span>'
+                : '<span class="landing-item-price-label buy">Buyers' + (p.buyVendor ? ' (' + escapeHtml(p.buyVendor) + ')' : '') + '</span><span class="landing-item-price-value buy">' + BanCurrency.money(p.buyPrice) + '</span>';
         }
         return html;
     }

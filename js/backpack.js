@@ -1586,7 +1586,7 @@
         if (!p[e.id]) return null;
         var got = priceOf(e, by, p);
         if (!got) return text("div", "backpack-row-price none", "No NM price");
-        return text("div", "backpack-row-price", "NM $ " + got.v.toFixed(2) + (got.store ? " · " + got.store : ""));
+        return text("div", "backpack-row-price", "NM " + BanCurrency.money(got.v) + (got.store ? " · " + got.store : ""));
     }
 
     // The field askPaid has open, and whether the list was due a redraw

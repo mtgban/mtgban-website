@@ -196,10 +196,10 @@
                 html += '</div>';
                 html += '<div class="m-fav-item-prices">';
                 if (f.sellPrice !== null && f.sellPrice !== undefined) {
-                    html += '<span class="m-fav-price sell">Sellers' + (f.sellVendor ? ' (' + escapeHtml(f.sellVendor) + ')' : '') + ': $ ' + f.sellPrice.toFixed(2) + '</span>';
+                    html += '<span class="m-fav-price sell">Sellers' + (f.sellVendor ? ' (' + escapeHtml(f.sellVendor) + ')' : '') + ': ' + BanCurrency.money(f.sellPrice) + '</span>';
                 }
                 if (f.buyPrice !== null && f.buyPrice !== undefined) {
-                    html += '<span class="m-fav-price buy">Buyers' + (f.buyVendor ? ' (' + escapeHtml(f.buyVendor) + ')' : '') + ': $ ' + f.buyPrice.toFixed(2) + '</span>';
+                    html += '<span class="m-fav-price buy">Buyers' + (f.buyVendor ? ' (' + escapeHtml(f.buyVendor) + ')' : '') + ': ' + BanCurrency.money(f.buyPrice) + '</span>';
                 }
                 html += '</div>';
                 html += '</div>';
@@ -261,11 +261,11 @@
                     html += '<div class="landing-item-prices">';
                     if (hasSell) {
                         html += '<span class="landing-item-price-label sell">Sellers' + (f.sellVendor ? ' (' + escapeHtml(f.sellVendor) + ')' : '') + '</span>';
-                        html += '<span class="landing-item-price-value sell">$ ' + f.sellPrice.toFixed(2) + '</span>';
+                        html += '<span class="landing-item-price-value sell">' + BanCurrency.money(f.sellPrice) + '</span>';
                     }
                     if (hasBuy) {
                         html += '<span class="landing-item-price-label buy">Buyers' + (f.buyVendor ? ' (' + escapeHtml(f.buyVendor) + ')' : '') + '</span>';
-                        html += '<span class="landing-item-price-value buy">$ ' + f.buyPrice.toFixed(2) + '</span>';
+                        html += '<span class="landing-item-price-value buy">' + BanCurrency.money(f.buyPrice) + '</span>';
                     }
                     html += '</div>';
                 }

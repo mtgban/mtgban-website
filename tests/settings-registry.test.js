@@ -69,7 +69,9 @@ const COOKIE_INDIRECT = {
     'js/cookies.js': () => [],
     'js/settings.js': () => {
         const block = read('js/settings.js').match(/const BINDINGS = \{([\s\S]*?)\r?\n {4}\};/);
-        const out = quoted(block ? block[1] : '').filter((s) => /^[A-Z]/.test(s));
+        // The defaults blocks hold values, not cookie names.
+        const names = (block ? block[1] : '').replace(/\n {8}(pill|misc)Defaults: \{[\s\S]*?\n {8}\},/g, '');
+        const out = quoted(names).filter((s) => /^[A-Z]/.test(s));
         for (const p of walk('templates/settings', '.html')) {
             const html = read(p);
             for (const m of html.matchAll(/data-cookie="([^"]+)"/g)) out.push(m[1]);
@@ -136,7 +138,7 @@ const cookies = collect(SOURCES, [COOKIE_CALL, COOKIE_ASSIGN], COOKIE_INDIRECT, 
 const locals = collect(SOURCES, [LOCAL_WRITE], LOCAL_INDIRECT, null);
 
 test('the registry reads as the tests expect', () => {
-    expect(entries.length).toBe(116);
+    expect(entries.length).toBe(118);
     expect(notSettings.size).toBe(11);
 });
 
