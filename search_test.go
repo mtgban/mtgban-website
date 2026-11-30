@@ -1527,6 +1527,12 @@ func TestPoolEqualsFilters(t *testing.T) {
 		{"s:CMR in:(sm:any dragon)", "sm:any dragon s:CMR"},
 		{"in:(s:CMR) in:(r:rare)", "s:CMR r:rare"},
 		{"sm:any dragon in:CMR", "sm:any dragon s:CMR"},
+		// What a product can hold minus what it always holds is variable:.
+		{`contents:"` + product + `" -in:(decklist:"` + product + `")`, `variable:"` + product + `"`},
+		// Store and price terms in a subquery do not shape membership.
+		{"r:mythic in:(s:CMR store:CK price>1000)", "r:mythic in:(s:CMR)"},
+		// A negated empty pool excludes nothing.
+		{"r:mythic s:CMR -in:(s:CMR cn:99999)", "r:mythic s:CMR"},
 	}
 	for _, tt := range tests {
 		pooled := mustPoolSearch(t, tt.pooled)
@@ -1534,19 +1540,6 @@ func TestPoolEqualsFilters(t *testing.T) {
 		if !slices.Equal(pooled, plain) {
 			t.Errorf("%q gave %d keys, %q gave %d", tt.pooled, len(pooled), tt.plain, len(plain))
 		}
-	}
-}
-
-// Everything a product can hold minus what it always holds is its
-// variable part, which variable: already names.
-func TestPoolNegatedEqualsVariable(t *testing.T) {
-	skipWithoutDatastore(t)
-	product := aProductWithBothParts(t)
-
-	negated := mustPoolSearch(t, `contents:"`+product+`" -in:(decklist:"`+product+`")`)
-	variable := mustPoolSearch(t, `variable:"`+product+`"`)
-	if !slices.Equal(negated, variable) {
-		t.Errorf("negated pool gave %d keys, variable: gave %d", len(negated), len(variable))
 	}
 }
 
@@ -1670,33 +1663,13 @@ func TestPoolInheritsMixed(t *testing.T) {
 }
 
 // A positive pool holding nothing answers nothing, as a name no card
-// carries does; a negated empty pool excludes nothing.
+// carries does.
 func TestPoolEmpty(t *testing.T) {
 	skipWithoutDatastore(t)
 
 	_, err := poolSearch(t, "r:mythic in:(s:CMR cn:99999)", "", false)
 	if !errors.Is(err, errEmptyPool) {
 		t.Errorf("empty pool: %v, want errEmptyPool", err)
-	}
-
-	negated, err := poolSearch(t, "r:mythic s:CMR -in:(s:CMR cn:99999)", "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain := mustPoolSearch(t, "r:mythic s:CMR")
-	if !slices.Equal(negated, plain) {
-		t.Errorf("negated empty pool changed the result: %d vs %d", len(negated), len(plain))
-	}
-}
-
-// Store and price terms in a subquery do not shape membership.
-func TestPoolIgnoresStoreTerms(t *testing.T) {
-	skipWithoutDatastore(t)
-
-	with := mustPoolSearch(t, "r:mythic in:(s:CMR store:CK price>1000)")
-	without := mustPoolSearch(t, "r:mythic in:(s:CMR)")
-	if !slices.Equal(with, without) {
-		t.Errorf("store terms changed membership: %d vs %d", len(with), len(without))
 	}
 }
 
