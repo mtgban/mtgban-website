@@ -911,7 +911,9 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	// Point the consumer at the very page it is unfurling: a fixed /search?q=
 	// names a different url than og:url on /sealed, or under any parameter
 	// the reader arrived with.
-	pageVars.Embed.OEmbedURL = absoluteURL(r, "/search/oembed?format=json&url="+url.QueryEscape(pageVars.Embed.PageURL))
+	if s.unfurls(r.URL.Path) {
+		pageVars.Embed.OEmbedURL = absoluteURL(r, "/search/oembed?format=json&url="+url.QueryEscape(pageVars.Embed.PageURL))
+	}
 	pageVars.CondKeys = AllConditions
 	pageVars.ShowUpsell = !miscSearchOpts.has("noUpsell")
 
@@ -1119,6 +1121,17 @@ func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d c
 	return metadata, printings
 }
 
+// unfurls reports whether a link to path gets a preview. An unfurl is shown
+// to readers with no signature, so only a page Search draws for them has
+// one: Search's own, that this site shows and the ACL opens to everyone.
+// Any other page is not previewed, so a link to one says no more than the
+// page would.
+func (s *site) unfurls(path string) bool {
+	nav, found := ExtraNavs["Search"].pageAt(path)
+	_, open := ACL()["Any"]["Search"]
+	return found && !nav.hiddenOn(s) && open
+}
+
 // SearchOEmbed answers an oEmbed consumer unfurling a search page with the
 // preview of that page's search, in json.
 func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
@@ -1146,13 +1159,7 @@ func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// An unfurl is shown to readers with no signature, so it previews only
-	// a page this handler draws for them: Search's own, that this site shows
-	// and the ACL opens to everyone. Any other page is not previewed, so a
-	// link to one says no more than the page would.
-	nav, found := ExtraNavs["Search"].pageAt(u.Path)
-	_, open := ACL()["Any"]["Search"]
-	if !found || nav.hiddenOn(s) || !open {
+	if !s.unfurls(u.Path) {
 		observe(r, "search.oembed", "not_found")
 		oembedError(w, http.StatusNotFound)
 		return

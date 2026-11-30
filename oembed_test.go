@@ -76,6 +76,33 @@ func TestOEmbedPreviewsOnlyPagesOpenToEveryone(t *testing.T) {
 	probe("the search page behind a login", gated, "/search?q=Counterspell", http.StatusNotFound)
 }
 
+// A page the ACL keeps behind a login names no oEmbed endpoint, since the
+// endpoint would not preview it for the unsigned reader an unfurl is for.
+func TestSearchPageNamesOEmbedOnlyWhenOpen(t *testing.T) {
+	skipWithoutDatastore(t)
+	withSigMode(t, true, false)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		defer delete(LogPages, "Search")
+	}
+
+	probe := func(name, acl string, want bool) {
+		t.Helper()
+		withACL(t, acl)
+		w := httptest.NewRecorder()
+		testSite.Search(w, httptest.NewRequest(http.MethodGet, "/search?q=Counterspell", nil))
+		got := strings.Contains(w.Body.String(), "application/json+oembed")
+		if got != want {
+			t.Errorf("%s: oEmbed link printed = %v, want %v", name, got, want)
+		}
+	}
+	probe("open to everyone", `{"Any": {"Search": {}}}`, true)
+	probe("behind a login", `{"Legacy": {"Search": {}}}`, false)
+}
+
 // The endpoint is declared as application/json+oembed, so every answer it
 // gives has to be one, errors included: a consumer asking for json cannot
 // read an html page.
