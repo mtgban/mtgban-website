@@ -20,6 +20,8 @@
     <meta name="theme-color">
 
     <script type="text/javascript" src="/js/cookies.js?hash={{.Hash}}"></script>
+    {{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
+    <script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
     <script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>
     <script type="text/javascript" src="/js/metrics.js?hash={{.Hash}}" defer></script>
     {{if not .NoBackpack}}

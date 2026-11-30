@@ -8,7 +8,7 @@ function routePath() {
 }
 
 function cookiePath(cname, owner) {
-    if (cname.startsWith('Search') || cname.startsWith('MobileSearch') || cname.startsWith('UploadCustom')) {
+    if (cname.startsWith('Search') || cname.startsWith('MobileSearch') || cname.startsWith('UploadCustom') || cname.startsWith('Display')) {
         return '/';
     }
     return owner || routePath();

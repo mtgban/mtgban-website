@@ -17,6 +17,7 @@ import (
 	"github.com/mtgban/go-mtgban/tcgplayer"
 	"github.com/mtgban/mtgban-website/internal/alerts"
 	"github.com/mtgban/mtgban-website/internal/bulkrates"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/dsreload"
 	"github.com/mtgban/mtgban-website/internal/offline"
 	"github.com/mtgban/mtgban-website/internal/offlineapi"
@@ -34,7 +35,10 @@ type site struct {
 	// publish; prices() serves emptyPrices until then. scrapersMu
 	// serializes its writers, so concurrent publishes do not lose each
 	// other's changes during the read-build-publish cycle.
-	pricesPtr  atomic.Pointer[prices]
+	pricesPtr atomic.Pointer[prices]
+	// rates are the display currency rates, nil until the first good fetch;
+	// every reader sees dollars until then.
+	rates      atomic.Pointer[currency.Rates]
 	scrapersMu sync.Mutex
 	palette    *palette.Service
 	offline    *offlineapi.Service

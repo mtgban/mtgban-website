@@ -34,6 +34,7 @@ var SHELL_URLS = [
     '/js/command-palette.js?hash=' + BUILD,
     '/js/palette-loader.js?hash=' + BUILD,
     '/js/cookies.js?hash=' + BUILD,
+    '/js/currency.js?hash=' + BUILD,
     '/js/editions-picker.js?hash=' + BUILD,
     '/js/store-factors.js?hash=' + BUILD,
     '/js/custom-rules.js?hash=' + BUILD,

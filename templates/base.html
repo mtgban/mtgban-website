@@ -32,6 +32,8 @@
     <meta name="theme-color">
 
     <script type="text/javascript" src="/js/cookies.js?hash={{.Hash}}"></script>
+    {{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
+    <script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
     <!-- Before content: search's modal decorates links with sameSiteURL as it loads. -->
     <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
     <script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>

@@ -35,6 +35,7 @@ const (
 	jobMetricsFold     = "Metrics fold"
 	jobMetricsStock    = "Stored state counts"
 	jobEventsRollUp    = "Events roll-up"
+	jobCurrencyRates   = "Currency rates"
 )
 
 // backgroundJobs records every run of the jobs above.
@@ -162,6 +163,10 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// the retry for a boot-time load that failed: a fetch that never
 	// succeeded leaves the index empty and every chart without its markers.
 	addJob("15 */6 * * *", jobCheckpoints, refreshCheckpoints)
+
+	// The rates feed publishes once a day; a failed fetch keeps the last
+	// good rates until the next run.
+	addJob("5 */6 * * *", jobCurrencyRates, s.refreshRates)
 
 	// Expired upload shares are already misses; this reclaims their rows.
 	if UserStateDB != nil {

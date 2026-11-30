@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
 )
@@ -377,6 +378,12 @@ type PageVars struct {
 	// also serves at other URLs when a navigation fails.
 	OfflineShell bool
 
+	// Currency is the reader's display currency, which every price on the
+	// page is printed in; CurrencyClient is the rates js/currency.js reads,
+	// nil (a null BAN_CURRENCY, so dollars) before the first fetch.
+	Currency       currency.Display
+	CurrencyClient *currencyClient
+
 	// HasVelocity says sales are loaded, so there is something to sort or rank by.
 	HasVelocity bool
 
@@ -546,6 +553,10 @@ func genPageNav(s *site, r *http.Request, activeTab, sig string) PageVars {
 
 		MetricsVars: MetricsVars{MetricsOn: FeatureCounter != nil, MetricsBuild: metricsBuild()},
 	}
+	if r != nil {
+		pageVars.Currency = s.displayCurrency(r)
+	}
+	pageVars.CurrencyClient = s.currencyClientVars()
 	// An error page borrows another page's path, so it reports no load.
 	if r != nil && activeTab != "Error" {
 		pageVars.MetricsPage = pageLabel(r.URL.Path, r.FormValue("page"))
