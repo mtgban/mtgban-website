@@ -2627,110 +2627,60 @@ func scopedCard(t *testing.T) (uuid, name, scope string) {
 	return "", "", ""
 }
 
-// The point of the change: the pinned bar searches on its own, with the box
-// above it empty. Before this the page went to the landing panes and the
-// filter sat there doing nothing.
+// The pinned bar searches on its own with the main box empty, on /search
+// and /sealed alike, and a search that finds nothing says so rather than
+// showing the landing page. A bar that filters nothing keeps the landing,
+// /sets keeps its editions tree, and the SearchScope cookies older builds
+// wrote pin nothing.
 func TestScopeAloneRunsTheSearch(t *testing.T) {
 	uuid, name, scope := scopedCard(t)
-
-	out := searchWithStock(t, uuid, "/search?q=&scope="+url.QueryEscape(scope))
-
-	if strings.Contains(out, landingMarker) {
-		t.Fatalf("a pinned %q with no query fell back to the landing page", scope)
+	sealed, sealedName, sealedScope := "", "", ""
+	if ids := backend().GetSealedUUIDs(); len(ids) > 0 {
+		co, err := backend().GetUUID(ids[0])
+		if err == nil {
+			sealed, sealedName, sealedScope = ids[0], co.Name, "s:"+co.SetCode
+		}
 	}
-	if !strings.Contains(out, name) {
-		t.Errorf("the scoped search did not turn up %q, which its own set holds", name)
-	}
-}
-
-// The sealed tab is a search too, and its empty state is a product browser
-// rather than a placeholder - so the pinned bar has to get past that one as
-// well.
-func TestScopeAloneRunsTheSealedSearch(t *testing.T) {
-	if len(backend().GetSealedUUIDs()) == 0 {
-		t.Skip("this datastore carries no sealed product")
-	}
-	sealed := backend().GetSealedUUIDs()[0]
-	co, err := backend().GetUUID(sealed)
-	if err != nil {
-		t.Skip("the sealed product does not resolve")
-	}
-
-	out := searchWithStock(t, sealed, "/sealed?scope="+url.QueryEscape("s:"+co.SetCode))
-
-	if strings.Contains(out, sealedMarker) {
-		t.Fatal("a pinned set with no query fell back to the product browser on /sealed")
-	}
-	if !strings.Contains(out, co.Name) {
-		t.Errorf("the scoped sealed search did not turn up %q", co.Name)
-	}
-}
-
-// The bar lives in the url alone, but browsers still carry the SearchScope
-// and SearchScopeOpen cookies older builds wrote, good for ten years. A page
-// opened with nothing in its url comes up with nothing pinned regardless:
-// an empty bar, and the row put away.
-func TestScopeIgnoresLeftoverCookies(t *testing.T) {
-	uuid, _, scope := scopedCard(t)
 	leftovers := []*http.Cookie{
 		{Name: "SearchScope", Value: scope},
 		{Name: "SearchScopeOpen", Value: "1"},
 	}
+	emptyBar := `name="scope" value=""`
 
-	for _, page := range []string{"/search", "/sealed"} {
-		out := searchWithStock(t, uuid, page, leftovers...)
-		// Looked for rather than ruled out, so a page that failed to render
-		// cannot pass for one with nothing pinned.
-		if !strings.Contains(out, `name="scope" value=""`) {
-			t.Errorf("%s did not come up with an empty pinned bar", page)
-		}
-		if strings.Contains(out, " has-scope") {
-			t.Errorf("%s opened the pinned row from a cookie", page)
-		}
+	tests := []struct {
+		target  string
+		stocked string
+		cookies []*http.Cookie
+		want    []string
+		not     []string
+	}{
+		{"/search?q=&scope=" + url.QueryEscape(scope), uuid, nil, []string{name}, []string{landingMarker}},
+		{"/sealed?scope=" + url.QueryEscape(sealedScope), sealed, nil, []string{sealedName}, []string{sealedMarker}},
+		// Stocked with a card the scope does not name, so every result goes.
+		{"/search?q=&scope=" + url.QueryEscape(scope+" is:etched cn:99999"), uuid, nil, []string{NoResultsMessage}, []string{landingMarker}},
+		{"/search?q=&scope=" + url.QueryEscape("just some words"), uuid, nil, []string{landingMarker}, nil},
+		{"/search?q=&scope=", uuid, nil, []string{landingMarker}, nil},
+		{"/sets?scope=" + url.QueryEscape(scope), uuid, nil, []string{setsMarker}, nil},
+		{"/search", uuid, leftovers, []string{emptyBar}, []string{" has-scope"}},
+		{"/sealed", uuid, leftovers, []string{emptyBar}, []string{" has-scope"}},
 	}
-}
-
-// A bar holding something the parser makes no filter of is not a search: it
-// would seed nothing and answer nothing, and the landing page says that
-// better than an empty result does. Same for a bar holding nothing at all.
-func TestScopeThatFiltersNothingKeepsTheLanding(t *testing.T) {
-	uuid, _, _ := scopedCard(t)
-
-	for _, scope := range []string{"just some words", ""} {
-		out := searchWithStock(t, uuid, "/search?q=&scope="+url.QueryEscape(scope))
-		if !strings.Contains(out, landingMarker) {
-			t.Errorf("scope=%q searched on nothing instead of showing the landing page", scope)
-		}
-	}
-}
-
-// The editions tree is the page /sets is for, not a placeholder waiting on a
-// query, so a pinned filter does not replace it with a card list.
-func TestScopeAloneLeavesTheEditionsTree(t *testing.T) {
-	uuid, _, scope := scopedCard(t)
-
-	out := searchWithStock(t, uuid, "/sets?scope="+url.QueryEscape(scope))
-
-	if !strings.Contains(out, setsMarker) {
-		t.Error("a pinned filter took /sets off its own editions tree")
-	}
-}
-
-// A search that ran and found nothing is still a search: it owes the reader
-// the reason and the way out, which live on the results page, not the
-// landing page the request no longer qualifies for.
-func TestScopeAloneThatFindsNothingSaysSo(t *testing.T) {
-	uuid, _, scope := scopedCard(t)
-
-	// Scoped to a set, but stocked with a card from wherever: every result
-	// the scope names is dropped for carrying no listing.
-	out := searchWithStock(t, uuid, "/search?q=&scope="+url.QueryEscape(scope+" is:etched cn:99999"))
-
-	if strings.Contains(out, landingMarker) {
-		t.Fatal("an empty-handed scope search showed the landing page instead of saying so")
-	}
-	if !strings.Contains(out, NoResultsMessage) && !strings.Contains(out, NoCardsMessage) {
-		t.Error("the page came back without telling the reader nothing was found")
+	for _, tt := range tests {
+		t.Run(tt.target, func(t *testing.T) {
+			if tt.stocked == "" {
+				t.Skip("this datastore carries no sealed product")
+			}
+			out := searchWithStock(t, tt.stocked, tt.target, tt.cookies...)
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("the page lacks %q", want)
+				}
+			}
+			for _, not := range tt.not {
+				if strings.Contains(out, not) {
+					t.Errorf("the page shows %q", not)
+				}
+			}
+		})
 	}
 }
 
