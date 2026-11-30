@@ -797,6 +797,7 @@ func main() {
 	// panics does not end the loop.
 	s.offline.StartRefresher(func(_ string, fn func()) func() { return tracked(jobOffline, fn) })
 
+	go tracked(jobCurrencyRates, s.refreshRates)()
 	if !DevMode {
 		s.startCrons()
 	}
