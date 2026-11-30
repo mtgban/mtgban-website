@@ -449,9 +449,8 @@ func TestSetNumberShorthand(t *testing.T) {
 		}
 	})
 
-	// NEO carries no 30a. The shorthand used to drop the letter and hand
-	// back #30; answering nothing says what is true, and the plain number
-	// is still one keystroke away.
+	// NEO carries no 30a: the shorthand answers nothing rather than #30,
+	// and the plain number is one keystroke away.
 	t.Run("a suffix the set does not carry reaches nothing", func(t *testing.T) {
 		config := parseSearchOptionsNG(backend(), currentPrices(), "neo 30a", nil, nil, nil)
 		checkValues(t, findFilter(config, "number_strict"), "number_strict", "30a")
@@ -713,11 +712,9 @@ func gameDatastore(t *testing.T, game matcher.Game) *datastore {
 // number rather than trimming it (One Piece's ST01-001 becomes ST01-1), and
 // neither is a number the catalog writes.
 //
-// Only the printings this change tightens are checked, because they are the
-// only ones it answers for - Palworld's shorthand, for one, already reaches
-// nothing on master. And it runs the real queries rather than reasoning about
-// the predicate, because a check written against the predicate passed while
-// the search was broken.
+// Only the printings the shorthand tightens are checked. It runs the real
+// queries, since a check of the predicate alone can pass while the search
+// reaches nothing.
 func TestShorthandTighteningReachesItsPrintingInEveryGame(t *testing.T) {
 	t.Parallel()
 	for game := range gameDatastores {
@@ -764,8 +761,8 @@ func TestShorthandTighteningReachesItsPrintingInEveryGame(t *testing.T) {
 }
 
 // A lettered cn: number names a printing, in every game: it reaches the card
-// numbered that way and nothing numbered otherwise. Flesh and Blood's
-// cn:HNT222 used to be reduced to 222 and reach every set's card 222.
+// numbered that way and nothing numbered otherwise: Flesh and Blood's
+// cn:HNT222 reaches HNT222, not every set's card 222.
 func TestLetteredNumberReachesItsPrintingInEveryGame(t *testing.T) {
 	t.Parallel()
 	for game := range gameDatastores {
@@ -1062,9 +1059,8 @@ func TestCollectorNumberPlainForm(t *testing.T) {
 }
 
 // TestCollectorNumberStrictIsVerbatim pins the strict query to the number as
-// the catalog writes it. It used to have its padding trimmed like a loose
-// one, so "cns:021" asked for 21 and reached no card of the 8,531 Pokemon
-// numbers written with the padding their face carries.
+// the catalog writes it, padding included: "cns:021" asks for 021, the way
+// Pokemon writes the numbers its cards print.
 func TestCollectorNumberStrictIsVerbatim(t *testing.T) {
 	for _, tt := range []struct {
 		desc, query, number string
@@ -1383,11 +1379,9 @@ func checkNumberedNamesStayNames(t *testing.T, ds *datastore) {
 	}
 }
 
-// TestPatternKeepsItsBrackets pins the brackets to the pattern. They used to
-// be trimmed off the sides of a name pattern along with the quotes, which
-// reads a pair as a wrapper: a matched pair is no wrapper, since "(635)"
-// already matches what "635" matches, and half a pair is a pattern that
-// cannot compile and so answers for no card at all.
+// TestPatternKeepsItsBrackets pins the brackets to the pattern, where the
+// quotes around it are trimmed: a matched pair is no wrapper, since "(635)"
+// matches what "635" matches, and half a pair cannot compile.
 func TestPatternKeepsItsBrackets(t *testing.T) {
 	for _, tt := range []struct {
 		query, filter, want string
@@ -1932,9 +1926,7 @@ func TestIndexOutsidePools(t *testing.T) {
 }
 
 // TestRegexpFilterCompiledWithQuery pins the pattern to the filter it was
-// parsed into. The pattern used to be compiled inside the comparison, so a
-// query naming one paid a compile for every card it was compared against -
-// once per query now, and 155,651 times before on Magic.
+// parsed into, compiled once per query rather than per card compared.
 func TestRegexpFilterCompiledWithQuery(t *testing.T) {
 	for _, tt := range []struct {
 		query, filter string
@@ -2000,7 +1992,7 @@ func TestDefaultSearchModePerGame(t *testing.T) {
 		{"an explicit mode wins on magic", DefaultGame, "bolt sm:exact", "exact"},
 		{"an explicit mode wins elsewhere", "lorcana", "mickey sm:exact", "exact"},
 		{"an explicit prefix wins elsewhere", "lorcana", "mickey sm:prefix", "prefix"},
-		// Asking for the mode that is now the default is not a mistake.
+		// Asking for the default mode by name is not a mistake.
 		{"asking for the default explicitly", "lorcana", "mickey sm:any", "any"},
 
 		// An empty query with only a filter still seeds from the set index;
