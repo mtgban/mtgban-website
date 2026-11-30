@@ -933,7 +933,7 @@ func TestScopeGoIsDrawnOnlyWithTheBar(t *testing.T) {
 	}
 }
 
-// The shortcuts under the bar are finishes, which is what the label says now.
+// The shortcuts under the bar are finishes, and are labelled so.
 func TestScopeChipsAreLabelledForWhatTheyAre(t *testing.T) {
 	out := renderPage(t, "search.html", false, PageVars{
 		UserNav: &NavElem{Short: "b"},
@@ -1296,7 +1296,7 @@ func TestBuylistPriceThatLooksOffIsNotBest(t *testing.T) {
 	}
 }
 
-// An adjusted retail price keeps one tooltip, now two lines, and is marked.
+// An adjusted retail price carries one two-line tooltip and is marked.
 func TestAdjustedRetailPriceTooltip(t *testing.T) {
 	var none []mtgban.Seller
 	withPrices(t, none, currentPrices().vendors)
@@ -1440,12 +1440,9 @@ func TestBuylistSecondaryPrinted(t *testing.T) {
 	}
 }
 
-// A PriceUnitCount vendor's row - the shape searchVendors now builds - must
-// render the quantity where the price would otherwise go, on both the
-// desktop and mobile search pages. This is a render-level check rather than
-// a unit test on searchVendors's output, because the two templates decide
-// what to show independently, and it is exactly that decision that read the
-// field wrong before it was even being set.
+// quantityPriorityPage is a PriceUnitCount vendor's row as searchVendors
+// builds it. Both templates print the quantity where the price would go,
+// each deciding that on its own, so the check renders both.
 func quantityPriorityPage(mobile bool) PageVars {
 	const id = "card"
 	return PageVars{

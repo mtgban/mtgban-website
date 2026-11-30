@@ -126,8 +126,8 @@ func withSigMode(t *testing.T, devMode, sigCheck bool) {
 
 // A variant-qualified name (e.g. "(Borderless)") skips the plain-name search
 // index and falls back to attemptMatch, which must still surface every finish
-// of the matched printing. Regression guard: the foil used to be dropped
-// because the variant already in the name clobbered the "Foil" match hint.
+// of the matched printing, foil included, though the variant in the name
+// sits where the "Foil" match hint would.
 func TestAttemptMatchVariantIncludesFoil(t *testing.T) {
 	skipWithoutDatastore(t)
 
@@ -252,10 +252,9 @@ func BenchmarkSearchOnlyBuylist(b *testing.B) {
 	}
 }
 
-// The serra bug (#266): "Serra" is an exact (Vanguard) card name, so
-// "s:leb serra" used to stop at the exact match, filter it out, and find
-// nothing. When filters reject every exact match the search widens to the
-// prefix pool; a bare exact query keeps its exact-match priority.
+// When filters reject every exact match the search widens to the prefix
+// pool: "Serra" is an exact (Vanguard) name, and "s:leb serra" still finds
+// LEB's Serra cards. A bare exact query keeps its exact-match priority.
 func TestSearchExactNameWidensWhenFiltered(t *testing.T) {
 	if _, err := backend().GetSet("LEB"); err != nil {
 		t.Skip("datastore not loaded")
@@ -1814,7 +1813,7 @@ func TestGenQueryQuotesFilterLikeNames(t *testing.T) {
 	}
 }
 
-// #467: the show-all link and the bare-name suggestion keep the quotes a
+// The show-all link and the bare-name suggestion keep the quotes a
 // filter-looking name needs.
 func TestShowAllAndSuggestionsQuoteFilterLikeName(t *testing.T) {
 	skipWithoutDatastore(t)
@@ -2459,12 +2458,9 @@ func TestSearchScopeRendersInSuggestions(t *testing.T) {
 	}
 }
 
-// TestSearchScopeSurvivesReaderOptions is the shape that made the bar lie
-// while the merge still picked winners. hidePromos and hidePrelPack put
-// is: filters of their own into the main query, those were read as
-// something the reader had typed, and a pinned finish was dropped on the
-// settings of readers who never asked for any of this. Nothing is dropped
-// now, and this stands to say so.
+// TestSearchScopeSurvivesReaderOptions: hidePromos and hidePrelPack add is:
+// filters of their own to the main query, which are not something the
+// reader typed, so a pinned finish stays beside them.
 func TestSearchScopeSurvivesReaderOptions(t *testing.T) {
 	skipWithoutDatastore(t)
 
@@ -2684,10 +2680,9 @@ func TestScopeAloneRunsTheSearch(t *testing.T) {
 	}
 }
 
-// The parser is handed an empty query by both bars now - the search page when
-// the pinned bar is doing the searching, and the export links the results page
-// builds, which carry the query in the path and so name /search/export/retail/.csv
-// when there is none. It indexed the last byte before checking there was one.
+// The parser is handed an empty query by the search page when the pinned bar
+// searches alone, and by the export links, which carry the query in the path
+// and so name /search/export/retail/.csv when there is none.
 func TestParseEmptyQueryIsNotACrash(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -2758,9 +2753,8 @@ func sealedSearch(t *testing.T, query string) []string {
 }
 
 // The sealed tab answers with products or with nothing. A card matched by name
-// is no answer to "which product is this": the search used to fall through to
-// the card matcher when no product carried the name, so /sealed?q=the+last+ronin
-// showed the Magic card called The Last Ronin.
+// is no answer to "which product is this", so /sealed?q=the+last+ronin finds
+// no product rather than the Magic card called The Last Ronin.
 func TestSealedTabNeverAnswersWithACard(t *testing.T) {
 	skipWithoutDatastore(t)
 
