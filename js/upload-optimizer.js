@@ -45,7 +45,7 @@ function updateOptTotals(section) {
     });
     // As the template's plural writes it
     var stats = cards + (cards === 1 ? ' card' : ' cards') + (qty !== cards ? ' (' + qty + ' total)' : '');
-    var sum = '$ ' + total.toFixed(2);
+    var sum = BanCurrency.money(total);
 
     var places = [[section.querySelector('.opt-count'), section.querySelector('.opt-total')]];
     document.querySelectorAll('.opt-toc-item').forEach(function(item) {
@@ -168,7 +168,7 @@ function fillMoveMenu(menu, row) {
         var at = pair.lastIndexOf(':');
         if (at <= 0) return;
         var store = pair.slice(0, at);
-        menu.appendChild(moveMenuItem(names[store] || store, '$ ' + pair.slice(at + 1), store));
+        menu.appendChild(moveMenuItem(names[store] || store, BanCurrency.money(parseFloat(pair.slice(at + 1))), store));
     });
     var mode = document.getElementById('res_mode');
     if (mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
