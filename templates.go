@@ -544,7 +544,7 @@ var funcMap = template.FuncMap{
 	// buylist_badge). With always=false it returns "" unless the store is the
 	// hotlist store or the offer meets good; with always=true it shows the
 	// prices whenever they exist.
-	"buylist_detail": func(shorthand, hotlistStore string, price, good, highest float64, always bool, ckSignal string) template.HTML {
+	"buylist_detail": func(d currency.Display, shorthand, hotlistStore string, price, good, highest float64, always bool, ckSignal string) template.HTML {
 		hasBadge := shorthand == hotlistStore || (good > 0 && price >= good)
 		if !hasBadge && !always {
 			return ""
@@ -562,10 +562,10 @@ var funcMap = template.FuncMap{
 			case ckSignal == "wait":
 				goodClass = ` class="bl-good-wait"`
 			}
-			prices += fmt.Sprintf(`<span%s>Good: $ %.2f</span>`, goodClass, good)
+			prices += fmt.Sprintf(`<span%s>Good: %s</span>`, goodClass, template.HTMLEscapeString(d.Format(good)))
 		}
 		if highest > 0 {
-			prices += fmt.Sprintf(`<span>Highest: $ %.2f</span>`, highest)
+			prices += `<span>Highest: ` + template.HTMLEscapeString(d.Format(highest)) + `</span>`
 		}
 		if prices == "" {
 			return ""
@@ -617,19 +617,19 @@ var funcMap = template.FuncMap{
 	// have something to say: on CK's NM offer the signal's verdict, CK's
 	// stock facts, its P90 and 90-day high, and the odds behind the verdict;
 	// on another store's green offer, the P90 it reaches.
-	"buylist_title": func(shorthand string, conditions mtgban.Condition, state string, good, highest float64, facts, tip string) string {
+	"buylist_title": func(d currency.Display, shorthand string, conditions mtgban.Condition, state string, good, highest float64, facts, tip string) string {
 		if shorthand != "CK" {
 			if state != "best" || good <= 0 {
 				return ""
 			}
-			return fmt.Sprintf("**A good price**: at or above Card Kingdom's P90 ($ %.2f)", good)
+			return "**A good price**: at or above Card Kingdom's P90 (" + d.Format(good) + ")"
 		}
 		if conditions != "NM" {
 			return ""
 		}
 		// A tip is its verdict, then the odds behind it.
 		verdict, odds, _ := strings.Cut(tip, "\n")
-		return joinLines(verdict, facts, ckReferencePrices(good, highest), odds)
+		return joinLines(verdict, facts, ckReferencePrices(d, good, highest), odds)
 	},
 	// buylist_wait marks Card Kingdom's NM offer while CK is likely to pay
 	// more soon.

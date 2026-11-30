@@ -262,7 +262,7 @@ func TestSalesPaneSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	groups := []salesvelocity.Group{{
-		Grade: "Unopened", Avg: "120.00",
+		Grade: "Unopened", Avg: "120.00", Symbol: "$",
 		Shown: []salesvelocity.Line{{Date: "2026-11-19", Source: "TCGplayer", Price: "120.00"}},
 	}}
 	var buf strings.Builder

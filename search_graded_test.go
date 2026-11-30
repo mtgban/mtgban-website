@@ -386,7 +386,7 @@ func TestGradedPageLastSold(t *testing.T) {
 		`href="https://sales-history.fanaticscollect.com/items/W1"`,
 		`<span class="store-name dim">Sales Velocity</span>`,
 		">0.1/day<",
-		"$515.00 PSA 9",
+		"$ 515.00 PSA 9",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Last Sold: %q is missing", want)
@@ -421,7 +421,7 @@ func TestGradedPageLastSold(t *testing.T) {
 	rec = httptest.NewRecorder()
 	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
 	body = rec.Body.String()
-	if strings.Contains(body, "ebay.com/itm/111") || strings.Contains(body, ">0.1/day<") || strings.Contains(body, "$515.00 PSA 9") ||
+	if strings.Contains(body, "ebay.com/itm/111") || strings.Contains(body, ">0.1/day<") || strings.Contains(body, "$ 515.00 PSA 9") ||
 		strings.Contains(body, `<div class="hover-velocity">`) || !strings.Contains(body, `data-track-value="sales_upsell"`) {
 		t.Error("a reader without the sales sees them or their velocity, or no upsell")
 	}
@@ -669,9 +669,9 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 	for _, want := range []string{
 		`href="/graded?q=is%3Alastsold"`,
 		`<span class="slab-showcase-slab">BGS 10</span>`,
-		`<span class="slab-showcase-price">$456.00</span>`,
+		`<span class="slab-showcase-price">$ 456.00</span>`,
 		"Fanatics · ",
-		`<span class="slab-showcase-price">$78.00</span>`,
+		`<span class="slab-showcase-price">$ 78.00</span>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the sold carousel is missing %q", want)

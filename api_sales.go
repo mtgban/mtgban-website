@@ -40,6 +40,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 	b := s.backend()
 	p := s.prices()
 	recent := recentSalesStore.Snapshot()
+	d := s.displayCurrency(r)
 	panes := map[string]string{}
 	for _, cardID := range strings.Split(idsParam, ",") {
 		cardID = strings.TrimSpace(cardID)
@@ -51,7 +52,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		orders, _ := recent.For(cardID)
-		groups := orders.Groups()
+		groups := orders.Groups(d)
 		for i := range groups {
 			groups[i].Link = salesLink(b, p, cardID, mtgban.Condition(groups[i].Grade))
 		}

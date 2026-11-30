@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // snapshotOf is a load of cards.
@@ -282,16 +283,16 @@ func TestRising(t *testing.T) {
 	if !s.Rising("up") || s.Rising("new") || s.Rising("flat") || s.Rising("missing") || (*Snapshot)(nil).Rising("up") {
 		t.Error("Snapshot.Rising disagrees with Sales.Rising")
 	}
-	_, detail, _ := s.View("up")
+	_, detail, _ := s.View("up", currency.Display{})
 	if !strings.Contains(detail, "|orders|37|7-day trend|2.0×") {
 		t.Errorf("up: no trend ending the orders row: %q", detail)
 	}
-	_, detail, _ = s.View("new")
+	_, detail, _ = s.View("new", currency.Display{})
 	if strings.Contains(detail, "7-day trend") {
 		t.Errorf("new: a trend line: %q", detail)
 	}
 	// One order before the week makes 95×, which the details cap.
-	_, detail, _ = s.View("spike")
+	_, detail, _ = s.View("spike", currency.Display{})
 	if !s.Rising("spike") || !strings.Contains(detail, "|7-day trend|over 5×") {
 		t.Errorf("spike: got %q", detail)
 	}
@@ -512,17 +513,17 @@ func TestText(t *testing.T) {
 		{"a sale last year", Sales{LastSale: time.Date(2025, 11, 20, 0, 0, 0, 0, time.UTC)}, 30, "", "0/day",
 			"no sale in 30 days\n|last sale|Nov 20, 2025"},
 		{"a price and condition", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 12.34, LastCondition: "LP"}, 30, "", "2.3/day",
-			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$12.34 LP · Oct 11"},
+			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$ 12.34 LP · Oct 11"},
 		{"a price with no condition", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 12.34}, 30, "", "2.3/day",
-			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$12.34 · Oct 11"},
+			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$ 12.34 · Oct 11"},
 		{"a price under a dollar", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 0.5}, 30, "", "2.3/day",
-			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$0.50 · Oct 11"},
+			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$ 0.50 · Oct 11"},
 		{"zero with a price", Sales{LastSale: time.Date(2026, 8, 2, 0, 0, 0, 0, time.UTC), LastPrice: 12.34, LastCondition: "LP"}, 30, "", "0/day",
-			"no sale in 30 days\n|last sale|$12.34 LP · Aug 2"},
+			"no sale in 30 days\n|last sale|$ 12.34 LP · Aug 2"},
 		{"another window", Sales{Copies: 7, Orders: 7, Days: 5, LastSale: last}, 7, "", "1.0/day",
 			"|copies|7|days|5/7\n|orders|7\n\n|last sale|Oct 11"},
 	} {
-		rate, detail := text(tc.v, tc.window, day, tc.trend)
+		rate, detail := text(tc.v, tc.window, day, tc.trend, currency.Display{})
 		if rate != tc.rate || detail != tc.detail {
 			t.Errorf("%s: got %q, %q; want %q, %q", tc.desc, rate, detail, tc.rate, tc.detail)
 		}
@@ -569,7 +570,7 @@ func TestPaceNote(t *testing.T) {
 		t.Errorf("one band: got %q", got)
 	}
 	s.Bands = []Band{{0, 30}, {30, 100}}
-	_, detail, _ := s.View("fastest")
+	_, detail, _ := s.View("fastest", currency.Display{})
 	if detail != "|copies|69|days|18/30\n|orders|31\n\n|last sale|Oct 11" {
 		t.Errorf("details: got %q", detail)
 	}
@@ -585,16 +586,16 @@ func TestPaceNote(t *testing.T) {
 func TestView(t *testing.T) {
 	v := Sales{Copies: 69, Orders: 31, Days: 18, LastSale: time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)}
 	s := snapshotOf(map[string]*Sales{"card": &v})
-	wantRate, wantDetail := text(v, Window, s.Day, "")
-	rate, detail, _ := s.View("card")
+	wantRate, wantDetail := text(v, Window, s.Day, "", currency.Display{})
+	rate, detail, _ := s.View("card", currency.Display{})
 	if rate != wantRate || detail != wantDetail {
 		t.Errorf("card: got %q, %q; want %q, %q", rate, detail, wantRate, wantDetail)
 	}
-	rate, detail, _ = s.View("missing")
+	rate, detail, _ = s.View("missing", currency.Display{})
 	if rate != "" || detail != "" {
 		t.Errorf("missing: got %q, %q; want nothing", rate, detail)
 	}
-	rate, detail, _ = (*Snapshot)(nil).View("card")
+	rate, detail, _ = (*Snapshot)(nil).View("card", currency.Display{})
 	if rate != "" || detail != "" {
 		t.Errorf("nothing loaded: got %q, %q; want nothing", rate, detail)
 	}
@@ -623,7 +624,7 @@ func TestViewNotable(t *testing.T) {
 		{"fast", "2.3/day", true},
 		{"missing", "", false},
 	} {
-		rate, _, notable := s.View(tc.card)
+		rate, _, notable := s.View(tc.card, currency.Display{})
 		if rate != tc.rate || notable != tc.notable {
 			t.Errorf("%s: got %q, %v; want %q, %v", tc.card, rate, notable, tc.rate, tc.notable)
 		}

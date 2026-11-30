@@ -7,6 +7,7 @@ import (
 	"weak"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 var recentNow = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
@@ -127,7 +128,7 @@ func TestBuildRecentGradesAndCuts(t *testing.T) {
 	if box == nil || len(box.Grades[5]) != 1 {
 		t.Fatalf("box orders = %+v, want one unopened", box)
 	}
-	groups := box.Groups()
+	groups := box.Groups(currency.Display{})
 	if len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Avg != "120.00" {
 		t.Errorf("box groups = %+v, want one Unopened averaging 120.00", groups)
 	}
@@ -233,7 +234,7 @@ func TestRecentGroups(t *testing.T) {
 	}
 	r.Grades[3] = []Order{{At: uint32(time.Date(2025, 12, 30, 0, 0, 0, 0, time.UTC).Unix()), Cents: 5, Qty: 3}}
 
-	groups := r.Groups()
+	groups := r.Groups(currency.Display{})
 	if len(groups) != 2 || groups[0].Grade != "NM" || groups[1].Grade != "HP" {
 		t.Fatalf("groups = %+v, want NM then HP", groups)
 	}
@@ -252,7 +253,7 @@ func TestRecentGroups(t *testing.T) {
 		t.Errorf("averages = %q, %q", groups[0].Avg, groups[1].Avg)
 	}
 	var none *Recent
-	if none.Groups() != nil {
+	if none.Groups(currency.Display{}) != nil {
 		t.Error("a card with no orders has groups")
 	}
 }
@@ -294,10 +295,10 @@ func TestFullLoad(t *testing.T) {
 
 func TestAverageWeighsCopies(t *testing.T) {
 	orders := []Order{{Cents: 1000, Qty: 3}, {Cents: 2000, Qty: 1}}
-	if got := averageText(orders); got != "12.50" {
+	if got := averageText(orders, currency.Display{}); got != "12.50" {
 		t.Errorf("averageText = %q, want 12.50: three copies at $10, one at $20", got)
 	}
-	if averageText(nil) != "" {
+	if averageText(nil, currency.Display{}) != "" {
 		t.Error("no orders has an average")
 	}
 }

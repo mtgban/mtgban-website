@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 func TestParseStoreFactors(t *testing.T) {
@@ -104,13 +105,13 @@ func TestApplyStoreFactorsSellers(t *testing.T) {
 	if ck.DiscountPct != 20 {
 		t.Errorf("CK DiscountPct %d, want 20", ck.DiscountPct)
 	}
-	if !ck.Adjusted() || ck.AdjustTip() != "Store price $ 10.00, your 20% discount applied" {
-		t.Errorf("CK tip %q", ck.AdjustTip())
+	if !ck.Adjusted() || ck.AdjustTip(currency.Display{}) != "Store price $ 10.00, your 20% discount applied" {
+		t.Errorf("CK tip %q", ck.AdjustTip(currency.Display{}))
 	}
-	if ck.RetailTip() != "Equivalent price if paid with credit: $ 6.40\nStore price $ 10.00, your 20% discount applied" {
-		t.Errorf("CK retail tip %q", ck.RetailTip())
+	if ck.RetailTip(currency.Display{}) != "Equivalent price if paid with credit: $ 6.40\nStore price $ 10.00, your 20% discount applied" {
+		t.Errorf("CK retail tip %q", ck.RetailTip(currency.Display{}))
 	}
-	if rows[1].Price != 9 || rows[1].Adjusted() || rows[1].RetailTip() != "" {
+	if rows[1].Price != 9 || rows[1].Adjusted() || rows[1].RetailTip(currency.Display{}) != "" {
 		t.Errorf("TCG, not in the map, changed: %+v", rows[1])
 	}
 	for _, i := range []int{2, 3, 4, 5} {
@@ -163,7 +164,7 @@ func TestDiscountScalesTheItemPrice(t *testing.T) {
 	if e.Price != 9 || e.Secondary != 7.65 {
 		t.Errorf("got price %v, item price %v; want 9, 7.65", e.Price, e.Secondary)
 	}
-	if tip := e.RetailTip(); !strings.HasPrefix(tip, "Price with Shipping\n") {
+	if tip := e.RetailTip(currency.Display{}); !strings.HasPrefix(tip, "Price with Shipping\n") {
 		t.Errorf("retail tip %q", tip)
 	}
 }
@@ -197,8 +198,8 @@ func TestDiscountOnCheapCards(t *testing.T) {
 	} {
 		e := SearchEntry{Shorthand: "CK", Price: tc.price}
 		e.discount(tc.pct)
-		if e.Price != tc.want || !e.Adjusted() || e.AdjustTip() != tc.tip {
-			t.Errorf("%v at %d%%: got %v, tip %q", tc.price, tc.pct, e.Price, e.AdjustTip())
+		if e.Price != tc.want || !e.Adjusted() || e.AdjustTip(currency.Display{}) != tc.tip {
+			t.Errorf("%v at %d%%: got %v, tip %q", tc.price, tc.pct, e.Price, e.AdjustTip(currency.Display{}))
 		}
 	}
 }
@@ -211,8 +212,8 @@ func TestApplyStoreFactorsVendors(t *testing.T) {
 	if ck.Price != 5 || ck.Credit != 3.25 || ck.MarketCredit != 2.6 || ck.OrigCredit != 6.5 {
 		t.Errorf("CK got %+v", ck)
 	}
-	if ck.AdjustTip() != "Credit at face $ 6.50" {
-		t.Errorf("CK tip %q", ck.AdjustTip())
+	if ck.AdjustTip(currency.Display{}) != "Credit at face $ 6.50" {
+		t.Errorf("CK tip %q", ck.AdjustTip(currency.Display{}))
 	}
 	if rows[1].Adjusted() || rows[1].Credit != 6 {
 		t.Errorf("SCG, not in the map, changed: %+v", rows[1])

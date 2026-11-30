@@ -8,12 +8,12 @@
     {{if (isSussy .List .CardID)}}
         {{$susPrice := (index .List .CardID)}}
         {{if .Sealed}}
-        <span class="arb-price-warn" title="CAUTION - This price looks a bit off, the contents of this product have a very uneven distribution, and simulation or data may be wrong (IQR: {{printf "%.2f" $susPrice}})">$ {{printf "%.2f" .Price}}</span>
+        <span class="arb-price-warn" title="CAUTION - This price looks a bit off, the contents of this product have a very uneven distribution, and simulation or data may be wrong (IQR: {{printf "%.2f" $susPrice}})">{{money .Currency .Price}}</span>
         {{else}}
-        {{$warnTip := price_warning_tip .Price $susPrice}}
-        <span class="arb-price-warn" title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}">$ {{printf "%.2f" .Price}}</span>
+        {{$warnTip := price_warning_tip .Currency .Price $susPrice}}
+        <span class="arb-price-warn" title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}">{{money .Currency .Price}}</span>
         {{end}}
     {{else}}
-        $ {{printf "%.2f" .Price}}
+        {{money .Currency .Price}}
     {{end}}
 {{end}}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // A Direct price is judged against TCG Market's price for the same card on
@@ -106,7 +107,7 @@ func TestDirectPriceWarning(t *testing.T) {
 		{23934.02, 483.56, "**Price looks off**: over twice TCG Market.\n|This price|$ 23934.02\n|TCG Market|$ 483.56"},
 		{5, 0, "**Price looks off**: TCG Market has no price for it.\n|This price|$ 5.00\n|TCG Market|none"},
 	} {
-		if got := directPriceWarning(tc.price, tc.market); got != tc.want {
+		if got := directPriceWarning(currency.Display{}, tc.price, tc.market); got != tc.want {
 			t.Errorf("%.2f against %.2f:\n%s\nwant:\n%s", tc.price, tc.market, got, tc.want)
 		}
 	}
