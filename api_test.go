@@ -1401,89 +1401,6 @@ func withLocalDumpsBucket(t *testing.T, game matcher.Game) {
 	})
 }
 
-func TestLoadFromCloudLoadsEveryDumpAStoreLists(t *testing.T) {
-	signingEnabled(t, false)
-	withLocalDumpsBucket(t, "magic")
-
-	now := time.Now()
-	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 3, now))
-	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
-
-	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
-	w := httptest.NewRecorder()
-	testSite.LoadFromCloud(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
-	}
-	if len(currentPrices().sellers) != 1 || currentPrices().sellers[0].Info().Shorthand != "CK" {
-		t.Errorf("sellers after load: %+v", currentPrices().sellers)
-	}
-	if len(currentPrices().vendors) != 1 || currentPrices().vendors[0].Info().Shorthand != "CK" {
-		t.Errorf("vendors after load: %+v", currentPrices().vendors)
-	}
-	store, ok := currentPrices().storeOf("CK")
-	if !ok || store != "cardkingdom" {
-		t.Errorf("currentPrices().storeOf(CK) = %q, %v, want cardkingdom, true", store, ok)
-	}
-}
-
-func TestLoadFromCloud404sWhenTheStoreListsNothing(t *testing.T) {
-	signingEnabled(t, false)
-	withLocalDumpsBucket(t, "magic")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/load/nostore?sig="+apiLoadSig(t, "nostore"), nil)
-	w := httptest.NewRecorder()
-	testSite.LoadFromCloud(w, req)
-
-	if w.Code != http.StatusNotFound {
-		t.Errorf("status = %d, body = %s, want 404", w.Code, w.Body.String())
-	}
-}
-
-func TestLoadFromCloud404sOnAMismatchedSignature(t *testing.T) {
-	signingEnabled(t, false)
-	withLocalDumpsBucket(t, "magic")
-
-	// Signed for a different store than the one requested.
-	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "abugames"), nil)
-	w := httptest.NewRecorder()
-	testSite.LoadFromCloud(w, req)
-
-	if w.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404 for a signature minted for a different store", w.Code)
-	}
-}
-
-// Pins that LoadFromCloud drops a shorthand missing from a fresh listing,
-// end to end through updateScraperIndexStore.
-func TestLoadFromCloudUpdatesTheIndexToWhatItJustListed(t *testing.T) {
-	signingEnabled(t, false)
-	withLocalDumpsBucket(t, "magic")
-
-	withScraperIndex(t, buildScraperIndex(map[string]map[string][]string{
-		"cardkingdom": {"retail": {"CKOLD"}},
-	}))
-
-	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 1, time.Now()))
-
-	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
-	w := httptest.NewRecorder()
-	testSite.LoadFromCloud(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
-	}
-	_, ok := currentPrices().storeOf("CKOLD")
-	if ok {
-		t.Error("CKOLD, no longer listed, is still indexed")
-	}
-	store, ok := currentPrices().storeOf("CK")
-	if !ok || store != "cardkingdom" {
-		t.Errorf("currentPrices().storeOf(CK) = %q, %v, want cardkingdom, true", store, ok)
-	}
-}
-
 // A reload that finds a dropped store's old dump says it skipped it and keeps
 // the store out: a 409 posting nothing when nothing else loaded, a 200 whose
 // notice names the skip when the other side did.
@@ -1584,6 +1501,62 @@ func postsSent(t *testing.T, posts <-chan string) []string {
 			got = append(got, post)
 		default:
 			return got
+		}
+	}
+}
+
+// A store's load reads every dump it lists, on both sides, and indexes the
+// store to that listing: a shorthand it no longer lists drops out.
+func TestLoadFromCloudLoadsEveryDumpAStoreLists(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+	withScraperIndex(t, buildScraperIndex(map[string]map[string][]string{
+		"cardkingdom": {"retail": {"CKOLD"}},
+	}))
+
+	now := time.Now()
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 3, now))
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if len(currentPrices().sellers) != 1 || currentPrices().sellers[0].Info().Shorthand != "CK" {
+		t.Errorf("sellers after load: %+v", currentPrices().sellers)
+	}
+	if len(currentPrices().vendors) != 1 || currentPrices().vendors[0].Info().Shorthand != "CK" {
+		t.Errorf("vendors after load: %+v", currentPrices().vendors)
+	}
+	store, ok := currentPrices().storeOf("CK")
+	if !ok || store != "cardkingdom" {
+		t.Errorf("currentPrices().storeOf(CK) = %q, %v, want cardkingdom, true", store, ok)
+	}
+	_, ok = currentPrices().storeOf("CKOLD")
+	if ok {
+		t.Error("CKOLD, no longer listed, is still indexed")
+	}
+}
+
+// A load 404s for a store that lists no dump, and for a signature minted
+// for another store than the one asked for.
+func TestLoadFromCloud404s(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 1, time.Now()))
+
+	for _, tc := range []struct{ store, signedFor string }{
+		{"nostore", "nostore"},
+		{"cardkingdom", "abugames"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/load/"+tc.store+"?sig="+apiLoadSig(t, tc.signedFor), nil)
+		w := httptest.NewRecorder()
+		testSite.LoadFromCloud(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s signed for %s: status = %d, body = %s, want 404", tc.store, tc.signedFor, w.Code, w.Body.String())
 		}
 	}
 }
