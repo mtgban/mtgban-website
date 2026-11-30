@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,29 +53,10 @@ func TestOptionalFieldsCoverAPIFields(t *testing.T) {
 	}
 }
 
-func TestEnforceAPISigningDoesNotNeedServerURL(t *testing.T) {
-	withSigMode(t, false, true)
-
-	withAPIUserSecret(t, "golden@example.com", goldenSecret)
-
-	called := false
-	h := enforceAPISigning(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-	}))
-	req := httptest.NewRequest("GET", "/api/load/tcg_sealed?sig="+url.QueryEscape(
-		"QVBJPUFMTF9BQ0NFU1MmQVBJbW9kZT1hbGwmU2lnbmF0dXJlPU1tY0ZWZjBOMlBySzNvOHprOU81WWREcXo0ZyUzRCZVc2VyRW1haWw9Z29sZGVuJTQwZXhhbXBsZS5jb20="), nil)
-	req.RemoteAddr = "198.51.100.1:1234"
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if !called || rec.Code != http.StatusOK {
-		t.Fatalf("valid cold-start request rejected: code %d body %s", rec.Code, rec.Body.String())
-	}
-}
-
 // TestEnforceAPISigningAcceptsGoldenBlob runs the real middleware over the
-// golden blob: accepted when valid, refused when tampered, and refused when
-// Expires is unparseable even though the signature over it is good.
+// golden blob: accepted when valid, on any API path and with no server URL
+// configured, refused when tampered, and refused when Expires is unparseable
+// even though the signature over it is good.
 func TestEnforceAPISigningAcceptsGoldenBlob(t *testing.T) {
 	withSigMode(t, false, true)
 
@@ -87,22 +69,24 @@ func TestEnforceAPISigningAcceptsGoldenBlob(t *testing.T) {
 	h := enforceAPISigning(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
 
 	// Each leg gets its own IP so the shared rate limiter cannot deny one.
-	serve := func(sig, ip string) *httptest.ResponseRecorder {
+	serve := func(path, sig, ip string) *httptest.ResponseRecorder {
 		t.Helper()
 		called = false
-		req := httptest.NewRequest("GET", "/api/mtgban/stores.json?sig="+url.QueryEscape(sig), nil)
+		req := httptest.NewRequest("GET", path+"?sig="+url.QueryEscape(sig), nil)
 		req.RemoteAddr = ip + ":1234"
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec
 	}
 
-	rec := serve(blob, "192.0.2.1")
-	if !called || rec.Code != http.StatusOK {
-		t.Fatalf("valid blob rejected: code %d body %s", rec.Code, rec.Body.String())
+	for i, path := range []string{"/api/mtgban/stores.json", "/api/load/tcg_sealed"} {
+		rec := serve(path, blob, "192.0.2.1"+strconv.Itoa(i))
+		if !called || rec.Code != http.StatusOK {
+			t.Fatalf("%s: valid blob rejected: code %d body %s", path, rec.Code, rec.Body.String())
+		}
 	}
 
-	rec = serve(blob[:len(blob)-8]+"AAAAAAA=", "192.0.2.2")
+	rec := serve("/api/mtgban/stores.json", blob[:len(blob)-8]+"AAAAAAA=", "192.0.2.2")
 	if called || rec.Code != http.StatusUnauthorized || strings.TrimSpace(rec.Body.String()) != wantErr {
 		t.Errorf("tampered blob accepted: code %d body %q", rec.Code, rec.Body.String())
 	}
@@ -121,7 +105,7 @@ func TestEnforceAPISigningAcceptsGoldenBlob(t *testing.T) {
 	v.Set("Signature", apisig.Sign([]byte(goldenSecret), []byte("GET"+"soon"+apisig.DefaultLink+q.Encode())))
 	badExpires := base64.StdEncoding.EncodeToString([]byte(v.Encode()))
 
-	rec = serve(badExpires, "192.0.2.3")
+	rec = serve("/api/mtgban/stores.json", badExpires, "192.0.2.3")
 	if called || rec.Code != http.StatusUnauthorized || strings.TrimSpace(rec.Body.String()) != wantErr {
 		t.Errorf("bad Expires accepted: code %d body %q", rec.Code, rec.Body.String())
 	}
