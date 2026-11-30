@@ -64,3 +64,17 @@ func (s *site) currencyClientVars() *currencyClient {
 	}
 	return &currencyClient{Rates: rates.All(), Fetched: rates.Fetched.Unix()}
 }
+
+// currencyOption is one currency the settings offer.
+type currencyOption struct {
+	Code   currency.Code
+	Symbol string
+}
+
+func currencyOptions() []currencyOption {
+	out := make([]currencyOption, 0, len(currency.Codes))
+	for _, c := range currency.Codes {
+		out = append(out, currencyOption{Code: c, Symbol: currency.Symbol(c)})
+	}
+	return out
+}

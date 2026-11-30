@@ -175,7 +175,7 @@
                             <div class="m-news-detail-row">
                                 <span class="m-news-detail-label">{{$head.Title}}</span>
                                 <span class="m-news-detail-value{{if $head.IsDollar}} m-news-dollar{{end}}{{if $head.IsPerc}} {{perc_class $val}}{{end}}">
-                                    {{if $head.IsDollar}}{{print_price $val}}{{else if $head.IsPerc}}{{print_perc $val}}{{else}}{{$val}}{{end}}
+                                    {{if $head.IsDollar}}{{print_price $.Currency $val}}{{else if $head.IsPerc}}{{print_perc $val}}{{else}}{{$val}}{{end}}
                                 </span>
                             </div>
                             {{end}}

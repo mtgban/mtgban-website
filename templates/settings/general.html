@@ -1,0 +1,16 @@
+{{define "settings-tab-general"}}
+<!-- Display currency -->
+<section class="settings-section expanded">
+    <div class="settings-section-header" data-role="section-toggle">        <h3>Currency</h3>
+
+        <i class="settings-section-chevron" data-lucide="chevron-right"></i>
+    </div>
+    <div class="settings-section-body">
+        <p class="section-desc">Prices are converted from US dollars at today&rsquo;s rate, charts included; amounts you enter stay in dollars.</p>
+        <div class="settings-pills" id="settings-general-currency" data-cookie="DisplayCurrency">
+            {{range currencies}}<button class="settings-pill" data-val="{{.Code}}">{{.Symbol}} {{.Code}}</button>
+            {{end}}
+        </div>
+    </div>
+</section>
+{{end}}

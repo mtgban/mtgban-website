@@ -14,6 +14,7 @@
         SearchListingPriority: 'prices',
         SearchBuylistSecondary: 'priceRatio',
         SearchSealedContents: 'contents',
+        DisplayCurrency: 'USD',
         UploadSorting: '',
         UploadPriceSource: '',
         UploadTiebreak: ''
@@ -30,6 +31,7 @@
         SearchListingPriority: ['stores', 'prices', 'credit', 'market'],
         SearchBuylistSecondary: ['priceRatio', 'creditPrice', 'marketCredit'],
         SearchSealedContents: ['contents', 'decklist', 'variable'],
+        DisplayCurrency: ['USD', 'CAD', 'EUR', 'GBP', 'JPY'],
         UploadSorting: ['setchrono', 'setalpha', 'alphabetical', 'highprice', 'highspread', 'profitability', 'storeorder'],
         UploadPriceSource: ['credit', 'marketCredit'],
         UploadTiebreak: ['credit', 'marketCredit', 'consolidate', 'custom']
@@ -50,7 +52,7 @@
     // The cookies the mobile drawer's save writes.
     var DRAWER = [
         'SearchListingPriority',
-        'SearchSealedContents', 'SearchSellersPriority', 'SearchVendorsPriority', 'SearchMiscOpts',
+        'SearchSealedContents', 'DisplayCurrency', 'SearchSellersPriority', 'SearchVendorsPriority', 'SearchMiscOpts',
         'SearchSellersList', 'SearchVendorsList', 'SearchGradedSellersList', 'SearchStoreFactors'
     ];
 

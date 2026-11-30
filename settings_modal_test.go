@@ -178,8 +178,9 @@ func TestArbitBlockedVendorsReadsTheGrant(t *testing.T) {
 	}
 }
 
-// A tab exists only for a page in the reader's nav, in nav order, and the
-// Offline tab only with the grant the Search section checked.
+// General comes first for everyone; another tab exists only for a page in
+// the reader's nav, in nav order, and the Offline tab only with the grant
+// the Search section checked.
 func TestSettingsTabsFollowTheNav(t *testing.T) {
 	nav := func(names ...string) []NavElem {
 		var out []NavElem
@@ -194,15 +195,15 @@ func TestSettingsTabsFollowTheNav(t *testing.T) {
 		offline bool
 		want    []string
 	}{
-		{"nothing", nil, false, nil},
-		{"offline alone", nil, true, []string{"offline"}},
-		{"search only", nav("Search"), false, []string{"search"}},
-		{"global only", nav("Global"), false, []string{"global"}},
+		{"nothing", nil, false, []string{"general"}},
+		{"offline alone", nil, true, []string{"general", "offline"}},
+		{"search only", nav("Search"), false, []string{"general", "search"}},
+		{"global only", nav("Global"), false, []string{"general", "global"}},
 		{"each arbitrage route its own tab", nav("Global", "Arbit", "Reverse"), false,
-			[]string{"global", "arbit", "reverse"}},
+			[]string{"general", "global", "arbit", "reverse"}},
 		{"nav order, offline last", nav("Sleepers", "Newspaper", "Upload", "Search"), true,
-			[]string{"sleep", "news", "upload", "search", "offline"}},
-		{"pages without settings add nothing", nav("Screener", "Alerts", "Search"), false, []string{"search"}},
+			[]string{"general", "sleep", "news", "upload", "search", "offline"}},
+		{"pages without settings add nothing", nav("Screener", "Alerts", "Search"), false, []string{"general", "search"}},
 	}
 	for _, c := range cases {
 		if got := settingsTabs(c.nav, c.offline); !slices.Equal(got, c.want) {
@@ -233,6 +234,7 @@ func TestSettingsTabPathsFollowTheNav(t *testing.T) {
 		nav = append(nav, *ExtraNavs[name])
 	}
 	want := map[string]string{
+		"general": "/",
 		"search":  "/search",
 		"news":    "/newspaper",
 		"sleep":   "/sleepers",
@@ -356,9 +358,9 @@ func fetchSettingsModal(t *testing.T, sig string) string {
 	return rec.Body.String()
 }
 
-// The panes follow the sig the way the navbar does: nothing without one
-// when the ACL grants Any nothing, every page's tab with every grant, and
-// Global's tab for a reader with Global alone. The stores are emptied,
+// The panes follow the sig the way the navbar does: General alone without
+// one when the ACL grants Any nothing, every page's tab with every grant,
+// and Global's tab for a reader with Global alone. The stores are emptied,
 // so the grids render no rows; the panes and gates are what is checked.
 func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 	signingEnabled(t, true)
@@ -369,11 +371,8 @@ func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 			t.Skip("this ACL grants Any some pages; the empty case needs none")
 		}
 		body := fetchSettingsModal(t, "")
-		if got := paneTabs(body); len(got) != 0 {
-			t.Errorf("panes = %v, want none", got)
-		}
-		if !strings.Contains(body, "No settings are available") {
-			t.Error("empty body has no message")
+		if got := paneTabs(body); !slices.Equal(got, []string{"general"}) {
+			t.Errorf("panes = %v, want [general]", got)
 		}
 	})
 
@@ -385,14 +384,16 @@ func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 		if got := find(rows.rows(), "settings.modal_fetch"); len(got) != 1 {
 			t.Errorf("settings.modal_fetch rows = %+v, want one", got)
 		}
-		want := []string{"search", "sleep", "upload", "global", "arbit", "reverse", "offline"}
+		want := []string{"general", "search", "sleep", "upload", "global", "arbit", "reverse", "offline"}
 		if len(GetNewspaperUUIDs()) > 0 {
-			want = []string{"search", "news", "sleep", "upload", "global", "arbit", "reverse", "offline"}
+			want = []string{"general", "search", "news", "sleep", "upload", "global", "arbit", "reverse", "offline"}
 		}
 		if got := paneTabs(body); !slices.Equal(got, want) {
 			t.Errorf("panes = %v, want %v", got, want)
 		}
 		ids := []string{
+			`data-tab="general" data-path="/"`,
+			`id="settings-general-currency"`,
 			`data-tab="arbit" data-path="/arbit"`,
 			`data-tab="upload" data-path="/upload"`,
 			`data-tab="offline" data-path=""`,
@@ -417,8 +418,8 @@ func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 
 	t.Run("global alone", func(t *testing.T) {
 		body := fetchSettingsModal(t, grantSig(t, "Global"))
-		if got := paneTabs(body); !slices.Equal(got, []string{"global"}) {
-			t.Errorf("panes = %v, want [global]", got)
+		if got := paneTabs(body); !slices.Equal(got, []string{"general", "global"}) {
+			t.Errorf("panes = %v, want [general global]", got)
 		}
 	})
 
@@ -449,11 +450,8 @@ func TestSettingsModalIgnoresAForgedSig(t *testing.T) {
 	})
 	for name, sig := range map[string]string{"no sig": "", "forged": forged} {
 		body := fetchSettingsModal(t, sig)
-		if got := paneTabs(body); len(got) != 0 {
-			t.Errorf("%s: panes = %v, want none", name, got)
-		}
-		if !strings.Contains(body, "No settings are available") {
-			t.Errorf("%s: body has no empty message", name)
+		if got := paneTabs(body); !slices.Equal(got, []string{"general"}) {
+			t.Errorf("%s: panes = %v, want [general]", name, got)
 		}
 	}
 }

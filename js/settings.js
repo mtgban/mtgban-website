@@ -35,6 +35,8 @@
             'settings-search-sort': 'SearchDefaultSort',
             'settings-search-listing': 'SearchListingPriority',
             'settings-search-buylist-secondary': 'SearchBuylistSecondary',
+            // general
+            'settings-general-currency': 'DisplayCurrency',
         },
         selects: [
             // search
@@ -56,6 +58,7 @@
         // which way it behaves.
         pillDefaults: {
             'settings-search-contents': 'contents',
+            'settings-general-currency': 'USD',
         },
         miscDefaults: {
             // upload

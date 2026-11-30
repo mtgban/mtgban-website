@@ -908,7 +908,7 @@ body.settings-open {
 }
 
 /* ── Body states ─────────────────────────────────────────── */
-.settings-loading, .settings-error, .settings-empty {
+.settings-loading, .settings-error {
     margin: 2em 0;
     text-align: center;
     color: var(--text-dim);

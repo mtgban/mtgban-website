@@ -15,6 +15,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/palette"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/observability"
@@ -355,10 +356,22 @@ var funcMap = template.FuncMap{
 		}
 		return "news-perc-zero"
 	},
-	"print_price": func(s string) string {
+	"print_price": func(d currency.Display, s string) string {
 		n, _ := strconv.ParseFloat(s, 64)
-		return fmt.Sprintf("$ %0.2f", n)
+		return d.Format(n)
 	},
+	// A USD amount in the reader's display currency: "€ 12.34", or its
+	// sign and amount apart for the .cur/.amt markup.
+	"money": func(d currency.Display, usd float64) string {
+		return d.Format(usd)
+	},
+	"cur": func(d currency.Display) string {
+		return d.Symbol()
+	},
+	"amt": func(d currency.Display, usd float64) string {
+		return d.Amount(usd)
+	},
+	"currencies": currencyOptions,
 	"strip_edition": func(name, edition string, sealed bool) string {
 		if !sealed || edition == "" {
 			return name
