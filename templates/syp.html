@@ -67,7 +67,7 @@
                             </td>
                             <td class="pc-key" data-label="Cond">{{.InventoryEntry.Conditions}}</td>
                             <td class="pc-key" data-label="Qty">{{.InventoryEntry.Quantity}}</td>
-                            <td class="m pc-key" data-label="Sell Price">$ {{printf "%.2f" .InventoryEntry.Price}}</td>
+                            <td class="m pc-key" data-label="Sell Price">{{money $.Currency .InventoryEntry.Price}}</td>
                             <td class="pc-act">
                                 <div class="arb-quick-links">
                                     {{if ne .InventoryEntry.URL ""}}
