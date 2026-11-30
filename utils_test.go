@@ -94,3 +94,28 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestIsSecureRequestRequiresTrustedHost(t *testing.T) {
+	for _, tt := range []struct {
+		name, host, proto string
+		want              bool
+	}{
+		{"trusted forwarded", "onepiece.mtgban.com", "https", true},
+		{"untrusted forwarded", "attacker.example", "https", false},
+		{"trusted direct TLS", "onepiece.mtgban.com", "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			url := "http://" + tt.host + "/"
+			if tt.name == "trusted direct TLS" {
+				url = "https://" + tt.host + "/"
+			}
+			req := httptest.NewRequest("GET", url, nil)
+			if tt.proto != "" {
+				req.Header.Set("X-Forwarded-Proto", tt.proto)
+			}
+			if got := isSecureRequest(req); got != tt.want {
+				t.Fatalf("isSecureRequest = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -253,5 +255,83 @@ func TestUploadModesExportsLiftTheCapWhereTheyRun(t *testing.T) {
 		if got := readUploadModes(r, true, true).maxRows; got != MaxUploadTotalEntries {
 			t.Errorf("%s with buylist access: maxRows = %d, want %d", field, got, MaxUploadTotalEntries)
 		}
+	}
+}
+
+// A row loaded at its file's market price, which the page posts back with
+// an "m", is exported at that price like any other loaded one.
+func TestTCGCSVWritesTheFilesMarketPrice(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, nil, []string{"NM", "SP"}, []string{"9.99m", "9.99"}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 3 {
+		t.Fatalf("got %d records, want a header and 2 rows", len(records))
+	}
+	for _, row := range records[1:] {
+		if row[14] != "9.99" || row[15] != "9.99" {
+			t.Errorf("%s: My Store Price %q, TCG Marketplace Price %q, want 9.99 in both", row[7], row[14], row[15])
+		}
+	}
+}
+
+// A card's lines at two prices share the copies cap, as they share its row.
+func TestTCGCSVCapsACardsLinesTogether(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, []string{"4", "4"}, []string{"NM", "NM"}, []string{"10", "4"}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 2 || records[1][13] != "4" {
+		t.Errorf("got %v, want one row of 4 copies", records[1:])
+	}
+}
+
+// Opened copies are capped apart from the card's loose line, two products'
+// together, as the Optimizer lists them: 4 loose and 4 opened under a cap of 4.
+func TestTCGCSVCapsOpenedCopiesApart(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, []string{"4", "4", "4"}, []string{"NM", "NM", "NM"}, []string{"10", "0", "0"}, nil, []string{"", "box", "deck"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := 0
+	for _, row := range records[1:] {
+		n, _ := strconv.Atoi(row[13])
+		copies += n
+	}
+	if copies != 8 {
+		t.Errorf("got %v, want 8 copies", records[1:])
 	}
 }

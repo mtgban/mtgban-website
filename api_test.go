@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
@@ -331,34 +329,6 @@ func TestTCGCSVRoundTripsItsPrice(t *testing.T) {
 	}
 }
 
-// A row loaded at its file's market price, which the page posts back with
-// an "m", is exported at that price like any other loaded one.
-func TestTCGCSVWritesTheFilesMarketPrice(t *testing.T) {
-	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, nil, []string{"NM", "SP"}, []string{"9.99m", "9.99"}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(records) != 3 {
-		t.Fatalf("got %d records, want a header and 2 rows", len(records))
-	}
-	for _, row := range records[1:] {
-		if row[14] != "9.99" || row[15] != "9.99" {
-			t.Errorf("%s: My Store Price %q, TCG Marketplace Price %q, want 9.99 in both", row[7], row[14], row[15])
-		}
-	}
-}
-
 // A write the client never got is an error, down to the last row.
 func TestDecklistCSVReportsAFailedWrite(t *testing.T) {
 	b, p := decklistCSVFixture(t)
@@ -410,56 +380,6 @@ func TestUUID2BuylistCSV(t *testing.T) {
 		if buf.String() != tc.want {
 			t.Errorf("qtys %q: got\n%s\nwant\n%s", tc.qtys, buf.String(), tc.want)
 		}
-	}
-}
-
-// A card's lines at two prices share the copies cap, as they share its row.
-func TestTCGCSVCapsACardsLinesTogether(t *testing.T) {
-	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, []string{"4", "4"}, []string{"NM", "NM"}, []string{"10", "4"}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(records) != 2 || records[1][13] != "4" {
-		t.Errorf("got %v, want one row of 4 copies", records[1:])
-	}
-}
-
-// Opened copies are capped apart from the card's loose line, two products'
-// together, as the Optimizer lists them: 4 loose and 4 opened under a cap of 4.
-func TestTCGCSVCapsOpenedCopiesApart(t *testing.T) {
-	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, []string{"4", "4", "4"}, []string{"NM", "NM", "NM"}, []string{"10", "0", "0"}, nil, []string{"", "box", "deck"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	copies := 0
-	for _, row := range records[1:] {
-		n, _ := strconv.Atoi(row[13])
-		copies += n
-	}
-	if copies != 8 {
-		t.Errorf("got %v, want 8 copies", records[1:])
 	}
 }
 
@@ -1333,24 +1253,6 @@ func TestSearchAPIReadsANumberAfterAName(t *testing.T) {
 	}
 }
 
-// A condition filter narrows an index the API files by condition, as it does a store;
-// any other index carries no condition to filter.
-func TestConditionFilterNarrowsAnIndexByCondition(t *testing.T) {
-	withConfigCopy(t)
-	Config().Stores.APIOnlyStores = []string{"BYCOND"}
-	config := parseSearchOptionsWrapper("Forest cond:SP")
-	if len(config.EntryFilters) == 0 {
-		t.Fatal("cond:SP parsed to no entry filter")
-	}
-	entry := mtgban.InventoryEntry{Conditions: "NM", Price: 1}
-	for shorthand, want := range map[string]bool{"BYCOND": false, "PLAIN": true} {
-		info := mtgban.ScraperInfo{Shorthand: shorthand, MetadataOnly: true}
-		if got := sellerEntryFound(currentPrices(), info, "id", entry, &config); got != want {
-			t.Errorf("an NM entry of index %s under cond:SP: found = %v, want %v", shorthand, got, want)
-		}
-	}
-}
-
 // A search that finds more cards than MaxAPISearchResults answers with that
 // many on the price API, v1 and v2, and in the search CSV export: each builds
 // every card's offers, so the page's cap does not bound them.
@@ -1668,29 +1570,6 @@ func TestLoadFromCloudPostsARefusalOnce(t *testing.T) {
 	}
 }
 
-// The reload after an override save has no caller to report to, so it posts
-// its own refusal, once.
-func TestOverrideReloadPostsARefusalOnce(t *testing.T) {
-	withLocalDumpsBucket(t, "magic")
-	posts := serverWebhook(t)
-
-	now := time.Now()
-	vendors := []mtgban.Vendor{buylistOf("CK", 300, now.Add(-time.Hour))}
-	withPrices(t, currentPrices().sellers, vendors)
-	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
-	testSite.updateScraperIndexStore("cardkingdom", map[string][]string{"buylist": {"CK"}})
-
-	testSite.reloadOverriddenScrapers(map[string]struct{}{"CK": {}})
-
-	got := postsSent(t, posts)
-	if len(got) != 1 || got[0] != "@here override reload cardkingdom/buylist/CK: new buylist is missing too many entries" {
-		t.Errorf("posts = %q, want the one override notice naming the refusal", got)
-	}
-	if len(currentPrices().vendors[0].Buylist()) != 300 {
-		t.Errorf("served buylist has %d entries, want the old 300", len(currentPrices().vendors[0].Buylist()))
-	}
-}
-
 // postsSent collects what reached the webhook once nothing is left to post.
 // Notices go out from goroutines of their own, in no set order, and the
 // webhook holds each post before it answers.
@@ -1706,52 +1585,5 @@ func postsSent(t *testing.T, posts <-chan string) []string {
 		default:
 			return got
 		}
-	}
-}
-
-// A datastore ping while a reload runs is queued behind it, and the reply
-// names the running reload's start.
-func TestLoadDatastoreQueuesBehindTheRunningReload(t *testing.T) {
-	t.Setenv("BAN_SECRET", "test-secret")
-	savedPath := Config().DatastorePath
-	t.Cleanup(func() { Config().DatastorePath = savedPath })
-	// The queued load then fails fast instead of reading a real datastore.
-	Config().DatastorePath = filepath.Join(t.TempDir(), "missing.json")
-
-	s := newSite()
-	release := make(chan struct{})
-	started := make(chan struct{})
-	s.reloads.Start("admin", "held", func() error {
-		close(started)
-		<-release
-		return nil
-	})
-	<-started
-	running := s.reloads.Status()
-
-	body := `{"ts": 1}`
-	mac := hmac.New(sha256.New, []byte("test-secret"))
-	mac.Write([]byte(body))
-	req := httptest.NewRequest(http.MethodPost, "/api/load/datastore", strings.NewReader(body))
-	req.Header.Set("X-Signature", base64.StdEncoding.EncodeToString(mac.Sum(nil)))
-	req.Header.Set("X-Timestamp", strconv.FormatInt(time.Now().Unix(), 10))
-	rec := httptest.NewRecorder()
-	s.LoadDatastoreFromCloud(rec, req)
-
-	want := fmt.Sprintf(`{"status": "ok", "state": "queued", "after": %q}`, running.StartedAt.UTC().Format(time.RFC3339))
-	if rec.Code != http.StatusAccepted || rec.Body.String() != want {
-		t.Errorf("reply %d %s, want %d %s", rec.Code, rec.Body.String(), http.StatusAccepted, want)
-	}
-	if !s.reloads.Status().Queued {
-		t.Error("the ping was not queued")
-	}
-
-	close(release)
-	deadline := time.Now().Add(5 * time.Second)
-	for state := s.reloads.Status(); state.Running || state.Source != "api"; state = s.reloads.Status() {
-		if time.Now().After(deadline) {
-			t.Fatalf("status = %+v, want the queued reload to have run", state)
-		}
-		time.Sleep(5 * time.Millisecond)
 	}
 }

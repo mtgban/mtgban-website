@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -71,5 +72,21 @@ func TestEmbedSellerEntriesKeepsARawOfferBesideASlab(t *testing.T) {
 	}
 	if found["abcd"]["NM"][0].ScraperName != "Same Store" {
 		t.Error("the page's own row was renamed")
+	}
+}
+
+func TestPublicURLFallbacks(t *testing.T) {
+	if got := absoluteURL(nil, "/go/"); got != "/go/" {
+		t.Fatalf("absoluteURL(nil) = %q, want /go/", got)
+	}
+	if got := externalURL(nil); got != DefaultExternalURL {
+		t.Fatalf("externalURL(nil) = %q, want %q", got, DefaultExternalURL)
+	}
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Host = "onepiece.mtgban.com"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	if got := absoluteURL(req, "/go/"); got != "https://onepiece.mtgban.com/go/" {
+		t.Fatalf("absoluteURL = %q, want request origin", got)
 	}
 }

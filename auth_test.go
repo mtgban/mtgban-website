@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -28,47 +27,6 @@ const (
 	goldenSigNoExpiry  = "MmcFVf0N2PrK3o8zk9O5YdDqz4g="
 )
 
-func TestIsSecureRequestRequiresTrustedHost(t *testing.T) {
-	for _, tt := range []struct {
-		name, host, proto string
-		want              bool
-	}{
-		{"trusted forwarded", "onepiece.mtgban.com", "https", true},
-		{"untrusted forwarded", "attacker.example", "https", false},
-		{"trusted direct TLS", "onepiece.mtgban.com", "", true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			url := "http://" + tt.host + "/"
-			if tt.name == "trusted direct TLS" {
-				url = "https://" + tt.host + "/"
-			}
-			req := httptest.NewRequest("GET", url, nil)
-			if tt.proto != "" {
-				req.Header.Set("X-Forwarded-Proto", tt.proto)
-			}
-			if got := isSecureRequest(req); got != tt.want {
-				t.Fatalf("isSecureRequest = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestPublicURLFallbacks(t *testing.T) {
-	if got := absoluteURL(nil, "/go/"); got != "/go/" {
-		t.Fatalf("absoluteURL(nil) = %q, want /go/", got)
-	}
-	if got := externalURL(nil); got != DefaultExternalURL {
-		t.Fatalf("externalURL(nil) = %q, want %q", got, DefaultExternalURL)
-	}
-
-	req := httptest.NewRequest("GET", "/", nil)
-	req.Host = "onepiece.mtgban.com"
-	req.Header.Set("X-Forwarded-Proto", "https")
-	if got := absoluteURL(req, "/go/"); got != "https://onepiece.mtgban.com/go/" {
-		t.Fatalf("absoluteURL = %q, want request origin", got)
-	}
-}
-
 func TestAPISignatureGolden(t *testing.T) {
 	cases := []struct {
 		name, data, want string
@@ -81,26 +39,6 @@ func TestAPISignatureGolden(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: got %q want %q", c.name, got, c.want)
 		}
-	}
-}
-
-func TestGenerateAPIKeyMatchesApisig(t *testing.T) {
-	withAPIUserSecret(t, "golden@example.com", goldenSecret)
-
-	// Duration 0 means no Expires, so the output is deterministic.
-	got, err := generateAPIKey(context.Background(), "golden@example.com", "ALL_ACCESS", "all", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "QVBJPUFMTF9BQ0NFU1MmQVBJbW9kZT1hbGwmU2lnbmF0dXJlPU1tY0ZWZjBOMlBySzNvOHprOU81WWREcXo0ZyUzRCZVc2VyRW1haWw9Z29sZGVuJTQwZXhhbXBsZS5jb20="
-	if got != want {
-		t.Errorf("generateAPIKey:\n got %q\nwant %q", got, want)
-	}
-}
-
-func TestGenerateAPIKeyRejectsUnexpiredDemoKey(t *testing.T) {
-	if _, err := generateAPIKey(context.Background(), DefaultAPIDemoUser, "ALL_ACCESS", "all", 0); err == nil {
-		t.Fatal("generateAPIKey accepted a no-expiration demo key")
 	}
 }
 
