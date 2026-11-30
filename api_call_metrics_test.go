@@ -108,85 +108,6 @@ func wantAPIDims(t *testing.T, got []observability.Row, name, tier string, signe
 	}
 }
 
-// A keyed call reads device=api on its own row and on the wrapper's.
-func TestAKeyedCallCountsAsAPI(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	sig := mintAPISig(t, "partner@example.com", "partner-secret", time.Now().Add(time.Hour))
-
-	serveAPICall(t, "/api/v2/", "/api/v2/all.json?sig="+url.QueryEscape(sig), noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2", "api.call", "json", 1)
-	wantAPIDims(t, got, "api.call", "api-legacy", true)
-	wantAPIDims(t, got, "http.status", "api-legacy", true)
-}
-
-func TestAGatewayCallIsTierAPI(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	sig := mintAPISig(t, apiGatewayUser, "gateway-secret", time.Now().Add(time.Hour))
-
-	serveAPICall(t, "/api/v2/", "/api/v2/all.csv?sig="+url.QueryEscape(sig), noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2", "api.call", "csv", 1)
-	wantAPIDims(t, got, "api.call", "api", true)
-	wantAPIDims(t, got, "http.status", "api", true)
-}
-
-func TestAnUnsignedCallIsAnonymous(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-
-	serveAPICall(t, "/api/mtgban/", "/api/mtgban/stores", noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v1", "api.call", "other", 1)
-	wantAPIDims(t, got, "api.call", "Any", false)
-}
-
-func TestABadSignatureIsRefusedAndNotSigned(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	withAPIUserSecret(t, "partner@example.com", "partner-secret")
-	sig := apisig.Mint([]byte("wrong-secret"), signatureLink(), apisig.Claims{
-		API:     "ALL_ACCESS",
-		Fields:  url.Values{"UserEmail": {"partner@example.com"}},
-		Expires: time.Now().Add(time.Hour).Unix(),
-	})
-
-	serveAPICall(t, "/api/v2/", "/api/v2/all.json?sig="+url.QueryEscape(sig), noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2", "api.refuse", "bad_sig", 1)
-	wantAPIDims(t, got, "api.refuse", "Any", false)
-	wantNoRow(t, got, "api.call")
-}
-
-func TestAnExpiredSignatureIsCounted(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	sig := mintAPISig(t, "partner@example.com", "partner-secret", time.Now().Add(-time.Hour))
-
-	serveAPICall(t, "/api/v2/", "/api/v2/all.json?sig="+url.QueryEscape(sig), noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2", "api.refuse", "expired", 1)
-	wantNoRow(t, got, "api.call")
-}
-
-func TestLoadWithoutAKeyIsCounted(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-
-	serveAPICall(t, "/api/load/", "/api/load/x", noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.load", "api.refuse", "no_key", 1)
-	wantNoRow(t, got, "api.call")
-}
-
 // The limiter's refusal reads device=api on both of its rows.
 func TestARateLimitedCallIsCounted(t *testing.T) {
 	signingEnabled(t, false)
@@ -204,31 +125,6 @@ func TestARateLimitedCallIsCounted(t *testing.T) {
 	wantAPIDims(t, got, "api.refuse", "Any", false)
 	wantAPIDims(t, got, "ratelimit.reject", "Any", false)
 	wantNoRow(t, got, "api.call")
-}
-
-// The demo refusal is a call the handler then refused.
-func TestTheDemoRefusalIsCounted(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	s := newSite()
-
-	serveAPICall(t, "/api/mtgban/", "/api/mtgban/all.json", s.PriceAPI)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v1", "api.call", "json", 1)
-	wantRow(t, got, "api.v1", "api.refuse", "no_key", 1)
-}
-
-func TestThePlanRefusalIsCounted(t *testing.T) {
-	s := historySite(t)
-	rows := withFeatureCounter(t)
-	sig := mintAPIKey(url.Values{"UserEmail": {"partner@example.com"}})
-
-	serveAPICall(t, "/api/v2/history/", "/api/v2/history/x.json?sig="+url.QueryEscape(sig), s.HistoryAPI)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2.history", "api.refuse", "plan", 1)
-	wantAPIDims(t, got, "api.refuse", "api-legacy", true)
 }
 
 // The options count where v1's output is served: v1, and v2's CSV.
@@ -263,60 +159,6 @@ func TestAPIOptionsAreCounted(t *testing.T) {
 	}
 }
 
-func TestTheNewspaperPlanRefusalIsCounted(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	sig := mintAPIKey(url.Values{"APImode": {"retail"}, "UserEmail": {"n@example.com"}})
-
-	serveAPICall(t, "/api/v2/newspaper/", "/api/v2/newspaper/reports.json?sig="+url.QueryEscape(sig), newSite().NewspaperAPI)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2.newspaper", "api.refuse", "plan", 1)
-}
-
-// A call with no key at all is a missing key, not a plan refusal.
-func TestAnUnsignedAddOnCallIsNoKey(t *testing.T) {
-	signingEnabled(t, false)
-	s := newSite()
-	for _, c := range []struct {
-		pattern, target, label string
-		handler                http.HandlerFunc
-	}{
-		{"/api/v2/history/", "/api/v2/history/x.json", "api.v2.history", s.HistoryAPI},
-		{"/api/v2/newspaper/", "/api/v2/newspaper/reports.json", "api.v2.newspaper", s.NewspaperAPI},
-	} {
-		t.Run(c.label, func(t *testing.T) {
-			rows := withFeatureCounter(t)
-			serveAPICall(t, c.pattern, c.target, c.handler)
-			got := rows.rows()
-			wantRow(t, got, c.label, "api.call", "json", 1)
-			wantRow(t, got, c.label, "api.refuse", "no_key", 1)
-			for _, row := range find(got, "api.refuse") {
-				if row.Value == "plan" {
-					t.Errorf("an unsigned call counted plan: %+v", row)
-				}
-			}
-		})
-	}
-}
-
-func TestAnUnparsableExpiryIsABadSignature(t *testing.T) {
-	signingEnabled(t, false)
-	rows := withFeatureCounter(t)
-	v, err := apisig.Decode(mintAPISig(t, "partner@example.com", "partner-secret", time.Now().Add(time.Hour)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v.Set("Expires", "soon")
-	sig := base64.StdEncoding.EncodeToString([]byte(v.Encode()))
-
-	serveAPICall(t, "/api/v2/", "/api/v2/all.json?sig="+url.QueryEscape(sig), noopHandler)
-
-	got := rows.rows()
-	wantRow(t, got, "api.v2", "api.refuse", "bad_sig", 1)
-	wantNoRow(t, got, "api.call")
-}
-
 // A mount outside the API families counts nothing of its own.
 func TestAnUnknownFamilyIsNotCounted(t *testing.T) {
 	signingEnabled(t, false)
@@ -344,4 +186,82 @@ func TestAnUnreadableAddressReadsAsAPI(t *testing.T) {
 	got := rows.rows()
 	wantRow(t, got, "api.v2", "http.status", "5xx", 1)
 	wantAPIDims(t, got, "http.status", "Any", false)
+}
+
+// What a call through the signing middleware counts under its family: the
+// api.call row and its format where the call reached the handler, the
+// api.refuse row and its reason where it was refused, and the tier and
+// signed dims on those rows and on the wrapper's status row.
+func TestAPICallRows(t *testing.T) {
+	signingEnabled(t, false)
+	s, hs := newSite(), historySite(t)
+	hour := time.Now().Add(time.Hour)
+	partner := mintAPISig(t, "partner@example.com", "partner-secret", hour)
+	gateway := mintAPISig(t, apiGatewayUser, "gateway-secret", hour)
+	expired := mintAPISig(t, "partner@example.com", "partner-secret", time.Now().Add(-time.Hour))
+	wrongSecret := apisig.Mint([]byte("wrong-secret"), signatureLink(), apisig.Claims{
+		API:     "ALL_ACCESS",
+		Fields:  url.Values{"UserEmail": {"partner@example.com"}},
+		Expires: hour.Unix(),
+	})
+	v, err := apisig.Decode(partner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Set("Expires", "soon")
+	unparsable := base64.StdEncoding.EncodeToString([]byte(v.Encode()))
+	// Signed with BAN_SECRET, for emails with no secret of their own.
+	retailOnly := mintAPIKey(url.Values{"APImode": {"retail"}, "UserEmail": {"n@example.com"}})
+	noHistory := mintAPIKey(url.Values{"UserEmail": {"history@example.com"}})
+
+	for _, c := range []struct {
+		name, pattern, target, sig string
+		handler                    http.HandlerFunc
+		family, call, refuse       string
+		tier                       string
+		signed                     bool
+	}{
+		{"keyed", "/api/v2/", "/api/v2/all.json", partner, noopHandler, "api.v2", "json", "", "api-legacy", true},
+		{"gateway", "/api/v2/", "/api/v2/all.csv", gateway, noopHandler, "api.v2", "csv", "", "api", true},
+		{"unsigned", "/api/mtgban/", "/api/mtgban/stores", "", noopHandler, "api.v1", "other", "", "Any", false},
+		{"wrong secret", "/api/v2/", "/api/v2/all.json", wrongSecret, noopHandler, "api.v2", "", "bad_sig", "Any", false},
+		{"unparsable expiry", "/api/v2/", "/api/v2/all.json", unparsable, noopHandler, "api.v2", "", "bad_sig", "Any", false},
+		{"expired", "/api/v2/", "/api/v2/all.json", expired, noopHandler, "api.v2", "", "expired", "Any", false},
+		{"load with no key", "/api/load/", "/api/load/x", "", noopHandler, "api.load", "", "no_key", "Any", false},
+		{"demo refusal", "/api/mtgban/", "/api/mtgban/all.json", "", s.PriceAPI, "api.v1", "json", "no_key", "Any", false},
+		{"history off the plan", "/api/v2/history/", "/api/v2/history/x.json", noHistory, hs.HistoryAPI, "api.v2.history", "json", "plan", "api-legacy", true},
+		{"newspaper off the plan", "/api/v2/newspaper/", "/api/v2/newspaper/reports.json", retailOnly, s.NewspaperAPI, "api.v2.newspaper", "json", "plan", "api-legacy", true},
+		{"unsigned history", "/api/v2/history/", "/api/v2/history/x.json", "", hs.HistoryAPI, "api.v2.history", "json", "no_key", "Any", false},
+		{"unsigned newspaper", "/api/v2/newspaper/", "/api/v2/newspaper/reports.json", "", s.NewspaperAPI, "api.v2.newspaper", "json", "no_key", "Any", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rows := withFeatureCounter(t)
+			target := c.target
+			if c.sig != "" {
+				target += "?sig=" + url.QueryEscape(c.sig)
+			}
+			serveAPICall(t, c.pattern, target, c.handler)
+			got := rows.rows()
+
+			dims := []string{"http.status"}
+			if c.call != "" {
+				wantRow(t, got, c.family, "api.call", c.call, 1)
+				dims = append(dims, "api.call")
+			} else {
+				wantNoRow(t, got, "api.call")
+			}
+			if c.refuse != "" {
+				wantRow(t, got, c.family, "api.refuse", c.refuse, 1)
+				if rs := find(got, "api.refuse"); len(rs) != 1 {
+					t.Errorf("refuse rows = %+v, want only %s", rs, c.refuse)
+				}
+				dims = append(dims, "api.refuse")
+			} else {
+				wantNoRow(t, got, "api.refuse")
+			}
+			for _, name := range dims {
+				wantAPIDims(t, got, name, c.tier, c.signed)
+			}
+		})
+	}
 }
