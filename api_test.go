@@ -1,19 +1,26 @@
 package main
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
 	"log"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +29,439 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/docparse"
 	"github.com/mtgban/mtgban-website/ratelimit"
+	"github.com/mtgban/simplecloud"
 )
+
+// TestCSVCondQtyIndexing checks that a repeated id with different conditions
+// produces one row per (id, condition) in the TCG and MKM exports, with the
+// right condition and quantity.
+func TestCSVCondQtyIndexing(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := backend().GetUUIDs()
+
+	// Inject empty TCG sellers so the inventory lookups in UUID2TCGCSV succeed
+	// (prices come out 0, which is fine — we only assert condition/quantity).
+	var sellers []mtgban.Seller
+	for _, sh := range []string{"TCGPlayer", "TCGTrends", "TCGDirect", "TCGItemLow", "TCGSealed"} {
+		sellers = append(sellers, mtgban.NewSellerFromInventory(
+			mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: sh}))
+	}
+	withPrices(t, sellers, currentPrices().vendors)
+
+	// Two distinct non-foil, non-sealed cards so condition codes map cleanly to
+	// labels (no " Foil" suffix) and Rarity is present.
+	var a, b string
+	for _, u := range uuids {
+		co, err := backend().GetUUID(u)
+		if err != nil || co.Sealed || co.Foil || co.Etched || co.Rarity == "" {
+			continue
+		}
+		if a == "" {
+			a = u
+		} else if u != a {
+			b = u
+			break
+		}
+	}
+	if a == "" || b == "" {
+		t.Skip("could not find two suitable cards")
+	}
+
+	// id A appears twice with different conditions, B once.
+	ids := []string{a, a, b}
+	conds := []string{"NM", "SP", "MP"}
+	qtys := []string{"1", "2", "3"}
+
+	for _, tc := range []struct {
+		export          func(*matcher.Backend, *prices, *csv.Writer, []string, []string, []string) error
+		condCol, qtyCol int
+		labels          map[mtgban.Condition]string
+	}{
+		{tcgDecklistCSV, 7, 13, tcgConditionMap},
+		{UUID2MKMCSV, 6, 1, mkmConditionMap},
+	} {
+		var buf bytes.Buffer
+		w := csv.NewWriter(&buf)
+		err := tc.export(backend(), currentPrices(), w, ids, qtys, conds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Flush()
+
+		records, err := csv.NewReader(&buf).ReadAll()
+		if err != nil {
+			t.Fatalf("parse csv: %v", err)
+		}
+		if len(records) != 4 { // header + 3 data rows
+			t.Fatalf("got %d records (incl header), want 4: %v", len(records), records)
+		}
+
+		got := map[[2]string]bool{}
+		for _, r := range records[1:] {
+			got[[2]string{r[tc.condCol], r[tc.qtyCol]}] = true
+		}
+		for i, cond := range conds {
+			want := [2]string{tc.labels[mtgban.Condition(cond)], qtys[i]}
+			if !got[want] {
+				t.Errorf("%s: missing row condition=%q qty=%q; got rows %v", records[0][0], want[0], want[1], got)
+			}
+		}
+	}
+}
+
+// decklistCSVFixture is a backend and prices both marketplace exports can write from.
+func decklistCSVFixture(t *testing.T) (*matcher.Backend, *prices) {
+	t.Helper()
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{
+		{"Fixture Card Alpha", "1"}, {"Fixture, Card \"Beta\"", "2"},
+	})
+	b.UUIDs["FIXTUREA-1"].Edition, b.UUIDs["FIXTUREA-1"].Rarity, b.UUIDs["FIXTUREA-1"].Language = "Fixture Edition Alpha", "rare", "English"
+	b.UUIDs["FIXTUREA-2"].Foil = true
+	b.UUIDs["FIXTUREA-box"] = &matcher.CardObject{
+		Card:   matcher.Card{UUID: "FIXTUREA-box", Name: "Fixture Box Alpha", SetCode: "FIXTUREA"},
+		Sealed: true,
+	}
+	inventory := func(entries map[string][]mtgban.InventoryEntry) mtgban.InventoryRecord {
+		out := mtgban.InventoryRecord{}
+		for id, list := range entries {
+			for i := range list {
+				out.Add(id, &list[i])
+			}
+		}
+		return out
+	}
+	seller := func(shorthand string, entries map[string][]mtgban.InventoryEntry) mtgban.Seller {
+		return mtgban.NewSellerFromInventory(inventory(entries), mtgban.ScraperInfo{Shorthand: shorthand})
+	}
+	s := fixtureSite(t, b, []mtgban.Seller{
+		seller("TCGPlayer", map[string][]mtgban.InventoryEntry{
+			"FIXTUREA-1": {{Conditions: "NM", Price: 1.5, InstanceID: "111"}, {Conditions: "SP", Price: 1.25, InstanceID: "112"}},
+			"FIXTUREA-2": {{Conditions: "SP", Price: 7, InstanceID: "222"}},
+		}),
+		seller("TCGTrends", map[string][]mtgban.InventoryEntry{
+			"FIXTUREA-1": {{Conditions: "NM", Price: 1.6}, {Conditions: "SP", Price: 1.3}},
+		}),
+		seller("TCGDirect", map[string][]mtgban.InventoryEntry{"FIXTUREA-1": {{Conditions: "NM", Price: 1.45}}}),
+		seller("TCGItemLow", map[string][]mtgban.InventoryEntry{
+			"FIXTUREA-1": {{Conditions: "NM", Price: 0.75}, {Conditions: "SP", Price: 0.5}},
+			"FIXTUREA-2": {{Conditions: "SP", Price: 6}},
+		}),
+		seller("TCGDirectLow", map[string][]mtgban.InventoryEntry{"FIXTUREA-1": {{Conditions: "NM", Price: 1.4}}}),
+		seller("TCGLow", map[string][]mtgban.InventoryEntry{"FIXTUREA-1": {{Conditions: "NM", Price: 1.1, OriginalID: "9001"}}}),
+		seller("TCGSealed", map[string][]mtgban.InventoryEntry{
+			"FIXTUREA-box": {{Conditions: "NM", Price: 99.99, InstanceID: "333"}},
+		}),
+		seller("MKMTrend", map[string][]mtgban.InventoryEntry{
+			"FIXTUREA-1":   {{Conditions: "NM", Price: 0.9, OriginalID: "5001"}},
+			"FIXTUREA-box": {{Conditions: "NM", Price: 80, OriginalID: "5003"}},
+		}),
+		seller("MKMLow", map[string][]mtgban.InventoryEntry{"FIXTUREA-2": {{Conditions: "NM", Price: 3.3, OriginalID: "5002"}}}),
+	}, nil)
+	return b, s.prices()
+}
+
+// What each marketplace export writes, unchanged by the flush at its end.
+func TestDecklistCSVBytes(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-2", "nope", "FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-box"}
+	qtys := []string{"1", "2", "1", "3", "x", "1"}
+	conds := []string{"NM", "SP", "NM", "NM", "SP", "NM"}
+	// Captured from the exports before they flushed and checked at their end.
+	for _, c := range []struct {
+		name   string
+		export decklistExport
+		want   string
+	}{
+		{"tcgplayer", tcgDecklistCSV, "TCGplayer Id,Product Line,Set Name,Product Name,Title,Number,Rarity,Condition,TCG Market Price,TCG Direct Low,TCG Low Price With Shipping,TCG Low Price,Total Quantity,Add to Quantity,My Store Price,TCG Marketplace Price,My Store Reserve Quantity,Photo URL\n" +
+			"111,,,,,,,Near Mint,1.60,1.45,1.50,0.75,,4,,1.60,,\n" +
+			"222,,,,,,,Lightly Played Foil,0.00,0.00,7.00,6.00,,2,,7.00,,\n" +
+			"112,,,,,,,Lightly Played,1.30,0.00,1.25,0.50,,1,,1.30,,\n" +
+			"333,,,,,,,Unopened,0.00,0.00,99.99,0.00,,1,,99.99,,\n"},
+		{"cardmarket", UUID2MKMCSV, "cardmarketId,quantity,name,set,setCode,cn,condition,language,isFoil,isPlayset,isSigned,price,comment,nameDE,nameES,nameFR,nameIT,rarity,listedAt\n" +
+			"5001,4,Fixture Card Alpha,Fixture Edition Alpha,FIXTUREA,1,NM,English,,,,0.90,,,,,,Rare,\n" +
+			"5002,2,\"Fixture, Card \"\"Beta\"\"\",,FIXTUREA,2,EX,,Y,,,3.30,,,,,,,\n" +
+			"5001,1,Fixture Card Alpha,Fixture Edition Alpha,FIXTUREA,1,EX,English,,,,0.90,,,,,,Rare,\n" +
+			"5003,1,Fixture Box Alpha,,FIXTUREA,,NM,,,,,80.00,,,,,,,\n"},
+	} {
+		var buf bytes.Buffer
+		if err := c.export(b, p, csv.NewWriter(&buf), ids, qtys, conds); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		// No flush here: the client gets only what the export itself flushed.
+		if buf.String() != c.want {
+			t.Errorf("%s: got\n%q\nwant\n%q", c.name, buf.String(), c.want)
+		}
+
+		// A list with no card now reaches the client as its header row.
+		buf.Reset()
+		if err := c.export(b, p, csv.NewWriter(&buf), nil, nil, nil); err != nil {
+			t.Fatalf("%s of nothing: %v", c.name, err)
+		}
+		if header, _, _ := strings.Cut(c.want, "\n"); buf.String() != header+"\n" {
+			t.Errorf("%s of nothing wrote %q, want the header", c.name, buf.String())
+		}
+	}
+}
+
+// decklistExport is the shape of tcgDecklistCSV and UUID2MKMCSV.
+type decklistExport func(*matcher.Backend, *prices, *csv.Writer, []string, []string, []string) error
+
+// tcgDecklistCSV is the TCGplayer export as a decklist calls it, with no
+// loaded prices.
+func tcgDecklistCSV(b *matcher.Backend, p *prices, w *csv.Writer, ids, qtys, conds []string) error {
+	return UUID2TCGCSV(b, p, w, ids, qtys, conds, nil)
+}
+
+// A sealed product is one sku, so every condition a file gives it is its row.
+func TestTCGCSVSealedConditions(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-box", "FIXTUREA-box", "FIXTUREA-1"}
+	conds := []string{"SP", "NM", "SP"}
+	var buf bytes.Buffer
+	err := UUID2TCGCSV(b, p, csv.NewWriter(&buf), ids, nil, conds, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, got, _ := strings.Cut(buf.String(), "\n")
+	want := "333,,,,,,,Unopened,0.00,0.00,99.99,0.00,,2,,99.99,,\n" +
+		"112,,,,,,,Lightly Played,1.30,0.00,1.25,0.50,,1,,1.30,,\n"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if !slices.Equal(conds, []string{"SP", "NM", "SP"}) {
+		t.Errorf("the caller's conditions are now %v", conds)
+	}
+	// A condition past the ids is ignored
+	err = UUID2TCGCSV(b, p, csv.NewWriter(&buf), ids[:1], nil, conds, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The prices export's sku column
+	sku := uuid2TCGSKU(p, "FIXTUREA-box", true, "SP")
+	if sku != "333" {
+		t.Errorf("an SP box has sku %q, want 333", sku)
+	}
+}
+
+// The Condition column names the printing as TCGplayer does, so a
+// non-Magic holofoil or edition row matches its sku.
+func TestTCGCSVConditionNamesThePrinting(t *testing.T) {
+	for _, c := range []struct {
+		finish               string
+		foil, etched, sealed bool
+		cond                 mtgban.Condition
+		want                 string
+	}{
+		{"nonfoil", false, false, false, mtgban.NM, "Near Mint"},
+		{"foil", true, false, false, mtgban.NM, "Near Mint Foil"},
+		{"etched", false, true, false, mtgban.SP, "Lightly Played Foil"},
+		{"reverseholofoil", true, false, false, mtgban.NM, "Near Mint Reverse Holofoil"},
+		{"1steditionholofoil", true, false, false, mtgban.NM, "Near Mint 1st Edition Holofoil"},
+		{"1stedition", false, false, false, mtgban.SP, "Lightly Played 1st Edition"},
+		{"coldfoil", true, false, false, mtgban.NM, "Near Mint Cold Foil"},
+		{"nonfoil", false, false, true, mtgban.NM, "Unopened"},
+	} {
+		co := &matcher.CardObject{}
+		co.Finish, co.Foil, co.Etched, co.Sealed = c.finish, c.foil, c.etched, c.sealed
+		if got := tcgCSVCondition(co, c.cond); got != c.want {
+			t.Errorf("%s %s (sealed %v) = %q, want %q", c.cond, c.finish, c.sealed, got, c.want)
+		}
+	}
+}
+
+// The TCGplayer export lists a row at the first price loaded for its card
+// and condition, in both price columns, and at the market price where none
+// finite and above zero was, leaving My Store Price blank.
+func TestTCGCSVWritesTheLoadedPrice(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-2", "FIXTUREA-2", "FIXTUREA-2"}
+	conds := []string{"NM", "NM", "NM", "SP", "SP", "SP", "SP", "SP"}
+	err := UUID2TCGCSV(b, p, w, ids, nil, conds, []float64{0, 2.5, 3, -5, 0, math.Inf(1), -5, 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(&buf).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 4 {
+		t.Fatalf("got %d records, want a header and 3 rows", len(records))
+	}
+	for i, want := range [][2]string{{"2.50", "2.50"}, {"", "1.30"}, {"4.00", "4.00"}} {
+		row := records[i+1]
+		if row[14] != want[0] || row[15] != want[1] {
+			t.Errorf("%s: My Store Price %q, TCG Marketplace Price %q, want %q", row[7], row[14], row[15], want)
+		}
+	}
+}
+
+// Uploaded again, the TCGplayer export loads the price it wrote.
+func TestTCGCSVRoundTripsItsPrice(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	var buf bytes.Buffer
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-2"}
+	conds := []string{"NM", "SP", "SP"}
+	err := UUID2TCGCSV(b, p, csv.NewWriter(&buf), ids, nil, conds, []float64{2.5, 0, 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(&buf).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parser := &docparse.Parser{TCGSkuToUUID: func(sku string) string { return sku }}
+	indexMap, err := parser.ParseHeader(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []float64{2.5, 1.3, 4} {
+		entry, err := parser.ParseRow(indexMap, records[i+1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.OriginalPrice != want {
+			t.Errorf("row %d loads %v, want %v", i+1, entry.OriginalPrice, want)
+		}
+	}
+}
+
+// A row loaded at its file's market price, which the page posts back with
+// an "m", is exported at that price like any other loaded one.
+func TestTCGCSVWritesTheFilesMarketPrice(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, nil, []string{"NM", "SP"}, []string{"9.99m", "9.99"}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 3 {
+		t.Fatalf("got %d records, want a header and 2 rows", len(records))
+	}
+	for _, row := range records[1:] {
+		if row[14] != "9.99" || row[15] != "9.99" {
+			t.Errorf("%s: My Store Price %q, TCG Marketplace Price %q, want 9.99 in both", row[7], row[14], row[15])
+		}
+	}
+}
+
+// A write the client never got is an error, down to the last row.
+func TestDecklistCSVReportsAFailedWrite(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	for name, export := range map[string]decklistExport{"tcgplayer": tcgDecklistCSV, "cardmarket": UUID2MKMCSV} {
+		for _, ids := range [][]string{nil, {"FIXTUREA-1"}, {"FIXTUREA-1", "FIXTUREA-2"}} {
+			err := export(b, p, csv.NewWriter(failingResponse{httptest.NewRecorder()}), ids, nil, nil)
+			if err == nil {
+				t.Errorf("%s of %d ids: a failed write returned nil", name, len(ids))
+			}
+		}
+	}
+}
+
+// The CK and SCG exports write a row per id the vendor buys, from its first
+// buylist entry; CK also skips a card with no CK title. A quantity of "0",
+// or quantities not matching the ids, reads as 1.
+func TestUUID2BuylistCSV(t *testing.T) {
+	ck := mtgban.BuylistRecord{
+		"a": {{CustomFields: map[string]string{"CKTitle": "A", "CKEdition": "Set", "CKFoil": "true"}}},
+		"b": {{CustomFields: map[string]string{"CKEdition": "Set"}}},
+	}
+	scg := mtgban.BuylistRecord{
+		"a": {{InstanceID: "1", CustomFields: map[string]string{
+			"SCGName": "A", "SCGEdition": "Set", "SCGLanguage": "en", "SCGFinish": "foil"}}},
+		"b": {{InstanceID: "2"}},
+	}
+	vendors := []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(ck, mtgban.ScraperInfo{Shorthand: "CK"}),
+		mtgban.NewVendorFromBuylist(scg, mtgban.ScraperInfo{Shorthand: "SCG"}),
+	}
+	withPrices(t, currentPrices().sellers, vendors)
+
+	ids := []string{"a", "b", "c", "a"}
+	for _, tc := range []struct {
+		export func(*prices, *csv.Writer, []string, []string) error
+		qtys   []string
+		want   string
+	}{
+		{UUID2CKCSV, []string{"3", "2", "1", "0"}, "Title,Edition,Foil,Quantity\nA,Set,true,3\nA,Set,true,1\n"},
+		{UUID2CKCSV, []string{"3"}, "Title,Edition,Foil,Quantity\nA,Set,true,1\nA,Set,true,1\n"},
+		{UUID2SCGCSV, []string{"3", "2", "1", "0"}, "quantity,productid,name,set_name,language,finish\n3,1,A,Set,en,foil\n2,2,,,,\n1,1,A,Set,en,foil\n"},
+		{UUID2SCGCSV, nil, "quantity,productid,name,set_name,language,finish\n1,1,A,Set,en,foil\n1,2,,,,\n1,1,A,Set,en,foil\n"},
+	} {
+		var buf bytes.Buffer
+		err := tc.export(currentPrices(), csv.NewWriter(&buf), ids, tc.qtys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if buf.String() != tc.want {
+			t.Errorf("qtys %q: got\n%s\nwant\n%s", tc.qtys, buf.String(), tc.want)
+		}
+	}
+}
+
+// A card's lines at two prices share the copies cap, as they share its row.
+func TestTCGCSVCapsACardsLinesTogether(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, []string{"4", "4"}, []string{"NM", "NM"}, []string{"10", "4"}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 2 || records[1][13] != "4" {
+		t.Errorf("got %v, want one row of 4 copies", records[1:])
+	}
+}
+
+// Opened copies are capped apart from the card's loose line, two products'
+// together, as the Optimizer lists them: 4 loose and 4 opened under a cap of 4.
+func TestTCGCSVCapsOpenedCopiesApart(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1"}
+	uploadedData, err := loadHashes(ids, []string{"4", "4", "4"}, []string{"NM", "NM", "NM"}, []string{"10", "0", "0"}, nil, []string{"", "box", "deck"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(rec.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := 0
+	for _, row := range records[1:] {
+		n, _ := strconv.Atoi(row[13])
+		copies += n
+	}
+	if copies != 8 {
+		t.Errorf("got %v, want 8 copies", records[1:])
+	}
+}
 
 // plainCard is a card with a plain name that a search path can carry.
 func plainCard(t *testing.T) (id, name string) {
@@ -910,5 +1348,410 @@ func TestConditionFilterNarrowsAnIndexByCondition(t *testing.T) {
 		if got := sellerEntryFound(currentPrices(), info, "id", entry, &config); got != want {
 			t.Errorf("an NM entry of index %s under cond:SP: found = %v, want %v", shorthand, got, want)
 		}
+	}
+}
+
+// A search that finds more cards than MaxAPISearchResults answers with that
+// many on the price API, v1 and v2, and in the search CSV export: each builds
+// every card's offers, so the page's cap does not bound them.
+func TestSearchAPIStopsAtItsCap(t *testing.T) {
+	skipWithoutDatastore(t)
+	inventory := mtgban.InventoryRecord{}
+	buylist := mtgban.BuylistRecord{}
+	for _, id := range backend().GetUUIDs() {
+		inventory.Add(id, &mtgban.InventoryEntry{Conditions: "NM", Price: 1, Quantity: 1})
+		buylist.Add(id, &mtgban.BuylistEntry{Conditions: "NM", BuyPrice: 0.5, Quantity: 1})
+	}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "CK", Name: "Card Kingdom"}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(buylist, mtgban.ScraperInfo{Shorthand: "CKBL", Name: "Card Kingdom Buylist"}),
+	})
+	signingEnabled(t, false)
+	withAPIUserSecret(t, "plan@example.com", "plan-secret")
+
+	query := url.PathEscape("t:creature")
+	mux := http.NewServeMux()
+	mux.Handle("/api/mtgban/search/", enforceAPISigning(http.HandlerFunc(testSite.SearchAPI)))
+	mux.Handle("/api/v2/search/", enforceAPISigning(http.HandlerFunc(testSite.SearchAPI)))
+	key := apisig.Mint([]byte("plan-secret"), signatureLink(), apisig.Claims{
+		API:     "ALL_ACCESS",
+		Fields:  url.Values{"APImode": {"all"}, "UserEmail": {"plan@example.com"}},
+		Expires: time.Now().Add(time.Hour).Unix(),
+	})
+	api := func(n int, target string) []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target+"?sig="+url.QueryEscape(key), nil)
+		// The API limiter is shared and keyed on the address.
+		req.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", 200+n)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s answered %d", target, rec.Code)
+		}
+		return rec.Body.Bytes()
+	}
+
+	var v1 PriceAPIOutput
+	err := json.Unmarshal(api(1, "/api/mtgban/search/retail/"+query+".json"), &v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// v1 files a card's finishes under one key
+	printings := 0
+	for _, stores := range v1.Retail {
+		for _, price := range stores {
+			for _, p := range []float64{price.Regular, price.Foil, price.Etched} {
+				if p != 0 {
+					printings++
+				}
+			}
+		}
+	}
+	if printings != MaxAPISearchResults {
+		t.Errorf("v1 answers %d printings, want %d", printings, MaxAPISearchResults)
+	}
+
+	var v2 PriceAPIOutputV2
+	err = json.Unmarshal(api(2, "/api/v2/search/retail/"+query+".json"), &v2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	printings = 0
+	for _, finishes := range v2.Retail {
+		printings += len(finishes)
+	}
+	if printings != MaxAPISearchResults {
+		t.Errorf("v2 answers %d printings, want %d", printings, MaxAPISearchResults)
+	}
+
+	sig := signedAs(t, url.Values{"SearchDownloadCSV": {"true"}}, time.Now().Add(time.Hour))
+	req := httptest.NewRequest(http.MethodGet, "/search/export/retail/"+query+".csv", nil)
+	req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
+	rec := httptest.NewRecorder()
+	testSite.SearchExport(rec, req)
+	rows := strings.Count(strings.TrimSpace(rec.Body.String()), "\n")
+	if rows != MaxAPISearchResults {
+		t.Errorf("the CSV export holds %d rows, want %d", rows, MaxAPISearchResults)
+	}
+	cut, err := strconv.Atoi(rec.Header().Get("X-MTGBAN-Cut"))
+	if err != nil || cut < 1 {
+		t.Errorf("the CSV export says it cut %q cards, want at least 1", rec.Header().Get("X-MTGBAN-Cut"))
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/search/export/retail/"+url.PathEscape("s:M10")+".csv", nil)
+	req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
+	rec = httptest.NewRecorder()
+	testSite.SearchExport(rec, req)
+	if rec.Header().Get("X-MTGBAN-Cut") != "" {
+		t.Errorf("the CSV export of one set says it cut %s cards", rec.Header().Get("X-MTGBAN-Cut"))
+	}
+}
+
+// The export counts what it leaves out from every card the search found:
+// past the page's cap that is the total the search counted, and a
+// decklist's repeats are not cards.
+func TestExportCutCountsTheCardsLeftOut(t *testing.T) {
+	keys := func(n int) []string { return make([]string, n) }
+	for _, c := range []struct {
+		name   string
+		result searchResults
+		want   int
+	}{
+		{"under the cap", searchResults{keys: keys(MaxAPISearchResults)}, 0},
+		{"a page that fills the cap", searchResults{keys: keys(MaxSearchTotalResults)}, MaxSearchTotalResults - MaxAPISearchResults},
+		{"a search past the page's cap", searchResults{keys: keys(MaxSearchTotalResults), total: 15000, message: TooManyMessage}, 15000 - MaxAPISearchResults},
+		{"a decklist with repeats", searchResults{keys: keys(MaxAPISearchResults), total: MaxAPISearchResults + 40}, 0},
+	} {
+		got := exportCut(c.result)
+		if got != c.want {
+			t.Errorf("%s: cuts %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// apiLoadSig mints a signature carrying store as the page-signature "API"
+// field, which is what LoadFromCloud itself checks.
+func apiLoadSig(t *testing.T, store string) string {
+	t.Helper()
+	return signedAs(t, url.Values{"API": {store}}, time.Now().Add(time.Hour))
+}
+
+// withLocalDumpsBucket points DataBucket at a fresh temp directory, and
+// resets Config.Game, the sellers, vendors and scraper index around it.
+func withLocalDumpsBucket(t *testing.T, game matcher.Game) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+
+	prevGame := Config().Game
+	prevBucket := DataBucket
+	var noSellers []mtgban.Seller
+	var noVendors []mtgban.Vendor
+	withPrices(t, noSellers, noVendors)
+	withScraperIndex(t, newScraperIndex())
+
+	Config().Game = game
+	DataBucket = &simplecloud.FileBucket{}
+
+	t.Cleanup(func() {
+		Config().Game = prevGame
+		DataBucket = prevBucket
+	})
+}
+
+func TestLoadFromCloudLoadsEveryDumpAStoreLists(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+
+	now := time.Now()
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 3, now))
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if len(currentPrices().sellers) != 1 || currentPrices().sellers[0].Info().Shorthand != "CK" {
+		t.Errorf("sellers after load: %+v", currentPrices().sellers)
+	}
+	if len(currentPrices().vendors) != 1 || currentPrices().vendors[0].Info().Shorthand != "CK" {
+		t.Errorf("vendors after load: %+v", currentPrices().vendors)
+	}
+	store, ok := currentPrices().storeOf("CK")
+	if !ok || store != "cardkingdom" {
+		t.Errorf("currentPrices().storeOf(CK) = %q, %v, want cardkingdom, true", store, ok)
+	}
+}
+
+func TestLoadFromCloud404sWhenTheStoreListsNothing(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/load/nostore?sig="+apiLoadSig(t, "nostore"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, body = %s, want 404", w.Code, w.Body.String())
+	}
+}
+
+func TestLoadFromCloud404sOnAMismatchedSignature(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+
+	// Signed for a different store than the one requested.
+	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "abugames"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404 for a signature minted for a different store", w.Code)
+	}
+}
+
+// Pins that LoadFromCloud drops a shorthand missing from a fresh listing,
+// end to end through updateScraperIndexStore.
+func TestLoadFromCloudUpdatesTheIndexToWhatItJustListed(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+
+	withScraperIndex(t, buildScraperIndex(map[string]map[string][]string{
+		"cardkingdom": {"retail": {"CKOLD"}},
+	}))
+
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 1, time.Now()))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+	_, ok := currentPrices().storeOf("CKOLD")
+	if ok {
+		t.Error("CKOLD, no longer listed, is still indexed")
+	}
+	store, ok := currentPrices().storeOf("CK")
+	if !ok || store != "cardkingdom" {
+		t.Errorf("currentPrices().storeOf(CK) = %q, %v, want cardkingdom, true", store, ok)
+	}
+}
+
+// A reload that finds a dropped store's old dump says it skipped it and keeps
+// the store out: a 409 posting nothing when nothing else loaded, a 200 whose
+// notice names the skip when the other side did.
+func TestLoadFromCloudReportsADroppedDumpAsSkipped(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+	for _, tc := range []struct {
+		name    string
+		buylist time.Time
+		dropped []string
+		status  int
+		skipped string
+		sellers int
+		vendors int
+	}{
+		{"the other side loaded", now, []string{"retail"}, http.StatusOK, "1 skipped: retail/CK: ", 0, 1},
+		{"nothing loaded", old, []string{"retail", "buylist"}, http.StatusConflict, "2 skipped: buylist/CK: ", 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			signingEnabled(t, false)
+			withLocalDumpsBucket(t, "magic")
+			posts := serverWebhook(t)
+			prevDropped := droppedStoresPtr.Load()
+			t.Cleanup(func() { droppedStoresPtr.Store(prevDropped) })
+
+			record := map[string]droppedStore{}
+			for _, kind := range tc.dropped {
+				record["CK/"+kind] = droppedStore{info: mtgban.ScraperInfo{Shorthand: "CK"}, kind: kind, updated: old, entries: 3}
+			}
+			droppedStoresPtr.Store(&record)
+			writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 3, old))
+			writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, tc.buylist))
+
+			req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
+			w := httptest.NewRecorder()
+			testSite.LoadFromCloud(w, req)
+
+			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.skipped+errDroppedDump.Error()) {
+				t.Errorf("status = %d, body = %s, want %d naming %q", w.Code, w.Body.String(), tc.status, tc.skipped)
+			}
+			if len(currentPrices().sellers) != tc.sellers || len(currentPrices().vendors) != tc.vendors {
+				t.Errorf("served %d sellers and %d vendors, want %d and %d", len(currentPrices().sellers), len(currentPrices().vendors), tc.sellers, tc.vendors)
+			}
+
+			var notice string
+			for _, post := range postsSent(t, posts) {
+				if strings.HasPrefix(post, "Server reloaded") {
+					notice = post
+				}
+			}
+			switch {
+			case tc.status == http.StatusConflict && notice != "":
+				t.Errorf("a reload that installed nothing posted %q", notice)
+			case tc.status != http.StatusConflict && !strings.Contains(notice, tc.skipped):
+				t.Errorf("reload notice = %q, want it naming %q", notice, tc.skipped)
+			}
+		})
+	}
+}
+
+// A reload whose buylist is refused says so once: the reload's own @here
+// notice, with nothing posted from the install it refused.
+func TestLoadFromCloudPostsARefusalOnce(t *testing.T) {
+	signingEnabled(t, false)
+	withLocalDumpsBucket(t, "magic")
+	posts := serverWebhook(t)
+
+	now := time.Now()
+	vendors := []mtgban.Vendor{buylistOf("CK", 300, now.Add(-time.Hour))}
+	withPrices(t, currentPrices().sellers, vendors)
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), inventoryOf("CK", 3, now))
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/load/cardkingdom?sig="+apiLoadSig(t, "cardkingdom"), nil)
+	w := httptest.NewRecorder()
+	testSite.LoadFromCloud(w, req)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, body = %s, want the refusal", w.Code, w.Body.String())
+	}
+
+	got := postsSent(t, posts)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "@here Server reloaded cardkingdom, 1 did not load: buylist/CK: new buylist is missing too many entries") {
+		t.Errorf("posts = %q, want the one reload notice naming the refusal", got)
+	}
+}
+
+// The reload after an override save has no caller to report to, so it posts
+// its own refusal, once.
+func TestOverrideReloadPostsARefusalOnce(t *testing.T) {
+	withLocalDumpsBucket(t, "magic")
+	posts := serverWebhook(t)
+
+	now := time.Now()
+	vendors := []mtgban.Vendor{buylistOf("CK", 300, now.Add(-time.Hour))}
+	withPrices(t, currentPrices().sellers, vendors)
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
+	testSite.updateScraperIndexStore("cardkingdom", map[string][]string{"buylist": {"CK"}})
+
+	testSite.reloadOverriddenScrapers(map[string]struct{}{"CK": {}})
+
+	got := postsSent(t, posts)
+	if len(got) != 1 || got[0] != "@here override reload cardkingdom/buylist/CK: new buylist is missing too many entries" {
+		t.Errorf("posts = %q, want the one override notice naming the refusal", got)
+	}
+	if len(currentPrices().vendors[0].Buylist()) != 300 {
+		t.Errorf("served buylist has %d entries, want the old 300", len(currentPrices().vendors[0].Buylist()))
+	}
+}
+
+// postsSent collects what reached the webhook once nothing is left to post.
+// Notices go out from goroutines of their own, in no set order, and the
+// webhook holds each post before it answers.
+func postsSent(t *testing.T, posts <-chan string) []string {
+	t.Helper()
+	waitForGoroutines(t, 0, "reloadOverriddenScrapers")
+	waitForGoroutines(t, 0, "serverPost")
+	var got []string
+	for {
+		select {
+		case post := <-posts:
+			got = append(got, post)
+		default:
+			return got
+		}
+	}
+}
+
+// A datastore ping while a reload runs is queued behind it, and the reply
+// names the running reload's start.
+func TestLoadDatastoreQueuesBehindTheRunningReload(t *testing.T) {
+	t.Setenv("BAN_SECRET", "test-secret")
+	savedPath := Config().DatastorePath
+	t.Cleanup(func() { Config().DatastorePath = savedPath })
+	// The queued load then fails fast instead of reading a real datastore.
+	Config().DatastorePath = filepath.Join(t.TempDir(), "missing.json")
+
+	s := newSite()
+	release := make(chan struct{})
+	started := make(chan struct{})
+	s.reloads.Start("admin", "held", func() error {
+		close(started)
+		<-release
+		return nil
+	})
+	<-started
+	running := s.reloads.Status()
+
+	body := `{"ts": 1}`
+	mac := hmac.New(sha256.New, []byte("test-secret"))
+	mac.Write([]byte(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/load/datastore", strings.NewReader(body))
+	req.Header.Set("X-Signature", base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+	req.Header.Set("X-Timestamp", strconv.FormatInt(time.Now().Unix(), 10))
+	rec := httptest.NewRecorder()
+	s.LoadDatastoreFromCloud(rec, req)
+
+	want := fmt.Sprintf(`{"status": "ok", "state": "queued", "after": %q}`, running.StartedAt.UTC().Format(time.RFC3339))
+	if rec.Code != http.StatusAccepted || rec.Body.String() != want {
+		t.Errorf("reply %d %s, want %d %s", rec.Code, rec.Body.String(), http.StatusAccepted, want)
+	}
+	if !s.reloads.Status().Queued {
+		t.Error("the ping was not queued")
+	}
+
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for state := s.reloads.Status(); state.Running || state.Source != "api"; state = s.reloads.Status() {
+		if time.Now().After(deadline) {
+			t.Fatalf("status = %+v, want the queued reload to have run", state)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
