@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -258,80 +259,49 @@ func TestUploadModesExportsLiftTheCapWhereTheyRun(t *testing.T) {
 	}
 }
 
-// A row loaded at its file's market price, which the page posts back with
-// an "m", is exported at that price like any other loaded one.
-func TestTCGCSVWritesTheFilesMarketPrice(t *testing.T) {
+// The TCGplayer export of an upload. A row loaded at its file's market
+// price, which the page posts back with an "m", keeps that price; a card's
+// lines at two prices share the copies cap, as they share its row; opened
+// copies are capped apart from the loose line, two products' together, as
+// the Optimizer lists them.
+func TestWriteTCGplayerCSV(t *testing.T) {
 	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, nil, []string{"NM", "SP"}, []string{"9.99m", "9.99"}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(records) != 3 {
-		t.Fatalf("got %d records, want a header and 2 rows", len(records))
-	}
-	for _, row := range records[1:] {
-		if row[14] != "9.99" || row[15] != "9.99" {
-			t.Errorf("%s: My Store Price %q, TCG Marketplace Price %q, want 9.99 in both", row[7], row[14], row[15])
+	for _, tc := range []struct {
+		name                      string
+		qtys, conds, prices, from []string
+		maxQty                    int
+		rows, copies              int
+		// price, where set, is both price columns of every row.
+		price string
+	}{
+		{"file's market price", nil, []string{"NM", "SP"}, []string{"9.99m", "9.99"}, nil, 0, 2, 2, "9.99"},
+		{"lines share the cap", []string{"4", "4"}, []string{"NM", "NM"}, []string{"10", "4"}, nil, 4, 1, 4, ""},
+		{"opened capped apart", []string{"4", "4", "4"}, []string{"NM", "NM", "NM"}, []string{"10", "0", "0"}, []string{"", "box", "deck"}, 4, 1, 8, ""},
+	} {
+		ids := slices.Repeat([]string{"FIXTUREA-1"}, len(tc.conds))
+		uploadedData, err := loadHashes(ids, tc.qtys, tc.conds, tc.prices, nil, tc.from, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-// A card's lines at two prices share the copies cap, as they share its row.
-func TestTCGCSVCapsACardsLinesTogether(t *testing.T) {
-	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, []string{"4", "4"}, []string{"NM", "NM"}, []string{"10", "4"}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(records) != 2 || records[1][13] != "4" {
-		t.Errorf("got %v, want one row of 4 copies", records[1:])
-	}
-}
-
-// Opened copies are capped apart from the card's loose line, two products'
-// together, as the Optimizer lists them: 4 loose and 4 opened under a cap of 4.
-func TestTCGCSVCapsOpenedCopiesApart(t *testing.T) {
-	b, p := decklistCSVFixture(t)
-	ids := []string{"FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-1"}
-	uploadedData, err := loadHashes(ids, []string{"4", "4", "4"}, []string{"NM", "NM", "NM"}, []string{"10", "0", "0"}, nil, []string{"", "box", "deck"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, 4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	records, err := csv.NewReader(rec.Body).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	copies := 0
-	for _, row := range records[1:] {
-		n, _ := strconv.Atoi(row[13])
-		copies += n
-	}
-	if copies != 8 {
-		t.Errorf("got %v, want 8 copies", records[1:])
+		rec := httptest.NewRecorder()
+		err = writeTCGplayerCSV(rec, b, p, uploadedData, 1, tc.maxQty)
+		if err != nil {
+			t.Fatal(err)
+		}
+		records, err := csv.NewReader(rec.Body).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		copies := 0
+		for _, row := range records[1:] {
+			n, _ := strconv.Atoi(row[13])
+			copies += n
+			if tc.price != "" && (row[14] != tc.price || row[15] != tc.price) {
+				t.Errorf("%s: %s: My Store Price %q, TCG Marketplace Price %q, want %s in both", tc.name, row[7], row[14], row[15], tc.price)
+			}
+		}
+		if len(records)-1 != tc.rows || copies != tc.copies {
+			t.Errorf("%s: got %v, want %d rows of %d copies", tc.name, records[1:], tc.rows, tc.copies)
+		}
 	}
 }
