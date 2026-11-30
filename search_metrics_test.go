@@ -45,8 +45,7 @@ func TestSplitFilterToken(t *testing.T) {
 	}
 }
 
-// The queries are the ones the sibling parser tests already pin
-// (searchfilter_test.go, searchfilter_number_test.go, searchfilter_pool_test.go).
+// The queries are the ones the parser tests in searchfilter_test.go pin.
 func TestParserKeepsTheSyntaxItRewrote(t *testing.T) {
 	skipWithoutDatastore(t)
 	t.Parallel()
