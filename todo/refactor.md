@@ -1,16 +1,16 @@
 # Tech debt: the measured list and the plan
 
-Measured 2026-09-30 against master `9876f6e61`; status updated 2026-10-01
-against `6df64a85c`, re-measuring the numbers the merged work could move.
-Each item scores (Impact + Risk) × (6 − Effort), all three on 1-5; effort
-S is under half a day, M half a day to two, L longer. Numbers drift with
-every merge: re-measure (commands at the end) before acting on one.
+Measured 2026-09-30 against master `9876f6e61`; re-measured 2026-11-30
+against `c72db9d16`. Each item scores (Impact + Risk) × (6 − Effort), all
+three on 1-5; effort S is under half a day, M half a day to two, L longer.
+Numbers drift with every merge: re-measure (commands at the end) before
+acting on one.
 
-Where it stood: 1,042 Go tests passing and 10 skipping, 55% statement
-coverage in the root package (56.5% on 2026-10-01), CI green on 59 of the
-last 60 master runs, no dead code to speak of, three TODOs. The debt is
-concentrated, and some of it grows fast: the root package went from 18.0k
-to 30.8k lines between May 17 and Sep 30.
+Where it stands: 2,101 root `Test` functions, 82.9% statement coverage in
+the root package (55% on 2026-09-30), CI green on the last 40 master runs,
+no reachable vulnerabilities, no outdated direct modules, no TODOs. The
+root package grows fast: 18.0k lines on May 17, 30.8k on Sep 30, 42.1k on
+Nov 1, 54.1k on Nov 30.
 
 ## Done
 
@@ -32,25 +32,32 @@ to 30.8k lines between May 17 and Sep 30.
 | #767, #770-#774, #777, #778 | `Upload` from 1,269 lines and 701 statements to 292 and 171: its settings, store selection, exports, input, loading, price lookups, row pricing and results page are each a function below it |
 | #779, #782, #784-#787, #795, #815, #816 | `Search` from 1,046 lines and 550 statements to 157 and 82: its chart page, result shaping, chart roster, preferences, landing, search run and request prelude are each a function below it; #782 dropped the legacy chart reads first, #795 gave oEmbed its own handler, and #815 and #816 put its helpers in Upload's shape |
 | #1269 | CI tests the eight other games too, where a run has the secrets for their datastores |
+| #1229, #1231, #1232, #1245 | The command palette and settings modal load on first use; search builds offers for the page shown only; arbit keeps each comparison's rows across views |
+| several | `priceAPI` 25% -> 85% covered, `BatchPricesAPI` 0% -> 91%, news.go 5% -> 78%, `userstate` and alert store tests on CI's Postgres |
+| #1682 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process |
+| #1683 | Search's tests in 9 files, from 46, and 9.2k lines, from 10.5k: one file per source file, fix cases folded into table rows; coverage unchanged |
 
 ## Open
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
-| Price API handlers thinly tested | Test | 2/4/2 | 24 | M | `PriceAPI` 25% covered, `BatchPricesAPI` 0% |
-| Database code partly untested in CI | Test | 3/4/3 | 21 | M | CI's Postgres runs the `userstate` and alert store tests; the rest stay env-gated. news.go 5%, `timeseries` 20% (the gateway imports it) |
-| Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; every alert goes to one Discord webhook (none set: logged only); stale-data alarms live in memory and repeat after a restart |
-| Giant functions keep growing | Code | 5/3/4 | 16 | L | Since May 17: `Upload` 793 -> 1,275 lines, `Search` 630 -> 1,040, `Admin` 447 -> 719; all three since split, to 292, 157 and 104 (Done above). `parseSearchOptionsNG` 646 -> 816, left whole. Plan below |
+| CDN scripts loaded without SRI | Dep/Sec | 2/4/1 | 30 | S | lucide (`unpkg.com/lucide@1.47.0`) in base.html, base-landing.html and mobile/base-mobile.html, on every page; chart.js, its date adapter and the annotation plugin in search.html, the last with no file in its URL. admin.html's CodeMirror tags already carry `integrity` |
+| Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
+| Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
+| Sealed analysis untested | Test | 2/2/2 | 16 | M | product.go 40%: `runSealedAnalysis`, `getReprintsGlobal`, `buylistMetrics`, `runRawSetValue` 0%. A panic in it costs the sealed pages, not the process (#1682) |
+| `parseSearchOptionsDepth` | Code | 3/2/3 | 15 | M | The function this file called `parseSearchOptionsNG`: 816 lines on Sep 30, 956 now, 22 commits to searchfilter.go in November. Past the point the plan below set for splitting it |
+| Tests written one fix at a time | Test | 3/2/3 | 15 | M per area | 249 test files for 112 source files (285 before #1683), 80.2k test lines for 54.2k; 160 files match no source file, 81 hold one or two tests. November added 71 files and 35k test lines. Most files by area: api 23, upload 20, admin 19, auth 16 |
+| Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `scraperCompare` 419 lines, `priceAPI` 374, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
+| `search.go` and `upload.go` regrowing | Arch | 4/3/4 | 14 | L | ~4k lines each, +700-800 in November; `Upload` 292 -> 363 lines since its split, `Search` 157 -> 287 |
+| `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
+| Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
+| Sleepers hotlist and reprints untested | Test | 1/2/2 | 12 | S | `getHotlist`, `getReprints` 0%, `getGap` 33% |
+| Deploy workflows are nine copies | Infra | 1/1/1 | 10 | S | 433 lines; the six App Platform ones differ by an app id. Fold into one reusable workflow when a game is added |
 
-Lower down, measured but not scored: 45 request values parsed with the
-error discarded (upload 13, search 7, news 7); 80 `window.X =` globals (8
-of them `window.BAN_*` hand-offs, 5 added by #739) and 228 inline
-`onclick`/`onchange` handlers; 107 inline `style=`; 1,919 lines of inline
-script left in templates (4,683 before #739), most in mobile/search.html
-(445), admin.html (305) and offline.html (182); 21 scripts (385 KB,
-unminified) on every desktop page, `command-palette.js` (101 KB) and
-`guide-data.js` (80 KB) among them; the 10 deploy workflows are
-near-copies of each other.
+Lower down, measured but not scored: 104 `strconv` results with the error
+discarded, 15 of them straight off request values; 150 inline `style=`;
+20 scripts on every desktop page; `admin_metrics.go` arrived in November
+at 2,723 lines in one root file.
 
 The price archive's `variants.mtgban_id` is `BanUUID` in Go, the matcher's
 `CardObject.UUID` (not always a uuid), while `ban_id` is `BanID`. Renaming
@@ -91,9 +98,30 @@ Sizes are reported in each PR (lines and statements before and after), not
 enforced, and nothing stops a handler from growing again. The largest
 functions are listed by the command under "Re-measuring".
 
-`parseSearchOptionsNG` stays as it is: a flat switch of independent cases is
-long, not complex. If a new filter makes it unmanageable, split the switch
-by filter family first.
+`parseSearchOptionsDepth` (then `parseSearchOptionsNG`) was left whole: a
+flat switch of independent cases is long, not complex, and it was to be
+split by filter family once it grew unmanageable. At 956 lines it has: one
+PR per family (store, price, card property, set and date), each a
+byte-identical move proven by the parser's tests and a query-corpus diff.
+
+## Plan for the test files
+
+Each fix tends to bring a file of its own that tests the one case it
+fixed, so a function's behaviour is spread over several files and no
+test reads as its whole contract. Consolidate one area per PR. Search is
+done (#1683); api, upload and admin hold the most files next:
+
+- One test file per source file. A fix's case becomes a row in the table
+  test of the function it fixed, not a new file or a new `Test` func.
+- A template's markup checks (113 `renderPage` calls in 33 files) fold
+  into one test per page that renders its shapes once and checks each.
+- A case another test already covers goes: drop it only if the
+  package's coverage profile is unchanged without it.
+- The bug's story leaves the comment; the commit message keeps it. The
+  comment says what the case pins.
+
+Coverage and the test count are reported in each PR, before and after,
+not enforced. New work follows the first rule in review.
 
 ## Not worth doing
 
@@ -104,10 +132,18 @@ by filter family first.
 - Renaming the `*NG` functions: all 20 are live and none has an old twin.
 - Replacing `gopkg.in/robfig/cron.v2`: its successor (v3) is itself
   unreleased since 2020, and the five-field specs parse the same in both.
+- Pinning keyrune so its CSS can take SRI: it stays on `@latest` so a new
+  set's glyphs arrive without a bump.
 - Pinning GitHub Actions to commit SHAs: a changed action should fail the
   workflow where it can be seen, so actions stay on version tags.
 
 ## Re-measuring
+
+Coverage reads low unless it runs as CI does: `allprintings5.json` in the
+working directory (symlink it into a worktree), and `USERSTATE_TEST=1` and
+`OBSERVABILITY_TEST=1` against a private Postgres named by
+`USERSTATE_TEST_HOST`/`_PORT` and `OBS_HOST`/`OBS_PORT`. Without them the
+root package reads ~73% and every session-renewal test skips.
 
 ```bash
 go test -count=1 -coverprofile=c.out ./... && go tool cover -func=c.out
