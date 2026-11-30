@@ -518,6 +518,14 @@
                 {{end}}
             </div>
 
+            <div class="m-settings-section">
+                <div class="m-settings-label">Currency</div>
+                <div class="m-settings-pills" id="m-set-currency">
+                    {{range currencies}}<button type="button" class="m-settings-pill{{if eq .Code $.Currency.Code}} active{{end}}" data-val="{{.Code}}">{{.Symbol}} {{.Code}}</button>
+                    {{end}}
+                </div>
+            </div>
+
             {{/* Sealed Contents - which reading a product's link opens, where the
                  product holds a fixed list and a variable one */}}
             <div class="m-settings-section">
@@ -963,6 +971,11 @@ function loadSettings() {
         });
     }
 
+    var cur = getCookie('DisplayCurrency') || 'USD';
+    document.querySelectorAll('#m-set-currency .m-settings-pill').forEach(function(p) {
+        p.classList.toggle('active', p.getAttribute('data-val') === cur);
+    });
+
     // Preferred Sort Stores
     var sp = getCookie('SearchSellersPriority');
     if (sp) document.getElementById('m-set-sellers-priority').value = sp;
@@ -1002,6 +1015,9 @@ function writeDrawer(set) {
     // Sealed Contents
     var contentsPill = document.querySelector('#m-set-sealed-contents .m-settings-pill.active');
     set('SearchSealedContents', contentsPill ? contentsPill.getAttribute('data-val') : 'contents');
+
+    var curPill = document.querySelector('#m-set-currency .m-settings-pill.active');
+    set('DisplayCurrency', curPill ? curPill.getAttribute('data-val') : 'USD');
 
     // Preferred Sort Stores
     set('SearchSellersPriority', document.getElementById('m-set-sellers-priority').value);

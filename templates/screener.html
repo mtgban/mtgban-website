@@ -193,7 +193,7 @@
                         <th class="r screener-dollar">Current {{template "screener-sort" (dict "Field" "current" "Vars" $)}}</th>
                         <th class="r screener-dollar">Was {{template "screener-sort" (dict "Field" "prior" "Vars" $)}}</th>
                         <th class="r screener-pct">% Change {{template "screener-sort" (dict "Field" "pct" "Vars" $)}}</th>
-                        <th class="r screener-dollar">$ Change {{template "screener-sort" (dict "Field" "abs" "Vars" $)}}</th>
+                        <th class="r screener-dollar">{{cur $.Currency}} Change {{template "screener-sort" (dict "Field" "abs" "Vars" $)}}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -213,10 +213,10 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="news-num screener-dollar">{{print_price ($row.FieldValue "current")}}</td>
-                            <td class="news-num screener-dollar">{{print_price ($row.FieldValue "prior")}}</td>
+                            <td class="news-num screener-dollar">{{print_price $.Currency ($row.FieldValue "current")}}</td>
+                            <td class="news-num screener-dollar">{{print_price $.Currency ($row.FieldValue "prior")}}</td>
                             <td class="news-num screener-pct"><span class="news-perc {{perc_class ($row.FieldValue "pct")}}">{{print_perc ($row.FieldValue "pct")}}</span></td>
-                            <td class="news-num screener-dollar">{{print_price ($row.FieldValue "abs")}}</td>
+                            <td class="news-num screener-dollar">{{print_price $.Currency ($row.FieldValue "abs")}}</td>
                         </tr>
                     {{end}}
                 </tbody>

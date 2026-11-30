@@ -1,9 +1,6 @@
 {{/* The settings modal body: a rail of tabs and one pane per tab. Fetched
      by js/settings.js from /api/settings/modal; js/settings-shell.js
      wires the rail. */}}
-{{if not .Tabs}}
-<p class="settings-empty">No settings are available for this account.</p>
-{{else}}
 <div class="settings-tabs">
     <nav class="settings-rail" role="tablist" aria-label="Settings sections">
         {{range .Tabs}}
@@ -17,6 +14,7 @@
     <div class="settings-panes">
         {{range .Tabs}}
         <section class="settings-pane" role="tabpanel" data-tab="{{.}}" data-path="{{index $.TabPaths .}}" hidden>
+            {{if eq . "general"}}{{template "settings-tab-general" $}}{{end}}
             {{if eq . "search"}}{{template "settings-tab-search" $}}{{end}}
             {{if eq . "upload"}}{{template "settings-tab-upload" $}}{{end}}
             {{if eq . "arbit"}}{{template "settings-tab-vendors" (dict "Keys" $.ArbitVendorKeys "Names" $.StoreNames "Sealed" $.SealedStores "Graded" $.GradedStores "GridId" "settings-arbit-vendors" "CookieName" "ArbitVendorsList")}}{{end}}
@@ -29,4 +27,3 @@
         {{end}}
     </div>
 </div>
-{{end}}

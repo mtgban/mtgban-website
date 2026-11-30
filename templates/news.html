@@ -206,7 +206,7 @@
                                             {{if and $head.IsNum (eq $head.Title "Ranking")}}
                                                 <span class="news-rank">{{$val}}</span>
                                             {{else if $head.IsDollar}}
-                                                {{print_price $val}}
+                                                {{print_price $.Currency $val}}
                                             {{else if $head.IsPerc}}
                                                 <span class="news-perc {{perc_class $val}}">{{print_perc $val}}</span>
                                             {{else if $head.IsNum}}

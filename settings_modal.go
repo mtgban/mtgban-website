@@ -160,6 +160,7 @@ func sealedKindsJSON(kinds map[string][]string) string {
 }
 
 var settingsTabNames = map[string]string{
+	"general": "General",
 	"search":  "Search",
 	"upload":  "Upload",
 	"arbit":   "Arbitrage",
@@ -170,10 +171,11 @@ var settingsTabNames = map[string]string{
 	"offline": "Offline",
 }
 
-// settingsTabs is the rail for a reader whose navbar is nav: one tab per
-// SettingsTab it carries, in nav order, then Offline with the grant.
+// settingsTabs is the rail for a reader whose navbar is nav: General, then
+// one tab per SettingsTab it carries, in nav order, then Offline with the
+// grant.
 func settingsTabs(nav []NavElem, offlineAllowed bool) []string {
-	var tabs []string
+	tabs := []string{"general"}
 	for _, elem := range nav {
 		if elem.SettingsTab != "" && !slices.Contains(tabs, elem.SettingsTab) {
 			tabs = append(tabs, elem.SettingsTab)
@@ -187,8 +189,9 @@ func settingsTabs(nav []NavElem, offlineAllowed bool) []string {
 
 // settingsTabPaths is the path of the page each tab's settings belong to,
 // the first page in nav that opens the tab, for the cookies it keeps there.
+// General's settings belong to every page.
 func settingsTabPaths(nav []NavElem) map[string]string {
-	paths := map[string]string{}
+	paths := map[string]string{"general": "/"}
 	for _, elem := range nav {
 		if elem.SettingsTab != "" && paths[elem.SettingsTab] == "" {
 			paths[elem.SettingsTab] = elem.Link
@@ -252,6 +255,7 @@ const settingsBodyKey = "settings/body.html"
 func settingsBodyFiles() (baseName string, files []string) {
 	return "body.html", []string{
 		"templates/settings/body.html",
+		"templates/settings/general.html",
 		"templates/settings/search.html",
 		"templates/settings/upload.html",
 		"templates/settings/arbit.html",

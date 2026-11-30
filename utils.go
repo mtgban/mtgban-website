@@ -56,8 +56,9 @@ func cookiePath(r *http.Request, cookieName string) string {
 	// The signature and session cookies must remain available to every
 	// route. A root cookie is also one SettingsValues never hands back to a script,
 	// which is what keeps these HttpOnly cookies out of it. The custom
-	// buylist is set up on /upload and priced into /search.
-	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") {
+	// buylist is set up on /upload and priced into /search; the display
+	// currency applies to every page.
+	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") || strings.HasPrefix(cookieName, "Display") {
 		return "/"
 	}
 	if r == nil || r.URL == nil {
