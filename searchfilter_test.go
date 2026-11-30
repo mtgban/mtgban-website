@@ -1467,43 +1467,44 @@ func TestPatternWithBracketsMatches(t *testing.T) {
 	}
 }
 
-// The scanner needs no datastore: it reads text.
-func TestSplitQueryPlain(t *testing.T) {
-	pools, protected, rest := splitQuery("Dark Ritual s:LEA f:foil")
-	if len(pools) != 0 || len(protected) != 0 || rest != "Dark Ritual s:LEA f:foil" {
-		t.Fatalf("plain query changed: %v %v %q", pools, protected, rest)
-	}
-}
-
-func TestSplitQueryPools(t *testing.T) {
+// The scanner reads text alone: it lifts each pool and each quoted name out
+// of the query, leaving a mark in its place.
+func TestSplitQuery(t *testing.T) {
 	tests := []struct {
-		query string
-		pools []poolSpan
-		rest  string
+		query     string
+		pools     []poolSpan
+		protected []string
+		rest      string
 	}{
+		{"Dark Ritual s:LEA f:foil", nil, nil, "Dark Ritual s:LEA f:foil"},
 		{
 			`r:mythic in:(contents:"Commander Legends Collector Booster")`,
 			[]poolSpan{{Raw: `in:(contents:"Commander Legends Collector Booster")`, Value: `contents:"Commander Legends Collector Booster"`, Paren: true}},
+			nil,
 			"r:mythic " + poolMark,
 		},
 		{
 			"in:(in:(s:CMR) r:rare) sm:any dragon",
 			[]poolSpan{{Raw: "in:(in:(s:CMR) r:rare)", Value: "in:(s:CMR) r:rare", Paren: true}},
+			nil,
 			poolMark + " sm:any dragon",
 		},
 		{
 			"in:(s:CMR r:rare",
 			[]poolSpan{{Raw: "in:(s:CMR r:rare", Value: "s:CMR r:rare", Paren: true}},
+			nil,
 			poolMark,
 		},
 		{
 			`in:("Fourth Edition" r:rare) x`,
 			[]poolSpan{{Raw: `in:("Fourth Edition" r:rare)`, Value: `"Fourth Edition" r:rare`, Paren: true}},
+			nil,
 			poolMark + " x",
 		},
 		{
 			`in:(s:"A (B)")`,
 			[]poolSpan{{Raw: `in:(s:"A (B)")`, Value: `s:"A (B)"`, Paren: true}},
+			nil,
 			poolMark,
 		},
 		// A bare quote whose closing quote comes after the next paren is
@@ -1511,32 +1512,38 @@ func TestSplitQueryPools(t *testing.T) {
 		{
 			`in:(sm:regexp ^"Ach) r:rare`,
 			[]poolSpan{{Raw: `in:(sm:regexp ^"Ach)`, Value: `sm:regexp ^"Ach`, Paren: true}},
+			nil,
 			poolMark + " r:rare",
 		},
 		{
 			`in:(sm:regexp "Ach) r:rare`,
 			[]poolSpan{{Raw: `in:(sm:regexp "Ach)`, Value: `sm:regexp "Ach`, Paren: true}},
+			nil,
 			poolMark + " r:rare",
 		},
 
 		{
 			"r:mythic in:CMR",
 			[]poolSpan{{Raw: "in:CMR", Value: "CMR"}},
+			nil,
 			"r:mythic " + poolMark,
 		},
 		{
 			`in:"Commander Legends Collector Booster" r:mythic`,
 			[]poolSpan{{Raw: `in:"Commander Legends Collector Booster"`, Value: "Commander Legends Collector Booster"}},
+			nil,
 			poolMark + " r:mythic",
 		},
 		{
 			"contents:\"X\" -in:(decklist:\"X\")",
 			[]poolSpan{{Raw: `-in:(decklist:"X")`, Value: `decklist:"X"`, Paren: true, Negate: true}},
+			nil,
 			"contents:\"X\" " + poolMark,
 		},
 		{
 			"IN:(s:CMR) a",
 			[]poolSpan{{Raw: "IN:(s:CMR)", Value: "s:CMR", Paren: true}},
+			nil,
 			poolMark + " a",
 		},
 		{
@@ -1545,51 +1552,41 @@ func TestSplitQueryPools(t *testing.T) {
 				{Raw: "in:(s:CMR)", Value: "s:CMR", Paren: true},
 				{Raw: "in:(r:rare)", Value: "r:rare", Paren: true},
 			},
+			nil,
 			poolMark + " " + poolMark,
 		},
 		// A word that ends in "in:" is not the key.
-		{"Merlin: Wise", nil, "Merlin: Wise"},
+		{"Merlin: Wise", nil, nil, "Merlin: Wise"},
 		// Nothing after the key is an empty value, left to the parser to drop.
-		{"in: foo", []poolSpan{{Raw: "in:", Value: ""}}, poolMark + " foo"},
-		{"in:()", []poolSpan{{Raw: "in:()", Value: "", Paren: true}}, poolMark},
+		{"in: foo", []poolSpan{{Raw: "in:", Value: ""}}, nil, poolMark + " foo"},
+		{"in:()", []poolSpan{{Raw: "in:()", Value: "", Paren: true}}, nil, poolMark},
+		{`"S:P Little Knight"`, nil, []string{`"S:P Little Knight"`}, " " + protectedMark + " "},
+		{`"Dark Ritual" s:LEA`, nil, []string{`"Dark Ritual"`}, " " + protectedMark + "  s:LEA"},
+		// A quote after a key is a filter value and stays for the regexp,
+		// comma-joined values included.
+		{`s:"Fourth Edition"`, nil, nil, `s:"Fourth Edition"`},
+		{`s:"A B","C D" x`, nil, nil, `s:"A B","C D" x`},
+		{`"S:P Little Knight" s:"Fourth Edition"`, nil, []string{`"S:P Little Knight"`}, " " + protectedMark + "  s:\"Fourth Edition\""},
+		// A quote with no partner is a character, and protects nothing.
+		{`"Dark Ritual`, nil, nil, `"Dark Ritual`},
+		{`"Lightning Bolt s:LEA`, nil, nil, `"Lightning Bolt s:LEA`},
+		// Two spans keep their order.
+		{`"a b" "c d"`, nil, []string{`"a b"`, `"c d"`}, " " + protectedMark + "   " + protectedMark + " "},
+		// A quote after a Pricefall | is the set name the | branch makes a
+		// filter of, so it stays for the regexp, spaces or not.
+		{`Dark Ritual | "Fourth Edition"`, nil, nil, `Dark Ritual | "Fourth Edition"`},
+		{`Dark Ritual|"Fourth Edition"|32`, nil, nil, `Dark Ritual|"Fourth Edition"|32`},
+		{
+			`in:(sm:regexp ^"Ach) r:rare "Dark Ritual"`,
+			[]poolSpan{{Raw: `in:(sm:regexp ^"Ach)`, Value: `sm:regexp ^"Ach`, Paren: true}},
+			[]string{`"Dark Ritual"`},
+			poolMark + " r:rare  " + protectedMark + " ",
+		},
 	}
 	for _, tt := range tests {
 		pools, protected, rest := splitQuery(tt.query)
 		if !slices.Equal(pools, tt.pools) {
 			t.Errorf("%q: pools %+v, want %+v", tt.query, pools, tt.pools)
-		}
-		if len(protected) != 0 {
-			t.Errorf("%q: protected %v, want none", tt.query, protected)
-		}
-		if rest != tt.rest {
-			t.Errorf("%q: rest %q, want %q", tt.query, rest, tt.rest)
-		}
-	}
-}
-
-func TestSplitQueryProtectedText(t *testing.T) {
-	tests := []struct {
-		query     string
-		protected []string
-		rest      string
-	}{
-		{`"S:P Little Knight"`, []string{`"S:P Little Knight"`}, " " + protectedMark + " "},
-		{`"Dark Ritual" s:LEA`, []string{`"Dark Ritual"`}, " " + protectedMark + "  s:LEA"},
-		// A quote after a key is a filter value and stays for the regexp,
-		// comma-joined values included.
-		{`s:"Fourth Edition"`, nil, `s:"Fourth Edition"`},
-		{`s:"A B","C D" x`, nil, `s:"A B","C D" x`},
-		{`"S:P Little Knight" s:"Fourth Edition"`, []string{`"S:P Little Knight"`}, " " + protectedMark + "  s:\"Fourth Edition\""},
-		// A quote with no partner is a character, and protects nothing.
-		{`"Dark Ritual`, nil, `"Dark Ritual`},
-		{`"Lightning Bolt s:LEA`, nil, `"Lightning Bolt s:LEA`},
-		// Two spans keep their order.
-		{`"a b" "c d"`, []string{`"a b"`, `"c d"`}, " " + protectedMark + "   " + protectedMark + " "},
-	}
-	for _, tt := range tests {
-		pools, protected, rest := splitQuery(tt.query)
-		if len(pools) != 0 {
-			t.Errorf("%q: pools %+v, want none", tt.query, pools)
 		}
 		if !slices.Equal(protected, tt.protected) {
 			t.Errorf("%q: protected %q, want %q", tt.query, protected, tt.protected)
@@ -1597,21 +1594,6 @@ func TestSplitQueryProtectedText(t *testing.T) {
 		if rest != tt.rest {
 			t.Errorf("%q: rest %q, want %q", tt.query, rest, tt.rest)
 		}
-	}
-}
-
-// A quote after a Pricefall | is the set name the | branch makes a filter
-// of, so it stays for the regexp, spaces or not.
-func TestSplitQueryPricefall(t *testing.T) {
-	for _, query := range []string{`Dark Ritual | "Fourth Edition"`, `Dark Ritual|"Fourth Edition"|32`} {
-		pools, protected, rest := splitQuery(query)
-		if len(pools) != 0 || len(protected) != 0 || rest != query {
-			t.Errorf("%q: pools %v protected %q rest %q, want untouched", query, pools, protected, rest)
-		}
-	}
-	pools, protected, rest := splitQuery(`in:(sm:regexp ^"Ach) r:rare "Dark Ritual"`)
-	if len(pools) != 1 || pools[0].Value != `sm:regexp ^"Ach` || !slices.Equal(protected, []string{`"Dark Ritual"`}) || rest != poolMark+" r:rare  "+protectedMark+" " {
-		t.Errorf("pool then quoted name: pools %+v protected %q rest %q", pools, protected, rest)
 	}
 }
 
@@ -1837,17 +1819,6 @@ func TestParsePricefallQuotedEdition(t *testing.T) {
 	}
 }
 
-// A typed sentinel is not the scanner's: neither mark survives the parse.
-func TestParseStripsMarks(t *testing.T) {
-	config := parseSearchOptionsWrapper("Dark" + protectedMark + " Ritual " + poolMark + " s:LEA")
-	if config.CleanQuery != "Dark Ritual" {
-		t.Errorf("clean query %q, want Dark Ritual", config.CleanQuery)
-	}
-	if !slices.Equal(filterNames(config.CardFilters), []string{"edition"}) {
-		t.Errorf("filters %v, want the edition alone", filterNames(config.CardFilters))
-	}
-}
-
 // A trailing regexp mark goes back to the regexp, not to a finish, when a
 // pool filter follows it in the parse.
 func TestParsePoolKeepsRegexpSuffix(t *testing.T) {
@@ -1865,16 +1836,10 @@ func TestParsePoolKeepsRegexpSuffix(t *testing.T) {
 	}
 }
 
-// A scryfall search keeps no filter, pools included.
-func TestParsePoolScryfall(t *testing.T) {
-	config := parseSearchOptionsWrapper("sm:scryfall in:(r:rare) dragon")
-	if len(poolFilters(config)) != 0 {
-		t.Error("a scryfall search kept a pool")
-	}
-}
-
-// #467: a quoted name is a name, whatever it looks like.
-func TestParseProtectedText(t *testing.T) {
+// What the parse leaves as the name and which filters it makes: a quoted
+// name is a name whatever it looks like, a typed mark is dropped, and a
+// scryfall search keeps no filter, pools included.
+func TestParseNameAndFilters(t *testing.T) {
 	tests := []struct {
 		query string
 		clean string
@@ -1896,6 +1861,8 @@ func TestParseProtectedText(t *testing.T) {
 		// A Pricefall set name is the | branch's filter, not a name.
 		{`Dark Ritual | "Fourth Edition"`, "Dark Ritual", []string{"edition"}},
 		{`Dark Ritual|"Fourth Edition"|32`, "Dark Ritual", []string{"edition", "number"}},
+		{"Dark" + protectedMark + " Ritual " + poolMark + " s:LEA", "Dark Ritual", []string{"edition"}},
+		{"sm:scryfall in:(r:rare) dragon", "in:(r:rare) dragon", nil},
 	}
 	for _, tt := range tests {
 		config := parseSearchOptionsWrapper(tt.query)
