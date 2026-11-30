@@ -1,7 +1,9 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
 )
@@ -43,5 +45,28 @@ func TestApplyOverridesByKind(t *testing.T) {
 	}
 	if _, ok := gotbl["wrongR"]; !ok {
 		t.Error("retail override leaked into buylist apply")
+	}
+}
+
+// The reload after an override save has no caller to report to, so it posts
+// its own refusal, once.
+func TestOverrideReloadPostsARefusalOnce(t *testing.T) {
+	withLocalDumpsBucket(t, "magic")
+	posts := serverWebhook(t)
+
+	now := time.Now()
+	vendors := []mtgban.Vendor{buylistOf("CK", 300, now.Add(-time.Hour))}
+	withPrices(t, currentPrices().sellers, vendors)
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), buylistOf("CK", 3, now))
+	testSite.updateScraperIndexStore("cardkingdom", map[string][]string{"buylist": {"CK"}})
+
+	testSite.reloadOverriddenScrapers(map[string]struct{}{"CK": {}})
+
+	got := postsSent(t, posts)
+	if len(got) != 1 || got[0] != "@here override reload cardkingdom/buylist/CK: new buylist is missing too many entries" {
+		t.Errorf("posts = %q, want the one override notice naming the refusal", got)
+	}
+	if len(currentPrices().vendors[0].Buylist()) != 300 {
+		t.Errorf("served buylist has %d entries, want the old 300", len(currentPrices().vendors[0].Buylist()))
 	}
 }
