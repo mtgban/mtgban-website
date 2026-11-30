@@ -567,9 +567,9 @@ func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoade
 		// Alerts wait for both the datastore and the prices.
 		s.pricesLoaded.Store(true)
 		s.alerts.RequestEvaluate(alerts.SideRetail, alerts.SideBuylist)
-		finish := backgroundJobs.Start(jobSetAnalysis)
-		s.runSealedAnalysis()
-		finish(nil)
+		// A panic here costs the set analysis's outputs (sealed pages,
+		// reprints, TCG catalog) until the next run, not the process.
+		tracked(jobSetAnalysis, s.runSealedAnalysis)()
 		// runSealedAnalysis loads the catalog, which is what names this
 		// site's own TCGplayer category, so the variant scope is only
 		// complete now.
