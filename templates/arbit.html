@@ -554,9 +554,9 @@
                         {{if $sealedSource}}{{$invName = $save.Name}}{{$refName = index $.StoreNames $.ScraperShort}}{{end}}
                         <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$invName}}{{else}}Sell Price{{end}}">
                             {{if and $.GlobalMode (ne .InventoryEntry.URL "")}}
-                                <a class="arb-price-link buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$invName}}">$ {{printf "%.2f" .InventoryEntry.Price}}</a>
+                                <a class="arb-price-link buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$invName}}">{{money $.Currency .InventoryEntry.Price}}</a>
                             {{else}}
-                                $ {{printf "%.2f" .InventoryEntry.Price}}
+                                {{money $.Currency .InventoryEntry.Price}}
                             {{end}}
                         </td>
                         {{if not $save.HasNoPrice}}
@@ -576,7 +576,7 @@
                         {{end}}
                         {{if not $save.HasNoCredit}}
                             <td class="m" data-label="Trade Price">
-                                $ {{printf "%.2f" (mulf .BuylistEntry.BuyPrice $save.CreditMultiplier)}}
+                                {{money $.Currency (mulf .BuylistEntry.BuyPrice $save.CreditMultiplier)}}
                             </td>
                         {{end}}
                         {{if not $save.HasNoArbit}}
@@ -588,7 +588,7 @@
                                 {{end}}
                             </td>
                             <td class="m" data-label="Diff">
-                                $ {{printf "%.2f" (shown .Difference)}}
+                                {{money $.Currency (shown .Difference)}}
                             </td>
                             <td class="m {{if gt .Spread 0.0}}arb-spread-up{{else}}arb-spread-down{{end}}" data-label="Spread">
                                 {{printf "%.2f" (shown .Spread)}} %
