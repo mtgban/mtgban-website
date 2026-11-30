@@ -2244,47 +2244,47 @@ func parseForTest(t *testing.T, query string) SearchConfig {
 	return parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil)
 }
 
-// TestSearchScopeAddsFilters is the case the bar exists for: a set pinned
-// once, then a finish typed and retyped in the main bar.
-func TestSearchScopeAddsFilters(t *testing.T) {
-	skipWithoutDatastore(t)
-
-	for _, typed := range []string{"is:foil", "is:nonfoil"} {
-		config := parseForTest(t, typed)
-		applySearchScope(&config, scopeConfig(currentDatastore(), currentPrices(), "s:sos", false, false))
-
-		names := filterNames(config.CardFilters)
-		if !slices.Contains(names, "edition") {
-			t.Errorf("%q: the pinned set did not reach the search, filters are %v", typed, names)
-		}
-	}
-}
-
-// TestSearchScopeKeepsBothSides is the contract outside finish: both bars
-// apply. Two editions do answer nothing, and that is the point - the empty
-// page names the pinned bar and offers to drop it.
-func TestSearchScopeKeepsBothSides(t *testing.T) {
+// The pinned bar's filters join what the main bar typed, both applying,
+// even where they answer nothing together (two editions). A name in the
+// pinned bar is not a filter, and a query that names its own cards or that
+// another syntax reads whole is left alone.
+func TestSearchScopeAddsItsFilters(t *testing.T) {
 	skipWithoutDatastore(t)
 
 	tests := []struct {
 		typed  string
+		mode   string
 		pinned string
+		adds   bool
 	}{
-		{"s:mh3", "s:sos"},      // same axis: answers nothing, by the reader's own hand
-		{"is:promo", "is:foil"}, // different axes under one filter name
-		{"s:sos", "r:mythic"},   // the ordinary case
+		{"is:foil", "", "s:sos", true},
+		{"is:nonfoil", "", "s:sos", true},
+		{"s:mh3", "", "s:sos", true},
+		{"is:promo", "", "is:foil", true},
+		{"s:sos", "", "r:mythic", true},
+		{"is:foil", "", "abrade", false},
+		{"is:foil", "hashing", "s:sos", false},
+		{"is:foil", "scryfall", "s:sos", false},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.typed+" + "+tt.pinned, func(t *testing.T) {
+		t.Run(tt.typed+" "+tt.mode+" + "+tt.pinned, func(t *testing.T) {
 			config := parseForTest(t, tt.typed)
-			before := len(config.CardFilters)
-			pinned := scopeFilters(currentDatastore(), currentPrices(), tt.pinned, false, false)
-			applySearchScope(&config, SearchConfig{CardFilters: pinned})
+			if tt.mode != "" {
+				config.SearchMode = tt.mode
+			}
+			before, query := len(config.CardFilters), config.CleanQuery
+			pinned := scopeConfig(currentDatastore(), currentPrices(), tt.pinned, false, false)
+			overridden := applySearchScope(&config, pinned)
 
-			if len(config.CardFilters) != before+len(pinned) {
-				t.Errorf("a pinned filter went missing: typed %v, pinned %v, merged %v",
-					tt.typed, filterNames(pinned), filterNames(config.CardFilters))
+			want := before
+			if tt.adds {
+				want += len(pinned.CardFilters)
+			}
+			if len(overridden) != 0 || len(config.CardFilters) != want {
+				t.Errorf("filters %v, overridden %v; want %d filters", filterNames(config.CardFilters), filterNames(overridden), want)
+			}
+			if config.CleanQuery != query {
+				t.Errorf("the pinned bar changed the query to %q", config.CleanQuery)
 			}
 		})
 	}
@@ -2351,41 +2351,6 @@ func finishFilters(filters []FilterElem) []string {
 		}
 	}
 	return out
-}
-
-// TestSearchScopeIgnoresNames is the other half of the contract: the
-// sticky bar carries filters, and pinning a card name is what the main
-// bar is for.
-func TestSearchScopeIgnoresNames(t *testing.T) {
-	skipWithoutDatastore(t)
-
-	config := parseForTest(t, "is:foil")
-	before := len(config.CardFilters)
-	applySearchScope(&config, scopeConfig(currentDatastore(), currentPrices(), "abrade", false, false))
-
-	if len(config.CardFilters) != before {
-		t.Errorf("a name in the pinned bar changed the search: %v", filterNames(config.CardFilters))
-	}
-	if config.CleanQuery == "abrade" {
-		t.Error("a name in the pinned bar replaced what the main bar searched for")
-	}
-}
-
-// TestSearchScopeSkipsPassthroughModes leaves alone the queries that name
-// their own cards or that another syntax reads whole.
-func TestSearchScopeSkipsPassthroughModes(t *testing.T) {
-	skipWithoutDatastore(t)
-
-	for _, mode := range []string{"hashing", "scryfall"} {
-		config := parseForTest(t, "is:foil")
-		config.SearchMode = mode
-		before := len(config.CardFilters)
-		applySearchScope(&config, scopeConfig(currentDatastore(), currentPrices(), "s:sos", false, false))
-
-		if len(config.CardFilters) != before {
-			t.Errorf("%s mode was narrowed by the pinned bar: %v", mode, filterNames(config.CardFilters))
-		}
-	}
 }
 
 // TestSearchScopeRendersInSuggestions renders the page that sits at the far
