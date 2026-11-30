@@ -276,9 +276,12 @@ janitor, the goroutine `loadScraper` closes its reader on (load.go), and
 the admin `server` action's, which only sleeps, logs and calls
 `os.Exit(0)`, past which no deferred call would run anyway. Two startup
 goroutines stay fatal on purpose, as their errors are: the scraper
-goroutine `startScraperLoad()` starts, including the `runSealedAnalysis()`,
+goroutine `startScraperLoad()` starts, including the
 `warmVariantCacheIfEnabled()` and `RefreshManifest()` it runs after the
-load, and the one running `ListenAndServe`. The workers
+load, and the one running `ListenAndServe`. The `runSealedAnalysis()` it
+runs between them goes through `tracked()`, so a panic there costs its
+outputs (sealed pages, reprints, TCG catalog) until the next run, not the
+process. The workers
 `searchParallel`, `fetchRosterPrices` and `runningWorkflows` fan out to
 each defer `recoverJob()` too, so a panic in one costs only its share of
 the answer: its side of the search, its roster card, counted as a failed

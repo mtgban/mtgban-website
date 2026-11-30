@@ -348,8 +348,11 @@ commit to this repo can complete on its own.
    workers defer it too, so a panic costs only that worker's share of the
    answer. Among the goroutines that do not recover: two startup ones,
    fatal on purpose (the scraper goroutine `startScraperLoad` starts, with
-   the `runSealedAnalysis()`, `warmVariantCacheIfEnabled()` and
-   `RefreshManifest()` it runs, and the one running `ListenAndServe`).
+   the `warmVariantCacheIfEnabled()` and `RefreshManifest()` it runs, and
+   the one running `ListenAndServe`). The `runSealedAnalysis()` that
+   goroutine runs is the exception: it goes through `tracked`, so a panic
+   costs its outputs (sealed pages, reprints, TCG catalog) until the next
+   run, not the process.
 
 ## Known issues / refactors pending
 
