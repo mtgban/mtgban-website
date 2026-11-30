@@ -166,7 +166,6 @@ func TestDecklistCSVBytes(t *testing.T) {
 	ids := []string{"FIXTUREA-1", "FIXTUREA-2", "nope", "FIXTUREA-1", "FIXTUREA-1", "FIXTUREA-box"}
 	qtys := []string{"1", "2", "1", "3", "x", "1"}
 	conds := []string{"NM", "SP", "NM", "NM", "SP", "NM"}
-	// Captured from the exports before they flushed and checked at their end.
 	for _, c := range []struct {
 		name   string
 		export decklistExport
@@ -192,7 +191,7 @@ func TestDecklistCSVBytes(t *testing.T) {
 			t.Errorf("%s: got\n%q\nwant\n%q", c.name, buf.String(), c.want)
 		}
 
-		// A list with no card now reaches the client as its header row.
+		// A list with no card reaches the client as its header row.
 		buf.Reset()
 		if err := c.export(b, p, csv.NewWriter(&buf), nil, nil, nil); err != nil {
 			t.Fatalf("%s of nothing: %v", c.name, err)
