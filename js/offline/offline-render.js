@@ -5,13 +5,13 @@
 
     var S = root.OfflineRenderShared;
     var CONDITIONS = S.CONDITIONS, INDEX_PAIRS = S.INDEX_PAIRS;
-    var money = S.money, keyruneClasses = S.keyruneClasses, markAttr = S.markAttr, finishPrice = S.finishPrice,
+    var money = S.money, cur = S.cur, keyruneClasses = S.keyruneClasses, markAttr = S.markAttr, finishPrice = S.finishPrice,
         condPrices = S.condPrices, slabPrices = S.slabPrices, storeName = S.storeName, isIndex = S.isIndex,
         rowComparator = S.rowComparator, refRetail = S.refRetail, noticesHTML = S.noticesHTML;
 
     function priceSpan(price) {
         if (price > 0) {
-            return '<span class="price"><span class="cur">$</span><span class="amt">' + money(price) + '</span></span>';
+            return '<span class="price"><span class="cur">' + cur() + '</span><span class="amt">' + money(price) + '</span></span>';
         }
         return '<span class="price">n/a</span>';
     }
@@ -35,7 +35,7 @@
             '<span class="store-cell"><a class="store-name dim">' + escapeHtml(label) + '</a></span>' +
             '<span class="price-right has-secondary">' +
             priceSpan(low) +
-            '<span class="secondary"><span class="cur">$</span><span class="amt">' + money(high) + '</span></span>' +
+            '<span class="secondary"><span class="cur">' + cur() + '</span><span class="amt">' + money(high) + '</span></span>' +
             '</span>' +
             '</div>';
     }

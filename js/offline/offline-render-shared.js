@@ -14,8 +14,14 @@
     // Reference stores approximating the online ratio (online shows scraper-provided PriceRatio).
     var REF_STORES = ['CK', 'TCGPlayer', 'TCGLow', 'TCGMarket'];
 
+    // money is an amount in the display currency (js/currency.js), cur its
+    // sign; dollars where that is not loaded.
     function money(v) {
-        return Number(v).toFixed(2);
+        return root.BanCurrency ? root.BanCurrency.amt(v) : Number(v).toFixed(2);
+    }
+
+    function cur() {
+        return root.BanCurrency ? root.BanCurrency.cur() : '$';
     }
 
     // keyruneClasses mirrors keyruneForCardSet's rarity/foil mapping.
@@ -171,6 +177,7 @@
         CONDITIONS: CONDITIONS,
         INDEX_PAIRS: INDEX_PAIRS,
         money: money,
+        cur: cur,
         keyruneClasses: keyruneClasses,
         markAttr: markAttr,
         finishPrice: finishPrice,

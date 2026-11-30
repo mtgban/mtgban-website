@@ -5,7 +5,7 @@
     'use strict';
 
     var S = root.OfflineRenderShared;
-    var money = S.money, keyruneClasses = S.keyruneClasses, markAttr = S.markAttr;
+    var money = S.money, cur = S.cur, keyruneClasses = S.keyruneClasses, markAttr = S.markAttr;
 
     // The markup offline.html's m-offline-parts holds for an edge's price.
     var EDGE_PRICE = '<span class="m-edge-price">{price}</span>';
@@ -44,7 +44,7 @@
     }
 
     function edge(part, side) {
-        if (side.best > 0) return part.replace('{price}', '$ ' + money(side.best));
+        if (side.best > 0) return part.replace('{price}', cur() + ' ' + money(side.best));
         return part.replace(EDGE_PRICE, '');
     }
 
