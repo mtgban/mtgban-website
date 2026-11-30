@@ -12,6 +12,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 var gradedNow = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
@@ -274,7 +275,7 @@ func TestGradeSalesGroup(t *testing.T) {
 	// A best offer's price is the ask: listed, not in the average.
 	sales[2].BestOffer, sales[2].Cents = true, 999900
 
-	group := (&GradeSales{Sales: sales}).Group("PSA 10")
+	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{})
 	if group.Grade != "PSA 10" || !group.Slab || group.Link != "" {
 		t.Errorf("group %+v", group)
 	}
@@ -295,7 +296,7 @@ func TestGradeSalesGroup(t *testing.T) {
 		t.Errorf("best offer marked %q, plain sale marked %q", offer.Qty, ebay.Qty)
 	}
 
-	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine")
+	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", currency.Display{})
 	if allOffers.Avg != "" {
 		t.Errorf("avg of best offers alone %q, want none", allOffers.Avg)
 	}
@@ -317,23 +318,23 @@ func TestGradedVelocity(t *testing.T) {
 	}
 
 	name := func(slab mtgban.Slab) string { return fmt.Sprintf("%s %g %s", slab.Grader, slab.Score, slab.Label) }
-	rate, detail := card.Velocity(gradedNow, name)
+	rate, detail := card.Velocity(gradedNow, name, currency.Display{})
 	if rate != "0.1/day" {
 		t.Errorf("rate %q, want 0.1/day", rate)
 	}
-	for _, want := range []string{"|sales|3|days|2/30", "|eBay|2|Fanatics|1", "\n\n|last sale|$2000.00 PSA 10  · Nov 26"} {
+	for _, want := range []string{"|sales|3|days|2/30", "|eBay|2|Fanatics|1", "\n\n|last sale|$ 2000.00 PSA 10  · Nov 26"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("detail %q has no %q", detail, want)
 		}
 	}
 
 	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000}, LastSlab: psa10}
-	rate, detail = quiet.Velocity(gradedNow, name)
-	if rate != "0/day" || detail != "no sale in 30 days\n|last sale|$50.00 PSA 10  · Nov 26, 2025" {
+	rate, detail = quiet.Velocity(gradedNow, name, currency.Display{})
+	if rate != "0/day" || detail != "no sale in 30 days\n|last sale|$ 50.00 PSA 10  · Nov 26, 2025" {
 		t.Errorf("quiet card: rate %q, detail %q", rate, detail)
 	}
 	var none *GradedCard
-	rate, detail = none.Velocity(gradedNow, name)
+	rate, detail = none.Velocity(gradedNow, name, currency.Display{})
 	if rate != "" || detail != "" {
 		t.Errorf("no card: rate %q, detail %q", rate, detail)
 	}

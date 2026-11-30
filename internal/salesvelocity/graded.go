@@ -15,6 +15,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // The graded sales are pokemonpricetracker's eBay and Fanatics Collect sales
@@ -597,7 +598,7 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 // Velocity is the card's Sales Velocity row as the TCGplayer one reads, for
 // day: its rate and the details its drawer opens to, with the last sale under
 // name's spelling of its slab. Both are empty for nil.
-func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string) (rate, detail string) {
+func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d currency.Display) (rate, detail string) {
 	if c == nil {
 		return "", ""
 	}
@@ -606,7 +607,7 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string) (rat
 	if date.Year() != day.Year() {
 		when = date.Format("Jan 2, 2006")
 	}
-	last := "|last sale|$" + centsText(uint64(c.Last.Cents)) + " " + name(c.LastSlab) + " · " + when
+	last := "|last sale|" + d.Format(float64(c.Last.Cents)/100) + " " + name(c.LastSlab) + " · " + when
 	if c.Sales == 0 {
 		return "0/day", fmt.Sprintf("no sale in %d days\n%s", Window, last)
 	}
@@ -627,15 +628,15 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string) (rat
 // Group is g's sales as the Sales pane draws a condition's orders, under the
 // slab's grade: their average, best offers left out, the newest RecentShown,
 // then the rest, each linking to its listing.
-func (g *GradeSales) Group(grade string) Group {
-	group := Group{Grade: grade, Slab: true}
+func (g *GradeSales) Group(grade string, d currency.Display) Group {
+	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	var cents, sales uint64
 	for i, sale := range g.Sales {
 		if !sale.BestOffer {
 			cents += uint64(sale.Cents)
 			sales++
 		}
-		line := gradedLine(sale)
+		line := gradedLine(sale, d)
 		if i < RecentShown {
 			group.Shown = append(group.Shown, line)
 		} else {
@@ -643,20 +644,20 @@ func (g *GradeSales) Group(grade string) Group {
 		}
 	}
 	if sales > 0 {
-		group.Avg = centsText((cents + sales/2) / sales)
+		group.Avg = centsText((cents+sales/2)/sales, d)
 	}
 	return group
 }
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
 // on a best offer, whose price is the ask.
-func gradedLine(sale GradedSale) Line {
+func gradedLine(sale GradedSale, d currency.Display) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
 		Time:   at.Format("2006-01-02 15:04 UTC"),
 		Source: "eBay",
-		Price:  centsText(uint64(sale.Cents)),
+		Price:  centsText(uint64(sale.Cents), d),
 		// nordt keeps eBay on the sold item rather than redirecting an
 		// ended listing to similar live ones.
 		Link: "https://www.ebay.com/itm/" + sale.ListingID + "?nordt=true",

@@ -15,6 +15,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/jobs"
 )
 
@@ -317,13 +318,13 @@ func joinLines(lines ...string) string {
 
 // ckReferencePrices is CK's P90 and 90-day high as a tooltip's label rows,
 // or "".
-func ckReferencePrices(good, highest float64) string {
+func ckReferencePrices(d currency.Display, good, highest float64) string {
 	var rows []string
 	if good > 0 {
-		rows = append(rows, fmt.Sprintf("|P90|$ %.2f", good))
+		rows = append(rows, "|P90|"+d.Format(good))
 	}
 	if highest > 0 {
-		rows = append(rows, fmt.Sprintf("|90d high|$ %.2f", highest))
+		rows = append(rows, "|90d high|"+d.Format(highest))
 	}
 	return strings.Join(rows, "\n")
 }

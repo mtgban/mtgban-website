@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
@@ -55,7 +55,7 @@ func gradedSearch(config *SearchConfig) {
 // gradedSales is each card's Last Sold groups, as the Sales pane draws them:
 // the sales of the grades a store lists it in, in the page's order of grades,
 // or of every grade it sold in where no store lists it.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition) map[string][]salesvelocity.Group {
+func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, d currency.Display) map[string][]salesvelocity.Group {
 	out := map[string][]salesvelocity.Group{}
 	for _, cardID := range cardIDs {
 		sales := snap.For(cardID)
@@ -72,7 +72,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban
 			}
 			slices.SortFunc(sold, slabOrder)
 			for _, slab := range sold {
-				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab)))
+				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), d))
 			}
 			continue
 		}
@@ -86,7 +86,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban
 		for _, key := range keys {
 			grade, found := byGrade[key]
 			if found && len(listed[key]) > 0 {
-				out[cardID] = append(out[cardID], grade.Group(string(key)))
+				out[cardID] = append(out[cardID], grade.Group(string(key), d))
 			}
 		}
 	}
@@ -95,7 +95,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban
 
 // gradedVelocity puts the slabs' Sales Velocity in place of the raw copies'
 // on each card, none where no slab of it sold.
-func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []string) {
+func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []string, d currency.Display) {
 	name := func(slab mtgban.Slab) string { return slabName(&slab) }
 	var day time.Time
 	if snap != nil {
@@ -106,7 +106,7 @@ func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []s
 		if !found {
 			continue
 		}
-		card.Velocity, card.VelocityDetail = snap.For(cardID).Velocity(day, name)
+		card.Velocity, card.VelocityDetail = snap.For(cardID).Velocity(day, name, d)
 		card.VelocityPace, card.VelocityNote, card.VelocityRising = salesvelocity.PaceNone, "", false
 		m[cardID] = card
 	}
@@ -318,8 +318,8 @@ func (s soldSlab) SlabName() string {
 }
 
 // Price is what the slab sold for, in dollars.
-func (s soldSlab) Price() string {
-	return fmt.Sprintf("%.2f", float64(s.Sale.Cents)/100)
+func (s soldSlab) Price() float64 {
+	return float64(s.Sale.Cents) / 100
 }
 
 // Where is the marketplace the slab sold on, and the day.

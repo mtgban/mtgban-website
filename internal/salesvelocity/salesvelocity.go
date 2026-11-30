@@ -18,6 +18,7 @@ import (
 
 	"github.com/lib/pq"
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 const (
@@ -590,12 +591,12 @@ func shortCondition(condition string) string {
 	return condition
 }
 
-// priceText is the last sale's price and condition, "$12.34 LP", empty with no price.
-func priceText(v Sales) string {
+// priceText is the last sale's price and condition, "$ 12.34 LP", empty with no price.
+func priceText(v Sales, d currency.Display) string {
 	if v.LastPrice <= 0 {
 		return ""
 	}
-	price := fmt.Sprintf("$%.2f", v.LastPrice)
+	price := d.Format(v.LastPrice)
 	if c := v.LastCondition; c != "" {
 		price += " " + c
 	}
@@ -604,12 +605,12 @@ func priceText(v Sales) string {
 
 // lastSaleText is the last sale's price, condition and date, as the details
 // print it, the date with its year only when that is not day's.
-func lastSaleText(v Sales, day time.Time) string {
+func lastSaleText(v Sales, day time.Time, d currency.Display) string {
 	date := v.LastSale.Format("Jan 2")
 	if v.LastSale.Year() != day.Year() {
 		date = v.LastSale.Format("Jan 2, 2006")
 	}
-	if price := priceText(v); price != "" {
+	if price := priceText(v, d); price != "" {
 		return price + " · " + date
 	}
 	return date
@@ -782,10 +783,10 @@ func Heading() string {
 // text is a card's rate and its details (tip_html format) over the window of
 // days to day: the counts two pairs a row, the trend ending the second, then
 // after a blank line, which rules it off, the last sale.
-func text(v Sales, window int, day time.Time, trend string) (rate, detail string) {
+func text(v Sales, window int, day time.Time, trend string, d currency.Display) (rate, detail string) {
 	last := ""
 	if !v.LastSale.IsZero() {
-		last = "|last sale|" + lastSaleText(v, day)
+		last = "|last sale|" + lastSaleText(v, day, d)
 	}
 	if v.Copies == 0 {
 		detail = fmt.Sprintf("no sale in %d days", window)
@@ -815,14 +816,14 @@ func text(v Sales, window int, day time.Time, trend string) (rate, detail string
 // prints as 0.1/day or less, which is noise there.
 const notableFloor = 0.15
 
-// View is a card's rate and details, both empty without data, and whether it
-// sells fast enough to show the rate on a table of cards.
-func (s *Snapshot) View(cardID string) (rate, detail string, notable bool) {
+// View is a card's rate and details, prices in d, both empty without data,
+// and whether it sells fast enough to show the rate on a table of cards.
+func (s *Snapshot) View(cardID string, d currency.Display) (rate, detail string, notable bool) {
 	v, found := s.For(cardID)
 	if !found {
 		return "", "", false
 	}
-	rate, detail = text(v, Window, s.Day, trendCells(s.rising(v)))
+	rate, detail = text(v, Window, s.Day, trendCells(s.rising(v)), d)
 	return rate, detail, v.PerDay(Window) >= notableFloor
 }
 

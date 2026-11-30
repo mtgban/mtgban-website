@@ -866,7 +866,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	fillUploadEntries(&pageVars.UploadVars, r, b, in, uploadName, uploadedData)
 
 	pageVars.Metadata = uploadMetadata(b, p, st, uploadedData)
-	pageVars.Metadata.fillSales(salesVelocityStore.Snapshot())
+	pageVars.Metadata.fillSales(salesVelocityStore.Snapshot(), pageVars.Currency)
 	pageVars.SortKeys = uploadSortKeys(b, uploadedData)
 
 	rows := priceUploadRows(b, blMode, st, prices, indexes, ds.bulk, uploadedData)

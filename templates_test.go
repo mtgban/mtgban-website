@@ -8,6 +8,7 @@ import (
 	"text/template/parse"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // TestTemplatesParse parses every template the way production does (via the
@@ -161,7 +162,7 @@ func TestBuylistCKHelpers(t *testing.T) {
 		}
 	}
 
-	title, ok := funcMap["buylist_title"].(func(string, mtgban.Condition, string, float64, float64, string, string) string)
+	title, ok := funcMap["buylist_title"].(func(currency.Display, string, mtgban.Condition, string, float64, float64, string, string) string)
 	if !ok {
 		t.Fatal("buylist_title has another signature")
 	}
@@ -178,28 +179,29 @@ func TestBuylistCKHelpers(t *testing.T) {
 		{"other store green", "SCG", "NM", "best", "**A good price**: at or above Card Kingdom's P90 ($ 9.00)"},
 		{"other store below P90", "SCG", "NM", "", ""},
 	} {
-		got := title(tc.shorthand, tc.cond, tc.state, 9, 12, "CK stock 0", "Wait: out\nodds 1\nodds 2")
+		got := title(currency.Display{}, tc.shorthand, tc.cond, tc.state, 9, 12, "CK stock 0", "Wait: out\nodds 1\nodds 2")
 		if got != tc.want {
 			t.Errorf("buylist_title %s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	got := title("CK", "NM", "", 9, 0, "CK stock 3", "")
+	got := title(currency.Display{}, "CK", "NM", "", 9, 0, "CK stock 3", "")
 	if got != "CK stock 3\n|P90|$ 9.00" {
 		t.Errorf("buylist_title CK NM without a signal: got %q", got)
 	}
 
 	const page = `{{buylist_state .Shorthand .Cond .IsOffer .Price .Good .Signal false}}|` +
 		`{{buylist_wait .Shorthand .Cond .Signal .Tip}}|{{buylist_ck .Signal}}|` +
-		`<span title="{{buylist_title .Shorthand .Cond .Signal .Good .Highest .Facts .Tip}}"></span>`
+		`<span title="{{buylist_title .Cur .Shorthand .Cond .Signal .Good .Highest .Facts .Tip}}"></span>`
 	tmpl := template.Must(template.New("t").Funcs(funcMap).Parse(page))
 	var b strings.Builder
 	err := tmpl.Execute(&b, struct {
+		Cur                  currency.Display
 		Shorthand            string
 		Cond                 mtgban.Condition
 		IsOffer              bool
 		Price, Good, Highest float64
 		Signal, Tip, Facts   string
-	}{"CK", "NM", true, 9, 9, 12, "wait", `CK "odds"`, "CK stock 0 · out 9 days"})
+	}{currency.Display{}, "CK", "NM", true, 9, 9, 12, "wait", `CK "odds"`, "CK stock 0 · out 9 days"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +389,7 @@ func TestBuylistBadgePills(t *testing.T) {
 // arbit and upload pages call it.
 func TestBuylistDetailTint(t *testing.T) {
 	tmpl := template.Must(template.New("t").Funcs(funcMap).Parse(
-		`{{buylist_detail .Store .Hotlist .Price .Good .Highest .Always .Signal}}`))
+		`{{buylist_detail .Cur .Store .Hotlist .Price .Good .Highest .Always .Signal}}`))
 	for _, tc := range []struct {
 		signal string
 		always bool
@@ -403,11 +405,12 @@ func TestBuylistDetailTint(t *testing.T) {
 	} {
 		var b strings.Builder
 		err := tmpl.Execute(&b, struct {
+			Cur                  currency.Display
 			Store, Hotlist       string
 			Price, Good, Highest float64
 			Always               bool
 			Signal               string
-		}{"CK", "", 20, 9, 12, tc.always, tc.signal})
+		}{currency.Display{}, "CK", "", 20, 9, 12, tc.always, tc.signal})
 		if err != nil {
 			t.Fatal(err)
 		}

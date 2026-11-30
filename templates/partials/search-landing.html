@@ -119,7 +119,7 @@
     {{if .Locked}}
     <span class="slab-showcase-price" title="Join BAN to unlock additional stores and tools!"><i data-lucide="lock"></i></span>
     {{else}}
-    <span class="slab-showcase-price">{{.PriceSymbol}}{{.PriceAmount}}</span>
+    <span class="slab-showcase-price">{{.PriceLabel $page.Currency}}</span>
     {{end}}
 </a>
 {{end}}{{end}}
@@ -135,7 +135,7 @@
     <img class="landing-popular-img" src="{{$card.ImageURL}}" alt="{{if not $copy}}{{$card.Name}}{{end}}" loading="lazy">
     <span class="slab-showcase-slab">{{.SlabName}}</span>
     <span class="landing-popular-label">{{.Where}}</span>
-    <span class="slab-showcase-price">${{.Price}}</span>
+    <span class="slab-showcase-price">{{money $page.Currency .Price}}</span>
 </a>
 {{end}}
 {{end}}

@@ -23,6 +23,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/notify"
 	"github.com/mtgban/mtgban-website/internal/phyrexian"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
@@ -1171,21 +1172,21 @@ func productsHTML(b *matcher.Backend, sourceSealed []string, odds *productOdds, 
 
 // cardPrintings is a card's printings row for the search sidebar: a symbol
 // for each set the card was printed in. For a sealed product it is the set's
-// value panel instead.
-func cardPrintings(b *matcher.Backend, cardID string) string {
+// value panel instead, priced in d.
+func cardPrintings(b *matcher.Backend, cardID string, d currency.Display) string {
 	co, err := b.GetUUID(cardID)
 	if err != nil {
 		return ""
 	}
 	if co.Sealed {
-		return genSealedPrintings(co)
+		return genSealedPrintings(co, d)
 	}
 	return genCardPrintings(b, co)
 }
 
 // fillSales reads the card's rate and details from sales, none when it is nil.
-func (c *GenericCard) fillSales(sales *salesvelocity.Snapshot) {
-	c.Velocity, c.VelocityDetail, c.VelocityNotable = sales.View(c.UUID)
+func (c *GenericCard) fillSales(sales *salesvelocity.Snapshot, d currency.Display) {
+	c.Velocity, c.VelocityDetail, c.VelocityNotable = sales.View(c.UUID, d)
 	c.VelocityPace = sales.Pace(c.UUID)
 	c.VelocityNote = sales.PaceNote(c.UUID)
 	c.VelocityRising = sales.Rising(c.UUID)
@@ -1195,9 +1196,9 @@ func (c *GenericCard) fillSales(sales *salesvelocity.Snapshot) {
 type cardMetadata map[string]GenericCard
 
 // fillSales reads every card's rate and details from sales.
-func (m cardMetadata) fillSales(sales *salesvelocity.Snapshot) {
+func (m cardMetadata) fillSales(sales *salesvelocity.Snapshot, d currency.Display) {
 	for cardID, card := range m {
-		card.fillSales(sales)
+		card.fillSales(sales, d)
 		m[cardID] = card
 	}
 }
@@ -1297,7 +1298,7 @@ func genCardPrintings(b *matcher.Backend, co *matcher.CardObject) string {
 	return sb.String()
 }
 
-func genSealedPrintings(co *matcher.CardObject) string {
+func genSealedPrintings(co *matcher.CardObject, d currency.Display) string {
 	var b strings.Builder
 	// A hover/focus trigger with the tables in a panel that opens upward,
 	// overlaying the picture, so the products list below stays visible.
@@ -1311,7 +1312,7 @@ func genSealedPrintings(co *matcher.CardObject) string {
 	for i, title := range ProductTitles {
 		entries, found := infos[ProductKeys[i]][co.SetCode]
 		if found {
-			fmt.Fprintf(&b, "<tr class='setValue'><td class='setValue'><h5>%s</h5></td><td>$ %.02f</td></tr>", title, entries[0].Price)
+			fmt.Fprintf(&b, "<tr class='setValue'><td class='setValue'><h5>%s</h5></td><td>%s</td></tr>", title, html.EscapeString(d.Format(entries[0].Price)))
 		}
 	}
 	b.WriteString("</table>")
@@ -1324,7 +1325,7 @@ func genSealedPrintings(co *matcher.CardObject) string {
 		for i, title := range ProductTitles {
 			entries, found := infos[ProductFoilKeys[i]][co.SetCode]
 			if found {
-				fmt.Fprintf(&b, "<tr class='setValue'><td class='setValue'><h5>%s</h5></td><td>$ %.02f</td></tr>", title, entries[0].Price)
+				fmt.Fprintf(&b, "<tr class='setValue'><td class='setValue'><h5>%s</h5></td><td>%s</td></tr>", title, html.EscapeString(d.Format(entries[0].Price)))
 			}
 		}
 		b.WriteString("</table>")
@@ -1831,12 +1832,12 @@ func invalidDirect(price, market float64) bool {
 
 // directPriceWarning is the tooltip of a price invalidDirect flags: why it
 // looks off, then the price beside TCG Market's, market 0 for none.
-func directPriceWarning(price, market float64) string {
-	verdict, marketCell := "**Price looks off**: over twice TCG Market.", fmt.Sprintf("$ %.2f", market)
+func directPriceWarning(d currency.Display, price, market float64) string {
+	verdict, marketCell := "**Price looks off**: over twice TCG Market.", d.Format(market)
 	if market <= 0 {
 		verdict, marketCell = "**Price looks off**: TCG Market has no price for it.", "none"
 	}
-	return verdict + "\n" + fmt.Sprintf("|This price|$ %.2f\n", price) + "|TCG Market|" + marketCell
+	return verdict + "\n|This price|" + d.Format(price) + "\n|TCG Market|" + marketCell
 }
 
 // invalidDirectIn is invalidDirect over an already-resolved TCGMarket

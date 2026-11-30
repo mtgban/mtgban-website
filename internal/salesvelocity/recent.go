@@ -17,6 +17,7 @@ import (
 
 	"github.com/lib/pq"
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // Grades are the conditions an order is kept under: TCGplayer's Near Mint
@@ -433,17 +434,20 @@ const recentSource = "TCGplayer"
 // them, the newest RecentShown, then the rest. Link is where the store sells
 // the card in this grade, filled by the caller, "" for a name with no link.
 type Group struct {
-	Grade       string
+	Grade string
+	// Avg and each line's Price are amounts in the display currency whose
+	// sign is Symbol.
 	Avg         string
+	Symbol      string
 	Shown, More []Line
 	Link        string
 	// Slab is a graded sale's grade, which names no condition.
 	Slab bool
 }
 
-// Groups is r's orders per grade in Grades' order; none for a grade with no
-// order.
-func (r *Recent) Groups() []Group {
+// Groups is r's orders per grade in Grades' order, priced in d; none for a
+// grade with no order.
+func (r *Recent) Groups(d currency.Display) []Group {
 	if r == nil {
 		return nil
 	}
@@ -452,9 +456,9 @@ func (r *Recent) Groups() []Group {
 		if len(orders) == 0 {
 			continue
 		}
-		g := Group{Grade: Grades[i], Avg: averageText(orders)}
+		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Symbol: d.Symbol()}
 		for j, o := range orders {
-			line := orderLine(o)
+			line := orderLine(o, d)
 			if j < RecentShown {
 				g.Shown = append(g.Shown, line)
 			} else {
@@ -468,13 +472,13 @@ func (r *Recent) Groups() []Group {
 
 // orderLine is o's date, where it sold, its price per copy and, above one
 // copy, the copies.
-func orderLine(o Order) Line {
+func orderLine(o Order, d currency.Display) Line {
 	at := time.Unix(int64(o.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
 		Time:   at.Format("2006-01-02 15:04 UTC"),
 		Source: recentSource,
-		Price:  centsText(uint64(o.Cents)),
+		Price:  centsText(uint64(o.Cents), d),
 	}
 	if o.Qty > 1 {
 		line.Qty = fmt.Sprintf("×%d", o.Qty)
@@ -484,7 +488,7 @@ func orderLine(o Order) Line {
 
 // averageText is the average price of one copy over orders, weighted by
 // their copies.
-func averageText(orders []Order) string {
+func averageText(orders []Order, d currency.Display) string {
 	var cents, copies uint64
 	for _, o := range orders {
 		cents += uint64(o.Cents) * uint64(o.Qty)
@@ -493,10 +497,11 @@ func averageText(orders []Order) string {
 	if copies == 0 {
 		return ""
 	}
-	return centsText((cents + copies/2) / copies)
+	return centsText((cents+copies/2)/copies, d)
 }
 
-// centsText is cents as dollars, "12.34"; the page prints the sign.
-func centsText(cents uint64) string {
-	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
+// centsText is cents of a dollar as an amount in d, "12.34"; the page
+// prints the sign.
+func centsText(cents uint64, d currency.Display) string {
+	return d.Amount(float64(cents) / 100)
 }

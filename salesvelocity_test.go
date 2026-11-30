@@ -24,6 +24,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/apisig"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
@@ -574,11 +575,11 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 	}
 	v := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, LastSale: time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC), Pace: salesvelocity.PaceFast}
 	sales := &salesvelocity.Snapshot{Cards: map[string]*salesvelocity.Sales{co.UUID: &v}, Window: salesvelocity.Window}
-	wantRate, wantDetail, _ := sales.View(co.UUID)
+	wantRate, wantDetail, _ := sales.View(co.UUID, currency.Display{})
 	if wantRate == "" {
 		t.Fatal("the snapshot has no rate for the card")
 	}
-	metadata, _ := searchMetadata(ds, currentPrices(), sales, []string{cardID}, false)
+	metadata, _ := searchMetadata(ds, currentPrices(), sales, currency.Display{}, []string{cardID}, false)
 	card := metadata[cardID]
 	if card.Velocity != wantRate || card.VelocityDetail != wantDetail {
 		t.Errorf("got %q, %q; want %q, %q", card.Velocity, card.VelocityDetail, wantRate, wantDetail)
@@ -587,7 +588,7 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 		t.Errorf("pace: got %v, want %v", card.VelocityPace, v.Pace)
 	}
 
-	metadata, _ = searchMetadata(ds, currentPrices(), nil, []string{cardID}, false)
+	metadata, _ = searchMetadata(ds, currentPrices(), nil, currency.Display{}, []string{cardID}, false)
 	card = metadata[cardID]
 	if card.Velocity != "" || card.VelocityDetail != "" {
 		t.Errorf("no data: got %q, %q", card.Velocity, card.VelocityDetail)
@@ -598,7 +599,7 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 func velocityPageVars(canVelocity, showUpsell bool) PageVars {
 	const cardID = "velocity-card"
 	sales := salesVelocityStore.Snapshot()
-	rate, detail, _ := sales.View(cardID)
+	rate, detail, _ := sales.View(cardID, currency.Display{})
 	return PageVars{
 		ShowUpsell: showUpsell,
 		SearchVars: SearchVars{
@@ -1116,7 +1117,7 @@ func TestSearchKeepsItsSalesSnapshot(t *testing.T) {
 	if !slices.Equal(keys, []string{fast, slow}) {
 		t.Fatalf("filtered and sorted %v, want %v", keys, []string{fast, slow})
 	}
-	metadata, _ := searchMetadata(ds, p, config.Sales, keys, false)
+	metadata, _ := searchMetadata(ds, p, config.Sales, currency.Display{}, keys, false)
 	got := metadata[fast].Velocity
 	if got != "3.0/day" {
 		t.Errorf("shows %q, want the rate it started with", got)

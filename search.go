@@ -27,6 +27,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
@@ -193,10 +194,11 @@ func (e SearchEntry) IsOffer() bool {
 	return e.PriceUnit == PriceUnitDollar
 }
 
-// PriceSymbol is the mark before a row's price-slot amount: a dollar sign
-// for an offer, a hash before a want-count, or nothing before an expected
-// count, which is not a currency and not a count of anything on a shelf.
-func (e SearchEntry) PriceSymbol() string {
+// PriceSymbol is the mark before a row's price-slot amount: the display
+// currency's sign for an offer, a hash before a want-count, or nothing
+// before an expected count, which is not a currency and not a count of
+// anything on a shelf.
+func (e SearchEntry) PriceSymbol(d currency.Display) string {
 	switch e.PriceUnit {
 	case PriceUnitCount:
 		return "#"
@@ -206,16 +208,16 @@ func (e SearchEntry) PriceSymbol() string {
 		if e.Price == 0 {
 			return ""
 		}
-		return "$"
+		return d.Symbol()
 	}
 }
 
-// PriceAmount is the number itself, spelled the way its unit is: two
-// decimals for an offer, a bare count for a want-count, or an expected count
+// PriceAmount is the number itself, spelled the way its unit is: the
+// display currency's decimals for an offer, a bare count for a want-count, or an expected count
 // trimmed to as many decimals as it needs - never a percentage, since
 // summing the same card across more than one slot can carry it past what a
 // probability could mean.
-func (e SearchEntry) PriceAmount() string {
+func (e SearchEntry) PriceAmount(d currency.Display) string {
 	switch e.PriceUnit {
 	case PriceUnitCount:
 		return strconv.Itoa(e.Quantity)
@@ -225,7 +227,7 @@ func (e SearchEntry) PriceAmount() string {
 		if e.Price == 0 {
 			return ""
 		}
-		return fmt.Sprintf("%.2f", e.Price)
+		return d.Amount(e.Price)
 	}
 }
 
@@ -233,8 +235,8 @@ func (e SearchEntry) PriceAmount() string {
 // price cell that isn't styled as two spans: a space between them where the
 // unit leads with a symbol, none where it doesn't - an expected count
 // carries no mark of its own, so there is nothing to space it from.
-func (e SearchEntry) PriceLabel() string {
-	symbol, amount := e.PriceSymbol(), e.PriceAmount()
+func (e SearchEntry) PriceLabel(d currency.Display) string {
+	symbol, amount := e.PriceSymbol(d), e.PriceAmount(d)
 	if amount == "" {
 		return ""
 	}
@@ -1017,7 +1019,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	result.sellers, result.vendors = collectOffers(b, p, r, config, shown.keys)
 	applyStoreFactors(result, readStoreFactors(r))
 
-	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, shown.keys, preferFlavor)
+	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, pageVars.Currency, shown.keys, preferFlavor)
 	// The recent sales are of raw copies
 	if !pageVars.IsGraded {
 		fillRecentSales(&pageVars.SearchVars, recentSalesStore.Snapshot(), r, sig, shown.keys)
@@ -1045,8 +1047,8 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		// upsell only where there are sales to unlock.
 		pageVars.CanSales = canSeeSales(sig)
 		graded := gradedSalesStore.Snapshot()
-		pageVars.GradedSales = gradedSales(graded, result.sellers, shown.keys, pageVars.CondKeys)
-		gradedVelocity(pageVars.Metadata, graded, shown.keys)
+		pageVars.GradedSales = gradedSales(graded, result.sellers, shown.keys, pageVars.CondKeys, pageVars.Currency)
+		gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
@@ -1091,7 +1093,7 @@ func searchTitle(title string, charting, sealed, graded, editions bool) string {
 // searchMetadata reads what the page shows of each card on it: its details,
 // its sales, and its printings row for the sidebar. It does not use
 // cardMetadata.add, because ChartID is set before the card is stored.
-func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, keys []string, preferFlavor bool) (cardMetadata, map[string]string) {
+func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d currency.Display, keys []string, preferFlavor bool) (cardMetadata, map[string]string) {
 	b := ds.backend
 	metadata := cardMetadata{}
 	printings := map[string]string{}
@@ -1109,9 +1111,9 @@ func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, key
 		// ban:<id> here rather than inside uuid2card, which also feeds pages
 		// that never chart.
 		card.ChartID = chartIDForCard(b, cardID)
-		card.fillSales(sales)
+		card.fillSales(sales, d)
 		metadata[cardID] = card
-		printings[cardID] = cardPrintings(b, cardID)
+		printings[cardID] = cardPrintings(b, cardID, d)
 	}
 
 	return metadata, printings

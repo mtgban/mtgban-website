@@ -361,9 +361,9 @@
             {{/* Cards: the best ask and offer at the picture's edges, each
                  opening its list; never between the panels, which landscape
                  pairs as adjacent siblings */}}
-            {{if $hasSellers}}{{$ask := edge_offer $.CondKeys $sellerConds}}{{template "m-edge-sell" dict "Price" (and $ask $ask.PriceLabel)}}{{end}}
+            {{if $hasSellers}}{{$ask := edge_offer $.CondKeys $sellerConds}}{{template "m-edge-sell" dict "Price" (and $ask ($ask.PriceLabel $.Currency))}}{{end}}
             {{if $salesFirst}}{{template "m-edge-buy" dict "Pane" "sales" "Title" "Sales" "Price" ""}}
-            {{else if $buyersList}}{{$offer := edge_offer $.CondKeys $vendorConds}}{{template "m-edge-buy" dict "Pane" "buyers" "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Price" (and $offer $offer.PriceLabel)}}{{end}}
+            {{else if $buyersList}}{{$offer := edge_offer $.CondKeys $vendorConds}}{{template "m-edge-buy" dict "Pane" "buyers" "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Price" (and $offer ($offer.PriceLabel $.Currency))}}{{end}}
             {{/* Cards: the star, backpack and chart between the edge buttons,
                  leaving the header to the card's name */}}
             <div class="m-card-tools">

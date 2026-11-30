@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // storeFactor is a user's adjustment for one store, both in percent and
@@ -171,27 +173,27 @@ func (e SearchEntry) Adjusted() bool {
 }
 
 // AdjustTip quotes the store's own number beside an adjusted one.
-func (e SearchEntry) AdjustTip() string {
+func (e SearchEntry) AdjustTip(d currency.Display) string {
 	switch {
 	case e.OrigPrice > 0:
-		return fmt.Sprintf("Store price $ %.2f, your %d%% discount applied", e.OrigPrice, e.DiscountPct)
+		return fmt.Sprintf("Store price %s, your %d%% discount applied", d.Format(e.OrigPrice), e.DiscountPct)
 	case e.OrigCredit > 0:
-		return fmt.Sprintf("Credit at face $ %.2f", e.OrigCredit)
+		return "Credit at face " + d.Format(e.OrigCredit)
 	}
 	return ""
 }
 
 // RetailTip is the retail price's one tooltip: what the price is, its
 // credit equivalent and the adjustment, a line each.
-func (e SearchEntry) RetailTip() string {
+func (e SearchEntry) RetailTip(d currency.Display) string {
 	var lines []string
 	if e.PriceTip != "" {
 		lines = append(lines, e.PriceTip)
 	}
 	if e.Credit > 0 {
-		lines = append(lines, fmt.Sprintf("Equivalent price if paid with credit: $ %.2f", e.Credit))
+		lines = append(lines, "Equivalent price if paid with credit: "+d.Format(e.Credit))
 	}
-	if tip := e.AdjustTip(); tip != "" {
+	if tip := e.AdjustTip(d); tip != "" {
 		lines = append(lines, tip)
 	}
 	return strings.Join(lines, "\n")
