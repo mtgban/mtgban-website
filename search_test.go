@@ -4501,9 +4501,9 @@ func sealedPage(entries []SearchEntry) PageVars {
 	}
 }
 
-// The EV/Median/StdDev columns are filled by the expected-value rows alone. A
-// product with index rows but no EV - most of Yu-Gi-Oh's sealed - was getting
-// the header anyway, over three columns of "n/a".
+// The EV/Median/StdDev columns are filled by the expected-value rows alone, so
+// a product with index rows but no EV - most of Yu-Gi-Oh's sealed - gets no EV
+// header over three columns of "n/a".
 func TestSealedEVHeaderFollowsItsRows(t *testing.T) {
 	const header = "price-index-header"
 

@@ -549,8 +549,7 @@ func writeTestConfig(t *testing.T, path, body string) {
 }
 
 // A key or a field deleted from the file is gone after a reload, as after a
-// restart. Decoding into the live config merged instead, so a revoked API
-// secret kept verifying until the process restarted.
+// restart, so a revoked API secret stops verifying at once.
 func TestConfigReloadDropsWhatTheFileDropped(t *testing.T) {
 	path := withConfigFile(t)
 	writeTestConfig(t, path, `{
@@ -597,9 +596,9 @@ func TestConfigReloadDropsWhatTheFileDropped(t *testing.T) {
 	}
 }
 
-// A reload that fails leaves the live config alone. Decoding into the live one
-// half-applied a file with a type error: its game and its secrets went live
-// while the reload reported the failure.
+// A reload that fails leaves the live config alone: a file with a type error
+// changes neither its game nor its secrets, and the reload reports the
+// failure.
 func TestConfigReloadFailureKeepsTheConfig(t *testing.T) {
 	path := withConfigFile(t)
 	writeTestConfig(t, path, `{"game": "lorcana", "api_user_secrets": {"kept@example.com": "a"}}`)

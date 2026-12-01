@@ -136,8 +136,8 @@ func lastSoldLookup() *discordgo.MessageCreate {
 // A $$ lookup replies at once that it is fetching, then edits the sales in
 // rather than a timeout: on synctest's fake clock, a handler left waiting
 // on a nil channel times out at once. Under -race it also catches the
-// fetching goroutine sharing the handler's own variables, as it once
-// shared its error, fields and channel.
+// fetching goroutine sharing the handler's own variables: its error,
+// fields and channel.
 func TestLastSoldEditsTheSalesIn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := lastSoldSite(t, func(context.Context, *matcher.Backend, *prices, string, bool) ([]tcgplayer.LatestSalesData, error) {
