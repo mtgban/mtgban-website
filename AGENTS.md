@@ -155,6 +155,13 @@ output, not a claim written here.
   (`observability/settings.go`). The drift tests fail on a mark or call
   whose name is not registered and on a stored key the registry lacks;
   `docs/feature-metrics.md` lists them.
+- **A test goes in its source file's test file**: `foo.go`'s tests in
+  `foo_test.go`, and a fix's case as a row in the table test of the
+  function it fixed, not a new file or a new `Test` func. Two exceptions:
+  `*_render_test.go` beside a page's tests for its template, and
+  `metrics_drift_test.go` for the checks that scan the repo against the
+  metrics registry. A test's comment says what the case pins; the bug
+  behind it goes in the commit message.
 - **No fixed waits in tests.** A test doesn't sleep or wait out a window to
   prove something happened: on a slow machine the wait ends early and the
   check passes without testing anything. Wait on the event itself:
@@ -400,10 +407,9 @@ stale the moment an item lands.
   embedding — don't be misled by the name.
 - **Template FuncMap risks:** `templates.go` adds about 70 template helpers
   via `template.FuncMap`. `templates_test.go` checks that every template
-  parses and every reference resolves, not what each helper returns; only
-  `csvWithout` has a table test of its own (`chart_test.go`). The rest
-  (`firstCSV`, `slug`, ...) are pure functions that could be tested the
-  same way.
+  parses and every reference resolves, and holds the few helpers' own
+  tests (`csvWithout`, `storeLabel`, `game_badge`); the rest (`firstCSV`,
+  `slug`, ...) are pure functions that could be tested the same way.
 - **CodeQL alerts on lines that moved:** the request-forgery alert on
   `loadCollection`'s TCGplayer fetch (upload.go) and the path-injection one
   on `ServeFile` (routes.go) are dismissed false positives (the host and
