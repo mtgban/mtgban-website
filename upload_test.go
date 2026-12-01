@@ -2699,49 +2699,6 @@ func buildXlsx(t *testing.T, sheets map[string][][]string, order []string) io.Re
 	return bytes.NewReader(buf.Bytes())
 }
 
-func TestLoadXlsxReadsWhatTheHeaderNames(t *testing.T) {
-	quietUploadLog(t)
-
-	rows := append([][]string{parserHeader}, parserRows...)
-	entries, err := loadXlsx(newUploadParser(backend(), currentPrices()), buildXlsx(t, map[string][][]string{"Sheet1": rows}, []string{"Sheet1"}), uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadXlsx: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2", len(entries))
-	}
-	if !entries[0].HasQuantity || entries[0].Quantity != 4 {
-		t.Errorf("quantity = %d, want 4", entries[0].Quantity)
-	}
-	if entries[0].OriginalPrice != 12.50 {
-		t.Errorf("price = %v, want 12.50", entries[0].OriginalPrice)
-	}
-}
-
-// A workbook exported from the site carries its own sheet among others, and
-// that is the one holding the list.
-func TestLoadXlsxPrefersTheSheetNamedForUs(t *testing.T) {
-	quietUploadLog(t)
-
-	decoy := [][]string{{"Name", "Edition", "Quantity"}, {"Decoy Card", "Nowhere", "99"}}
-	ours := append([][]string{parserHeader}, parserRows...)
-	reader := buildXlsx(t, map[string][][]string{
-		"Instructions": decoy,
-		"MTGBAN List":  ours,
-	}, []string{"Instructions", "MTGBAN List"})
-
-	entries, err := loadXlsx(newUploadParser(backend(), currentPrices()), reader, uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadXlsx: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2", len(entries))
-	}
-	if entries[0].Quantity != 4 {
-		t.Errorf("quantity = %d, want 4 - the wrong sheet was read", entries[0].Quantity)
-	}
-}
-
 func TestLoadXlsxRefusesWhatIsNotAWorkbook(t *testing.T) {
 	quietUploadLog(t)
 
@@ -2757,6 +2714,58 @@ func TestLoadXlsxRefusesWhatIsNotAWorkbook(t *testing.T) {
 				t.Error("a file that is not a workbook was accepted")
 			}
 		})
+	}
+}
+
+// What a workbook reader takes from a file, .xlsx and .xls alike: the
+// columns its header names, from the sheet named for the site when the
+// workbook carries others, read past a blank row and up to the row limit.
+func TestLoadWorkbookRows(t *testing.T) {
+	quietUploadLog(t)
+
+	ours := append([][]string{parserHeader}, parserRows...)
+	decoy := [][]string{{"Name", "Edition", "Quantity"}, {"Decoy Card", "Nowhere", "99"}}
+	long := [][]string{{"Name", "Edition", "Quantity"}}
+	for range 50 {
+		long = append(long, []string{"Lightning Bolt", "Beta", "1"})
+	}
+	for _, tc := range []struct {
+		name   string
+		sheets []xlstest.Sheet
+		max    int
+		qtys   []int
+	}{
+		{"header", []xlstest.Sheet{{Name: "Sheet1", Rows: ours}}, uploadRowLimit, []int{4, 2}},
+		{"our sheet", []xlstest.Sheet{{Name: "Instructions", Rows: decoy}, {Name: "MTGBAN List", Rows: ours}}, uploadRowLimit, []int{4, 2}},
+		{"blank row", []xlstest.Sheet{{Name: "Sheet1", Rows: [][]string{parserHeader, parserRows[0], nil, parserRows[1]}}}, uploadRowLimit, []int{4, 2}},
+		{"row limit", []xlstest.Sheet{{Name: "Sheet1", Rows: long}}, 10, slices.Repeat([]int{1}, 10)},
+	} {
+		sheets, order := map[string][][]string{}, []string{}
+		for _, sheet := range tc.sheets {
+			sheets[sheet.Name] = sheet.Rows
+			order = append(order, sheet.Name)
+		}
+		xlsx, err := loadXlsx(newUploadParser(backend(), currentPrices()), buildXlsx(t, sheets, order), tc.max)
+		if err != nil {
+			t.Fatalf("%s: loadXlsx: %v", tc.name, err)
+		}
+		xls, err := loadOldXls(newUploadParser(backend(), currentPrices()), buildXls(tc.sheets...), tc.max)
+		if err != nil {
+			t.Fatalf("%s: loadOldXls: %v", tc.name, err)
+		}
+		for format, entries := range map[string][]UploadEntry{"xlsx": xlsx, "xls": xls} {
+			var qtys []int
+			for _, entry := range entries {
+				qtys = append(qtys, entry.Quantity)
+			}
+			if !slices.Equal(qtys, tc.qtys) {
+				t.Errorf("%s %s: quantities %v, want %v", format, tc.name, qtys, tc.qtys)
+				continue
+			}
+			if tc.qtys[0] == 4 && entries[0].OriginalPrice != 12.50 {
+				t.Errorf("%s %s: price %v, want 12.50", format, tc.name, entries[0].OriginalPrice)
+			}
+		}
 	}
 }
 
@@ -2778,22 +2787,6 @@ func TestLoadXlsxKeepsARowWithABlankLastCell(t *testing.T) {
 	}
 	if entries[1].Card.Name != "Lightning Bolt" {
 		t.Errorf("name after the short row = %q, want Lightning Bolt", entries[1].Card.Name)
-	}
-}
-
-func TestLoadXlsxStopsAtTheRowLimit(t *testing.T) {
-	quietUploadLog(t)
-
-	rows := [][]string{{"Name", "Edition", "Quantity"}}
-	for i := 0; i < 50; i++ {
-		rows = append(rows, []string{"Lightning Bolt", "Beta", "1"})
-	}
-	entries, err := loadXlsx(newUploadParser(backend(), currentPrices()), buildXlsx(t, map[string][][]string{"Sheet1": rows}, []string{"Sheet1"}), 10)
-	if err != nil {
-		t.Fatalf("loadXlsx: %v", err)
-	}
-	if len(entries) > 10 {
-		t.Errorf("read %d rows against a limit of 10", len(entries))
 	}
 }
 
@@ -2936,73 +2929,6 @@ func TestLoadXlsxRefusesACompoundFile(t *testing.T) {
 
 func buildXls(sheets ...xlstest.Sheet) io.Reader {
 	return bytes.NewReader(xlstest.Workbook(sheets...))
-}
-
-func TestLoadOldXlsReadsWhatTheHeaderNames(t *testing.T) {
-	quietUploadLog(t)
-
-	rows := append([][]string{parserHeader}, parserRows...)
-	entries, err := loadOldXls(newUploadParser(backend(), currentPrices()), buildXls(xlstest.Sheet{Name: "Sheet1", Rows: rows}), uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadOldXls: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2", len(entries))
-	}
-	if !entries[0].HasQuantity || entries[0].Quantity != 4 {
-		t.Errorf("quantity = %d, want 4", entries[0].Quantity)
-	}
-	if entries[0].OriginalPrice != 12.50 {
-		t.Errorf("price = %v, want 12.50", entries[0].OriginalPrice)
-	}
-}
-
-func TestLoadOldXlsPrefersTheSheetNamedForUs(t *testing.T) {
-	quietUploadLog(t)
-
-	decoy := [][]string{{"Name", "Edition", "Quantity"}, {"Decoy Card", "Nowhere", "99"}}
-	ours := append([][]string{parserHeader}, parserRows...)
-	entries, err := loadOldXls(newUploadParser(backend(), currentPrices()), buildXls(
-		xlstest.Sheet{Name: "Instructions", Rows: decoy},
-		xlstest.Sheet{Name: "MTGBAN List", Rows: ours},
-	), uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadOldXls: %v", err)
-	}
-	if len(entries) != 2 || entries[0].Quantity != 4 {
-		t.Errorf("entries = %+v, want the two rows of the MTGBAN sheet", entries)
-	}
-}
-
-func TestLoadOldXlsStopsAtTheRowLimit(t *testing.T) {
-	quietUploadLog(t)
-
-	rows := [][]string{{"Name", "Edition", "Quantity"}}
-	for i := 0; i < 50; i++ {
-		rows = append(rows, []string{"Lightning Bolt", "Beta", "1"})
-	}
-	entries, err := loadOldXls(newUploadParser(backend(), currentPrices()), buildXls(xlstest.Sheet{Name: "Sheet1", Rows: rows}), 10)
-	if err != nil {
-		t.Fatalf("loadOldXls: %v", err)
-	}
-	if len(entries) > 10 {
-		t.Errorf("read %d rows against a limit of 10", len(entries))
-	}
-}
-
-// extrame/xls handed back a nil row for a blank one, and the loop that read
-// it panicked, so any list with a gap in it failed whole.
-func TestLoadOldXlsReadsPastABlankRow(t *testing.T) {
-	quietUploadLog(t)
-
-	rows := [][]string{parserHeader, parserRows[0], nil, parserRows[1]}
-	entries, err := loadOldXls(newUploadParser(backend(), currentPrices()), buildXls(xlstest.Sheet{Name: "Sheet1", Rows: rows}), uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadOldXls: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Errorf("read %d rows, want the 2 around the gap", len(entries))
-	}
 }
 
 func TestLoadOldXlsRefusesARowPastTheColumnCap(t *testing.T) {
