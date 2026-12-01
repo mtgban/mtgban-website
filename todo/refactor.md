@@ -34,7 +34,7 @@ Nov 1, 54.1k on Nov 30.
 | #1269 | CI tests the eight other games too, where a run has the secrets for their datastores |
 | #1229, #1231, #1232, #1245 | The command palette and settings modal load on first use; search builds offers for the page shown only; arbit keeps each comparison's rows across views |
 | several | `priceAPI` 25% -> 85% covered, `BatchPricesAPI` 0% -> 91%, news.go 5% -> 78%, `userstate` and alert store tests on CI's Postgres |
-| #1682 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process |
+| #1682, #1700 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process. product.go 40% -> 86% covered: set values, reprints and the run are tested, all but `buylistMetrics`, which reads the price archive |
 | #1683, #1685, #1688-#1693, #1695, #1696 | Root tests in 109 files, from 285: one test file per source file, fix cases folded into table rows. Files matching no source file 197 -> 6, files holding one or two tests 100 -> 9; root coverage 81.8% before and after each PR |
 
 ## Open
@@ -44,7 +44,6 @@ Nov 1, 54.1k on Nov 30.
 | CDN scripts loaded without SRI | Dep/Sec | 2/4/1 | 30 | S | lucide (`unpkg.com/lucide@1.47.0`) in base.html, base-landing.html and mobile/base-mobile.html, on every page; chart.js, its date adapter and the annotation plugin in search.html, the last with no file in its URL. admin.html's CodeMirror tags already carry `integrity` |
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
-| Sealed analysis untested | Test | 2/2/2 | 16 | M | product.go 40%: `runSealedAnalysis`, `getReprintsGlobal`, `buylistMetrics`, `runRawSetValue` 0%. A panic in it costs the sealed pages, not the process (#1682) |
 | `parseSearchOptionsDepth` | Code | 3/2/3 | 15 | M | The function this file called `parseSearchOptionsNG`: 816 lines on Sep 30, 956 now, 22 commits to searchfilter.go in November. Past the point the plan below set for splitting it |
 | Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `scraperCompare` 419 lines, `priceAPI` 374, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
 | `search.go` and `upload.go` regrowing | Arch | 4/3/4 | 14 | L | ~4k lines each, +700-800 in November; `Upload` 292 -> 363 lines since its split, `Search` 157 -> 287 |
