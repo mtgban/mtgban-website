@@ -1,13 +1,17 @@
 package main
 
 import (
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
 )
 
 // A scryfall link reaches the same card here: swap the host, keep the path.
@@ -403,4 +407,282 @@ func TestOpeningNameLabelsWithoutNarrowing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A request line in absolute form names a host of the client's choosing; the
+// redirect stays on this site whatever it names.
+func TestRedirectsIgnoreRequestHost(t *testing.T) {
+	for _, c := range []struct {
+		target string
+		handle func(http.ResponseWriter, *http.Request)
+		want   string
+	}{
+		{"http://evil.example/card/", testSite.CardRedirect, "/search"},
+	} {
+		rec := httptest.NewRecorder()
+		c.handle(rec, httptest.NewRequest(http.MethodGet, c.target, nil))
+		if got := rec.Header().Get("Location"); got != c.want {
+			t.Errorf("%s: Location %q, want %q", c.target, got, c.want)
+		}
+	}
+}
+
+func TestRandomRedirectIsCounted(t *testing.T) {
+	rows := withFeatureCounter(t)
+	testSite.RandomSearch(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/random", nil))
+	testSite.RandomSearch(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/random?chart=a,b&modal=1", nil))
+	testSite.RandomSealedSearch(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/randomsealed", nil))
+	got := rows.rows()
+	wantRow(t, got, "", "redirect.random", "card", 1)
+	wantRow(t, got, "", "redirect.random", "chart_modal", 1)
+	wantRow(t, got, "", "redirect.random", "sealed", 1)
+}
+
+func TestViewToggleIsCounted(t *testing.T) {
+	rows := withFeatureCounter(t)
+	desktop := httptest.NewRequest(http.MethodGet, "/toggle-mobile?redirect=/search", nil)
+	desktop.AddCookie(&http.Cookie{Name: "MobileView", Value: "false"})
+	toggleMobileView(httptest.NewRecorder(), desktop)
+	mobile := httptest.NewRequest(http.MethodGet, "/toggle-mobile", nil)
+	mobile.AddCookie(&http.Cookie{Name: "MobileView", Value: "true"})
+	toggleMobileView(httptest.NewRecorder(), mobile)
+	got := rows.rows()
+	wantRow(t, got, "", "view.toggle", "to_mobile", 1)
+	wantRow(t, got, "", "view.toggle", "to_desktop", 1)
+}
+
+// goClickSite has one store, TEST, selling and buying the fixture card.
+func goClickSite(t *testing.T) *site {
+	t.Helper()
+	info := mtgban.ScraperInfo{Name: "Test Store", Shorthand: "TEST"}
+	inv := mtgban.InventoryRecord{"FIXTUREA-1": {{Conditions: "NM", Price: 1, Quantity: 1, URL: "https://store.example/sell"}}}
+	bl := mtgban.BuylistRecord{"FIXTUREA-1": {{Conditions: "NM", BuyPrice: 1, Quantity: 1, URL: "https://store.example/buy"}}}
+	sellers := []mtgban.Seller{mtgban.NewSellerFromInventory(inv, info)}
+	vendors := []mtgban.Vendor{mtgban.NewVendorFromBuylist(bl, info)}
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01",
+		[][2]string{{"Fixture Card Alpha", "1"}})
+	return fixtureSite(t, b, sellers, vendors)
+}
+
+func TestGoClickIsCounted(t *testing.T) {
+	s := goClickSite(t)
+	rows := withFeatureCounter(t)
+	for _, c := range []struct{ path, location string }{
+		{"/go/r/TEST/FIXTUREA-1", "https://store.example/sell"},
+		{"/go/i/TEST/FIXTUREA-1", "https://store.example/sell"},
+		{"/go/b/TEST/FIXTUREA-1", "https://store.example/buy"},
+		{"/go/TEST/FIXTUREA-1", "https://store.example/sell"},
+	} {
+		rec := httptest.NewRecorder()
+		s.Redirect(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != c.location {
+			t.Errorf("%s = %d %q, want 302 %q", c.path, rec.Code, rec.Header().Get("Location"), c.location)
+		}
+	}
+	rec := httptest.NewRecorder()
+	s.Redirect(rec, httptest.NewRequest(http.MethodGet, "/go/r/NOPE/FIXTUREA-1", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("unknown store = %d, want 404", rec.Code)
+	}
+	got := rows.rows()
+	wantRow(t, got, "TEST", "go.click", "r", 2)
+	wantRow(t, got, "TEST", "go.click", "i", 1)
+	wantRow(t, got, "TEST", "go.click", "b", 1)
+	if n := len(find(got, "go.click")); n != 3 {
+		t.Errorf("go.click rows = %d, want 3", n)
+	}
+}
+
+func TestDeepLinksAreCounted(t *testing.T) {
+	rows := withFeatureCounter(t)
+	testSite.CardRedirect(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/card/uma/55", nil))
+	testSite.SealedRedirect(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/sealed/uma", nil))
+	got := rows.rows()
+	wantRow(t, got, "", "redirect.card", "", 1)
+	wantRow(t, got, "", "redirect.sealed", "", 1)
+}
+
+func TestPartnerAndDiscordLinksAreCounted(t *testing.T) {
+	rows := withFeatureCounter(t)
+	rec := httptest.NewRecorder()
+	partnerRedirect(rec, httptest.NewRequest(http.MethodGet, "/monroecards", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/screener" {
+		t.Errorf("partner = %d %q, want 302 /screener", rec.Code, rec.Header().Get("Location"))
+	}
+	discordRedirect(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/discord", nil))
+	got := rows.rows()
+	wantRow(t, got, "", "redirect.partner", "", 1)
+	wantRow(t, got, "", "redirect.discord", "", 1)
+}
+
+// sealedRedirectQuery is what a path redirects the sealed tab to ask.
+func sealedRedirectQuery(t *testing.T, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	testSite.SealedRedirect(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("%s answered %d, want a redirect", path, rec.Code)
+	}
+	got, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Path != "/sealed" {
+		t.Errorf("%s landed on %q, want the sealed tab", path, got.Path)
+	}
+	return got.Query().Get("q")
+}
+
+// sealedPath is the /sealed/<set>/<slug> shape an inbound link arrives in.
+func sealedPath(co *matcher.CardObject) string {
+	return "/sealed/" + url.PathEscape(co.SetCode) + "/" + sealedSlug(co.Name)
+}
+
+// A product has no number to be named by, so its path carries its name as a
+// slug, and the slug is enough to find it again: every product in the
+// datastore, spelled as a path, comes back as itself.
+func TestSealedPathRoundTrips(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	var products int
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			co, err := backend().GetUUID(product.UUID)
+			if err != nil {
+				continue
+			}
+			products++
+			path := sealedPath(co)
+			if got := sealedRedirectQuery(t, path); got != product.Name {
+				t.Errorf("%s asks for %q, want %q", path, got, product.Name)
+			}
+		}
+	}
+	if products == 0 {
+		t.Fatal("no products")
+	}
+}
+
+// Each part narrows the one before it, and a path that stops early stops
+// narrowing rather than failing.
+func TestSealedPathNamesLessAsksForMore(t *testing.T) {
+	skipWithoutDatastore(t)
+	for _, tt := range []struct{ path, want string }{
+		{"/sealed/", ""},
+		{"/sealed/sld", "s:sld"},
+		{"/sealed/sld/", "s:sld"},
+		{"/sealed/sld/no-such-drop", "s:sld no such drop"},
+	} {
+		if got := sealedRedirectQuery(t, tt.path); got != tt.want {
+			t.Errorf("%s asks %q, want %q", tt.path, got, tt.want)
+		}
+	}
+}
+
+// The path is only as good as the search it lands on: followed through the
+// redirect into the sealed tab, a product's path shows that product.
+func TestSealedPathLandsOnTheProduct(t *testing.T) {
+	skipWithoutDatastore(t)
+	withSigMode(t, true, false)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		defer delete(LogPages, "Search")
+	}
+
+	set, err := backend().GetSet("SLD")
+	if err != nil || len(set.SealedProduct) == 0 {
+		t.Skip("no SLD products")
+	}
+	product := set.SealedProduct[0]
+	co, _ := backend().GetUUID(product.UUID)
+
+	rec := httptest.NewRecorder()
+	testSite.SealedRedirect(rec, httptest.NewRequest(http.MethodGet, sealedPath(co), nil))
+	landing := rec.Header().Get("Location")
+
+	page := httptest.NewRecorder()
+	testSite.Search(page, httptest.NewRequest(http.MethodGet, landing, nil))
+	body := page.Body.String()
+	if !strings.Contains(body, product.UUID) {
+		t.Errorf("%s -> %s does not show %q", sealedPath(co), landing, product.Name)
+	}
+}
+
+// A number can carry a slash - Flesh and Blood numbers a double-faced card
+// WTR040//WTR039 - and it travels escaped. The path is split as written rather
+// than as it decodes, so the slash stays inside the part it belongs to.
+func TestCardRedirectReadsAnEscapedSlash(t *testing.T) {
+	rec := httptest.NewRecorder()
+	testSite.CardRedirect(rec, httptest.NewRequest(http.MethodGet,
+		"/card/WTR/"+url.PathEscape("WTR040//WTR039")+"/1steditionnormal", nil))
+
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loc.Query().Get("q"); got != "s:WTR cns:WTR040//WTR039" {
+		t.Errorf("asked %q, want the number whole", got)
+	}
+}
+
+// The same against the datastore that numbers this way, where one is at hand.
+func TestSplitNumbersAgainstTheGameThatHasThem(t *testing.T) {
+	t.Parallel()
+	b := gameDatastore(t, "fleshandblood").backend
+
+	// A private site, not testSite: CardRedirect below must resolve
+	// against this datastore, not whatever testSite has loaded.
+	s := newSite()
+	ds := s.newDatastore(b, time.Now())
+	s.ds.Store(ds)
+
+	var split int
+	for _, uuid := range ds.backend.GetUUIDs() {
+		co, err := ds.backend.GetUUID(uuid)
+		if err != nil || co.Sealed || !strings.Contains(co.Number, "/") {
+			continue
+		}
+		split++
+
+		link := cardPath(co, "")
+		if !strings.Contains(link, "%2F") {
+			t.Fatalf("%s escapes as %q, want the slash escaped", co.Number, link)
+		}
+
+		rec := httptest.NewRecorder()
+		s.CardRedirect(rec, httptest.NewRequest(http.MethodGet, link, nil))
+		loc, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := loc.Query().Get("q")
+		keys, err := searchAndFilter(ds, currentPrices(), parseSearchOptionsNG(ds.backend, currentPrices(), query, nil, nil, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var found bool
+		for _, key := range keys {
+			if key == uuid {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s asks %q and does not find %s #%s (%d results)",
+				link, query, co.SetCode, co.Number, len(keys))
+		}
+	}
+
+	if split == 0 {
+		t.Skip("this datastore numbers nothing with a slash")
+	}
+	t.Logf("%d printings numbered with a slash, all found", split)
 }
