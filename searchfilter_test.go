@@ -2147,8 +2147,8 @@ func BenchmarkPriceFilterConstantValue(b *testing.B) {
 
 // The bot narrows results to US stores so it does not offer a reader a shop
 // they cannot buy from. An index scraper is a price reference rather than a
-// shop, so the same reason does not apply to it — and Cardmarket's, which are
-// the ones flagged EU, are the prices that went missing when it did.
+// shop, so the same reason does not apply to it: Cardmarket's indexes, flagged
+// EU, stay.
 func TestDiscordRegionFilterKeepsIndexScrapers(t *testing.T) {
 	empty := mtgban.InventoryRecord{}
 	seller := func(name, shorthand, flag string, index bool) mtgban.Seller {

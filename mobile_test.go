@@ -28,9 +28,8 @@ import (
 var rangeOption = regexp.MustCompile(`<option value="(\d+)"([^>]*)>([^<]*)</option>`)
 
 // Every mobile results page carries the chart drawer, and its range select
-// locks the ranges past the viewer's tier. Only the chart page used to say
-// what the tier reached, so on any other page every range past a month was
-// locked, for every tier.
+// locks the ranges past the viewer's tier, on every page, not only the
+// chart page.
 func TestMobileChartRangeFollowsTheTier(t *testing.T) {
 	// DevMode so render reads templates from disk; SigCheck so the tier comes
 	// from the signature rather than dev mode's ten years.
@@ -107,9 +106,9 @@ func TestMobileChartRangeFollowsTheTier(t *testing.T) {
 	}
 }
 
-// The setting that picks which reading a product's link opens is offered on
-// the desktop settings panel; the mobile drawer has its own markup and its own
-// cookie wiring, and had neither.
+// The setting that picks which reading a product's link opens is offered in
+// the mobile drawer as on the desktop settings panel; the drawer has its own
+// markup and its own cookie wiring.
 func TestMobileSettingsOfferSealedContents(t *testing.T) {
 	// The drawer's markup sits in the results block, its cookie wiring in the
 	// page around it, so each is read from where it lives.
