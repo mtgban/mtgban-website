@@ -481,7 +481,7 @@ func TestMetricsTextIsEscaped(t *testing.T) {
 	}
 }
 
-// M12: the shell and each view execute from the desktop and the mobile set, called with PageVars.
+// The shell and each view execute from the desktop and the mobile set, called with PageVars.
 func TestMetricsPartialsRenderOnMobileAndDesktop(t *testing.T) {
 	ov := metricsShellFor("overview")
 	ov.Overview = &MetricsOverview{}
@@ -1465,7 +1465,7 @@ func TestRemoveAndOverviewSayWhyARateIsMissing(t *testing.T) {
 	}
 }
 
-// The snapshot's names and the server setting names, now context, still open a Feature page on both layouts.
+// The snapshot's names and the server setting names, shown as context, open a Feature page on both layouts.
 func TestFeatureRendersTheSettingNames(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	for _, name := range []string{"state.set", "state.reader", "search.view", "search.misc", "search.store_factors", "search.custom_buylist", "upload.value_set", "sleepers.lists"} {

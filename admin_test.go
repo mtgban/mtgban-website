@@ -60,8 +60,8 @@ func stubGAFetch(t *testing.T, fetch func(string) ([]string, error)) {
 	Config().API = map[string]string{"github_action_token": "test-token"}
 }
 
-// The poll answers with both states, and asks for them at the same time: run
-// back to back these were the two round trips that used to precede the page.
+// The poll answers with both states, and asks for them at the same time, so
+// the page waits on one round trip, not two.
 func TestRunningWorkflowsQueriesStatesConcurrently(t *testing.T) {
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
@@ -184,8 +184,8 @@ func saveConfigText(text string) {
 
 // A config saved in the admin editor gets the defaults and a registry built
 // from its datasets, as a reload does, but no overrides: its port and paths
-// are the text's. Deleting "game" used to leave it empty, which panics the
-// next newspaper refresh.
+// are the text's. A text without "game" gets the default game, since an
+// empty one panics the next newspaper refresh.
 func TestAdminConfigSaveGetsDefaultsAndRegistry(t *testing.T) {
 	path := withConfigFile(t)
 	writeTestConfig(t, path, `{}`)
@@ -853,7 +853,7 @@ func TestAdminViewsAnswerAGet(t *testing.T) {
 		}
 	}
 
-	// Invites are minted on the Invites tab now; the old query mints none.
+	// Invites are minted on the Invites tab; a tool query mints none.
 	req := httptest.NewRequest(http.MethodGet, "/admin?tool=invite&tier=Free&duration=7", nil)
 	req.Host = "mtgban.com"
 	rec := httptest.NewRecorder()

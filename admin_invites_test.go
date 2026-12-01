@@ -179,8 +179,8 @@ func TestAdminRevokesAnInvite(t *testing.T) {
 	}
 }
 
-// The old tool minted from a GET's query; it is gone.
-func TestAdminToolsNoLongerMintInviteLinks(t *testing.T) {
+// The tools tab mints no invite link from a GET's query.
+func TestAdminToolsMintNoInviteLinks(t *testing.T) {
 	inviteAdminTestEnv(t)
 	s := newSite()
 	pageVars := PageVars{}
