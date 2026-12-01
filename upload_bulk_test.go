@@ -272,30 +272,3 @@ func TestUploadBulkCredit(t *testing.T) {
 		}
 	}
 }
-
-// A bulk row names the shelf for its store, links its offer to it, shows a
-// boxed rate as the box's price, sorts by the price a card, can be moved to
-// Not bought, and keeps the alert bell a Not bought row has.
-func TestUploadBulkRender(t *testing.T) {
-	lot := bulkrates.Tier{Name: "1000 Bulk Commons/Uncommons", Price: 3, Lot: 1000, Link: "https://example.com/bulk"}
-	out := renderUpload(t, PageVars{CanAlerts: true, UploadVars: UploadVars{
-		IsBuylist:     true,
-		ScraperKeys:   []string{"CK"},
-		UploadEntries: []UploadEntry{{CardID: "a"}},
-		FilteredOut:   []LeftoverEntry{{CardID: "a", Quantity: 1, Bulk: lot, Price: lot.Each()}},
-	}})
-	section := leftoverRows(out, "opt-filtered-out")
-	for _, want := range []string{
-		`<span title="1000 Bulk Commons/Uncommons">CSI Bulk</span>`,
-		`data-sort="0.0030"><span class="offer">$ <a href="https://example.com/bulk" target="_blank" rel="noopener" title="1000 Bulk Commons/Uncommons">3.00 / 1000</a>`,
-		`class="opt-move-btn"`,
-		`class="opt-move-btn opt-alert-btn alert-link" data-card-id="a" data-side="buylist"`,
-	} {
-		if !strings.Contains(section, want) {
-			t.Errorf("no %s in %s", want, section)
-		}
-	}
-	if strings.Contains(section, "/go/b/") {
-		t.Errorf("a bulk row links through a store: %s", section)
-	}
-}

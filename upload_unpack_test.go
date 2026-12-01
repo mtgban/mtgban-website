@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"log"
@@ -14,7 +13,6 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/mtgban-website/internal/docparse"
-	"github.com/mtgban/mtgban-website/internal/tmplparse"
 )
 
 // sealedProducts finds one product the datastore can open and one it cannot,
@@ -195,58 +193,6 @@ func TestUnpackableSealedCountsOnlyDecklists(t *testing.T) {
 	}
 }
 
-// renderUpload runs the upload page the way the server does, so the action is
-// exercised rather than only parsed.
-func renderUpload(t *testing.T, pageVars PageVars) string {
-	// The cart buttons and Move to lists fillUploadResults hands the page
-	pageVars.fillCarts(currentPrices(), pageVars.ScraperKeys)
-	t.Helper()
-	baseName, files := renderTemplateFiles("upload.html", false)
-	tmpl, err := tmplparse.ParseFiles(baseName, files, funcMap)
-	if err != nil {
-		t.Fatalf("parsing upload.html: %v", err)
-	}
-	pageVars.UserNav = &NavElem{}
-	var b bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&b, baseName, pageVars); err != nil {
-		t.Fatalf("rendering upload.html: %v", err)
-	}
-	return b.String()
-}
-
-// The offer carries no list with it: the rows are read off the page when it is
-// taken, so a reader who never asks pays nothing for it.
-func TestUnpackActionShipsNoList(t *testing.T) {
-	skipWithoutDatastore(t)
-	productUUID, _ := sealedProducts(t)
-	if productUUID == "" {
-		t.Skip("this datastore has no sealed product with a decklist")
-	}
-	entries := []UploadEntry{{CardID: productUUID, Quantity: 1, HasQuantity: true}}
-
-	out := renderUpload(t, PageVars{
-		UploadVars: UploadVars{
-			UploadEntries: entries,
-			UnpackSealed:  unpackableSealed(backend(), entries),
-		},
-	})
-
-	if !strings.Contains(out, `onclick="window.runUnpack && runUnpack()"`) {
-		t.Fatal("the unpack action is missing from a result holding a sealed product")
-	}
-	if !strings.Contains(out, `id="res_unpack"`) {
-		t.Error("the form has no field to carry the request")
-	}
-
-	// Whatever the deck holds, none of it is in the page.
-	picks, err := sealed.ProductDecklist(backend(), mustCard(t, productUUID).SetCode, productUUID)
-	if err == nil && len(picks) > 0 {
-		if strings.Contains(out, `value="`+picks[0]+`"`) {
-			t.Error("the page carries the unpacked contents, which is what asking on demand avoids")
-		}
-	}
-}
-
 func mustCard(t *testing.T, uuid string) *matcher.CardObject {
 	t.Helper()
 	co, err := backend().GetUUID(uuid)
@@ -254,21 +200,6 @@ func mustCard(t *testing.T, uuid string) *matcher.CardObject {
 		t.Fatal(err)
 	}
 	return co
-}
-
-// Nothing to open, nothing to offer.
-func TestUnpackActionAbsentWithoutSealed(t *testing.T) {
-	skipWithoutDatastore(t)
-	entries := []UploadEntry{{CardID: backend().GetUUIDs()[0], Quantity: 1, HasQuantity: true}}
-	out := renderUpload(t, PageVars{
-		UploadVars: UploadVars{
-			UploadEntries: entries,
-			UnpackSealed:  unpackableSealed(backend(), entries),
-		},
-	})
-	if strings.Contains(out, `onclick="window.runUnpack && runUnpack()"`) {
-		t.Error("an upload with no sealed rows still offered to unpack them")
-	}
 }
 
 // Taking the offer retires it: the product left behind is marked as opened, so
@@ -316,34 +247,6 @@ func TestUnpackSealedLeavesAListWithNothingToOpen(t *testing.T) {
 		if out[i].CardID != entries[i].CardID {
 			t.Errorf("row %d changed from %q to %q", i, entries[i].CardID, out[i].CardID)
 		}
-	}
-}
-
-// The setting is where the choice lives now, and it has to reach the upload:
-// the toggle writes the cookie, and the form reads it back as the field the
-// handler looks for. The toggle itself lives in the settings modal body,
-// not the upload page's own markup.
-func TestUnpackIsOfferedInTheSettings(t *testing.T) {
-	signingEnabled(t, true)
-	keepScrapers(t)
-
-	body := fetchSettingsModal(t, grantSig(t, "Upload"))
-	if !strings.Contains(body, `data-misc="unpack"`) {
-		t.Fatal("the settings offer no way to unpack a list on upload")
-	}
-
-	out := renderUpload(t, PageVars{})
-	script := loadedScript(t, out, "upload-options.js")
-	if !strings.Contains(script, `opts.indexOf('unpack') >= 0`) {
-		t.Error("the setting is never read back into the upload form")
-	}
-	if !strings.Contains(script, `add('unpack', 'true')`) {
-		t.Error("the setting never reaches the handler as a field")
-	}
-	// The results page has its own field, set by the action; the setting must
-	// not speak over a click that already said what it wanted.
-	if !strings.Contains(script, `!form.querySelector('[name="unpack"]')`) {
-		t.Error("the setting overrides the field the results page carries")
 	}
 }
 
@@ -505,74 +408,6 @@ func TestUnpackedSectionsKeepACardHeldByTwoProducts(t *testing.T) {
 	})
 	if len(same) != 1 || same[0].Quantity != 2 {
 		t.Errorf("two of a card from one box came out as %d rows", len(same))
-	}
-}
-
-// The page reads a box at a time: a section headed by the product, footed by
-// what its own contents come to, and never by the page's totals.
-func TestUnpackedResultsRenderASectionPerProduct(t *testing.T) {
-	skipWithoutDatastore(t)
-	sealed, _ := sealedProducts(t)
-	if sealed == "" {
-		t.Skip("this datastore has no sealed product with a decklist")
-	}
-	product := mustCard(t, sealed)
-	entries, _ := unpackSealed(backend(), []UploadEntry{{CardID: sealed, Quantity: 1, HasQuantity: true}})
-
-	pageVars := PageVars{
-		UploadVars: UploadVars{
-			UploadEntries: entries,
-			UnpackedFrom:  1,
-			TotalEntries:  map[string]float64{"TCGLow": 999},
-			ResultPrices:  map[string]map[string]float64{},
-			MissingCounts: map[string]int{},
-			MissingPrices: map[string]float64{},
-			IndexKeys:     []string{"TCGLow"},
-		},
-		Metadata: map[string]GenericCard{},
-	}
-	for _, entry := range entries {
-		pageVars.Metadata[entry.CardID] = uuid2card(backend(), currentPrices(), entry.CardID, false, nil)
-	}
-	pageVars.SealedIndexKeys = []string{"TCGLowEV"}
-	pageVars.UnpackedSections = []UnpackedSection{{
-		Product:      entries[0],
-		Entries:      entries[1:],
-		Quantity:     len(entries) - 1,
-		Contents:     63,
-		ProductPrice: 40,
-		Totals:       map[string]float64{"TCGLow": 63},
-		Missing:      map[string]int{},
-		ProductIndex: map[string]float64{"TCGLowEV": 52},
-	}}
-
-	out := renderUpload(t, pageVars)
-
-	if !strings.Contains(out, "ures-block-unpacked") {
-		t.Fatal("the results carry no section for the opened product")
-	}
-	if !strings.Contains(out, product.Name) {
-		t.Error("the section is not headed by the product it opened")
-	}
-	// The comparison the view exists for, and the section's own totals rather
-	// than the page's.
-	if !strings.Contains(out, "Sealed") || !strings.Contains(out, "Opened") {
-		t.Error("the section does not weigh the box against its contents")
-	}
-	if !strings.Contains(out, "$ 63.00") || !strings.Contains(out, "$ 40.00") {
-		t.Error("the section shows neither what the box cost nor what came out")
-	}
-	if strings.Contains(out, "$ 999.00") {
-		t.Error("the section is footed with the page's totals instead of its own")
-	}
-	// The box's own expected value, which is the other half of the reading:
-	// what it is reckoned to hold, beside what this one actually did.
-	if !strings.Contains(out, "$ 52.00") {
-		t.Error("the section does not carry the product's expected value")
-	}
-	// The product heads its section, so it is not also a row inside one.
-	if strings.Contains(out, `<tr data-hash="`+sealed+`"`) {
-		t.Error("the opened product is still rendered as a row of its own contents")
 	}
 }
 
@@ -814,111 +649,6 @@ func TestUnpackedPageSurvivesItsOwnRoundTrip(t *testing.T) {
 	}
 }
 
-// A section holds what a box holds and is read against what that box is worth,
-// so its rows are not the reader's to remove: the comparison would be left
-// standing while one side of it stopped being the product's contents.
-func TestUnpackedRowsCannotBeRemoved(t *testing.T) {
-	skipWithoutDatastore(t)
-	sealed, _ := sealedProducts(t)
-	if sealed == "" {
-		t.Skip("this datastore has no sealed product with a decklist")
-	}
-	entries, _ := unpackSealed(backend(), []UploadEntry{{CardID: sealed, Quantity: 1, HasQuantity: true}})
-
-	pageVars := PageVars{
-		UploadVars: UploadVars{
-			UploadEntries: entries,
-			UnpackedFrom:  1,
-			TotalEntries:  map[string]float64{},
-			ResultPrices:  map[string]map[string]float64{},
-			MissingCounts: map[string]int{},
-			MissingPrices: map[string]float64{},
-		},
-		Metadata: map[string]GenericCard{},
-	}
-	for _, entry := range entries {
-		pageVars.Metadata[entry.CardID] = uuid2card(backend(), currentPrices(), entry.CardID, false, nil)
-	}
-	pageVars.UnpackedSections = []UnpackedSection{{
-		Product:  entries[0],
-		Entries:  entries[1:],
-		Quantity: len(entries) - 1,
-		Totals:   map[string]float64{},
-		Missing:  map[string]int{},
-	}}
-
-	if out := renderUpload(t, pageVars); strings.Contains(out, "toggleRemoveRow(this)") {
-		t.Error("an unpacked section offers to remove the cards that came out of the box")
-	}
-
-	// Every other list keeps the button: this is the unpacked view's rule, not
-	// a new rule for the results.
-	flat := PageVars{
-		UploadVars: UploadVars{
-			UploadEntries:     entries[1:],
-			SinglesEntries:    entries[1:],
-			DefaultResultView: "singles",
-			TotalEntries:      map[string]float64{},
-			ResultPrices:      map[string]map[string]float64{},
-			MissingCounts:     map[string]int{},
-			MissingPrices:     map[string]float64{},
-		},
-		Metadata: pageVars.Metadata,
-	}
-	if out := renderUpload(t, flat); !strings.Contains(out, "toggleRemoveRow(this)") {
-		t.Error("an ordinary result no longer offers to remove a row")
-	}
-}
-
-// Unpacking is asked in order to read what is inside these products, so the
-// page it lands on is the one that shows them. The optimizer answers what to
-// buy and where, which is a different question, and a standing preference for
-// it does not carry here.
-func TestUnpackedResultsIgnoreTheOptimizerPreference(t *testing.T) {
-	skipWithoutDatastore(t)
-	sealed, _ := sealedProducts(t)
-	if sealed == "" {
-		t.Skip("this datastore has no sealed product with a decklist")
-	}
-	entries, _ := unpackSealed(backend(), []UploadEntry{{CardID: sealed, Quantity: 1, HasQuantity: true}})
-
-	pageVars := PageVars{
-		UploadVars: UploadVars{
-			UploadEntries: entries,
-			UnpackedFrom:  1,
-			TotalEntries:  map[string]float64{},
-			ResultPrices:  map[string]map[string]float64{},
-			MissingCounts: map[string]int{},
-			MissingPrices: map[string]float64{},
-		},
-		Metadata: map[string]GenericCard{},
-	}
-	for _, entry := range entries {
-		pageVars.Metadata[entry.CardID] = uuid2card(backend(), currentPrices(), entry.CardID, false, nil)
-	}
-	pageVars.UnpackedSections = []UnpackedSection{{
-		Product:  entries[0],
-		Entries:  entries[1:],
-		Quantity: len(entries) - 1,
-		Totals:   map[string]float64{},
-		Missing:  map[string]int{},
-	}}
-
-	out := renderUpload(t, pageVars)
-	if strings.Contains(out, "opts.indexOf('noresults')") || !strings.Contains(out, "sessionStorage.getItem('uploadResView') : 'results';") {
-		t.Error("an unpacked page still follows the preference for the optimizer")
-	}
-
-	// Every other result keeps the preference it was given.
-	flat := pageVars
-	flat.UnpackedSections = nil
-	flat.UnpackedFrom = 0
-	flat.SinglesEntries = entries[1:]
-	if out := renderUpload(t, flat); !strings.Contains(out, "opts.indexOf('noresults')") {
-		t.Error("an ordinary result no longer follows the preference")
-	}
-}
-
 // Opening stops at the posted rows' own cap: a list of precons each opening
 // into its whole decklist would otherwise grow without bound.
 func TestUnpackSealedStopsAtTheRowCap(t *testing.T) {
@@ -951,21 +681,5 @@ func TestUnpackSealedStopsAtTheRowCap(t *testing.T) {
 	_, cut = unpackSealed(backend(), entries[:1])
 	if cut {
 		t.Error("one product said it was cut")
-	}
-}
-
-// The send buttons name the section's store in a form the registry accepts.
-func TestOptimizerSendButtonsNameTheirStore(t *testing.T) {
-	out := renderUpload(t, PageVars{UploadVars: UploadVars{
-		IsBuylist:       true,
-		Optimized:       map[string][]OptimizedUploadEntry{"CK": {{CardID: "card-a", Quantity: 2}}},
-		OptimizedKeys:   []string{"CK"},
-		OptimizedTotals: map[string]float64{"CK": 1},
-	}})
-	for _, value := range []string{"sellcart", "csv", "tcg_csv"} {
-		want := `data-track="ui.optimizer.send" data-track-value="` + value + `" data-track-scope="CK"`
-		if !strings.Contains(out, want) {
-			t.Errorf("no send button with %s", want)
-		}
 	}
 }

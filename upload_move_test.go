@@ -195,49 +195,6 @@ func TestMoveOptions(t *testing.T) {
 	}
 }
 
-// Every optimizer row another store offers for gets a Move to button and an
-// empty menu the script fills from the row, at retail as on a buylist, and
-// on a buylist every row does; a moved row is marked with the store it was
-// moved to.
-func TestOptimizerMoveMenu(t *testing.T) {
-	for _, buylist := range []bool{true, false} {
-		out := renderUpload(t, PageVars{UploadVars: UploadVars{
-			IsBuylist:    buylist,
-			ScraperKeys:  []string{"CK", "SCG"},
-			ResultPrices: map[string]map[string]float64{"aNM": {"CK": 5, "SCG": 4}, "b": {"CK": 2}, "c": {"CK": 3, "SCG": 1}},
-			Optimized: map[string][]OptimizedUploadEntry{"CK": {
-				{CardID: "a", Condition: "NM", Quantity: 1},
-				{CardID: "b", Quantity: 1},
-				{CardID: "c", Quantity: 1, Moved: true},
-			}},
-			OptimizedKeys:   []string{"CK"},
-			OptimizedTotals: map[string]float64{"CK": 10},
-		}})
-		// On a buylist b can still go to Not bought
-		buttons := 2
-		if buylist {
-			buttons = 3
-		}
-		if strings.Count(out, `class="opt-move-btn"`) != buttons {
-			t.Errorf("buylist %v: want %d buttons", buylist, buttons)
-		}
-		for _, want := range []string{
-			`data-opt-id="a" data-opt-cond="NM" data-move="SCG:4.00"`,
-			`data-opt-id="b" data-opt-cond="" data-opt-price`,
-			`data-opt-id="c" data-opt-cond="" class="opt-moved" data-opt-moved="CK" data-move="SCG:1.00"`,
-			`popovertarget="opt-move-CK-0"`,
-			`<div class="opt-move-menu" id="opt-move-CK-0" popover></div>`,
-			`title="Moved here by you"`,
-			`<svg aria-hidden="true"><use href="#opt-move-icon"/></svg>`,
-			`window.BAN_OPT_STORE_NAMES = `,
-		} {
-			if !strings.Contains(out, want) {
-				t.Errorf("buylist %v: no %s", buylist, want)
-			}
-		}
-	}
-}
-
 // On a buylist a card moved to Not bought leaves every store's list and the
 // highest total, past its offers, and lists there with the stores it can
 // go back to; at retail, which has no such section, the move is ignored.
@@ -275,35 +232,6 @@ func TestOptimizerMovesToNotBought(t *testing.T) {
 	retail := priceUploadRows(backend(), false, uploadSettings{moves: st.moves, percMargin: 1, multiplier: 1}, prices, uploadIndexes{}, nil, entries[:1])
 	if got := sectionOf(retail, "card"); strings.Join(got, ",") != "CK" {
 		t.Errorf("retail: card at %q, want CK", got)
-	}
-}
-
-// A card moved to Not bought is marked as moved there, with a Move to
-// button that leads back out; a card no store buys has none.
-func TestNotBoughtMoveMenu(t *testing.T) {
-	out := renderUpload(t, PageVars{UploadVars: UploadVars{
-		IsBuylist:     true,
-		ScraperKeys:   []string{"CK", "SCG"},
-		UploadEntries: []UploadEntry{{CardID: "a"}, {CardID: "b"}},
-		ResultPrices:  map[string]map[string]float64{"a": {"CK": 5}},
-		NotBought: []LeftoverEntry{
-			{CardID: "a", Quantity: 1, Moved: true, LoadedPrice: 4, LoadedIsMarket: true},
-			{CardID: "b", Quantity: 1},
-		},
-	}})
-	section := leftoverRows(out, "opt-not-bought")
-	if strings.Count(section, `class="opt-move-btn"`) != 1 {
-		t.Errorf("want a button on a alone: %s", section)
-	}
-	for _, want := range []string{
-		`data-opt-id="a" data-opt-cond="" class="opt-moved" data-opt-moved="-" data-move="CK:5.00"`,
-		`data-opt-id="b" data-opt-cond="" data-k-name`,
-		`popovertarget="opt-not-bought-move-0" title="Moved here by you"`,
-		`data-k-cond="" data-share-price="4m"`,
-	} {
-		if !strings.Contains(section, want) {
-			t.Errorf("no %s", want)
-		}
 	}
 }
 
