@@ -211,9 +211,9 @@ func TestHandoffDoesNotAskASignedInReaderToLogIn(t *testing.T) {
 	}
 }
 
-// The results heading used to call a handed-over list "pasted text", which
-// is what it is by the time it reaches the upload handler and not where it
-// came from. These name the difference.
+// The results heading names where a handed-over list came from, not
+// "pasted text", which is what it is by the time it reaches the upload
+// handler.
 func TestUploadSourceFrom(t *testing.T) {
 	withHandoffOrigins(t, map[string]infrastructure.HandoffOrigin{
 		"https://www.cardmarket.com": {Name: "Cardmarket", Seller: "Users"},
