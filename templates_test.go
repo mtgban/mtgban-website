@@ -506,3 +506,29 @@ func TestCondRank(t *testing.T) {
 		}
 	}
 }
+
+func TestCsvWithout(t *testing.T) {
+	cases := []struct {
+		name string
+		csv  string
+		drop string
+		want string
+	}{
+		{"drop middle", "a,b,c", "b", "a,c"},
+		{"drop first", "a,b,c", "a", "b,c"},
+		{"drop last", "a,b,c", "c", "a,b"},
+		{"drop only entry", "a", "a", ""},
+		{"drop not present", "a,b,c", "z", "a,b,c"},
+		{"empty input", "", "a", ""},
+		{"skips empty parts", "a,,b,", "z", "a,b"},
+		{"all entries dropped", "a,a,a", "a", ""},
+		{"drop empty string is a no-op", "a,b", "", "a,b"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := csvWithout(tc.csv, tc.drop); got != tc.want {
+				t.Fatalf("csvWithout(%q, %q) = %q, want %q", tc.csv, tc.drop, got, tc.want)
+			}
+		})
+	}
+}

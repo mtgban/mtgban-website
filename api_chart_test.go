@@ -154,3 +154,39 @@ func TestChartDataAPILive(t *testing.T) {
 		}
 	})
 }
+
+// The API carries both of a roster line's identities, so the page can rebuild
+// the same per-card, per-reference structure it renders inline. A dataset with
+// no points at all is left out rather than sent empty.
+func TestChartAPIDatasetsCarryRosterIdentity(t *testing.T) {
+	out := chartAPIDatasets([]Dataset{
+		{Name: "Card A", CardID: "ban:1", Reference: "TCG Low", Color: "red", Data: []ChartPoint{{Price: 1, Known: true}}},
+		{Name: "Card B", CardID: "ban:2", Reference: "TCG Low", Color: "blue"},
+		{Name: "Card A", CardID: "ban:1", Reference: "CK Buy", Color: "red", Data: []ChartPoint{{}}},
+	})
+	if len(out) != 2 {
+		t.Fatalf("got %d datasets, want 2 (the one with no points is dropped)", len(out))
+	}
+	if out[0].CardID != "ban:1" || out[0].Reference != "TCG Low" {
+		t.Errorf("first dataset = %+v, want cardId ban:1 / reference TCG Low", out[0])
+	}
+	if out[1].Reference != "CK Buy" {
+		t.Errorf("second dataset reference = %q, want CK Buy", out[1].Reference)
+	}
+}
+
+// Single-card charts say nothing about card or reference, so those fields stay
+// out of the JSON rather than going over as empty strings.
+func TestChartAPIDatasetOmitsRosterFieldsWhenUnset(t *testing.T) {
+	out := chartAPIDatasets([]Dataset{
+		{Name: "TCG Low", Color: "red", Data: []ChartPoint{{Price: 1, Known: true}}},
+	})
+	blob, err := json.Marshal(out[0])
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	const want = `{"name":"TCG Low","data":[1],"color":"red"}`
+	if string(blob) != want {
+		t.Errorf("Marshal = %s, want %s", blob, want)
+	}
+}
