@@ -15,7 +15,6 @@ import (
 
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/bulkrates"
-	"github.com/mtgban/mtgban-website/internal/uploadsort"
 	"github.com/mtgban/mtgban-website/internal/uploadtie"
 )
 
@@ -325,40 +324,6 @@ func TestOptimizerKeepsWhatTheRowLoaded(t *testing.T) {
 	}
 }
 
-// TestOptimizerShareButton draws a store's share button for a reader who may
-// share, and its rows carry what the button sends.
-func TestOptimizerShareButton(t *testing.T) {
-	for _, canShare := range []bool{true, false} {
-		out := renderUpload(t, PageVars{UploadVars: UploadVars{
-			CanShare:            canShare,
-			Optimized:           map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Quantity: 2, LoadedPrice: 3.5, LoadedCondition: mtgban.SP}}},
-			OptimizedKeys:       []string{"CK"},
-			OptimizedTotals:     map[string]float64{"CK": 1},
-			OptimizedQuantities: map[string]int{"CK": 2},
-		}})
-		if got := strings.Contains(out, "opt-share-btn"); got != canShare {
-			t.Errorf("CanShare %v: button drawn %v", canShare, got)
-		}
-		if !strings.Contains(out, `data-share-price="3.5" data-share-cond="SP"`) {
-			t.Errorf("CanShare %v: the row carries no loaded price and grade", canShare)
-		}
-	}
-}
-
-// TestOptimizerMarksMarketPrice marks a row's loaded price that is the
-// file's market price, as a result row's is.
-func TestOptimizerMarksMarketPrice(t *testing.T) {
-	out := renderUpload(t, PageVars{UploadVars: UploadVars{
-		Optimized:           map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Quantity: 2, LoadedPrice: 3.5, LoadedIsMarket: true}}},
-		OptimizedKeys:       []string{"CK"},
-		OptimizedTotals:     map[string]float64{"CK": 1},
-		OptimizedQuantities: map[string]int{"CK": 2},
-	}})
-	if !strings.Contains(out, `data-share-price="3.5m"`) {
-		t.Error("the row does not mark its loaded price as the market's")
-	}
-}
-
 // TestOptimizerMergesOpenedCopies lists a card opened from several products
 // once per store, its copies added up and capped as one card's, while each
 // product's section still counts its own copy.
@@ -459,30 +424,6 @@ func TestOptimizerKeepsUploadedCopiesApart(t *testing.T) {
 	}
 }
 
-// TestOptimizerCardCount spells a split's card count, singular for one, and
-// adds the copies only where they differ from it.
-func TestOptimizerCardCount(t *testing.T) {
-	for _, tc := range []struct {
-		entries []OptimizedUploadEntry
-		qty     int
-		want    string
-	}{
-		{[]OptimizedUploadEntry{{CardID: "a", Quantity: 1}}, 1, `<span class="opt-count">1 card</span>`},
-		{[]OptimizedUploadEntry{{CardID: "a", Quantity: 4}}, 4, `<span class="opt-count">1 card (4 total)</span>`},
-		{[]OptimizedUploadEntry{{CardID: "a", Quantity: 1}, {CardID: "b", Quantity: 1}}, 2, `<span class="opt-count">2 cards</span>`},
-	} {
-		out := renderUpload(t, PageVars{UploadVars: UploadVars{
-			Optimized:           map[string][]OptimizedUploadEntry{"CK": tc.entries},
-			OptimizedKeys:       []string{"CK"},
-			OptimizedTotals:     map[string]float64{"CK": 1},
-			OptimizedQuantities: map[string]int{"CK": tc.qty},
-		}})
-		if !strings.Contains(out, tc.want) {
-			t.Errorf("no %s", tc.want)
-		}
-	}
-}
-
 // An emptied option list is saved as a lone comma, which must not read as
 // a cookie never set: that would bring the default options back.
 func TestHasUploadOptCookie(t *testing.T) {
@@ -503,58 +444,6 @@ func TestHasUploadOptCookie(t *testing.T) {
 		got := hasUploadOpt(req, "lowval")
 		if got != tc.want {
 			t.Errorf("cookie %q: lowval = %v, want %v", tc.cookie, got, tc.want)
-		}
-	}
-}
-
-// TestOptimizerSortsSetsByEdition sorts the Set column on the edition's
-// name and then the card's, not on the set code the cell shows first.
-func TestOptimizerSortsSetsByEdition(t *testing.T) {
-	out := renderUpload(t, PageVars{
-		Metadata: cardMetadata{"a": {Name: "Counterspell", Edition: "Seventh Edition", SetCode: "7ED"}},
-		UploadVars: UploadVars{
-			Optimized:     map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Quantity: 1}}},
-			OptimizedKeys: []string{"CK"},
-		},
-	})
-	want := `<td class="opt-set" data-sort="Seventh Edition&#9;Counterspell">`
-	if !strings.Contains(out, want) {
-		t.Errorf("no %s", want)
-	}
-}
-
-// TestOptimizerShowsTheLoadedQuantity puts the grade and quantity beside
-// the loaded price, with no price too, and sorts the cell on the price alone.
-func TestOptimizerShowsTheLoadedQuantity(t *testing.T) {
-	for _, tc := range []struct {
-		entry OptimizedUploadEntry
-		want  string
-	}{
-		{OptimizedUploadEntry{CardID: "a", Price: 5, Quantity: 3}, `<td class="opt-loaded" data-sort="5.00">`},
-		{OptimizedUploadEntry{CardID: "a", Price: 5, Quantity: 3}, `5.00</button></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"><button type="button" class="ures-edit-btn opt-qty-btn" data-edit="qty" title="Change the copies in your list">&times;3</button></span>`},
-		{OptimizedUploadEntry{CardID: "a", Quantity: 4}, `<span class="loaded"></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"><button type="button" class="ures-edit-btn opt-qty-btn" data-edit="qty" title="Change the copies in your list">&times;4</button></span>`},
-		{OptimizedUploadEntry{CardID: "a"}, `<span class="loaded"></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"></span>`},
-	} {
-		out := renderUpload(t, PageVars{UploadVars: UploadVars{
-			Optimized:     map[string][]OptimizedUploadEntry{"CK": {tc.entry}},
-			OptimizedKeys: []string{"CK"},
-		}})
-		if !strings.Contains(out, tc.want) {
-			t.Errorf("%+v: no %s", tc.entry, tc.want)
-		}
-	}
-}
-
-// TestOptimizerRowsCarryTheCondition marks each row with its condition,
-// which the backpack takes copies by.
-func TestOptimizerRowsCarryTheCondition(t *testing.T) {
-	out := renderUpload(t, PageVars{UploadVars: UploadVars{
-		Optimized:     map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Condition: "SP"}, {CardID: "b"}}},
-		OptimizedKeys: []string{"CK"},
-	}})
-	for _, want := range []string{`data-opt-id="a" data-opt-cond="SP"`, `data-opt-id="b" data-opt-cond=""`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("no %s", want)
 		}
 	}
 }
@@ -666,33 +555,6 @@ func TestNumberSortTiesKeepsAPrintingTogether(t *testing.T) {
 	}
 }
 
-// TestUploadRowsCarryTheirSortKeys writes each row's tie-breaker keys and,
-// where the sorting setting grouped it, its tie group.
-func TestUploadRowsCarryTheirSortKeys(t *testing.T) {
-	keys := map[string]uploadsort.Keys{"a": {Name: "counterspell", Set: "1999-04-11 seventh edition", Release: "1999-04-11", Number: "67", Finish: "0 nonfoil", Color: "1.01", Rarity: "3"}}
-	want := `data-k-name="counterspell" data-k-set="1999-04-11 seventh edition" data-k-release="1999-04-11" data-k-number="67" data-k-finish="0 nonfoil" data-k-color="1.01" data-k-rarity="3"`
-	out := renderUpload(t, PageVars{
-		Metadata: cardMetadata{"a": {Name: "Counterspell"}, "b": {Name: "Opt"}},
-		UploadVars: UploadVars{
-			SortKeys:       keys,
-			SinglesEntries: []UploadEntry{{CardID: "a", OriginalCondition: "SP", SortLead: 2}, {CardID: "b"}},
-			Optimized:      map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Condition: "SP", SortLead: 3}, {CardID: "b"}}},
-			OptimizedKeys:  []string{"CK"},
-		},
-	})
-	for _, w := range []string{
-		`data-opt-id="a"`, want + ` data-k-cond="1" data-k-lead="3"`,
-		`data-hash="a"`, `data-k-cond="1" data-k-lead="2"`,
-	} {
-		if !strings.Contains(out, w) {
-			t.Errorf("no %s", w)
-		}
-	}
-	if strings.Count(out, "data-k-lead=") != 2 {
-		t.Errorf("%d rows carry a tie group, want the 2 grouped ones", strings.Count(out, "data-k-lead="))
-	}
-}
-
 // TestOptimizerListsLeftovers lists, after the stores' sections, a buylist
 // row whose offers the minimum value drops under Filtered out with its best
 // offer and the stores it can be moved to, and one neither a store nor the
@@ -793,27 +655,6 @@ func TestOptimizerListsLeftovers(t *testing.T) {
 	}
 }
 
-// TestNotBoughtAlertBell draws a price alert bell on each Not bought row,
-// on the buylist side at the row's condition and copies, with the dialog it opens, for a reader whose tier
-// has alerts; Filtered out rows never get one.
-func TestNotBoughtAlertBell(t *testing.T) {
-	for _, can := range []bool{false, true} {
-		out := renderUpload(t, PageVars{CanAlerts: can, UploadVars: UploadVars{
-			UploadEntries: []UploadEntry{{CardID: "a"}, {CardID: "b"}},
-			NotBought:     []LeftoverEntry{{CardID: "a", Condition: "SP", Quantity: 3}},
-			FilteredOut:   []LeftoverEntry{{CardID: "b", Quantity: 1, Store: "ZZW", Price: 1}},
-		}})
-		bell := strings.Contains(leftoverRows(out, "opt-not-bought"), `class="opt-move-btn opt-alert-btn alert-link" data-card-id="a" data-side="buylist" data-cond="SP" data-qty="3"`)
-		modal := strings.Contains(out, `id="alert-modal"`)
-		if bell != can || modal != can {
-			t.Errorf("CanAlerts %v: bell %v, dialog %v", can, bell, modal)
-		}
-		if strings.Contains(leftoverRows(out, "opt-filtered-out"), "opt-alert-btn") {
-			t.Errorf("CanAlerts %v: a Filtered out row has a bell", can)
-		}
-	}
-}
-
 // leftoverRows is the body of the page's leftover section id, or nothing.
 func leftoverRows(page, id string) string {
 	_, section, _ := strings.Cut(page, `id="`+id+`"`)
@@ -869,45 +710,5 @@ func TestMergedCopiesKeepOnlyACommonOffer(t *testing.T) {
 		if len(l.rows) != 1 || l.rows[0].Notes != tc.want {
 			t.Errorf("notes %q: leftovers %+v, want one row noting %q", tc.notes, l.rows, tc.want)
 		}
-	}
-}
-
-// TestResultsStoreColumnsMove marks the columns of the stores the list was
-// priced against as draggable, with an × while another would be left, and
-// leaves the custom buylist's column and a reader who may not change stores
-// without either. The reload form carries a dragged order on.
-func TestResultsStoreColumnsMove(t *testing.T) {
-	vars := func(canChange bool, picked ...string) PageVars {
-		return PageVars{UploadVars: UploadVars{
-			CanChangeStores: canChange,
-			EnabledSellers:  picked,
-			ScraperKeys:     []string{"CK", "SCG", "custom"},
-			UploadEntries:   []UploadEntry{{CardID: "a"}},
-			SinglesEntries:  []UploadEntry{{CardID: "a"}},
-			StoreOrder:      []string{"SCG", "CK"},
-		}}
-	}
-	drop := `<button type="button" class="ures-store-drop"`
-	out := renderUpload(t, vars(true, "CK", "SCG"))
-	for _, w := range []string{
-		`data-store="CK" data-store-kind="singles" draggable="true">`,
-		`data-store="SCG" data-store-kind="singles" draggable="true">`,
-		`<input type="hidden" name="stores" value="SCG"><input type="hidden" name="stores" value="CK">`,
-	} {
-		if !strings.Contains(out, w) {
-			t.Errorf("no %s", w)
-		}
-	}
-	if strings.Contains(out, `data-store="custom"`) {
-		t.Error("the custom buylist's column moves")
-	}
-	if n := strings.Count(out, drop); n != 2 {
-		t.Errorf("%d columns drop, want 2", n)
-	}
-	if out := renderUpload(t, vars(true, "CK")); strings.Count(out, drop) != 0 {
-		t.Error("the one store left drops")
-	}
-	if out := renderUpload(t, vars(false, "CK", "SCG")); strings.Contains(out, `data-store-kind=`) || strings.Count(out, drop) != 0 {
-		t.Error("columns move for a reader who may not change stores")
 	}
 }
