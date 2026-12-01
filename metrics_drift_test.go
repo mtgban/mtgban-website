@@ -1,16 +1,23 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/mtgban/mtgban-website/apiproductlist"
 	"github.com/mtgban/mtgban-website/observability"
 )
 
@@ -496,5 +503,1168 @@ func TestDriftCollectorSeesEveryForm(t *testing.T) {
 	}
 	if got := counterBypasses(t, root); strings.Join(got, " ") != strings.Join(wantBypasses, " ") {
 		t.Errorf("counter bypasses = %v, want %v", got, wantBypasses)
+	}
+}
+
+// The script's own file: the one place bump is called, and a variable name passes through.
+const metricsScript = "js/metrics.js"
+
+// Each pattern's first group is a name a page can send.
+var (
+	trackedNamePatterns = []*regexp.Regexp{
+		regexp.MustCompile(`data-track\s*=\s*\\?["']([^"'\\]*)`),
+		regexp.MustCompile(`data-track\s*=\s*([^\s"'\\>]+)`),
+		regexp.MustCompile(`BAN\.track\(\s*["']([^"']*)["']`),
+		regexp.MustCompile(`setAttribute\(\s*["']data-track["']\s*,\s*["']([^"']*)["']`),
+		regexp.MustCompile(`dataset(?:\.track|\[\s*["']track["']\s*\])\s*=\s*["']([^"']*)["']`),
+	}
+	scriptBumpPattern = regexp.MustCompile(`\bbump\(\s*["']([^"']*)["']`)
+
+	// Uses whose name this test cannot read.
+	computedTrackPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`BAN\.track\(\s*[^"'\s)]`),
+		regexp.MustCompile(`setAttribute\(\s*["']data-track["']\s*,\s*[^"'\s]`),
+		regexp.MustCompile(`dataset(?:\.track|\[\s*["']track["']\s*\])\s*=\s*[^"'\s=]`),
+		regexp.MustCompile(`dataset\[\s*[^"'\s\]][^\]]*\]\s*=[^=]`),
+	}
+	pageBumpPattern = regexp.MustCompile(`metrics\.bump\(`)
+
+	// A value or scope mark: in markup (group 1), by setAttribute (group 2) or through dataset (3, 4).
+	trackMarkPattern = regexp.MustCompile(`data-track-(value|scope)\s*=|setAttribute\(\s*["']data-track-(value|scope)["']\s*,|dataset(?:\.track(Value|Scope)|\[\s*["']track(Value|Scope)["']\s*\])\s*=`)
+	// What follows a markup mark: a quoted value whose closing quote must match its opening one, or a bare one.
+	markupQuoted = regexp.MustCompile(`^\s*(\\?["'])([^"'\\]*)(\\?["'])`)
+	markupBare   = regexp.MustCompile(`^\s*([^\s"'\\>]+)`)
+	// What follows a script mark: one string literal ending the statement or call.
+	scriptLiteral = regexp.MustCompile(`^\s*(["'])([^"'\\]*)(["'])\s*(?:[;,)}\r\n]|$)`)
+)
+
+// Value and scope marks this test lets through though templated or built, as "file: name: use".
+// Each entry needs a comment saying why its value is bounded and never reader text.
+var trackValueAllowlist = []string{
+	// ui.row.store: a row's scraper shorthand set server side, never reader text; the registry types it a store, so Check folds an unloaded one to other.
+	`templates/partials/search-columns.html: ui.row.store: data-track-value="{{or .Shorthand "other"}}" data-track-s`,
+	// ui.settings.tab: . ranges over settingsTabs, keys of settingsTabNames, each a registered value (TestEverySettingsTabIsACountedValue).
+	`templates/settings/body.html: ui.settings.tab: data-track-value="{{.}}">`,
+	// ui.optimizer.send: the optimizer section's store shorthand, a key of .Optimized set server side, never reader text; the registry types the scope a store, so Check folds an unloaded one to other.
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$sourceKey}}">Deck builder at {{$sour`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$sourceKey}}">Mass entry at TCGplayer`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$sourceKey}}">Mass entry at Mana Pool`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$sourceKey}}">Load at {{$sourceKey}}<`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$scraperKey}}">Load buylist at {{$scr`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$scraperKey}}">Download {{$scraperKey`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$scraperKey}}">Remove from TCG CSV</a`,
+	`templates/upload.html: ui.optimizer.send: data-track-scope="{{$scraperKey}}"><svg aria-hidden="true`,
+	// ui.arbit.send: the section's or the page's store shorthand (ScraperShort, an Arbitrage's Key), set server side, never reader text; the registry types the scope a store, so Check folds an unloaded one to other.
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$sourceKey}}">Deck builder at {{$sour`,
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$sourceKey}}">Mass entry at TCGplayer`,
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$sourceKey}}">Mass entry at Mana Pool`,
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$sourceKey}}">Load at {{$sourceKey}}<`,
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$scraperKey}}">Load buylist at {{$scr`,
+	`templates/arbit.html: ui.arbit.send: data-track-scope="{{$scraperKey}}">Download {{$scraperKey`,
+	// ui.news.report: a NewspaperPage's Option from newspaperPagesInitial, options skipped, each a registered value (TestNewspaperPagesAreCountedValues).
+	`templates/news.html: ui.news.report: data-track-value="{{$page.Option}}" data-track-scope="car`,
+	`templates/news.html: ui.news.report: data-track-value="{{.Option}}" data-track-scope="tab">{{i`,
+	`templates/mobile/news.html: ui.news.report: data-track-value="{{$page.Option}}" data-track-scope="car`,
+	`templates/mobile/news.html: ui.news.report: data-track-value="{{.Option}}" data-track-scope="pill">{{`,
+	// ui.news.sort: a sortable Heading's Field in newspaperPagesInitial, each a registered value (TestNewspaperPagesAreCountedValues).
+	`templates/news.html: ui.news.sort: data-track-value="{{$head.Field}}" data-track-scope="desc`,
+	`templates/news.html: ui.news.sort: data-track-value="{{$head.Field}}" data-track-scope="asc"`,
+	// ui.cart: a cartLoad's Prefix, a cartStores prefix set server side, each a registered scope (TestCartLoadsCarryTheirPrefix).
+	`templates/upload.html: ui.cart: data-track-scope="{{$cart.Prefix}}">?</a><a class="opt-bt`,
+	`templates/arbit.html: ui.cart: data-track-scope="{{$buyCart.Prefix}}">?</a><a class="arb`,
+	`templates/arbit.html: ui.cart: data-track-scope="{{$sellCart.Prefix}}">?</a><a class="ar`,
+	// ui.cards.pane: . and .Pane are a pane's name, a literal each call of the m-pane-head and m-edge-buy templates passes, each a registered value.
+	`templates/partials/card-panes.html: ui.cards.pane: data-track-value="{{.}}" data-track-scope="arrow">{{templ`,
+	`templates/partials/card-panes.html: ui.cards.pane: data-track-value="{{.Pane}}" data-track-scope="tap"><span`,
+	// ui.screener.sort: .Field is a literal each call of the screener-sort template passes (current, prior, pct, abs), each a registered value (tests/metrics-sleepers-screener.test.js).
+	`templates/screener.html: ui.screener.sort: data-track-value="{{.Field}}" data-track-scope="desc">&#9`,
+	`templates/screener.html: ui.screener.sort: data-track-value="{{.Field}}" data-track-scope="asc">&#96`,
+}
+
+// allowKey is a mark's key in trackValueAllowlist.
+func (m trackMark) allowKey() string {
+	return m.file + ": " + m.name + ": " + m.use
+}
+
+// trackScan is what the files hold: names with the files sending them, uses it
+// could not read, and every value and scope mark.
+type trackScan struct {
+	names      map[string][]string
+	unreadable []string
+	marks      []trackMark
+}
+
+// trackMark is one data-track-value or data-track-scope use.
+type trackMark struct {
+	file, attr, use string
+	name            string // the data-track name on the same tag, when markup gives one
+	value           string
+	literal         bool
+}
+
+func newTrackScan() *trackScan {
+	return &trackScan{names: map[string][]string{}}
+}
+
+// trackedNames reads every name templates/, js/ and the root package's Go
+// files can send, with the files using it, and each use it could not read.
+func trackedNames(t *testing.T) *trackScan {
+	t.Helper()
+	files := rootGoFiles(t, ".")
+	for _, dir := range []struct{ root, ext string }{{"templates", ".html"}, {"js", ".js"}} {
+		err := filepath.WalkDir(dir.root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() && strings.HasSuffix(path, dir.ext) {
+				files = append(files, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", dir.root, err)
+		}
+	}
+	if len(files) == 0 {
+		t.Fatal("no files to read")
+	}
+
+	scan := newTrackScan()
+	for _, path := range files {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scan.read(filepath.ToSlash(path), string(data))
+	}
+	return scan
+}
+
+// unreadableName reports a name this test cannot check as written.
+func unreadableName(name string) bool {
+	return name == "" || strings.ContainsAny(name, "%+") || strings.Contains(name, "{{") || strings.Contains(name, "${")
+}
+
+// read adds one file's uses to the scan.
+func (s *trackScan) read(file, text string) {
+	isScript := file == metricsScript
+	patterns := trackedNamePatterns
+	if isScript {
+		patterns = append(slices.Clip(patterns), scriptBumpPattern)
+	}
+	for _, re := range patterns {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			name := m[1]
+			if unreadableName(name) {
+				s.unreadable = append(s.unreadable, file+": "+m[0])
+				continue
+			}
+			if !slices.Contains(s.names[name], file) {
+				s.names[name] = append(s.names[name], file)
+			}
+		}
+	}
+	if isScript {
+		return
+	}
+	for _, re := range computedTrackPatterns {
+		for _, m := range re.FindAllString(text, -1) {
+			s.unreadable = append(s.unreadable, file+": "+m)
+		}
+	}
+	for _, m := range pageBumpPattern.FindAllString(text, -1) {
+		s.unreadable = append(s.unreadable, file+": "+m+" outside "+metricsScript+"; page scripts count through BAN.track")
+	}
+	s.readMarks(file, text)
+}
+
+// readMarks adds each value and scope mark, literal or not.
+func (s *trackScan) readMarks(file, text string) {
+	for _, loc := range trackMarkPattern.FindAllStringSubmatchIndex(text, -1) {
+		end := loc[1]
+		if end < len(text) && text[end] == '=' {
+			continue // a comparison, not a mark
+		}
+		rest := text[end:]
+		if i := strings.IndexAny(rest, "\r\n"); i >= 0 {
+			rest = rest[:i]
+		}
+		mark := trackMark{file: file, use: text[loc[0]:end] + rest[:min(len(rest), 40)]}
+		var value string
+		ok := false
+		switch {
+		case loc[2] >= 0:
+			mark.attr = "data-track-" + text[loc[2]:loc[3]]
+			if m := markupQuoted.FindStringSubmatch(rest); m != nil {
+				value, ok = m[2], m[1] == m[3]
+			} else if m := markupBare.FindStringSubmatch(rest); m != nil {
+				value, ok = m[1], true
+			}
+			mark.name = tagName(text, loc[0])
+		default:
+			var kind string
+			for g := 2; g <= 4; g++ {
+				if loc[2*g] >= 0 {
+					kind = text[loc[2*g]:loc[2*g+1]]
+				}
+			}
+			mark.attr = "data-track-" + strings.ToLower(kind)
+			if m := scriptLiteral.FindStringSubmatch(rest); m != nil {
+				value, ok = m[2], m[1] == m[3]
+			}
+		}
+		built := strings.Contains(value, "{{") || strings.Contains(value, "${") || value != strings.TrimSpace(value)
+		mark.value, mark.literal = value, ok && !built
+		s.marks = append(s.marks, mark)
+	}
+}
+
+// tagName returns the readable data-track name on the markup tag holding pos, or "".
+func tagName(text string, pos int) string {
+	start := strings.LastIndex(text[:pos], "<")
+	end := strings.Index(text[pos:], ">")
+	if start < 0 || end < 0 || strings.Contains(text[start:pos], ">") {
+		return ""
+	}
+	tag := text[start : pos+end]
+	for _, re := range trackedNamePatterns[:2] {
+		if m := re.FindStringSubmatch(tag); m != nil && !unreadableName(m[1]) {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// problems lists every failure the scan holds against the registry.
+func (s *trackScan) problems() []string {
+	var out []string
+	for _, use := range s.unreadable {
+		out = append(out, use+": write the name as a string literal")
+	}
+	for name, files := range s.names {
+		n, found := observability.Lookup(name)
+		switch {
+		case !found:
+			out = append(out, fmt.Sprintf("%s: %q is not in the registry", strings.Join(files, ", "), name))
+		case !clientMaySend(n):
+			out = append(out, fmt.Sprintf("%s: %q is not a name a browser may send", strings.Join(files, ", "), name))
+		}
+	}
+	for _, m := range s.marks {
+		if !m.literal {
+			if !slices.Contains(trackValueAllowlist, m.allowKey()) {
+				out = append(out, fmt.Sprintf("%s: %s is templated or built (%s): a templated value could send text a reader typed; write a literal, or allowlist it saying why it is bounded", m.file, m.attr, m.use))
+			}
+			continue
+		}
+		if p := markProblem(m); p != "" {
+			out = append(out, fmt.Sprintf("%s: %s %q %s", m.file, m.attr, m.value, p))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// markProblem checks a literal against its name's registered set, where the registry gives one.
+func markProblem(m trackMark) string {
+	n, found := observability.Lookup(m.name)
+	if m.name == "" || !found {
+		return ""
+	}
+	if m.attr == "data-track-scope" {
+		switch {
+		case n.Scope == observability.ScopeNone && m.value != "":
+			return fmt.Sprintf("is set, but %q takes no scope", m.name)
+		case n.Scope == observability.ScopeEnum && !slices.Contains(n.Scopes, m.value):
+			return fmt.Sprintf("is not one of %q's scopes", m.name)
+		}
+		return ""
+	}
+	switch {
+	case n.Values == observability.ValueNone && m.value != "":
+		return fmt.Sprintf("is set, but %q takes no value", m.name)
+	case (n.Values == observability.ValueEnum || n.Values == observability.ValueBucket) && !slices.Contains(n.Enum, m.value):
+		return fmt.Sprintf("is not one of %q's values", m.name)
+	case n.Values == observability.ValueFlag && m.value != "on" && m.value != "off":
+		return fmt.Sprintf("is not on or off, which %q takes", m.name)
+	}
+	return ""
+}
+
+// Every name the pages can send is a ui. or state. name the registry knows,
+// and is written as a literal so this test can see it; so is every value and scope.
+func TestEveryTrackedNameIsRegistered(t *testing.T) {
+	for _, p := range trackedNames(t).problems() {
+		t.Error(p)
+	}
+}
+
+// Every ui. and state. name in the registry has a call site, so a removed
+// control takes its entry with it.
+func TestEveryClientNameIsTracked(t *testing.T) {
+	names := trackedNames(t).names
+	for _, n := range observability.All() {
+		if clientMaySend(n) && names[n.Name] == nil {
+			t.Errorf("%s is registered for the client, but no template, script or Go file sends it", n.Name)
+		}
+	}
+}
+
+// scanFixture reads one made-up file and returns its problems.
+func scanFixture(file, text string) (*trackScan, []string) {
+	s := newTrackScan()
+	s.read(file, text)
+	return s, s.problems()
+}
+
+// hasProblem reports whether one problem holds every part.
+func hasProblem(problems []string, parts ...string) bool {
+	return slices.ContainsFunc(problems, func(p string) bool {
+		for _, part := range parts {
+			if !strings.Contains(p, part) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// Every way of writing a mark is either read and checked or flagged.
+func TestTrackMarkFormsAreRead(t *testing.T) {
+	read := []struct{ file, text, name string }{
+		{"templates/a.html", `<b data-track = "ui.ws">`, "ui.ws"},
+		{"templates/a.html", `<b data-track=ui.bare>`, "ui.bare"},
+		{"templates/a.html", `<b data-track='ui.single'>`, "ui.single"},
+		{"js/a.js", `el.dataset.track = 'ui.dot';`, "ui.dot"},
+		{"js/a.js", `el.dataset['track'] = "ui.bracket";`, "ui.bracket"},
+		{"js/a.js", `el.dataset[ "track" ]='ui.bracket2';`, "ui.bracket2"},
+	}
+	for _, c := range read {
+		s, problems := scanFixture(c.file, c.text)
+		if s.names[c.name] == nil {
+			t.Errorf("%s: %q not read", c.text, c.name)
+		}
+		if !hasProblem(problems, c.file, c.name, "not in the registry") {
+			t.Errorf("%s: unregistered %q not flagged: %q", c.text, c.name, problems)
+		}
+	}
+	if _, problems := scanFixture("templates/a.html", `<b data-track = 'ui.load'>`); len(problems) != 0 {
+		t.Errorf("a registered client name is flagged: %q", problems)
+	}
+
+	flagged := []struct{ file, text string }{
+		{"templates/a.html", `<b data-track={{.Name}}>`},
+		{"js/a.js", `el.dataset.track = name;`},
+		{"js/a.js", `el.dataset['track'] = name;`},
+		{"js/a.js", `el.dataset[key] = 'ui.x';`},
+		{"js/a.js", `el.dataset[k]='ui.x';`},
+	}
+	for _, c := range flagged {
+		if _, problems := scanFixture(c.file, c.text); !hasProblem(problems, c.file, "write the name as a string literal") {
+			t.Errorf("%s: not flagged: %q", c.text, problems)
+		}
+	}
+	if _, problems := scanFixture("js/a.js", `if (el.dataset.track === 'ui.load' || el.dataset[k] === v) {}`); len(problems) != 0 {
+		t.Errorf("a comparison is read as a mark: %q", problems)
+	}
+}
+
+// A value or scope that is templated or built is flagged; a literal is checked against the registry.
+func TestTrackValuesAreLiterals(t *testing.T) {
+	flagged := []struct{ file, text, attr string }{
+		{"templates/a.html", `<b data-track="ui.load" data-track-value="{{.Query}}">`, "data-track-value"},
+		{"templates/a.html", `<b data-track="ui.load" data-track-scope={{.Page}}>`, "data-track-scope"},
+		{"templates/a.html", `<b data-track="ui.load" data-track-value="x{{.Query}}">`, "data-track-value"},
+		{"js/a.js", `html = '<b data-track="ui.load" data-track-value="' + q + '">';`, "data-track-value"},
+		{"js/a.js", "html = `<b data-track-scope=\"${page}\">`;", "data-track-scope"},
+		{"js/a.js", `html = "<b data-track-value=" + q + ">";`, "data-track-value"},
+		{"js/a.js", `el.setAttribute('data-track-value', q);`, "data-track-value"},
+		{"js/a.js", `el.setAttribute("data-track-scope", 'a' + q);`, "data-track-scope"},
+		{"js/a.js", `el.dataset.trackValue = 'a' + q;`, "data-track-value"},
+		{"js/a.js", `el.dataset['trackScope'] = q;`, "data-track-scope"},
+	}
+	for _, c := range flagged {
+		_, problems := scanFixture(c.file, c.text)
+		if !hasProblem(problems, c.file, c.attr, "text a reader typed") {
+			t.Errorf("%s: not flagged: %q", c.text, problems)
+		}
+	}
+
+	passing := []struct{ file, text string }{
+		{"templates/a.html", `<b data-track="ui.load" data-track-scope="search">`},
+		{"js/a.js", `html = "<b data-track=\"ui.load\" data-track-scope=\"search\">";`},
+		{"js/a.js", `el.setAttribute('data-track-scope', 'search');`},
+		{"js/a.js", `el.dataset.trackScope = "search";`},
+		{"js/a.js", `if (el.dataset.trackValue === q) {}`},
+	}
+	for _, c := range passing {
+		if _, problems := scanFixture(c.file, c.text); len(problems) != 0 {
+			t.Errorf("%s: flagged: %q", c.text, problems)
+		}
+	}
+
+	// A literal outside its name's registered set fails, naming the file and attribute.
+	checked := []struct{ text, attr, why string }{
+		{`<b data-track="ui.load" data-track-value="x">`, "data-track-value", "takes no value"},
+		{`<b data-track="export.search" data-track-value="bogus" data-track-scope="singles">`, "data-track-value", "is not one of"},
+		{`<b data-track="export.search" data-track-value="retail" data-track-scope="bogus">`, "data-track-scope", "is not one of"},
+	}
+	for _, c := range checked {
+		_, problems := scanFixture("templates/a.html", c.text)
+		if !hasProblem(problems, "templates/a.html", c.attr, c.why) {
+			t.Errorf("%s: not flagged: %q", c.text, problems)
+		}
+	}
+	_, problems := scanFixture("templates/a.html", `<b data-track="export.search" data-track-value="retail" data-track-scope="singles">`)
+	if hasProblem(problems, "data-track-") {
+		t.Errorf("a literal in its name's sets is flagged: %q", problems)
+	}
+}
+
+// An allowlist entry covers its own name only, not the same text under another.
+func TestTrackValueAllowlistIsKeyedOnTheName(t *testing.T) {
+	const use = ` data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">`
+	if _, problems := scanFixture("templates/partials/search-columns.html", `<a data-track="ui.row.store"`+use); len(problems) != 0 {
+		t.Errorf("the allowlisted mark is flagged: %q", problems)
+	}
+	_, problems := scanFixture("templates/partials/search-columns.html", `<a data-track="ui.result.image"`+use)
+	if !hasProblem(problems, "templates/partials/search-columns.html", "data-track-value", "text a reader typed") {
+		t.Errorf("the allowlisted text under another name is not flagged: %q", problems)
+	}
+}
+
+// cookieArg is where a helper takes its cookie name, and whether it must be a literal.
+type cookieArg struct {
+	index    int
+	required bool
+	exempt   []string // functions that pass a name through
+}
+
+// readCookieExempt are the plain functions that pass a cookie name through to readCookie.
+var readCookieExempt = []string{"readSetFlag", "getUploadSetting", "tickedStores", "chartInitialRange", "readSearchRun", "SettingsValues", "arbit"}
+
+var cookieHelpers = map[string]cookieArg{
+	"setForeverCookie":   {index: 2, required: true, exempt: []string{"readSetFlag"}},
+	"readSetFlag":        {index: 3, required: true},
+	"readCookie":         {index: 1, required: true, exempt: readCookieExempt},
+	"getUploadSetting":   {index: 2, required: true, exempt: []string{"getUploadSetting", "uploadFloatSetting", "uploadIntSetting"}},
+	"uploadFloatSetting": {index: 2, required: true, exempt: []string{"getUploadSetting", "uploadFloatSetting", "uploadIntSetting"}},
+	"uploadIntSetting":   {index: 2, required: true, exempt: []string{"getUploadSetting", "uploadFloatSetting", "uploadIntSetting"}},
+	"tickedStores":       {index: 1, required: true, exempt: []string{"tickedStores"}},
+	"setCookie":          {index: 2, required: true, exempt: []string{"setForeverCookie"}},
+}
+
+// Methods that read a cookie through a variable, each with the names it reads.
+var methodCookieReaders = map[string]string{
+	"site.Global":         "GlobalVendorsList, held in a local",
+	"site.scraperCompare": "ArbitFilters or GlobalFilters, from arbitSavedCookie",
+}
+
+// Cookies the server names that hold no reader choice, each with why.
+var notSettingCookies = map[string]string{
+	"BAN_SIG":     "the signed access cookie",
+	"BAN_SESSION": "the Patreon session handle",
+	"BAN_HANDOFF": "the API handoff token",
+}
+
+// stringLit returns the value of a string literal.
+func stringLit(e ast.Expr) (string, bool) {
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return "", false
+	}
+	s, err := strconv.Unquote(lit.Value)
+	return s, err == nil
+}
+
+// cookieNameOf reads a string literal or a package constant holding one.
+func cookieNameOf(e ast.Expr, consts map[string]string) (string, bool) {
+	if id, ok := e.(*ast.Ident); ok {
+		s, ok := consts[id.Name]
+		return s, ok
+	}
+	return stringLit(e)
+}
+
+// serverCookieNames walks the root package's non-test files for cookie names.
+func serverCookieNames(t *testing.T) (map[string]string, []string) {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	consts := map[string]string{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+		for _, decl := range f.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, id := range vs.Names {
+					if i < len(vs.Values) {
+						if s, ok := stringLit(vs.Values[i]); ok {
+							consts[id.Name] = s
+						}
+					}
+				}
+			}
+		}
+	}
+	names := map[string]string{}
+	var bad []string
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			enclosing := ""
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				enclosing = fn.Name.Name
+				if fn.Recv != nil {
+					enclosing = recvName(fn.Recv) + "." + enclosing
+				}
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.CallExpr:
+					collectCookieCall(fset, x, enclosing, consts, names, &bad)
+				case *ast.CompositeLit:
+					sel, ok := x.Type.(*ast.SelectorExpr)
+					if !ok || sel.Sel.Name != "Cookie" {
+						return true
+					}
+					if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "http" {
+						return true
+					}
+					for _, el := range x.Elts {
+						kv, ok := el.(*ast.KeyValueExpr)
+						if !ok {
+							continue
+						}
+						if key, ok := kv.Key.(*ast.Ident); !ok || key.Name != "Name" {
+							continue
+						}
+						if name, ok := cookieNameOf(kv.Value, consts); ok {
+							names[name] = fset.Position(kv.Pos()).String()
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	return names, bad
+}
+
+// recvName is a method receiver's type name, pointer or not.
+func recvName(fl *ast.FieldList) string {
+	e := fl.List[0].Type
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		return id.Name
+	}
+	return ""
+}
+
+func collectCookieCall(fset *token.FileSet, call *ast.CallExpr, enclosing string, consts, names map[string]string, bad *[]string) {
+	var arg ast.Expr
+	required := false
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		h, ok := cookieHelpers[fun.Name]
+		if !ok || len(call.Args) <= h.index {
+			return
+		}
+		arg = call.Args[h.index]
+		method := fun.Name == "readCookie" && methodCookieReaders[enclosing] != ""
+		required = h.required && !slices.Contains(h.exempt, enclosing) && !method
+	case *ast.SelectorExpr:
+		if fun.Sel.Name != "Cookie" || len(call.Args) != 1 {
+			return
+		}
+		arg = call.Args[0]
+	default:
+		return
+	}
+	pos := fset.Position(arg.Pos()).String()
+	if name, ok := cookieNameOf(arg, consts); ok {
+		names[name] = pos
+	} else if required {
+		*bad = append(*bad, pos)
+	}
+}
+
+// knownSetting is a registered name, a mirror, or a cookie that packs registered flags.
+func knownSetting(name string) bool {
+	if _, ok := observability.LookupSetting(name); ok {
+		return true
+	}
+	for _, s := range observability.Settings() {
+		if s.Mirror == name || strings.HasPrefix(s.Name, name+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// Every cookie the server sets as a preference, or reads by name, is in the
+// settings registry.
+func TestEveryServerCookieIsARegisteredSetting(t *testing.T) {
+	names, bad := serverCookieNames(t)
+	for _, pos := range bad {
+		t.Errorf("%s: a cookie name the test cannot read; pass a string literal", pos)
+	}
+	if len(names) < 30 {
+		t.Fatalf("found %d cookie names, the walk is missing calls", len(names))
+	}
+	for name, pos := range names {
+		if !knownSetting(name) && notSettingCookies[name] == "" {
+			t.Errorf("%s: cookie %q is not in observability.Settings()", pos, name)
+		}
+	}
+	for name := range notSettingCookies {
+		if names[name] == "" || knownSetting(name) {
+			t.Errorf("%s is listed as not a setting but the server does not name it, or it is registered", name)
+		}
+	}
+}
+
+// A cookie the server writes by name on a run, changed or not, is not snapshotted.
+func TestCookiesTheServerWritesAreNotSnapshotted(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	found := 0
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "setForeverCookie" || len(call.Args) < 3 {
+				return true
+			}
+			name, ok := stringLit(call.Args[2])
+			if !ok {
+				return true
+			}
+			found++
+			if observability.IsSetting(name) {
+				t.Errorf("%s: %s is written on every run but snapshotted as a preference", fset.Position(call.Pos()), name)
+			}
+			return true
+		})
+	}
+	if found == 0 {
+		t.Fatal("found no setForeverCookie call with a literal name")
+	}
+}
+
+// Cookies written at / whatever page writes them, each with where.
+var rootWrittenCookies = map[string]string{
+	"ArbitFilters":      "js/arbit-filters.js writes it at /",
+	"GlobalFilters":     "js/arbit-filters.js writes it at /",
+	"ArbitFiltersOpen":  "js/arbit-filters.js writes it at /",
+	"MobileView":        "mobile.go sets Path /",
+	"MobileChartHidden": "js/mobile-chart.js writes path=/",
+}
+
+// serverStrings is every string literal in the root package's non-test files.
+func serverStrings(t *testing.T) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	out := map[string]bool{}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok {
+				if s, ok := stringLit(lit); ok {
+					out[s] = true
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// A cookie setting's Path is where its cookie is written, so it is read against that page's readers.
+func TestSettingPathsMatchTheCookiePaths(t *testing.T) {
+	known := serverStrings(t)
+	page := httptest.NewRequest(http.MethodGet, "/upload", nil)
+	for _, s := range observability.Settings() {
+		if s.Storage != "cookie" && s.Storage != "both" {
+			continue
+		}
+		base, _, _ := strings.Cut(s.Name, ".")
+		if s.Storage == "both" && !known[base] && s.Mirror != "" {
+			if !known[s.Mirror] {
+				t.Errorf("%s: neither %s nor %s is a cookie the server names", s.Name, base, s.Mirror)
+				continue
+			}
+			base = s.Mirror
+		}
+		_, listed := rootWrittenCookies[base]
+		root := listed || cookiePath(page, base) == "/"
+		want := "root"
+		if !root {
+			want = "the page it is written on"
+		}
+		if (s.Path == "root") != root {
+			t.Errorf("%s: registered at %s, cookie %s is written at %s", s.Name, s.Path, base, want)
+		}
+	}
+}
+
+// The defaults the registry records are the ones the Go readers apply.
+func TestSettingDefaultsMatchTheCode(t *testing.T) {
+	def := func(name string) string {
+		s, ok := observability.LookupSetting(name)
+		if !ok {
+			t.Fatalf("%s is not registered", name)
+		}
+		return s.Default
+	}
+	for _, flag := range []string{"lowval", "highval", "lowvalabs", "highvalabs", "minmargin", "nocond", "noprice", "customperc", "unpack", "noresults"} {
+		want := "off"
+		if slices.Contains(defaultUploadOpts, flag) {
+			want = "on"
+		}
+		if got := def("UploadOptimizerOpts." + flag); got != want {
+			t.Errorf("UploadOptimizerOpts.%s defaults to %s in the registry, %s in defaultUploadOpts", flag, got, want)
+		}
+	}
+	for name, want := range map[string]float64{
+		"UploadPercSpread":    MinLowValueSpread,
+		"UploadPercSpreadMax": MaxHighValueSpread,
+		"UploadMinVal":        MinLowValueAbs,
+		"UploadMaxVal":        MaxHighValueAbs,
+		"UploadCustomPercMax": VisualPercSpread,
+		"UploadMargin":        defaultUploadMargin,
+		"chartDateRange":      defaultChartRange,
+		"chartMultiDateRange": 0,
+	} {
+		got, err := strconv.ParseFloat(def(name), 64)
+		if err != nil || got != want {
+			t.Errorf("%s defaults to %q in the registry, %v in the code", name, def(name), want)
+		}
+	}
+	if def("SearchSealedContents") != ContentsAll {
+		t.Errorf("SearchSealedContents defaults to %q, sealedContentsPref to %q", def("SearchSealedContents"), ContentsAll)
+	}
+	if def("UploadAltPrice") != UploadIndexKeys[0] || def("UploadAltPrice") != UploadIndexComparePriceList[0] {
+		t.Errorf("UploadAltPrice defaults to %q, the code to %q", def("UploadAltPrice"), UploadIndexKeys[0])
+	}
+}
+
+// A setting's server fact is a name the registry knows.
+func TestSettingFactsAreRegistered(t *testing.T) {
+	v := metricValidators(nil)
+	facts := 0
+	for _, s := range observability.Settings() {
+		if s.Fact == "" {
+			if s.FactScope != "" || s.FactValue != "" {
+				t.Errorf("%s has a fact scope or value and no fact", s.Name)
+			}
+			continue
+		}
+		facts++
+		n, ok := observability.Lookup(s.Fact)
+		if !ok || n.Family != observability.FamilyServer {
+			t.Errorf("%s: fact %s is not a registered server name", s.Name, s.Fact)
+			continue
+		}
+		scope := s.FactScope
+		if scope != "" {
+			if n.Scope != observability.ScopeEnum || !slices.Contains(n.Scopes, scope) {
+				t.Errorf("%s: %s has no scope %q", s.Name, s.Fact, scope)
+				continue
+			}
+		} else if n.Scope != observability.ScopeNone && len(n.Scopes) > 0 {
+			scope = n.Scopes[0]
+		}
+		var values []string
+		switch {
+		case s.FactValue != "":
+			values = []string{s.FactValue}
+		case s.Kind == "enum":
+			for _, e := range s.Enum {
+				if e != s.Default {
+					values = append(values, e)
+				}
+			}
+		}
+		for _, value := range values {
+			if _, _, ok := n.Check(scope, value, v); !ok {
+				t.Errorf("%s: %s refuses scope %q value %q", s.Name, s.Fact, scope, value)
+			}
+		}
+	}
+	if facts == 0 {
+		t.Fatal("no setting names a fact")
+	}
+}
+
+var (
+	settingsQuoted   = regexp.MustCompile(`'((?:Search|Upload|Sleepers|Newspaper)[A-Za-z]*)'`)
+	settingsCookie   = regexp.MustCompile(`data-cookie="([A-Za-z]+)"`)
+	settingsCallSite = regexp.MustCompile(`"CookieName" "([^"]+)"`)
+	settingsMisc     = regexp.MustCompile(`data-misc="([^"]+)"`)
+	settingsDiv      = regexp.MustCompile(`<div\b|</div>`)
+	settingsDrawer   = regexp.MustCompile(`(?s)var DRAWER = \[(.*?)\];`)
+	settingsLiteral  = regexp.MustCompile(`'([^']+)'`)
+)
+
+// readSettingsFile reads a repo file with LF line endings.
+func readSettingsFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
+}
+
+// packedFlags returns each packed cookie's flags: the data-misc inputs inside a div carrying data-cookie.
+func packedFlags(text string) map[string][]string {
+	out := map[string][]string{}
+	for _, m := range settingsCookie.FindAllStringSubmatchIndex(text, -1) {
+		start := strings.LastIndex(text[:m[0]], "<")
+		if start < 0 || !strings.HasPrefix(text[start:], "<div") {
+			continue
+		}
+		end, depth := len(text), 0
+		for _, d := range settingsDiv.FindAllStringIndex(text[start:], -1) {
+			if text[start+d[0]+1] == '/' {
+				depth--
+			} else {
+				depth++
+			}
+			if depth == 0 {
+				end = start + d[1]
+				break
+			}
+		}
+		for _, f := range settingsMisc.FindAllStringSubmatch(text[start:end], -1) {
+			name := text[m[2]:m[3]]
+			if !slices.Contains(out[name], f[1]) {
+				out[name] = append(out[name], f[1])
+			}
+		}
+	}
+	return out
+}
+
+// boundSettings returns the plain cookies and the packed ones' flags the modal and the drawer save.
+func boundSettings(t *testing.T) ([]string, map[string][]string) {
+	t.Helper()
+	var plain []string
+	add := func(name string) {
+		if !slices.Contains(plain, name) {
+			plain = append(plain, name)
+		}
+	}
+
+	js := readSettingsFile(t, "js/settings.js")
+	start := strings.Index(js, "const BINDINGS = {")
+	end := strings.Index(js[start:], "\n    };")
+	if start < 0 || end < 0 {
+		t.Fatal("no BINDINGS literal in js/settings.js")
+	}
+	for _, m := range settingsQuoted.FindAllStringSubmatch(js[start:start+end], -1) {
+		add(m[1])
+	}
+
+	files, err := filepath.Glob("templates/settings/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, "templates/partials/settings-stores-grouped.html")
+	packed := map[string][]string{}
+	for _, f := range files {
+		text := readSettingsFile(t, f)
+		for _, m := range settingsCookie.FindAllStringSubmatch(text, -1) {
+			add(m[1])
+		}
+		for _, m := range settingsCallSite.FindAllStringSubmatch(text, -1) {
+			add(m[1])
+		}
+		for name, flags := range packedFlags(text) {
+			packed[name] = append(packed[name], flags...)
+		}
+	}
+
+	drawer := settingsDrawer.FindStringSubmatch(readSettingsFile(t, "js/settings-changes.js"))
+	if drawer == nil {
+		t.Fatal("no DRAWER literal in js/settings-changes.js")
+	}
+	for _, m := range settingsLiteral.FindAllStringSubmatch(drawer[1], -1) {
+		add(m[1])
+	}
+
+	plain = slices.DeleteFunc(plain, func(name string) bool { return packed[name] != nil })
+	if len(plain) == 0 || len(packed) == 0 {
+		t.Fatalf("read %d plain and %d packed cookies; the files changed shape", len(plain), len(packed))
+	}
+	return plain, packed
+}
+
+// Every cookie the modal binds, and every flag it packs, is a scope
+// ui.settings.change accepts, so a new setting cannot ship uncounted.
+func TestEveryBoundSettingIsCounted(t *testing.T) {
+	n, ok := observability.Lookup("ui.settings.change")
+	if !ok {
+		t.Fatal("ui.settings.change is not registered")
+	}
+	v := metricValidators(nil)
+	accepted := func(scope string) bool {
+		s, _, ok := n.Check(scope, "set", v)
+		return ok && s == scope
+	}
+	plain, packed := boundSettings(t)
+	for _, name := range plain {
+		if !accepted(name) {
+			t.Errorf("%s is saved by the settings but is no scope ui.settings.change accepts", name)
+		}
+	}
+	for cookie, flags := range packed {
+		for _, f := range flags {
+			if !accepted(cookie + "." + f) {
+				t.Errorf("%s.%s is saved by the settings but is no scope ui.settings.change accepts", cookie, f)
+			}
+		}
+	}
+}
+
+// Every scope ui.settings.change lists is spelled as the settings registry
+// spells it. Skips while the registry is still 1e's empty table.
+func TestSettingsChangeScopesAreSettings(t *testing.T) {
+	if len(observability.Settings()) == 0 {
+		t.Skip("the settings registry is empty")
+	}
+	n, _ := observability.Lookup("ui.settings.change")
+	for _, scope := range n.Scopes {
+		found := false
+		for _, s := range observability.Settings() {
+			if s.Name == scope {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("ui.settings.change lists %q, which is no setting", scope)
+		}
+	}
+}
+
+var (
+	settingsTable  = regexp.MustCompile(`(?m)^\s*(\w+): \[([^\]]*)\],?$`)
+	settingsOthers = regexp.MustCompile(`(?s)var OTHERS = \[(.*?)\];`)
+)
+
+// jsTable reads a {Name: ['a', ...]} literal from js/settings-changes.js.
+func jsTable(t *testing.T, js, name string) map[string][]string {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)var ` + name + ` = \{(.*?)\n    \};`).FindStringSubmatch(js)
+	if m == nil {
+		t.Fatalf("no %s literal in js/settings-changes.js", name)
+	}
+	out := map[string][]string{}
+	for _, row := range settingsTable.FindAllStringSubmatch(m[1], -1) {
+		for _, w := range settingsLiteral.FindAllStringSubmatch(row[2], -1) {
+			out[row[1]] = append(out[row[1]], w[1])
+		}
+	}
+	if len(out) == 0 {
+		t.Fatalf("read nothing from %s", name)
+	}
+	return out
+}
+
+// The closed tables settings-changes.js sends from are the settings registry's, both ways.
+func TestSettingsChangesTablesAreTheRegistry(t *testing.T) {
+	js := readSettingsFile(t, "js/settings-changes.js")
+	flags := jsTable(t, js, "KNOWN_FLAGS")
+	enums := jsTable(t, js, "ENUM_VALUES")
+	om := settingsOthers.FindStringSubmatch(js)
+	if om == nil {
+		t.Fatal("no OTHERS literal in js/settings-changes.js")
+	}
+	var others []string
+	for _, w := range settingsLiteral.FindAllStringSubmatch(om[1], -1) {
+		others = append(others, w[1])
+	}
+
+	registered := map[string][]string{}
+	for _, s := range observability.Settings() {
+		cookie, flag, ok := strings.Cut(s.Name, ".")
+		if ok && s.Class == "preference" && s.Kind == "flag" {
+			registered[cookie] = append(registered[cookie], flag)
+		}
+	}
+	for cookie, want := range registered {
+		if !slices.Equal(flags[cookie], want) {
+			t.Errorf("KNOWN_FLAGS[%s] = %v, the registry has %v", cookie, flags[cookie], want)
+		}
+	}
+	for cookie := range flags {
+		if registered[cookie] == nil {
+			t.Errorf("KNOWN_FLAGS has %s, which the registry packs no flag into", cookie)
+		}
+	}
+
+	for name, words := range enums {
+		s, ok := observability.LookupSetting(name)
+		if !ok || s.Class != "preference" || s.Kind != "enum" || !slices.Equal(s.Enum, words) {
+			t.Errorf("ENUM_VALUES[%s] = %v is not the registry's enum preference", name, words)
+		}
+	}
+	for _, name := range others {
+		s, ok := observability.LookupSetting(name)
+		if !ok || s.Class != "preference" || s.Kind == "enum" || s.Kind == "flag" {
+			t.Errorf("OTHERS has %s, which is no registered preference that is set or cleared", name)
+		}
+	}
+
+	// Every cookie a save writes is in a table, and every table entry is one a save writes.
+	plain, packed := boundSettings(t)
+	// Saved by the editors settings.js wires but does not list
+	plain = append(plain, "SearchStoreFactors", "UploadCustomRules", "UploadCustomSealedRules")
+	for _, name := range plain {
+		if enums[name] == nil && !slices.Contains(others, name) {
+			t.Errorf("%s is saved but in no closed table, so its change is never counted", name)
+		}
+	}
+	for cookie := range packed {
+		if flags[cookie] == nil {
+			t.Errorf("%s packs flags but is not in KNOWN_FLAGS", cookie)
+		}
+	}
+	for _, name := range append(slices.Collect(maps.Keys(enums)), others...) {
+		if !slices.Contains(plain, name) {
+			t.Errorf("%s is in a closed table but nothing saves it", name)
+		}
+	}
+}
+
+// The class, bucket and script lists in js/metrics.js are the registry's.
+func TestMetricsScriptMatchesTheRegistry(t *testing.T) {
+	src, err := os.ReadFile("js/metrics.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := func(name string) []string {
+		m := regexp.MustCompile(`(?s)var ` + name + ` = \[(.*?)\];`).FindSubmatch(src)
+		if m == nil {
+			t.Fatalf("js/metrics.js has no %s array", name)
+		}
+		var out []string
+		for _, q := range regexp.MustCompile(`'([^']*)'`).FindAllSubmatch(m[1], -1) {
+			out = append(out, string(q[1]))
+		}
+		return out
+	}
+	for _, c := range []struct{ js, name string }{
+		{"ERROR_CLASSES", "ui.js.error"},
+		{"ERROR_CLASSES", "ui.js.rejection"},
+		{"TTFB_BUCKETS", "ui.perf.ttfb"},
+		{"LCP_BUCKETS", "ui.perf.lcp"},
+		{"DOM_READY_BUCKETS", "ui.perf.dom_ready"},
+	} {
+		n, _ := observability.Lookup(c.name)
+		if got := list(c.js); !slices.Equal(got, n.Enum) {
+			t.Errorf("%s = %v, but %s allows %v", c.js, got, c.name, n.Enum)
+		}
+	}
+	if got, want := list("SCRIPTS"), observability.Scripts(); !slices.Equal(got, want) {
+		t.Errorf("SCRIPTS = %v, but observability.Scripts() is %v", got, want)
+	}
+}
+
+// The script list and js/ agree both ways, and no two files share a basename.
+func TestScriptListMatchesTheJSDirectory(t *testing.T) {
+	var onDisk []string
+	err := filepath.WalkDir("js", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".js") {
+			onDisk = append(onDisk, filepath.Base(p))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(onDisk)
+	if dup := slices.Compact(slices.Clone(onDisk)); len(dup) != len(onDisk) {
+		t.Fatal("two files under js/ share a basename; an error row could not tell them apart")
+	}
+	if got := observability.Scripts(); !slices.Equal(got, onDisk) {
+		t.Errorf("observability.Scripts() is out of step with js/:\n got  %v\n want %v", got, onDisk)
+	}
+}
+
+// Every package on the price list is a value ui.apiplans.choose accepts.
+func TestEveryAPIPackageIsACountedValue(t *testing.T) {
+	n, _ := observability.Lookup("ui.apiplans.choose")
+	list := apiproductlist.MustLoad()
+	for _, p := range list.Packages {
+		if !slices.Contains(n.Enum, p.Key) {
+			t.Errorf("package %s is not a ui.apiplans.choose value", p.Key)
+		}
+	}
+	if len(n.Enum) != len(list.Packages) {
+		t.Errorf("ui.apiplans.choose has %d values for %d packages", len(n.Enum), len(list.Packages))
+	}
+}
+
+// Every report and every sortable column the newspaper has is a value the
+// client counters accept, so a new report cannot ship uncounted.
+func TestNewspaperPagesAreCountedValues(t *testing.T) {
+	report, _ := observability.Lookup("ui.news.report")
+	sort, _ := observability.Lookup("ui.news.sort")
+	for _, p := range newspaperPagesInitial {
+		if p.Option == "options" || p.Option == "syp" {
+			continue
+		}
+		if !slices.Contains(report.Enum, p.Option) {
+			t.Errorf("report %s is not a ui.news.report value", p.Option)
+		}
+		for _, h := range p.Head {
+			if (h.CanSort || h.ConditionalSort) && !slices.Contains(sort.Enum, h.Field) {
+				t.Errorf("%s: column %s is not a ui.news.sort value", p.Option, h.Field)
+			}
+		}
 	}
 }
