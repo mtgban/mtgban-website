@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
@@ -2179,6 +2180,973 @@ func TestDiscordRegionFilterKeepsIndexScrapers(t *testing.T) {
 		}})
 		if got != tc.wantSkip {
 			t.Errorf("%s: skip=%v, want %v", tc.name, got, tc.wantSkip)
+		}
+	}
+}
+
+// colorBackend builds a backend for the game holding one card per uuid, with
+// the colours given.
+func colorBackend(game matcher.Game, cards map[string][]string) *matcher.Backend {
+	b := &matcher.Backend{Game: game, UUIDs: map[string]*matcher.CardObject{}}
+	for uuid, colors := range cards {
+		co := &matcher.CardObject{}
+		co.UUID = uuid
+		co.Colors = colors
+		b.UUIDs[uuid] = co
+		b.AllUUIDs = append(b.AllUUIDs, uuid)
+	}
+	slices.Sort(b.AllUUIDs)
+	return b
+}
+
+// keptBy parses the query the way the search does and lists the cards its
+// filters keep.
+func keptBy(b *matcher.Backend, query string) []string {
+	config := parseSearchOptionsNG(b, currentPrices(), query, nil, nil, nil)
+	var kept []string
+	for _, uuid := range b.AllUUIDs {
+		skip := shouldSkipCardNG(b, currentPrices(), uuid, config.CardFilters)
+		if !skip {
+			kept = append(kept, uuid)
+		}
+	}
+	return kept
+}
+
+// Magic reads c: as its colour names, the letters for them and its named
+// groups; every other game reads it as the colour names it publishes, with
+// colorless and multicolor meaning the same everywhere.
+func TestColorFilterReadsEachGamesNames(t *testing.T) {
+	magic := colorBackend(matcher.GameMagic, map[string][]string{
+		"bolt":        {"red"},
+		"detain":      {"white", "blue"},
+		"ornithopter": nil,
+	})
+	gundam := colorBackend("gundam", map[string][]string{
+		"red":      {"red"},
+		"purple":   {"purple"},
+		"redblue":  {"red", "blue"},
+		"resource": nil,
+	})
+	riftbound := colorBackend("riftbound", map[string][]string{
+		"chaos":       {"chaos"},
+		"chaosfury":   {"chaos", "fury"},
+		"battlefield": {"colorless"},
+		"rune":        nil,
+	})
+	palworld := colorBackend("palworld", map[string][]string{
+		"pal":  {"colorless"},
+		"soul": nil,
+		"red":  {"red"},
+	})
+	pokemon := colorBackend("pokemon", map[string][]string{
+		"charizard": {"fire"},
+		"snorlax":   {"colorless"},
+		"bill":      nil,
+	})
+	yugioh := colorBackend("yugioh", map[string][]string{
+		"dark":  {"dark"},
+		"spell": {"spell"},
+	})
+
+	tests := []struct {
+		b     *matcher.Backend
+		query string
+		want  []string
+	}{
+		{magic, "c:red", []string{"bolt"}},
+		{magic, "c:r", []string{"bolt"}},
+		{magic, "c:azorius", []string{"detain"}},
+		{magic, "c:wu", []string{"detain"}},
+		{magic, "c:colorless", []string{"ornithopter"}},
+		{magic, "c:multicolor", []string{"detain"}},
+
+		{gundam, "c:Red", []string{"red", "redblue"}},
+		{gundam, "c:red", []string{"red", "redblue"}},
+		{gundam, "c:PURPLE", []string{"purple"}},
+		{gundam, "-c:red", []string{"purple", "resource"}},
+		{gundam, "c:colorless", []string{"resource"}},
+		{gundam, "c:multicolor", []string{"redblue"}},
+
+		{riftbound, "c:chaos", []string{"chaos", "chaosfury"}},
+		{riftbound, "c:colorless", []string{"battlefield", "rune"}},
+		{riftbound, "c:m", []string{"chaosfury"}},
+
+		{palworld, "c:Colorless", []string{"pal", "soul"}},
+		{palworld, "c:red", []string{"red"}},
+
+		{pokemon, "c:fire", []string{"charizard"}},
+		{pokemon, "c:colorless", []string{"bill", "snorlax"}},
+		{pokemon, "-c:colorless", []string{"charizard"}},
+
+		{yugioh, "c:dark", []string{"dark"}},
+		{yugioh, "c:Spell", []string{"spell"}},
+	}
+	for _, test := range tests {
+		got := keptBy(test.b, test.query)
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s %q kept %v, want %v", test.b.Game, test.query, got, test.want)
+		}
+	}
+}
+
+// identity: is the guide's alias of ci:, so both filter on colour identity.
+func TestIdentityIsAColorIdentityAlias(t *testing.T) {
+	b := colorBackend(matcher.GameMagic, nil)
+	for _, query := range []string{"ci:wu", "identity:wu"} {
+		config := parseSearchOptionsNG(b, currentPrices(), query, nil, nil, nil)
+		var names []string
+		for _, filter := range config.CardFilters {
+			names = append(names, filter.Name)
+		}
+		if !slices.Contains(names, "color_identity") {
+			t.Errorf("%s filters on %v, want color_identity", query, names)
+		}
+	}
+}
+
+// ci: keeps the Magic cards whose colour identity the query's colours cover,
+// read from the names the cards carry.
+func TestColorIdentityReadsNames(t *testing.T) {
+	b := &matcher.Backend{Game: matcher.GameMagic, UUIDs: map[string]*matcher.CardObject{}}
+	for uuid, identity := range map[string][]string{
+		"bolt":   {"red"},
+		"detain": {"white", "blue"},
+		"sol":    nil,
+	} {
+		co := &matcher.CardObject{}
+		co.UUID = uuid
+		co.ColorIdentity = identity
+		b.UUIDs[uuid] = co
+		b.AllUUIDs = append(b.AllUUIDs, uuid)
+	}
+	slices.Sort(b.AllUUIDs)
+
+	for _, test := range []struct {
+		query string
+		want  []string
+	}{
+		{"ci:wu", []string{"detain", "sol"}},
+		{"ci:azorius", []string{"detain", "sol"}},
+		{"ci:r", []string{"bolt", "sol"}},
+		{"ci:c", []string{"sol"}},
+	} {
+		got := keptBy(b, test.query)
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%q kept %v, want %v", test.query, got, test.want)
+		}
+	}
+}
+
+// A contents: or variable: query that names no product has nothing to be the
+// contents of. Left as an empty filter it matched every card there is, and
+// variable: on a product with nothing guaranteed left no filter at all - both
+// answered a typo with the whole datastore.
+func TestContentsOfNothingIsNothing(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	for _, query := range []string{
+		`contents:"No Such Product Exists"`,
+		`variable:"No Such Product Exists"`,
+	} {
+		ids, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil))
+		if len(ids) != 0 {
+			t.Errorf("%s found %d cards", query, len(ids))
+		}
+	}
+
+	// A product with contents but no decklist: everything it holds is
+	// variable, so the two readings agree.
+	var box string
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if sealed.IsRandom(backend(), code, product.UUID) && !sealed.HasDecklist(backend(), code, product.UUID) {
+				box = product.Name
+				break
+			}
+		}
+		if box != "" {
+			break
+		}
+	}
+	if box == "" {
+		t.Skip("no product without a decklist")
+	}
+	all, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+box+`"`, nil, nil, nil))
+	variable, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `variable:"`+box+`"`, nil, nil, nil))
+	if len(variable) != len(all) {
+		t.Errorf("variable:%q found %d cards, contents: finds %d", box, len(variable), len(all))
+	}
+
+	// The same is true once several typoed names are comma-listed: none of
+	// them resolves to anything, so there is still nothing to be the
+	// contents of.
+	ids, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"No Such Product Exists","Nor Is This One"`, nil, nil, nil))
+	if len(ids) != 0 {
+		t.Errorf("multi-value typo list found %d cards", len(ids))
+	}
+}
+
+// The shared query tokenizer has to accept a comma-joined list of quoted
+// multi-word values, with no space around the comma - the same rule every
+// other multi-value key (edition:, set:, store:, ...) already parses under.
+// Runs without a datastore: it only checks what the regexp captures into one
+// field, not what the values resolve to.
+func TestCommaQuotedListsTokenize(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		query string
+	}{
+		{"no space", `contents:"A B","C D"`},
+		{"three values", `contents:"A B","C D","E F"`},
+		// The blast radius is the whole tokenizer, not just contents: -
+		// every key that reads a comma list off fixupEditionNG's pattern
+		// goes through the same regexp.
+		{"another key, no space", `edition:"Kaladesh Inventions","Amonkhet Invocations"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := parseSearchOptionsNG(backend(), currentPrices(), tt.query, nil, nil, nil)
+			if config.CleanQuery != "" {
+				t.Errorf("%q: leftover free text %q, the value list did not fully tokenize", tt.query, config.CleanQuery)
+			}
+			if len(config.AppliedFilters) != 1 {
+				t.Errorf("%q: tokenized into %d fields, want 1: %v", tt.query, len(config.AppliedFilters), config.AppliedFilters)
+			}
+		})
+	}
+
+	// A trailing free-text word after the list is left alone rather than
+	// swallowed into the value.
+	config := parseSearchOptionsNG(backend(), currentPrices(), `contents:"A B","C D" trailing text`, nil, nil, nil)
+	if config.CleanQuery != "trailing text" {
+		t.Errorf("leftover query = %q, want %q", config.CleanQuery, "trailing text")
+	}
+
+	// A space around the comma is not part of the syntax: the second value
+	// is left as free text rather than joined into the list. Documents the
+	// boundary rather than asserting it should work, so a future change
+	// that widens the syntax fails here instead of silently.
+	for _, spaced := range []string{
+		`contents:"A B", "C D"`,
+		`contents:"A B" , "C D"`,
+	} {
+		config := parseSearchOptionsNG(backend(), currentPrices(), spaced, nil, nil, nil)
+		if config.CleanQuery == "" {
+			t.Errorf("%q: the whole list tokenized as one field; expected the spaced second value to fall out as free text", spaced)
+		}
+	}
+}
+
+// A product named with a comma is one product, alone or in a list. Split at
+// its comma, the first half named no product and fell back to every product
+// containing it: "Warhammer 40" answered with a Secret Lair drop's decklist.
+func TestContentsProductNameWithComma(t *testing.T) {
+	skipWithoutDatastore(t)
+	b := backend()
+
+	other, _ := twoDisjointSealedProducts(t)
+	tested := 0
+	for _, code := range b.GetAllSets() {
+		set, err := b.GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if !strings.Contains(product.Name, ",") {
+				continue
+			}
+			tested++
+
+			got := fixupContents(b, `"`+product.Name+`"`)
+			if !slices.Equal(got, []string{product.UUID}) {
+				t.Errorf("%q resolved to %d products %v, want its own %s", product.Name, len(got), got, product.UUID)
+			}
+			if other != nil {
+				got = fixupContents(b, `"`+product.Name+`","`+other.Name+`"`)
+				if !slices.Equal(got, []string{product.UUID, other.UUID}) {
+					t.Errorf("%q listed with %q resolved to %d products %v, want the two named", product.Name, other.Name, len(got), got)
+				}
+			}
+
+			if !sealed.HasDecklist(b, code, product.UUID) {
+				continue
+			}
+			want, err := sealed.ProductDecklist(b, code, product.UUID)
+			if err != nil {
+				t.Errorf("ProductDecklist(%q): %v", product.Name, err)
+				continue
+			}
+			config := parseSearchOptionsNG(b, currentPrices(), `decklist:"`+product.Name+`"`, nil, nil, nil)
+			if config.ContentsProduct != product.UUID {
+				t.Errorf("decklist:%q searched product %q, want %q", product.Name, config.ContentsProduct, product.UUID)
+			}
+			if !slices.Equal(config.UUIDs, want) {
+				t.Errorf("decklist:%q found %d cards, its list has %d", product.Name, len(config.UUIDs), len(want))
+			}
+		}
+	}
+	if tested == 0 {
+		t.Skip("no product named with a comma")
+	}
+}
+
+// An edition named with a comma is one edition too, where the split left two
+// halves naming no set and the filter was given up as words.
+func TestEditionNameWithComma(t *testing.T) {
+	skipWithoutDatastore(t)
+	b := backend()
+
+	tested := 0
+	for _, code := range b.GetAllSets() {
+		set, err := b.GetSet(code)
+		if err != nil || !strings.Contains(set.Name, ",") {
+			continue
+		}
+		tested++
+
+		got := fixupEditionNG(b, `"`+set.Name+`","`+code+`"`)
+		if !slices.Equal(got, []string{code, code}) {
+			t.Errorf("%q listed with its code resolved to %q, want %s twice", set.Name, got, code)
+		}
+		query := `s:"` + set.Name + `"`
+		config := parseSearchOptionsNG(b, currentPrices(), query, nil, nil, nil)
+		if config.CleanQuery != "" {
+			t.Errorf("%s left free text %q", query, config.CleanQuery)
+		}
+	}
+	if tested == 0 {
+		t.Skip("no edition named with a comma")
+	}
+}
+
+// twoDisjointSealedProducts finds two products with a nonempty fixed
+// decklist that share no card, scanning rather than pinning names so the
+// test fails for being wrong instead of for a product having been reprinted
+// or delisted. A shared basic land or promo between the first two products
+// found is common enough that only taking the first two would make the
+// union test flaky, so this checks pairs (capped, since real datastores
+// carry thousands of products) until it finds one that is genuinely
+// disjoint.
+func twoDisjointSealedProducts(t *testing.T) (a, b *matcher.CardObject) {
+	t.Helper()
+	type candidate struct {
+		co   *matcher.CardObject
+		deck []string
+	}
+	var candidates []candidate
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if !sealed.HasDecklist(backend(), code, product.UUID) {
+				continue
+			}
+			deck, err := sealed.ProductDecklist(backend(), code, product.UUID)
+			if err != nil || len(deck) == 0 {
+				continue
+			}
+			co, err := backend().GetUUID(product.UUID)
+			if err != nil {
+				continue
+			}
+			candidates = append(candidates, candidate{co, deck})
+			if len(candidates) >= 60 {
+				break
+			}
+		}
+		if len(candidates) >= 60 {
+			break
+		}
+	}
+
+	// clean reports whether a candidate's own contents: search returns
+	// exactly its decklist - false for a wrapper product, whose contents:
+	// answers with the other sealed products it holds instead of cards
+	// (TestAWrapperAnswersWithProductsNotCards). Memoized and checked only
+	// for a pair the cheap decklist-disjointness test below already
+	// accepted, since a full-datastore search is not free and a pair scan
+	// would otherwise repeat it for the same candidate many times over.
+	cleanCache := map[string]bool{}
+	clean := func(c candidate) bool {
+		if v, ok := cleanCache[c.co.UUID]; ok {
+			return v
+		}
+		res, err := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+c.co.Name+`"`, nil, nil, nil))
+		v := err == nil && len(res) == len(c.deck)
+		cleanCache[c.co.UUID] = v
+		return v
+	}
+
+	for i := range candidates {
+		for j := i + 1; j < len(candidates); j++ {
+			disjoint := true
+			for _, c := range candidates[j].deck {
+				if slices.Contains(candidates[i].deck, c) {
+					disjoint = false
+					break
+				}
+			}
+			if !disjoint || !clean(candidates[i]) || !clean(candidates[j]) {
+				continue
+			}
+			return candidates[i].co, candidates[j].co
+		}
+	}
+	return nil, nil
+}
+
+// Naming more than one product under contents: is a union, not an
+// intersection: a card belongs in the results if it came from any of the
+// named products, not only if it came from all of them at once (which, for
+// two unrelated products, is normally nobody). Checked against real decklist
+// sizes, and a single exact product is checked to still return only its own
+// cards.
+func TestContentsMultipleExactProductsUnion(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	a, b := twoDisjointSealedProducts(t)
+	if a == nil || b == nil {
+		t.Skip("this datastore has no two products with disjoint decklists")
+	}
+
+	deckA, errA := sealed.ProductDecklist(backend(), a.SetCode, a.UUID)
+	deckB, errB := sealed.ProductDecklist(backend(), b.SetCode, b.UUID)
+	if errA != nil || errB != nil || len(deckA) == 0 || len(deckB) == 0 {
+		t.Skip("decklists unavailable")
+	}
+
+	resA, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+a.Name+`"`, nil, nil, nil))
+	resB, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+b.Name+`"`, nil, nil, nil))
+	if len(resA) != len(deckA) || len(resB) != len(deckB) {
+		t.Skip("a product's contents: result doesn't line up 1:1 with its raw decklist (a wrapper product)")
+	}
+
+	query := `contents:"` + a.Name + `","` + b.Name + `"`
+	config := parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil)
+	if config.CleanQuery != "" {
+		t.Errorf("leftover free text %q", config.CleanQuery)
+	}
+	got, err := searchAndFilter(currentDatastore(), currentPrices(), config)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	if len(got) != len(resA)+len(resB) {
+		t.Errorf("got %d cards, want the additive union %d (%d + %d)", len(got), len(resA)+len(resB), len(resA), len(resB))
+	}
+
+	// A single exact product is unaffected by any of the above: it still
+	// returns only its own cards.
+	single, _ := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+a.Name+`"`, nil, nil, nil))
+	if len(single) != len(deckA) {
+		t.Errorf("a single exact contents: query returned %d cards, want %d", len(single), len(deckA))
+	}
+}
+
+// A term naming no exact product is read as a product-type search instead:
+// every sealed product whose name contains it. Found as a strict partial
+// name of a real product rather than a pinned word like "Scene Box", so the
+// test doesn't depend on that product line still existing.
+func TestContentsSubstringFallsBackToProductType(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	var co *matcher.CardObject
+	var term string
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if !sealed.HasDecklist(backend(), code, product.UUID) {
+				continue
+			}
+			words := strings.Fields(product.Name)
+			if len(words) < 2 {
+				continue
+			}
+			candidate := strings.Join(words[1:], " ")
+			// Skip a partial name that happens to name an exact product of
+			// its own - that isn't the fallback path this test is for.
+			if uuid := sealedname2uuid(backend(), candidate); uuid != "" {
+				continue
+			}
+			c, err := backend().GetUUID(product.UUID)
+			if err != nil {
+				continue
+			}
+			co, term = c, candidate
+			break
+		}
+		if co != nil {
+			break
+		}
+	}
+	if co == nil {
+		t.Skip("no product name yields an unambiguous partial-name fallback case")
+	}
+
+	exact, err := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+co.Name+`"`, nil, nil, nil))
+	if err != nil || len(exact) == 0 {
+		t.Skipf("%s finds nothing at all: %v", co.Name, err)
+	}
+	wide, err := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+term+`"`, nil, nil, nil))
+	if err != nil {
+		t.Fatalf("contents:%q: %v", term, err)
+	}
+	if len(wide) < len(exact) {
+		t.Errorf("contents:%q (fallback) found %d cards, want at least the %d the exact product %q has", term, len(wide), len(exact), co.Name)
+	}
+}
+
+// container: answers with the products a card comes in, which a card-name
+// search never seeds as candidates. /sealed forces its own mode, so this asks
+// the way /search, the CSV export and the bot do.
+func TestContainerFindsTheProductsACardComesIn(t *testing.T) {
+	var card, product string
+	for _, uuid := range backend().GetUUIDs() {
+		co, err := backend().GetUUID(uuid)
+		if err != nil || co.Sealed {
+			continue
+		}
+		for _, source := range cardobject2sources(co) {
+			_, err = backend().GetUUID(source)
+			if err == nil {
+				card, product = uuid, source
+				break
+			}
+		}
+		if card != "" {
+			break
+		}
+	}
+	if card == "" {
+		t.Skip("no datastore loaded, or no card in it comes in a product")
+	}
+
+	ids, err := searchAndFilter(currentDatastore(), currentPrices(), parseSearchOptionsNG(backend(), currentPrices(), "container:"+card, nil, nil, nil))
+	if err != nil || !slices.Contains(ids, product) {
+		t.Errorf("container:%s did not find %s, a product it comes in: %d results, err %v", card, product, len(ids), err)
+	}
+}
+
+// finishCard builds a printing carrying a game's own finish name.
+func finishCard(uuid, finish string, foil bool) *matcher.CardObject {
+	co := &matcher.CardObject{Foil: foil}
+	co.UUID = uuid
+	co.Finish = finish
+	return co
+}
+
+// matches runs the filter the way the search does, through fixupFinishNG, and
+// reports whether the card survives (cardFilterFinish returns "skip this one").
+func matches(query string, co *matcher.CardObject) bool {
+	return !cardFilterFinish(fixupFinishNG(query), co)
+}
+
+// A game with no finishes of its own is answered by the three shared names
+// exactly as before: its Finish is one of them, so the new comparison agrees
+// with the case rather than adding to it.
+func TestFinishFilterKeepsTheSharedNames(t *testing.T) {
+	nonfoil := finishCard("m-1", matcher.FinishNonfoil, false)
+	foil := finishCard("m-1_f", matcher.FinishFoil, true)
+	etched := &matcher.CardObject{Foil: true, Etched: true}
+	etched.UUID = "m-1_e"
+	etched.Finish = matcher.FinishEtched
+
+	tests := []struct {
+		query string
+		co    *matcher.CardObject
+		want  bool
+	}{
+		{"foil", foil, true},
+		{"f", foil, true},
+		{"foil", nonfoil, false},
+		{"nonfoil", nonfoil, true},
+		{"nf", nonfoil, true},
+		{"nonfoil", foil, false},
+		{"etched", etched, true},
+		{"e", etched, true},
+		{"etched", foil, false},
+	}
+	for _, test := range tests {
+		if got := matches(test.query, test.co); got != test.want {
+			t.Errorf("f:%s against %q = %t, want %t", test.query, test.co.UUID, got, test.want)
+		}
+	}
+}
+
+// Yu-Gi-Oh prices print runs, so the run is the whole distinction between two
+// printings and no foilness can express it.
+func TestFinishFilterReachesPrintRuns(t *testing.T) {
+	first := finishCard("hac1-en105_265004_1e", "1stedition", false)
+	unlimited := finishCard("hac1-en105_265004_unl", "unlimited", false)
+
+	if !matches("1stedition", first) {
+		t.Error("f:1stedition did not match the 1st edition printing")
+	}
+	if matches("1stedition", unlimited) {
+		t.Error("f:1stedition matched the unlimited printing")
+	}
+	if !matches("unlimited", unlimited) {
+		t.Error("f:unlimited did not match the unlimited printing")
+	}
+	if matches("unlimited", first) {
+		t.Error("f:unlimited matched the 1st edition printing")
+	}
+}
+
+// Flesh and Blood names its treatments, and both of them are foil - so f:foil
+// still reaches either and only the treatment separates them.
+func TestFinishFilterSeparatesTreatments(t *testing.T) {
+	rainbow := finishCard("omn071_695162_rainbow", "rainbowfoil", true)
+	cold := finishCard("omn071_695162_cold", "coldfoil", true)
+
+	for _, co := range []*matcher.CardObject{rainbow, cold} {
+		if !matches("foil", co) {
+			t.Errorf("f:foil stopped matching %q", co.UUID)
+		}
+	}
+	if !matches("rainbowfoil", rainbow) || matches("rainbowfoil", cold) {
+		t.Error("f:rainbowfoil did not pick out the rainbow printing alone")
+	}
+	if !matches("coldfoil", cold) || matches("coldfoil", rainbow) {
+		t.Error("f:coldfoil did not pick out the cold printing alone")
+	}
+}
+
+// The query is spelled the way a finish is stored, so the separators and case
+// a person writes make no difference.
+func TestFinishFilterNormalizesTheQuery(t *testing.T) {
+	rainbow := finishCard("omn071_695162_rainbow", "rainbowfoil", true)
+	for _, query := range []string{"rainbowfoil", "Rainbow Foil", "rainbow-foil", "RAINBOWFOIL"} {
+		if !matches(query, rainbow) {
+			t.Errorf("f:%s did not match a rainbowfoil printing", query)
+		}
+	}
+}
+
+// A treatment reaches every printing sold in it, whichever print run: f:
+// rainbowfoil finds a product whose only rainbow is the Unlimited printing,
+// while the run's own name still picks out that run alone.
+func TestFinishFilterMatchesTheTreatment(t *testing.T) {
+	unlimited := finishCard("evo056_517297_unlimitededitionrainbowfoil", "unlimitededitionrainbowfoil", true)
+	first := finishCard("evo056_517297_1steditionrainbowfoil", "1steditionrainbowfoil", true)
+	plain := finishCard("evo056_517297_unlimitededitionnormal", "unlimitededitionnormal", false)
+
+	if !matches("rainbowfoil", unlimited) || !matches("rainbowfoil", first) {
+		t.Error("f:rainbowfoil did not reach both runs' rainbow")
+	}
+	if matches("rainbowfoil", plain) {
+		t.Error("f:rainbowfoil matched a plain printing")
+	}
+	if !matches("1steditionrainbowfoil", first) || matches("1steditionrainbowfoil", unlimited) {
+		t.Error("f:1steditionrainbowfoil did not pick out the first edition alone")
+	}
+}
+
+// A print run reaches every printing sold in it, whichever treatment:
+// f:unlimited finds Flesh and Blood's Unlimited Edition and Pokemon's
+// Unlimited Holofoil, and never another run or a set printed once.
+func TestFinishFilterMatchesThePrintRun(t *testing.T) {
+	first := finishCard("wtr006_225017_1steditionnormal", "1steditionnormal", false)
+	firstRainbow := finishCard("wtr006_225017_1steditionrainbowfoil", "1steditionrainbowfoil", true)
+	unlimitedRainbow := finishCard("wtr006_225017_unlimitededitionrainbowfoil", "unlimitededitionrainbowfoil", true)
+	printedOnce := finishCard("omn015_682847_rainbowfoil", "rainbowfoil", true)
+	firstHolo := finishCard("01-62_44418_1steditionholofoil", "1steditionholofoil", true)
+	unlimitedHolo := finishCard("01-62_44418_unlimitedholofoil", "unlimitedholofoil", true)
+
+	tests := []struct {
+		query string
+		co    *matcher.CardObject
+		want  bool
+	}{
+		{"1stedition", first, true},
+		{"1stedition", firstRainbow, true},
+		{"1stedition", unlimitedRainbow, false},
+		{"unlimited", unlimitedRainbow, true},
+		{"unlimited", first, false},
+		{"unlimited", firstRainbow, false},
+		{"1stedition", firstHolo, true},
+		{"unlimited", firstHolo, false},
+		{"unlimited", unlimitedHolo, true},
+		{"1stedition", unlimitedHolo, false},
+		{"unlimited", printedOnce, false},
+		{"limited", unlimitedRainbow, false},
+		// The trailing comma leaves an empty value, which names no run
+		{"unlimited,", printedOnce, false},
+	}
+	for _, test := range tests {
+		got := matches(test.query, test.co)
+		if got != test.want {
+			t.Errorf("f:%s against %q = %t, want %t", test.query, test.co.UUID, got, test.want)
+		}
+	}
+}
+
+// Magic files its foil treatments as promo types, not finishes - its only
+// finishes are nonfoil, foil and etched - so the treatment has to be reached
+// there or a galaxy foil is only ever f:foil.
+func TestFinishFilterReachesMagicTreatments(t *testing.T) {
+	galaxy := finishCard("m-2_f", matcher.FinishFoil, true)
+	galaxy.PromoTypes = []string{"galaxyfoil"}
+
+	if !matches("galaxyfoil", galaxy) {
+		t.Error("f:galaxyfoil did not match a card carrying that treatment")
+	}
+	if !matches("galaxy", galaxy) {
+		t.Error("f:galaxy did not expand the way is:galaxy does")
+	}
+	if matches("surgefoil", galaxy) {
+		t.Error("f:surgefoil matched a galaxy foil")
+	}
+	if !matches("foil", galaxy) {
+		t.Error("f:foil stopped reaching a treated foil")
+	}
+}
+
+// f: means the finish, so a promo type that names something else stays out of
+// reach even though it is a promo type like the treatments are.
+func TestFinishFilterIgnoresNonFoilPromoTypes(t *testing.T) {
+	prerelease := finishCard("m-3_f", matcher.FinishFoil, true)
+	prerelease.PromoTypes = []string{"prerelease"}
+
+	if matches("prerelease", prerelease) {
+		t.Error("f:prerelease matched: f: reaches foilings, not every promo type")
+	}
+}
+
+// The finish list and the offline catalog offer the names finishNames gives,
+// so past the three flags f: has to take each of them and nothing else.
+func TestFinishNamesNameWhatTheFilterTakes(t *testing.T) {
+	galaxy := finishCard("m-2_f", matcher.FinishFoil, true)
+	galaxy.PromoTypes = []string{"galaxyfoil", "prerelease"}
+	cards := []*matcher.CardObject{galaxy}
+	names := append(slices.Clone(altFoilTags), "prerelease")
+	for short := range isKnownPromo {
+		names = append(names, short)
+	}
+	for _, row := range matcher.Finishes {
+		cards = append(cards, finishCard(row.Slug, row.Slug, row.Foil))
+		names = append(names, row.Slug, row.Treatment, matcher.PromoTypeSlug(row.Run))
+	}
+
+	for _, co := range cards {
+		listed := finishNames(co)
+		for _, name := range names {
+			switch name {
+			case "", matcher.FinishNonfoil, matcher.FinishFoil, matcher.FinishEtched:
+				continue
+			}
+			got := matches(name, co)
+			if got != slices.Contains(listed, name) {
+				t.Errorf("%s: f:%s = %t, but finishNames = %q", co.UUID, name, got, listed)
+			}
+		}
+	}
+}
+
+// isCaseNames are the values cardFilterIs answers with a case of its own,
+// ahead of the promo types every value now also reaches.
+var isCaseNames = []string{
+	"foil", "nonfoil", "reserved", "token", "oversize", "oversized", "funny",
+	"wcd", "gold", "fullart", "fa", "promo", "gamechanger", "gc",
+	"extendedart", "ea", "showcase", "sc", "sh", "borderless", "bd", "bl",
+	"future", "reskin", "japanese", "jpn", "jp", "ja",
+	"phyrexian", "ph", "commander", "productless", "ampersand", "p9", "altfoil",
+}
+
+func TestWCDAndGoldFiltersDiverge(t *testing.T) {
+	tests := []struct {
+		name      string
+		setCode   string
+		border    string
+		filter    string
+		wantMatch bool
+	}{
+		{name: "world championship deck", setCode: "WC97", filter: "wcd", wantMatch: true},
+		{name: "ptc", setCode: "PTC", filter: "wcd", wantMatch: true},
+		{name: "gold border outside deck sets", setCode: "ABC", border: "gold", filter: "gold", wantMatch: true},
+		{name: "gold border is not wcd", setCode: "ABC", border: "gold", filter: "wcd", wantMatch: false},
+		{name: "deck set is not gold", setCode: "WC97", filter: "gold", wantMatch: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			card := &matcher.CardObject{Card: matcher.Card{SetCode: tt.setCode, BorderColor: tt.border}}
+			got := !cardFilterIs(backend(), []string{tt.filter}, card)
+			if got != tt.wantMatch {
+				t.Fatalf("is:%s match = %v, want %v", tt.filter, got, tt.wantMatch)
+			}
+		})
+	}
+}
+
+// Letting every value fall through to the promo types can only widen what
+// matches, and on Magic it widens nothing as long as a name answered by a
+// case of its own agrees with the promo type of the same name wherever a
+// Magic card carries both. The loader tags every
+// extended-art, showcase and borderless printing with that word, the same
+// fact the case reads off the frame effect or the border, so the two
+// answers have to be one answer on every printing - or the order of the
+// case and the fallback would decide what "is:extendedart" matches.
+func TestIsFilterCasesAgreeWithMagicPromoTypes(t *testing.T) {
+	all := backend().AllPromoTypes
+	if len(all) == 0 {
+		t.Skip("no datastore loaded")
+	}
+
+	var both []string
+	for _, name := range isCaseNames {
+		if slices.Contains(all, name) {
+			both = append(both, name)
+		}
+	}
+	for _, uuid := range backend().GetUUIDs() {
+		co, err := backend().GetUUID(uuid)
+		if err != nil || co.Sealed {
+			continue
+		}
+		for _, name := range both {
+			byCase := !cardFilterIs(backend(), []string{name}, co)
+			if byCase != co.HasPromoType(name) {
+				t.Errorf("is:%s answers %v for %s by its case and %v by the promo type", name, byCase, uuid, co.HasPromoType(name))
+			}
+		}
+	}
+	t.Logf("%d names carry both meanings on Magic: %v", len(both), both)
+}
+
+// The promo-type check moved out from under default:, so a value with no case
+// of its own has to keep reaching it.
+func TestIsFilterStillMatchesAPromoType(t *testing.T) {
+	all := backend().AllPromoTypes
+	if len(all) == 0 {
+		t.Skip("no datastore loaded")
+	}
+	promoType := all[0]
+
+	co := &matcher.CardObject{}
+	co.PromoTypes = []string{promoType}
+	if cardFilterIs(backend(), []string{promoType}, co) {
+		t.Errorf("is:%s did not match a card carrying it", promoType)
+	}
+
+	co.PromoTypes = nil
+	if !cardFilterIs(backend(), []string{promoType}, co) {
+		t.Errorf("is:%s matched a card without it", promoType)
+	}
+}
+
+// An alias only reaches a promo type if it expands to the name a game's
+// datastore actually files that promo type under, which is the slug form of
+// its label. "ea" is the alias that has to travel: extended art is a frame
+// effect on a Magic card and a promo type elsewhere, so the short form would
+// otherwise arrive at the promo types as itself and match nothing.
+func TestPromoAliasesExpandToSlugs(t *testing.T) {
+	want := matcher.PromoTypeSlug("Extended Art")
+	if got := isKnownPromo["ea"]; got != want {
+		t.Errorf("isKnownPromo[\"ea\"] = %q, want %q", got, want)
+	}
+
+	// Every expansion has to be a slug, or it can never match: a datastore
+	// files a promo type under PromoTypeSlug of its label, and cardFilterIs
+	// compares what comes out of this map against exactly that.
+	for alias, expanded := range isKnownPromo {
+		if slug := matcher.PromoTypeSlug(expanded); slug != expanded {
+			t.Errorf("isKnownPromo[%q] = %q, which is not a slug (%q)", alias, expanded, slug)
+		}
+	}
+}
+
+// rarityBackend builds a backend for the game holding one card per uuid at
+// the rarity given, ranked by order as a loader ranks its game's.
+func rarityBackend(game matcher.Game, order []string, cards map[string]string) *matcher.Backend {
+	b := &matcher.Backend{Game: game, UUIDs: map[string]*matcher.CardObject{}}
+	for uuid, rarity := range cards {
+		co := &matcher.CardObject{}
+		co.UUID = uuid
+		co.Rarity = rarity
+		b.UUIDs[uuid] = co
+		b.AllUUIDs = append(b.AllUUIDs, uuid)
+	}
+	slices.Sort(b.AllUUIDs)
+	b.Rarities = matcher.RarityNames(order)
+	b.IndexRarities()
+	return b
+}
+
+// rarityKept parses the query the way the search does and lists the cards
+// its filters keep.
+func rarityKept(b *matcher.Backend, query string) []string {
+	config := parseSearchOptionsNG(b, currentPrices(), query, nil, nil, nil)
+	var kept []string
+	for _, uuid := range b.AllUUIDs {
+		skip := shouldSkipCardNG(b, currentPrices(), uuid, config.CardFilters)
+		if !skip {
+			kept = append(kept, uuid)
+		}
+	}
+	return kept
+}
+
+// Every game reads r: as its rarities are listed, one lower-case word or the
+// letter they begin, and ranks r> and r< by its own order.
+func TestRarityFilterReadsEachGamesOrder(t *testing.T) {
+	magic := rarityBackend(matcher.GameMagic,
+		[]string{"oversize", "special", "mythic", "rare", "uncommon", "common", "token"},
+		map[string]string{"bolt": "common", "jace": "mythic", "lotus": "rare", "goblin": "token", "pack": "product"})
+	gundam := rarityBackend("gundam",
+		[]string{"Promo", "LR+", "Legend Rare", "Rare", "Uncommon", "Common"},
+		map[string]string{"lr": "Legend Rare", "lrplus": "LR+", "rare": "Rare", "common": "Common"})
+	lorcana := rarityBackend("lorcana",
+		[]string{"Special", "Promo", "Quest", "Iconic", "Enchanted", "Epic", "Legendary", "Super Rare", "Rare", "Uncommon", "Common", "None"},
+		map[string]string{"sp": "special", "en": "enchanted", "ep": "epic", "sr": "superrare", "ra": "rare", "co": "common"})
+	onepiece := rarityBackend("onepiece",
+		[]string{"Promo", "Treasure Rare", "Secret Rare", "Leader", "Super Rare", "Rare", "Uncommon", "Common", "DON!!", "None"},
+		map[string]string{"sec": "secretrare", "sr": "superrare", "c": "common"})
+
+	tests := []struct {
+		b     *matcher.Backend
+		query string
+		want  []string
+	}{
+		{magic, "r:m", []string{"jace"}},
+		{magic, "r:mythic", []string{"jace"}},
+		{magic, "r>rare", []string{"jace"}},
+		{magic, "r<rare", []string{"bolt", "goblin", "pack"}},
+		{magic, "r:product", []string{"pack"}},
+
+		{gundam, "r:legendrare", []string{"lr"}},
+		{gundam, "r:LegendRare", []string{"lr"}},
+		{gundam, "r:lr+", []string{"lrplus"}},
+		{gundam, "r>rare", []string{"lr", "lrplus"}},
+		{gundam, "r<rare", []string{"common"}},
+		{gundam, "-r:common", []string{"lr", "lrplus", "rare"}},
+		{gundam, "r:c", []string{"common"}},
+		{gundam, "r:l", []string{"lr", "lrplus"}},
+
+		{lorcana, "r:s", []string{"sp", "sr"}},
+		{lorcana, "r>s", []string{"en", "ep", "sp"}},
+		{lorcana, "r<s", []string{"co", "en", "ep", "ra", "sr"}},
+		{lorcana, "r>e", []string{"en", "sp"}},
+		{lorcana, "r<e", []string{"co", "ep", "ra", "sr"}},
+		{lorcana, "r>superrare", []string{"en", "ep", "sp"}},
+		{lorcana, "r>rare,special", []string{"en", "ep", "sp", "sr"}},
+		{lorcana, "-r>s", []string{"co", "ra", "sr"}},
+
+		{onepiece, "r:superrare", []string{"sr"}},
+		{onepiece, "r:c", []string{"c"}},
+		{onepiece, "r>superrare", []string{"sec"}},
+	}
+	for _, test := range tests {
+		got := rarityKept(test.b, test.query)
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s %q kept %v, want %v", test.b.Game, test.query, got, test.want)
 		}
 	}
 }
