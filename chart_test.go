@@ -665,9 +665,8 @@ func TestMagicIDOnlyForMagicShapedIDs(t *testing.T) {
 	}
 }
 
-// The axis used to come from a query of its own, asking the archive for a
-// card's oldest date. The rows already say it, so it is read off them - and
-// what it answers has to match what that query answered, boundary included.
+// The axis starts at a card's oldest charted date, read off the rows already
+// fetched, and matches the archive's own oldest date, boundary included.
 func TestEarliestChartedDate(t *testing.T) {
 	const lb = timeseries.Lookback(365)
 
@@ -856,8 +855,7 @@ func TestIngestQuiet(t *testing.T) {
 }
 
 // Both writers key on (ban_id, date, provider) against a DO UPDATE upsert, so
-// before this the TCGplayer series a chart drew was whichever job ran second.
-// The ingest covers the whole category, so it keeps them and the snapshot counts
+// two of them would leave whichever job ran second. The ingest covers the whole category, so it keeps them and the snapshot counts
 // what it handed over rather than reporting it as a fault.
 func TestNonMagicSnapshotLeavesTCGSeriesToTheIngest(t *testing.T) {
 	s := longSnapshot{tcgcsvOwns: tcgcsvOwnedProviders}
@@ -1262,11 +1260,9 @@ func TestChartPayloadSize(t *testing.T) {
 }
 
 // TestChartPayloadDensity checks that sparse history costs less than dense
-// history, which is only true since a gap became `null`. A provider quoted one
-// day in ten still gets a full-length array, but its nine gaps are now four
-// bytes each rather than the thirteen "Number.NaN" cost, so the sparser card -
-// which is most of them, on a long window - is the cheaper one. It used to be
-// the more expensive one.
+// history. A provider quoted one day in ten still gets a full-length array,
+// but each of its nine gaps is a four-byte `null`, so the sparser card -
+// which is most of them, on a long window - is the cheaper one.
 func TestChartPayloadDensity(t *testing.T) {
 	providers := []int16{1, 2, 3, 4, 8, 9, 10, 11, 12, 13}
 	buildProviderRegistryForTest(t, providers)
@@ -1653,8 +1649,7 @@ func TestChartLookbackIgnoresAnUnsignedGrant(t *testing.T) {
 		"Signature":           {"not-a-real-hmac"},
 	}.Encode()))
 
-	// The premise: this forgery does buy ten years if it is read unverified,
-	// which is what both the query form and the cookie form used to do.
+	// The premise: this forgery does buy ten years if it is read unverified.
 	if _, maxDays := chartWindow(unverifiedSignature(httptest.NewRequest(
 		"GET", "/data/chart/ban:1?sig="+url.QueryEscape(forged), nil)), 0); maxDays != 3650 {
 		t.Fatalf("the forged signature is not actually a forgery worth testing: it bought %d days unverified", maxDays)
@@ -1750,8 +1745,7 @@ func TestChartRangeParam(t *testing.T) {
 
 // A day a provider did not quote has to reach the front-end as a hole in the
 // line. It is also most of a long chart, so how it is spelled is most of the
-// payload: `null` is what Chart.js reads as a gap, and is four bytes where the
-// sentinel string this used to emit was thirteen.
+// payload: `null` is what Chart.js reads as a gap, in four bytes.
 func TestChartPointMarshalsGapsAsNull(t *testing.T) {
 	data := []ChartPoint{
 		{Price: 12.34, Known: true},
