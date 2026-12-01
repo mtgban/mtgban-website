@@ -636,8 +636,8 @@ func TestUnpackActionAbsentWithoutSealed(t *testing.T) {
 	}
 }
 
-// The setting is where the choice lives now, and it has to reach the upload:
-// the toggle writes the cookie, and the form reads it back as the field the
+// The choice lives in the settings and reaches the upload: the toggle
+// writes the cookie, and the form reads it back as the field the
 // handler looks for. The toggle itself lives in the settings modal body,
 // not the upload page's own markup.
 func TestUnpackIsOfferedInTheSettings(t *testing.T) {
@@ -1085,8 +1085,7 @@ func TestALinkedPriceLooksLikeOne(t *testing.T) {
 	}
 	// The underline itself, and not merely a word: text-underline-offset
 	// and text-decoration-color both say "underline" while drawing none
-	// on their own, and the first draft of this check passed on a rule
-	// that had lost the line and kept its colour.
+	// on their own.
 	drawn := strings.Contains(rule[1], "text-decoration: underline") ||
 		strings.Contains(rule[1], "text-decoration-line: underline")
 	if !drawn {

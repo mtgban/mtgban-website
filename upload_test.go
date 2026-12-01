@@ -1198,7 +1198,7 @@ func TestRealStoreKeepsRowCondition(t *testing.T) {
 	}
 }
 
-// The set the fix keys on: every loaded index, and nothing else.
+// The flat price sources are every loaded index, and nothing else.
 func TestFlatPriceSourcesAreTheIndexes(t *testing.T) {
 	var flat, priced int
 	for _, seller := range currentPrices().sellers {
@@ -2555,9 +2555,9 @@ func (d *dyingReader) Seek(offset int64, whence int) (int64, error) {
 
 // A file that stops being readable is not a list, and it is not a long list
 // either. csv.Reader answers with the same error for every row asked of it
-// once the reader underneath has failed, so a loop that records the error and
-// carries on fills itself to the row limit with one error repeated - and used
-// to hand that back as a successful upload of 15000 rows.
+// once the reader underneath has failed, so a loop that recorded the error
+// and carried on would fill itself to the row limit with one error repeated.
+// The read stops at the first failure and returns it.
 func TestLoadCsvStopsWhenTheFileStopsBeingReadable(t *testing.T) {
 	quietUploadLog(t)
 
@@ -2734,9 +2734,8 @@ func TestLoadXlsxKeepsARowWithABlankLastCell(t *testing.T) {
 	}
 }
 
-// excelize pads a row out to its last cell, so one cell in column XFD made
-// every row 16384 strings wide, and a 52KB file ran the server out of memory
-// before the row limit was reached.
+// excelize pads a row out to its last cell, so one cell in column XFD makes
+// every row 16384 strings wide: a row past the column cap is refused.
 func TestLoadXlsxRefusesARowPastTheColumnCap(t *testing.T) {
 	quietUploadLog(t)
 
@@ -2917,9 +2916,9 @@ func TestLoadUploadFileReadsAnUppercaseExtension(t *testing.T) {
 	}
 }
 
-// 30 bytes ran extrame/ole2 out of memory: it read past the end of the file
-// without an error and looped on sector 0.
-func TestLoadOldXlsRefusesTheFileThatCrashedTheOldReader(t *testing.T) {
+// A compound file cut off after its header, 30 bytes, is refused rather
+// than read past its end.
+func TestLoadOldXlsRefusesATruncatedCompoundFile(t *testing.T) {
 	quietUploadLog(t)
 
 	data := append(append([]byte{}, oleSignature...), make([]byte, 20)...)
@@ -3049,7 +3048,6 @@ func TestReadCollectionPageTakesTheRowsProductID(t *testing.T) {
 
 // A page is someone else's HTML: a row with more cells than the header, or a
 // header too short for the product-id layout, is read as far as it goes.
-// Either used to index past the row and panic.
 func TestReadCollectionPageReadsARowAsFarAsItGoes(t *testing.T) {
 	quietUploadLog(t)
 
