@@ -1,16 +1,229 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
-
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/go-mtgban/tcgplayer"
+	"github.com/mtgban/mtgban-website/observability"
 )
+
+// Discord sends GuildCreate on every connect for each guild the bot is
+// already in, so only a guild joined moments ago is a new install.
+func TestJoinedRecently(t *testing.T) {
+	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		joinedAt time.Time
+		want     bool
+	}{
+		{"joined seconds ago", now.Add(-5 * time.Second), true},
+		{"joined months ago", now.AddDate(0, -6, 0), false},
+		{"joined two minutes ago", now.Add(-2 * time.Minute), false},
+		{"no join time", time.Time{}, false},
+	} {
+		got := joinedRecently(&discordgo.Guild{JoinedAt: tc.joinedAt}, now)
+		if got != tc.want {
+			t.Errorf("%s: joinedRecently = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// fakeDiscord answers the bot's REST calls in Discord's place, keeping the
+// embed of each message sent and each edit. With refuseSends it answers a
+// send as Discord does a bot missing a permission in the channel, and
+// counts it in refused.
+type fakeDiscord struct {
+	refuseSends bool
+
+	sent    []*discordgo.MessageEmbed
+	refused int
+	edited  []*discordgo.MessageEmbed
+}
+
+func (f *fakeDiscord) RoundTrip(req *http.Request) (*http.Response, error) {
+	var body struct {
+		Embeds []*discordgo.MessageEmbed `json:"embeds"`
+	}
+	err := json.NewDecoder(req.Body).Decode(&body)
+	if err != nil {
+		return nil, err
+	}
+
+	status, reply := http.StatusOK, `{"id":"1"}`
+	switch {
+	case req.Method == http.MethodPost && f.refuseSends:
+		f.refused++
+		status, reply = http.StatusForbidden, `{"code":50013,"message":"Missing Permissions"}`
+	case req.Method == http.MethodPost:
+		f.sent = append(f.sent, body.Embeds...)
+	case req.Method == http.MethodPatch:
+		f.edited = append(f.edited, body.Embeds...)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Status:     fmt.Sprint(status, " ", http.StatusText(status)),
+		Body:       io.NopCloser(strings.NewReader(reply)),
+		Request:    req,
+	}, nil
+}
+
+// describe sums up embeds for a failure message: what each one says, and
+// how many fields it carries.
+func describe(embeds []*discordgo.MessageEmbed) []string {
+	var out []string
+	for _, e := range embeds {
+		out = append(out, fmt.Sprintf("%q with %d fields", e.Description, len(e.Fields)))
+	}
+	return out
+}
+
+// fakeSession is a bot session that makes its REST calls to the fake
+// rather than to Discord.
+func fakeSession(t *testing.T, discord *fakeDiscord) *discordgo.Session {
+	t.Helper()
+	session, err := discordgo.New("Bot test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Client = &http.Client{Transport: discord}
+	return session
+}
+
+// lastSoldFetch is the type of site.fetchLastSold.
+type lastSoldFetch = func(context.Context, *matcher.Backend, *prices, string, bool) ([]tcgplayer.LatestSalesData, error)
+
+// lastSoldSite is a site holding one English card, whose $$ lookup fetches
+// through fetch. It loads a seller and a vendor too: until some are, the
+// handler ignores every message.
+func lastSoldSite(t *testing.T, fetch lastSoldFetch) *site {
+	t.Helper()
+	info := mtgban.ScraperInfo{Name: "Test Store", Shorthand: "TEST"}
+	sellers := []mtgban.Seller{mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, info)}
+	vendors := []mtgban.Vendor{mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{}, info)}
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01",
+		[][2]string{{"Fixture Card Alpha", "1"}})
+	b.UUIDs["FIXTUREA-1"].Language = "English"
+
+	s := fixtureSite(t, b, sellers, vendors)
+	s.fetchLastSold = fetch
+	return s
+}
+
+// lastSoldLookup is a reader's $$ lookup of the fixture's card.
+func lastSoldLookup() *discordgo.MessageCreate {
+	return &discordgo.MessageCreate{Message: &discordgo.Message{
+		Content:   "$$Fixture Card Alpha",
+		Author:    &discordgo.User{},
+		ChannelID: "channel",
+		GuildID:   "guild",
+	}}
+}
+
+// A $$ lookup replies at once that it is fetching, then edits the sales in
+// rather than a timeout: on synctest's fake clock, a handler left waiting
+// on a nil channel times out at once. Under -race it also catches the
+// fetching goroutine sharing the handler's own variables, as it once
+// shared its error, fields and channel.
+func TestLastSoldEditsTheSalesIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := lastSoldSite(t, func(context.Context, *matcher.Backend, *prices, string, bool) ([]tcgplayer.LatestSalesData, error) {
+			return []tcgplayer.LatestSalesData{{
+				Language:      "English",
+				PurchasePrice: 4.5,
+				OrderDate:     time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
+			}}, nil
+		})
+		discord := &fakeDiscord{}
+
+		s.messageCreate(fakeSession(t, discord), lastSoldLookup())
+
+		if len(discord.sent) != 1 || !strings.Contains(discord.sent[0].Description, "hang tight") || len(discord.sent[0].Fields) != 0 {
+			t.Fatalf("sent %v, want one reply that is still fetching", describe(discord.sent))
+		}
+		if len(discord.edited) != 1 || len(discord.edited[0].Fields) != 1 || strings.Contains(discord.edited[0].Description, "time out") {
+			t.Fatalf("edited %v, want the reply edited once, with the one sale and no timeout", describe(discord.edited))
+		}
+		field := discord.edited[0].Fields[0]
+		if field.Name != "2026-09-01" || field.Value != "$4.50" {
+			t.Errorf("sale %q %q, want 2026-09-01 $4.50", field.Name, field.Value)
+		}
+	})
+}
+
+// fetchOnRelease is a last-sold fetch that counts its calls and finds
+// nothing once release is closed, whatever its context says: one still
+// running after the handler has stopped waiting for it.
+func fetchOnRelease(release <-chan struct{}, calls *int) lastSoldFetch {
+	return func(context.Context, *matcher.Backend, *prices, string, bool) ([]tcgplayer.LatestSalesData, error) {
+		*calls++
+		<-release
+		return nil, nil
+	}
+}
+
+// The handler stops waiting for the $$ lookup's goroutine when its reply
+// times out, and when Discord refuses the reply. Either way the goroutine
+// must still exit once its fetch returns: synctest.Test fails on one left
+// blocked, and its fake clock runs the 30 s timeout at once. Each case also
+// checks, once the goroutine has settled, that the fetch ran: a lookup that
+// never gets that far cannot pass.
+func TestLastSoldGoroutineExits(t *testing.T) {
+	t.Run("after a timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			var calls int
+			s := lastSoldSite(t, fetchOnRelease(release, &calls))
+			discord := &fakeDiscord{}
+
+			s.messageCreate(fakeSession(t, discord), lastSoldLookup())
+
+			synctest.Wait()
+			if calls != 1 {
+				t.Errorf("fetches = %d, want 1", calls)
+			}
+			if len(discord.edited) != 1 || !strings.Contains(discord.edited[0].Description, "Connection time out") {
+				t.Errorf("edited %v, want the reply edited once, to say it timed out", describe(discord.edited))
+			}
+			close(release)
+			synctest.Wait()
+		})
+	})
+
+	t.Run("after a refused reply", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			var calls int
+			s := lastSoldSite(t, fetchOnRelease(release, &calls))
+			discord := &fakeDiscord{refuseSends: true}
+
+			s.messageCreate(fakeSession(t, discord), lastSoldLookup())
+
+			synctest.Wait()
+			if calls != 1 || discord.refused != 1 {
+				t.Errorf("fetches = %d, refused sends = %d; want 1 each", calls, discord.refused)
+			}
+			if len(discord.edited) != 0 {
+				t.Errorf("edited %v, want no edit of a reply never sent", describe(discord.edited))
+			}
+			close(release)
+			synctest.Wait()
+		})
+	})
+}
 
 // offeredPrinting is the printing a reply offers on this site: the uuid its
 // second line asks for, or "" where it offered none. Reading it back out of
@@ -573,5 +786,158 @@ func TestOnStoreReadsTheTriggerDomainInAnyCase(t *testing.T) {
 	}
 	if !onStore(u, "TCGplayer.com/product") {
 		t.Error("a mixed-case trigger did not match its own store's link")
+	}
+}
+
+func TestDiscordForm(t *testing.T) {
+	for _, c := range []struct {
+		content string
+		chat    bool
+		want    string
+	}{
+		{"!Lightning Bolt", false, "card"}, {"?Alpha Booster Box", false, "sealed"}, {"$$Black Lotus", false, "last_sold"},
+		{"anyone seen [[Black Lotus]] lately", true, "brackets"},
+		{"anyone seen [[Black Lotus]] lately", false, ""}, // brackets only in the three channels
+		{"price of {{Mox Pearl}}?", false, "pricefall"},
+		{"https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=3", false, "gatherer_link"},
+		{"[[a]] and {{b}}", true, "brackets"},
+		{"good morning", true, ""},
+	} {
+		if got := discordForm(c.content, c.chat); got != c.want {
+			t.Errorf("discordForm(%q, %v) = %q, want %q", c.content, c.chat, got, c.want)
+		}
+	}
+}
+
+// Every store the bot answers for has a registry value.
+func TestDiscordStoresMatchTheCode(t *testing.T) {
+	entry, _ := observability.Lookup("discord.store_link")
+	seen := map[string]bool{}
+	for _, store := range AffiliateStores {
+		v := discordStore(store.Name)
+		if v == "" || !slices.Contains(entry.Enum, v) {
+			t.Errorf("%s has no registry value (%q)", store.Name, v)
+		}
+		seen[v] = true
+	}
+	if len(seen) != len(entry.Enum) {
+		t.Errorf("the registry lists %d stores, the code answers for %d", len(entry.Enum), len(seen))
+	}
+}
+
+// postToBot posts content in channel of the guild the test configured.
+func postToBot(t *testing.T, s *site, discord *fakeDiscord, channel, content string) {
+	t.Helper()
+	s.messageCreate(fakeSession(t, discord), &discordgo.MessageCreate{Message: &discordgo.Message{
+		Content: content, Author: &discordgo.User{}, ChannelID: channel, GuildID: "guild",
+	}})
+}
+
+// withBotGuild sets the main guild and the chat channel, restored at cleanup.
+func withBotGuild(t *testing.T) {
+	t.Helper()
+	oldGuild, oldChat := Config().Discord.GuildID, Config().Discord.ChatChannelID
+	t.Cleanup(func() { Config().Discord.GuildID, Config().Discord.ChatChannelID = oldGuild, oldChat })
+	Config().Discord.GuildID, Config().Discord.ChatChannelID = "guild", "chat"
+}
+
+// Each bracketed card re-enters the lookup; it is one brackets message, not card lookups too.
+func TestBracketsCountOnce(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	rows := withFeatureCounter(t)
+	withBotGuild(t)
+
+	discord := &fakeDiscord{}
+	postToBot(t, s, discord, "chat", "look at [[Fixture Card Alpha]] and [[Fixture Card Alpha|FIXTUREA]]")
+	if len(discord.sent) != 2 {
+		t.Fatalf("the bot sent %d replies, want 2", len(discord.sent))
+	}
+	got := rows.rows()
+	wantRow(t, got, "", "discord.message", "brackets", 1)
+	if n := len(find(got, "discord.message")); n != 1 {
+		t.Fatalf("%d discord.message rows, want 1", n)
+	}
+	if row := find(got, "discord.message")[0]; row.Device != "discord" {
+		t.Errorf("device = %q", row.Device)
+	}
+}
+
+// A store link answered with an affiliate link counts the store, not a message.
+func TestAStoreLinkIsCounted(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	rows := withFeatureCounter(t)
+	withBotGuild(t)
+
+	discord := &fakeDiscord{}
+	postToBot(t, s, discord, "chat", "https://www.cardkingdom.com/mtg/fixture-edition-alpha/fixture-card-alpha")
+	if len(discord.sent) != 1 {
+		t.Fatalf("the bot sent %d replies, want 1", len(discord.sent))
+	}
+	got := rows.rows()
+	wantRow(t, got, "", "discord.store_link", "ck", 1)
+	wantNoRow(t, got, "discord.message")
+}
+
+func TestAPrefixedLookupIsCounted(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	rows := withFeatureCounter(t)
+	withBotGuild(t)
+
+	discord := &fakeDiscord{}
+	postToBot(t, s, discord, "chat", "!Fixture Card Alpha")
+	if len(discord.sent) != 1 {
+		t.Fatalf("the bot sent %d replies, want 1", len(discord.sent))
+	}
+	got := rows.rows()
+	wantRow(t, got, "", "discord.message", "card", 1)
+	wantNoRow(t, got, "discord.store_link")
+}
+
+// A message the bot ignores counts nothing.
+func TestAnIgnoredMessageCountsNothing(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	rows := withFeatureCounter(t)
+	withBotGuild(t)
+
+	discord := &fakeDiscord{}
+	postToBot(t, s, discord, "chat", "good morning")
+	s.messageCreate(fakeSession(t, discord), &discordgo.MessageCreate{Message: &discordgo.Message{
+		Content: "!Fixture Card Alpha", Author: &discordgo.User{Bot: true}, ChannelID: "chat", GuildID: "guild",
+	}})
+	if len(discord.sent) != 0 {
+		t.Fatalf("the bot sent %d replies, want 0", len(discord.sent))
+	}
+	got := rows.rows()
+	wantNoRow(t, got, "discord.message")
+	wantNoRow(t, got, "discord.store_link")
+}
+
+// panicSend panics on every message the bot sends.
+type panicSend struct{}
+
+func (panicSend) RoundTrip(*http.Request) (*http.Response, error) {
+	panic("the reply broke")
+}
+
+// A lookup that panics is recovered and reported by itself, so the loop over a
+// message's brackets goes on. Driven directly: discordgo leaves its rate-limit
+// bucket locked when a send panics, so a second send in the same channel would hang.
+func TestADiscordLookupRecoversAlone(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	posts := serverWebhook(t)
+
+	session, err := discordgo.New("Bot test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Client = &http.Client{Transport: panicSend{}}
+	m := &discordgo.MessageCreate{Message: &discordgo.Message{
+		Content: "!Fixture Card Alpha", Author: &discordgo.User{}, ChannelID: "chat", GuildID: "guild",
+	}}
+	s.discordLookup(session, m, s.datastore(), s.prices())
+
+	message, _, source := panicReport(t, posts)
+	if message != "the reply broke" || source != "source job: discord messageCreate" {
+		t.Errorf("report %q from %q, want the send's panic from the handler", message, source)
 	}
 }
