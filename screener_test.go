@@ -620,8 +620,8 @@ func TestFormDecimal(t *testing.T) {
 }
 
 // The screener's rows are an archive read plus a resolve pass over tens of
-// thousands of them. A cold page now paints without them and asks for them
-// itself; a warm one still answers in one go.
+// thousands of them. A cold page paints without them and asks for them
+// itself; a warm one answers in one go.
 func TestScreenerDefersTheColdBuild(t *testing.T) {
 	skipWithoutDatastore(t)
 	uuid := backend().GetUUIDs()[0]

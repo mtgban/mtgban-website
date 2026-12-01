@@ -1364,9 +1364,9 @@ func TestPriceParityRetail(t *testing.T) {
 		t.Errorf("api index cond = %q, want empty", got)
 	}
 
-	// Parity (was divergence #3 in the plan): the walk exports every
-	// condition on both sides; hiding PO rows when NM and SP exist is a
-	// website display policy applied in CSS (search.css .cond-PO rule).
+	// Parity: the walk exports every condition on both sides; hiding PO rows
+	// when NM and SP exist is a website display policy applied in CSS
+	// (search.css .cond-PO rule).
 	if got := searchPrice(found, regular, "PO", "PARITYA"); got != 2 {
 		t.Errorf("search PO = %v, want 2", got)
 	}
@@ -1381,8 +1381,8 @@ func TestPriceParityRetail(t *testing.T) {
 }
 
 // Decklist/hashing searches repeat a uuid once per copy; the walks must
-// still produce one row per store entry, not one per copy (this used to be
-// guarded by the isSame dedup scan, now by deduping the ids up front).
+// still produce one row per store entry, not one per copy: the ids are
+// deduped up front.
 func TestWalkRepeatedIds(t *testing.T) {
 	regular, foil, _ := parityCards(t)
 	seedParityScrapers(t, regular, foil)
@@ -1506,13 +1506,11 @@ func TestBanPricesSumsQuantityByPriceUnitCountOnly(t *testing.T) {
 	}
 }
 
-// TestFinishPredicateParity flips divergence #1 from the plan: checkFinish is
-// gone, and one finish predicate (the search's cardFilterFinish) applies
-// everywhere - filtered API requests inherit it through the funnel, full
-// dumps through EntryRule.Finish. Notable semantic changes from checkFinish:
-// sealed products now count as nonfoil (kept by finish=nonfoil, dropped by
-// foil/etched - checkFinish kept them under every value), and unknown finish
-// values drop everything instead of filtering nothing.
+// TestFinishPredicateParity checks that one finish predicate (the search's
+// cardFilterFinish) applies everywhere: filtered API requests inherit it
+// through the funnel, full dumps through EntryRule.Finish. Sealed products
+// count as nonfoil (kept by finish=nonfoil, dropped by foil/etched), and an
+// unknown finish value drops everything.
 func TestFinishPredicateParity(t *testing.T) {
 	regular, foil, sealed := parityCards(t)
 	seedParityScrapers(t, regular, foil)
@@ -1704,9 +1702,9 @@ func TestGradesKeepTheBestPriceAndTheTotal(t *testing.T) {
 	}
 }
 
-// TestStoreEligible pins the precedence rule behind divergence #2 of the
-// plan: an explicit allowlist is the entire store policy and bypasses
-// blocklists; without one, blocklists exclude.
+// TestStoreEligible pins the precedence rule: an explicit allowlist is the
+// entire store policy and bypasses blocklists; without one, blocklists
+// exclude.
 func TestStoreEligible(t *testing.T) {
 	blocklist := []string{"BLOCKED"}
 

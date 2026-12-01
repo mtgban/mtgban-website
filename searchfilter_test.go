@@ -2952,7 +2952,7 @@ func TestFinishNamesNameWhatTheFilterTakes(t *testing.T) {
 }
 
 // isCaseNames are the values cardFilterIs answers with a case of its own,
-// ahead of the promo types every value now also reaches.
+// ahead of the promo types every value also reaches.
 var isCaseNames = []string{
 	"foil", "nonfoil", "reserved", "token", "oversize", "oversized", "funny",
 	"wcd", "gold", "fullart", "fa", "promo", "gamechanger", "gc",
