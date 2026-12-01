@@ -4,10 +4,10 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
-
 	"github.com/mtgban/mtgban-website/timeseries"
 )
 
@@ -204,5 +204,34 @@ func TestCardFilterOnHotlist(t *testing.T) {
 		if cardFilterOn(currentPrices(), []string{"newhigh"}, co) == tc.newhigh {
 			t.Errorf("on:newhigh %s: kept %v, want %v", tc.card, !tc.newhigh, tc.newhigh)
 		}
+	}
+}
+
+// TestSetAnalysisReport flags an analysis on the empty datastore, and on a
+// site serving CK's buylist one without a P90.
+func TestSetAnalysisReport(t *testing.T) {
+	setTestVendors(t, buylistOf("CK", 1, time.Now()))
+
+	card := mtgban.InventoryRecord{"a": {{Price: 1}}}
+	loaded := time.Now()
+	for _, tc := range []struct {
+		name          string
+		loadedAt      time.Time
+		infos         map[string]mtgban.InventoryRecord
+		result, probl string
+	}{
+		{"found its P90s", loaded, map[string]mtgban.InventoryRecord{"goodP90": card, "hotlist": card}, "1 P90s, 1 90d highs, 0 new highs", ""},
+		{"no P90s", loaded, map[string]mtgban.InventoryRecord{}, "0 P90s, 0 90d highs, 0 new highs", "found no P90s"},
+		{"before the datastore", time.Time{}, map[string]mtgban.InventoryRecord{}, "0 P90s, 0 90d highs, 0 new highs", "ran before the datastore loaded"},
+	} {
+		result, problem := setAnalysisReport(currentPrices(), tc.loadedAt, tc.infos)
+		if result != tc.result || problem != tc.probl {
+			t.Errorf("%s: got %q, %q, want %q, %q", tc.name, result, problem, tc.result, tc.probl)
+		}
+	}
+
+	setTestVendors(t, buylistOf("SCG", 1, time.Now()))
+	if result, problem := setAnalysisReport(currentPrices(), loaded, nil); result != "" || problem != "" {
+		t.Errorf("no CK buylist, no P90s: got %q, %q, want nothing", result, problem)
 	}
 }
