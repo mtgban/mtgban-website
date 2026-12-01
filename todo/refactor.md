@@ -35,7 +35,7 @@ Nov 1, 54.1k on Nov 30.
 | #1229, #1231, #1232, #1245 | The command palette and settings modal load on first use; search builds offers for the page shown only; arbit keeps each comparison's rows across views |
 | several | `priceAPI` 25% -> 85% covered, `BatchPricesAPI` 0% -> 91%, news.go 5% -> 78%, `userstate` and alert store tests on CI's Postgres |
 | #1682 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process |
-| #1683 | Search's tests in 9 files, from 46, and 9.2k lines, from 10.5k: one file per source file, fix cases folded into table rows; coverage unchanged |
+| #1683, #1685, #1688-#1693, #1695, #1696 | Root tests in 109 files, from 285: one test file per source file, fix cases folded into table rows. Files matching no source file 197 -> 6, files holding one or two tests 100 -> 9; root coverage 81.8% before and after each PR |
 
 ## Open
 
@@ -46,7 +46,6 @@ Nov 1, 54.1k on Nov 30.
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
 | Sealed analysis untested | Test | 2/2/2 | 16 | M | product.go 40%: `runSealedAnalysis`, `getReprintsGlobal`, `buylistMetrics`, `runRawSetValue` 0%. A panic in it costs the sealed pages, not the process (#1682) |
 | `parseSearchOptionsDepth` | Code | 3/2/3 | 15 | M | The function this file called `parseSearchOptionsNG`: 816 lines on Sep 30, 956 now, 22 commits to searchfilter.go in November. Past the point the plan below set for splitting it |
-| Tests written one fix at a time | Test | 3/2/3 | 15 | M per area | 249 test files for 112 source files (285 before #1683), 80.2k test lines for 54.2k; 160 files match no source file, 81 hold one or two tests. November added 71 files and 35k test lines. Most files by area: api 23, upload 20, admin 19, auth 16 |
 | Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `scraperCompare` 419 lines, `priceAPI` 374, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
 | `search.go` and `upload.go` regrowing | Arch | 4/3/4 | 14 | L | ~4k lines each, +700-800 in November; `Upload` 292 -> 363 lines since its split, `Search` 157 -> 287 |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
@@ -104,24 +103,26 @@ split by filter family once it grew unmanageable. At 956 lines it has: one
 PR per family (store, price, card property, set and date), each a
 byte-identical move proven by the parser's tests and a query-corpus diff.
 
-## Plan for the test files
+## Test files
 
-Each fix tends to bring a file of its own that tests the one case it
-fixed, so a function's behaviour is spread over several files and no
-test reads as its whole contract. Consolidate one area per PR. Search is
-done (#1683); api, upload and admin hold the most files next:
+A fix tends to bring a file of its own that tests the one case it fixed,
+spreading a function's behaviour over several files. The root package
+keeps one test file per source file instead, with two kinds of exception:
+`*_render_test.go` beside a page's handler tests for its template, and
+`metrics_drift_test.go` for the checks that scan the repo against the
+metrics registry. New work follows these rules in review:
 
 - One test file per source file. A fix's case becomes a row in the table
   test of the function it fixed, not a new file or a new `Test` func.
-- A template's markup checks (113 `renderPage` calls in 33 files) fold
-  into one test per page that renders its shapes once and checks each.
+- A template's markup checks fold into one test per page that renders
+  its shapes once and checks each.
 - A case another test already covers goes: drop it only if the
   package's coverage profile is unchanged without it.
 - The bug's story leaves the comment; the commit message keeps it. The
   comment says what the case pins.
 
-Coverage and the test count are reported in each PR, before and after,
-not enforced. New work follows the first rule in review.
+A PR that moves or folds tests reports coverage and the test count,
+before and after; neither is enforced.
 
 ## Not worth doing
 
