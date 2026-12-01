@@ -955,58 +955,50 @@ func uploadWithoutStores(t *testing.T, id string, cookies ...*http.Cookie) []str
 	return labels
 }
 
-// Without a store list, a request is priced against the stores the form would
-// have ticked. Those come from the affiliate list, which every deployment
-// shares, so it also names sealed stores and stores this game does not carry.
-func TestUploadWithoutStoresKeepsOnlySinglesSellers(t *testing.T) {
-	card, _ := storesOfBothKinds(t, sessionstore.Retail)
-	affiliatesPtr.Store(&AffiliatesConfig{List: []string{"ZZS", "ZZT", "ZZX"}})
-
-	labels := uploadWithoutStores(t, card)
-	if !slices.Contains(labels, "Session ZZS") {
-		t.Fatalf("the singles store is not priced: the strip shows %q", labels)
-	}
-	if slices.Contains(labels, "Session ZZT") {
-		t.Errorf("a sealed store is a column of a singles list: %q", labels)
-	}
-	if slices.Contains(labels, "") {
-		t.Errorf("a store this game does not carry is a nameless column: %q", labels)
-	}
-}
-
-// The sealed defaults are a cookie once somebody has chosen them, and a store
-// named in it can have gone since.
-func TestUploadWithoutStoresDropsAGoneSealedStore(t *testing.T) {
-	_, product := storesOfBothKinds(t, sessionstore.Retail)
-
-	labels := uploadWithoutStores(t, product, &http.Cookie{Name: "enabledSealedSellers", Value: "ZZT|ZZGone"})
-	if !slices.Contains(labels, "Session ZZT") {
-		t.Fatalf("the sealed store is not priced: the strip shows %q", labels)
-	}
-	if slices.Contains(labels, "") {
-		t.Errorf("a store that has gone is a nameless column: %q", labels)
-	}
-}
-
-// Buylist mode falls back to the vendors' cookies, and a store they name can
-// have gone just the same. Without a cookie the defaults are already the
-// vendors served, so only a stale one tells the filtered fallback apart.
-func TestUploadWithoutStoresDropsAGoneVendor(t *testing.T) {
-	card, product := storesOfBothKinds(t, sessionstore.Buylist)
+// Without a store list, a request is priced against the stores the form
+// would have ticked. Those come from the affiliate list, which every
+// deployment shares, so it also names sealed stores and stores this game
+// does not carry: a singles list prices the singles sellers alone. Once
+// chosen, the defaults are a cookie (the vendors' in buylist mode), and a
+// store named in it can have gone since. A gone or uncarried store is
+// never a nameless column.
+func TestUploadWithoutStores(t *testing.T) {
+	gone := func(name, store string) *http.Cookie { return &http.Cookie{Name: name, Value: store + "|ZZGone"} }
 	buylist := &http.Cookie{Name: "uploadMode", Value: "true"}
-
-	for _, tc := range []struct{ id, cookie, store string }{
-		{card, "enabledVendors", "ZZS"},
-		{product, "enabledSealedVendors", "ZZT"},
+	for _, tc := range []struct {
+		name       string
+		kind       string
+		product    bool
+		affiliates []string
+		cookies    []*http.Cookie
+		// want is priced, absent is not.
+		want, absent string
+	}{
+		{"singles sellers", sessionstore.Retail, false, []string{"ZZS", "ZZT", "ZZX"}, nil, "ZZS", "ZZT"},
+		{"gone sealed seller", sessionstore.Retail, true, nil, []*http.Cookie{gone("enabledSealedSellers", "ZZT")}, "ZZT", ""},
+		{"gone vendor", sessionstore.Buylist, false, nil, []*http.Cookie{buylist, gone("enabledVendors", "ZZS")}, "ZZS", ""},
+		{"gone sealed vendor", sessionstore.Buylist, true, nil, []*http.Cookie{buylist, gone("enabledSealedVendors", "ZZT")}, "ZZT", ""},
 	} {
-		stale := &http.Cookie{Name: tc.cookie, Value: tc.store + "|ZZGone"}
-		labels := uploadWithoutStores(t, tc.id, buylist, stale)
-		if !slices.Contains(labels, "Session "+tc.store) {
-			t.Fatalf("%s: the store is not priced: the strip shows %q", tc.cookie, labels)
-		}
-		if slices.Contains(labels, "") {
-			t.Errorf("%s: a store that has gone is a nameless column: %q", tc.cookie, labels)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			card, product := storesOfBothKinds(t, tc.kind)
+			id := card
+			if tc.product {
+				id = product
+			}
+			if tc.affiliates != nil {
+				affiliatesPtr.Store(&AffiliatesConfig{List: tc.affiliates})
+			}
+			labels := uploadWithoutStores(t, id, tc.cookies...)
+			if !slices.Contains(labels, "Session "+tc.want) {
+				t.Fatalf("%s is not priced: the strip shows %q", tc.want, labels)
+			}
+			if tc.absent != "" && slices.Contains(labels, "Session "+tc.absent) {
+				t.Errorf("%s is priced: %q", tc.absent, labels)
+			}
+			if slices.Contains(labels, "") {
+				t.Errorf("a store is a nameless column: %q", labels)
+			}
+		})
 	}
 }
 
@@ -1820,39 +1812,6 @@ func TestUploadMarginDefault(t *testing.T) {
 	}
 }
 
-// The custom buylist pays in credit what it pays in cash, so a credit
-// tiebreak ranks it at its price, above a store paying no credit and, on
-// offers priced in credit, above a store whose credit is worth less.
-func TestUploadTiebreakCustomCredit(t *testing.T) {
-	prices := uploadPrices{credits: map[string]float64{"ABC": 0, customStore: 0, "CK": 1.3}}
-	for _, tc := range []struct {
-		rule, unit string
-		want       []string
-	}{
-		{uploadtie.Credit, "", []string{"CK", customStore, "ABC"}},
-		{uploadtie.MarketCredit, uploadtie.Credit, []string{customStore, "CK", "ABC"}},
-	} {
-		st := uploadSettings{tiebreak: tc.rule, priceSource: tc.unit}
-		got := []string{"ABC", "CK", customStore}
-		slices.SortFunc(got, uploadTiebreak(true, st, prices, nil).Compare)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s on %q offers: got %q, want %q", tc.rule, tc.unit, got, tc.want)
-		}
-	}
-}
-
-// A custom order naming the custom buylist ranks its sealed side in the
-// same place, as the settings offer the two as one.
-func TestUploadTiebreakCustomOrder(t *testing.T) {
-	st := uploadSettings{tiebreak: uploadtie.Custom, tieOrder: []string{"CK", customStore, "SCG"}}
-	got := []string{"SCG", customSealedStore, "ABC", "CK"}
-	slices.SortFunc(got, uploadTiebreak(true, st, uploadPrices{}, nil).Compare)
-	want := []string{"CK", customSealedStore, "SCG", "ABC"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 // A row two stores tie on goes to the one the tiebreak picks: ZZW pays more
 // for four cards, both pay 9 for the fifth, and only ZZW pays credit.
 func TestOptimizerTiebreak(t *testing.T) {
@@ -1901,6 +1860,32 @@ func TestOptimizerTiebreak(t *testing.T) {
 		}
 		if got := strings.Contains(page, `id="opt-ZZV"`); got != tc.zzv {
 			t.Errorf("%q %q: ZZV listed %v, want %v", tc.tiebreak, tc.order, got, tc.zzv)
+		}
+	}
+}
+
+// The custom buylist pays in credit what it pays in cash, so a credit
+// tiebreak ranks it at its price, above a store paying no credit and, on
+// offers priced in credit, above a store whose credit is worth less. A
+// custom order naming it ranks its sealed side in the same place, as the
+// settings offer the two as one.
+func TestUploadTiebreakCustomStore(t *testing.T) {
+	credits := uploadPrices{credits: map[string]float64{"ABC": 0, customStore: 0, "CK": 1.3}}
+	for _, tc := range []struct {
+		name   string
+		st     uploadSettings
+		prices uploadPrices
+		stores []string
+		want   []string
+	}{
+		{"credit", uploadSettings{tiebreak: uploadtie.Credit}, credits, []string{"ABC", "CK", customStore}, []string{"CK", customStore, "ABC"}},
+		{"market credit on credit offers", uploadSettings{tiebreak: uploadtie.MarketCredit, priceSource: uploadtie.Credit}, credits, []string{"ABC", "CK", customStore}, []string{customStore, "CK", "ABC"}},
+		{"custom order", uploadSettings{tiebreak: uploadtie.Custom, tieOrder: []string{"CK", customStore, "SCG"}}, uploadPrices{}, []string{"SCG", customSealedStore, "ABC", "CK"}, []string{"CK", customSealedStore, "SCG", "ABC"}},
+	} {
+		got := slices.Clone(tc.stores)
+		slices.SortFunc(got, uploadTiebreak(true, tc.st, tc.prices, nil).Compare)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
