@@ -2446,101 +2446,64 @@ func TestLoadCsvReadsWhatTheHeaderNames(t *testing.T) {
 	}
 }
 
-// A file is not always separated by what the caller was told. When the header
-// comes back as one field, the parser tries the next separator instead of
-// reading the whole line as a card name.
-func TestLoadCsvFindsTheRealSeparator(t *testing.T) {
+// How loadCsv splits a file into rows. A file is not always separated by
+// what the caller was told: when the header comes back as one field, the
+// next separator is tried. A first line "sep=X" names the separator for
+// the rest and is no header; "sep=" alone names none. A list with no
+// header is a decklist whose first line is a card. A row holding none of
+// something is not a row, and the row limit stops the read. A file with
+// nothing to read is refused.
+func TestLoadCsvSplitsTheRows(t *testing.T) {
 	quietUploadLog(t)
 
-	for _, tt := range []struct {
+	var long strings.Builder
+	long.WriteString("Name,Edition,Quantity\n")
+	for range 50 {
+		long.WriteString("Lightning Bolt,Beta,1\n")
+	}
+	for _, tc := range []struct {
 		name  string
-		sep   string
+		body  string
 		comma rune
+		max   int
+		// says, where set, is in the error the file is refused with.
+		says string
+		// qtys is each row's quantity.
+		qtys []int
 	}{
-		{"tabs offered as commas", "\t", ','},
-		{"semicolons offered as tabs", ";", '\t'},
+		{"commas", joinRows(","), ',', uploadRowLimit, "", []int{4, 2}},
+		{"tabs offered as commas", joinRows("\t"), ',', uploadRowLimit, "", []int{4, 2}},
+		{"semicolons offered as tabs", joinRows(";"), '\t', uploadRowLimit, "", []int{4, 2}},
+		{"declared separator", "sep=;\n" + joinRows(";"), ',', uploadRowLimit, "", []int{4, 2}},
+		{"bare sep= line", "sep=\n" + joinRows(","), ',', uploadRowLimit, "", []int{4, 2}},
+		{"headerless list", "4 Lightning Bolt\n2 Counterspell\n1 Black Lotus\n", ',', uploadRowLimit, "", []int{4, 2, 1}},
+		{"no stock", "Name,Edition,Quantity\nLightning Bolt,Beta,4\nCounterspell,Ice Age,0\nBlack Lotus,Alpha,1\n", ',', uploadRowLimit, "", []int{4, 1}},
+		{"row limit", long.String(), ',', 10, "", slices.Repeat([]int{1}, 10)},
+		{"empty", "", ',', uploadRowLimit, "empty", nil},
+		{"only a separator", "sep=;\n", ',', uploadRowLimit, "header", nil},
+		{"only sep=", "sep=\n", ',', uploadRowLimit, "header", nil},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(joinRows(tt.sep)), tt.comma, uploadRowLimit)
-			if err != nil {
-				t.Fatalf("loadCsv: %v", err)
+		entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(tc.body), tc.comma, tc.max)
+		if tc.says != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.says) {
+				t.Errorf("%s: error %v, want one saying %q", tc.name, err, tc.says)
 			}
-			if len(entries) != 2 {
-				t.Fatalf("read %d rows, want 2", len(entries))
-			}
-			if !entries[0].HasQuantity || entries[0].Quantity != 4 {
-				t.Errorf("quantity = %d, want 4 - the columns were not split", entries[0].Quantity)
-			}
-		})
-	}
-}
-
-// Some exporters write the separator into the file's first line. It names the
-// separator for everything after it, and is not itself a header.
-func TestLoadCsvTakesTheSeparatorTheFileDeclares(t *testing.T) {
-	quietUploadLog(t)
-
-	body := "sep=;\n" + joinRows(";")
-	entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(body), ',', uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadCsv: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2", len(entries))
-	}
-	if entries[0].OriginalPrice != 12.50 {
-		t.Errorf("price = %v, want 12.50 - the declared separator was ignored", entries[0].OriginalPrice)
-	}
-}
-
-// A list with no header at all is a decklist, and its first line is a card
-// rather than column names - so the parser has to go back and read it again.
-func TestLoadCsvKeepsTheFirstCardOfAHeaderlessList(t *testing.T) {
-	quietUploadLog(t)
-
-	body := "4 Lightning Bolt\n2 Counterspell\n1 Black Lotus\n"
-	entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(body), ',', uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadCsv: %v", err)
-	}
-	if len(entries) != 3 {
-		t.Fatalf("read %d rows, want 3 - the first card was eaten as a header", len(entries))
-	}
-	for i, want := range []int{4, 2, 1} {
-		if !entries[i].HasQuantity || entries[i].Quantity != want {
-			t.Errorf("row %d quantity = %d (has=%v), want %d", i, entries[i].Quantity, entries[i].HasQuantity, want)
+			continue
 		}
-	}
-}
-
-func TestLoadCsvRefusesAnEmptyFile(t *testing.T) {
-	quietUploadLog(t)
-
-	_, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(""), ',', uploadRowLimit)
-	if err == nil {
-		t.Fatal("an empty file was accepted")
-	}
-	if !strings.Contains(err.Error(), "empty") {
-		t.Errorf("error = %q, want it to say the file was empty", err)
-	}
-}
-
-// The row limit is what keeps one upload from taking the site down with it.
-func TestLoadCsvStopsAtTheRowLimit(t *testing.T) {
-	quietUploadLog(t)
-
-	var b strings.Builder
-	b.WriteString("Name,Edition,Quantity\n")
-	for i := 0; i < 50; i++ {
-		b.WriteString("Lightning Bolt,Beta,1\n")
-	}
-
-	entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(b.String()), ',', 10)
-	if err != nil {
-		t.Fatalf("loadCsv: %v", err)
-	}
-	if len(entries) > 10 {
-		t.Errorf("read %d rows against a limit of 10", len(entries))
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		var qtys []int
+		for _, entry := range entries {
+			if !entry.HasQuantity {
+				t.Errorf("%s: a row has no quantity", tc.name)
+			}
+			qtys = append(qtys, entry.Quantity)
+		}
+		if !slices.Equal(qtys, tc.qtys) {
+			t.Errorf("%s: quantities %v, want %v", tc.name, qtys, tc.qtys)
+		}
 	}
 }
 
@@ -2595,30 +2558,6 @@ func TestLoadCsvReadsADecklistWithCommasInTheNames(t *testing.T) {
 	}
 }
 
-// A row holding none of something is not a row. Skipping it here is what keeps
-// a full collection export from arriving as thousands of empty holdings.
-func TestLoadCsvSkipsRowsWithNoStock(t *testing.T) {
-	quietUploadLog(t)
-
-	body := "Name,Edition,Quantity\n" +
-		"Lightning Bolt,Beta,4\n" +
-		"Counterspell,Ice Age,0\n" +
-		"Black Lotus,Alpha,1\n"
-
-	entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader(body), ',', uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadCsv: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2 - the zero-quantity row was kept", len(entries))
-	}
-	for _, entry := range entries {
-		if entry.Quantity == 0 {
-			t.Error("a row with no stock reached the results")
-		}
-	}
-}
-
 // A card nobody can match still has to say which line it came from, because
 // that is the only way the reader finds it in a file of thousands.
 func TestLoadCsvNamesTheLineACardFailedOn(t *testing.T) {
@@ -2641,36 +2580,6 @@ func TestLoadCsvNamesTheLineACardFailedOn(t *testing.T) {
 	}
 	if !strings.Contains(bad.MismatchError.Error(), "record on line 3") {
 		t.Errorf("mismatch says %q, want it to name line 3", bad.MismatchError)
-	}
-}
-
-// A file that declares its separator and then stops has no header to read.
-func TestLoadCsvRefusesAFileThatIsOnlyASeparator(t *testing.T) {
-	quietUploadLog(t)
-
-	if _, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader("sep=;\n"), ',', uploadRowLimit); err == nil {
-		t.Fatal("a file with nothing after its separator line was accepted")
-	}
-}
-
-// "sep=" naming no separator at all is refused the same way when nothing
-// follows it, and leaves the separator as it was when a header does.
-func TestLoadCsvTakesABareSeparatorLineAsNone(t *testing.T) {
-	quietUploadLog(t)
-
-	if _, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader("sep=\n"), ',', uploadRowLimit); err == nil {
-		t.Error("a file that is only \"sep=\" was accepted")
-	}
-
-	entries, err := loadCsv(newUploadParser(backend(), currentPrices()), strings.NewReader("sep=\n"+joinRows(",")), ',', uploadRowLimit)
-	if err != nil {
-		t.Fatalf("loadCsv: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("read %d rows, want 2", len(entries))
-	}
-	if entries[0].OriginalPrice != 12.50 {
-		t.Errorf("price = %v, want 12.50 - the columns were not split", entries[0].OriginalPrice)
 	}
 }
 
