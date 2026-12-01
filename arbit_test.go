@@ -565,9 +565,9 @@ func reversePageVars() PageVars {
 
 // TestReverseSussyBadge pins the warning to the column reverse actually shows.
 // The buy price is the one TCG Direct (net) derives from a Direct listing, and
-// it is the only price on a reverse row that a bad listing can inflate, but
-// the badge used to render only beside a reference price that no reverse page
-// ever fills in.
+// it is the only price on a reverse row that a bad listing can inflate, so
+// the badge sits beside it, not beside the reference price, which no reverse
+// page fills in.
 func TestReverseSussyBadge(t *testing.T) {
 	page := renderArbit(t, reversePageVars())
 
