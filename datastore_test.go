@@ -281,8 +281,7 @@ func BenchmarkGetUUID(b *testing.B) {
 
 // The same lookup where the result outlives the call. This is the shape
 // anything collecting cards has - page data, a filter fed through an
-// interface - and the one that used to allocate a copy per card, so it
-// separates the copy cost from the escape cost.
+// interface - so it separates the copy cost from the escape cost.
 func BenchmarkGetUUIDEscaping(b *testing.B) {
 	uuids := benchCards(b, 10000)
 	const pageSize = 60

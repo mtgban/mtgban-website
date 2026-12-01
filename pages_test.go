@@ -419,8 +419,8 @@ func TestEveryPickedTierHasItsColour(t *testing.T) {
 			"legacy":  "52, 152, 219",
 			"modern":  "231, 76, 60",
 			"pioneer": "26, 188, 156",
-			// Not tiers the issue picked: nobody subscribes to them, and they
-			// share gold from the same family the other four come from.
+			// Staff tiers: nobody subscribes to them, and they share gold
+			// from the same family the other four come from.
 			"admin":     "241, 196, 15",
 			"root":      "241, 196, 15",
 			"mods":      "241, 196, 15",
@@ -504,8 +504,8 @@ func TestNewspaperHiddenWhenNothingCached(t *testing.T) {
 	}
 }
 
-// The nav loop used to consult ShouldHide only for subpages, so a hidden
-// section still rendered its own button.
+// The nav consults ShouldHide for a section as for its subpages, so a hidden
+// section renders no button of its own.
 func TestNavHonoursShouldHideOnASection(t *testing.T) {
 	withSigMode(t, true, false)
 

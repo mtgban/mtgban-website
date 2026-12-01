@@ -752,9 +752,8 @@ func TestFinishesCacheCapitalisesFoil(t *testing.T) {
 
 // altFoilTags is curated, because nothing in the data marks which promo types
 // are foilings - but where a game spells one out as a foil, the list can be
-// held to it. chocobotrackfoil was missing this way: 25 printings the game
-// calls "Chocobo Track Foil", which f: could not reach and the finish list did
-// not name.
+// held to it: a promo type the game names as a foil (Chocobo Track Foil, say)
+// is in the list, or f: cannot reach it and the finish list does not name it.
 //
 // It catches only the ones a game says "foil" about. A treatment named for
 // what it looks like - Double Rainbow, Silver Scroll, Step-and-Compleat - is
@@ -1200,15 +1199,9 @@ func TestRarityBadgesKeyByName(t *testing.T) {
 }
 
 // The set-symbol directory is named for the game, and that name is written by
-// whoever edits the config. Only a game the matcher registers may name one.
-//
-// What the old code did with a climbing name is worth stating exactly, because
-// it is narrower than the shape of the bug suggests: it read every .svg in
-// whatever directory the name reached - img/logo holds two - but only files
-// parsing as a badge were ever filed, and a logo is not one. So this closes an
-// arbitrary .svg read rather than a demonstrated leak, and the one case below
-// whose behaviour visibly changes is the empty name, which used to file
-// img/setsymbol/default.svg a second time under "default".
+// whoever edits the config. Only a game the matcher registers may name one:
+// any other name, one climbing out of img/setsymbol or the empty one, files no
+// badge beyond the fixed fallback.
 func TestSetSymbolsOnlyReadUnderTheirOwnDirectory(t *testing.T) {
 	for _, game := range []matcher.Game{"../logo", "..", "../..", "/etc", "nosuchgame", ""} {
 		t.Run(string(game), func(t *testing.T) {
