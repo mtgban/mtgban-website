@@ -162,7 +162,7 @@ func TestEnforceAPISigningRefusesWithAStatus(t *testing.T) {
 }
 
 // A path that only begins an open sub-page's link is not that sub-page:
-// "/open-" used to pass as "/open-sub", and so skip the signature.
+// "/open-" is not "/open-sub", and needs the signature.
 func TestAnyTierMatchesWholePaths(t *testing.T) {
 	const marker = "ANY-BODY"
 	handler := anyTierNav(t, marker)
@@ -1605,8 +1605,8 @@ func emailFromCookie(t *testing.T, sig string) string {
 	return signedUserEmail(req)
 }
 
-// signedUserEmail is the other caller, and carried its own copy of the
-// check until now. It answers only for a signature that passes.
+// signedUserEmail is the check's other caller. It answers only for a
+// signature that passes.
 func TestSignedUserEmailNeedsAValidSignature(t *testing.T) {
 	signingEnabled(t, false)
 
