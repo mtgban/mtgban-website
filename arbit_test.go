@@ -1,0 +1,910 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"io"
+	"log"
+	"maps"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
+	"github.com/mtgban/mtgban-website/internal/tmplparse"
+)
+
+// TestCustomBuylistEntries pins what the custom buylist pays on arbit: the
+// reference's best price of each grade at the rate, NM first, gated on the
+// best price.
+func TestCustomBuylistEntries(t *testing.T) {
+	rule := customBuylistRule{rate: 0.5, minPrice: 5}
+	inv := func(grade mtgban.Condition, price float64) mtgban.InventoryEntry {
+		return mtgban.InventoryEntry{Conditions: grade, Price: price}
+	}
+	bl := func(grade mtgban.Condition, price float64) mtgban.BuylistEntry {
+		return mtgban.BuylistEntry{Conditions: grade, BuyPrice: price}
+	}
+
+	tests := []struct {
+		name      string
+		inventory []mtgban.InventoryEntry
+		isIndex   bool
+		want      []mtgban.BuylistEntry
+	}{
+		{
+			name:      "best of each grade at the rate",
+			inventory: []mtgban.InventoryEntry{inv("NM", 10), inv("NM", 12), inv("SP", 8), inv("MP", 6)},
+			want:      []mtgban.BuylistEntry{bl("NM", 5), bl("SP", 4), bl("MP", 3)},
+		},
+		{
+			name:      "unpriced listings are skipped",
+			inventory: []mtgban.InventoryEntry{inv("NM", 0), inv("NM", math.NaN()), inv("NM", 10)},
+			want:      []mtgban.BuylistEntry{bl("NM", 5)},
+		},
+		{
+			name:      "below the minimum price",
+			inventory: []mtgban.InventoryEntry{inv("NM", 4.99), inv("SP", 4)},
+		},
+		{
+			name:      "no NM copy listed",
+			inventory: []mtgban.InventoryEntry{inv("SP", 10)},
+		},
+		{
+			name:      "an index buys at NM only, whatever grade it files under",
+			inventory: []mtgban.InventoryEntry{inv("INDEX", 10), inv("SP", 8)},
+			isIndex:   true,
+			want:      []mtgban.BuylistEntry{bl("NM", 5)},
+		},
+		{
+			name: "nothing listed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := customBuylistEntries(tt.inventory, rule, tt.isIndex)
+			same := func(a, b mtgban.BuylistEntry) bool {
+				return a.Conditions == b.Conditions && a.BuyPrice == b.BuyPrice
+			}
+			if !slices.EqualFunc(got, tt.want, same) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestNewCustomBuylistVendor pins what the vendor is priced off: the sealed
+// reference for a sealed source, the skipped sets for singles only, the index
+// rule for an index reference, and no vendor without a rule of the source's
+// kind whose reference is loaded.
+func TestNewCustomBuylistVendor(t *testing.T) {
+	cardID := firstPlainCard(t)
+	var skippedID, sealedID string
+	for _, id := range backend().GetUUIDs() {
+		co, err := backend().GetUUID(id)
+		if err == nil && !co.Sealed && slices.Contains(customBuylistSkipSets, co.SetCode) {
+			skippedID = id
+			break
+		}
+	}
+	for _, id := range backend().GetSealedUUIDs() {
+		co, err := backend().GetUUID(id)
+		if err == nil && slices.Contains(customBuylistSkipSets, co.SetCode) {
+			sealedID = id
+			break
+		}
+	}
+	if skippedID == "" || sealedID == "" {
+		t.Fatal("no card or sealed product of a skipped set in the datastore")
+	}
+
+	graded := func(ids ...string) mtgban.InventoryRecord {
+		inv := mtgban.InventoryRecord{}
+		for _, id := range ids {
+			inv.Add(id, &mtgban.InventoryEntry{Conditions: "NM", Price: 10, Quantity: 1})
+			inv.Add(id, &mtgban.InventoryEntry{Conditions: "SP", Price: 8, Quantity: 1})
+		}
+		return inv
+	}
+	singles := mtgban.NewSellerFromInventory(graded(cardID, skippedID), mtgban.ScraperInfo{Shorthand: "SRC"})
+	sealed := mtgban.NewSellerFromInventory(graded(sealedID), mtgban.ScraperInfo{Shorthand: "SRCSealed", SealedMode: true})
+	withPrices(t, []mtgban.Seller{
+		singles, sealed,
+		mtgban.NewSellerFromInventory(graded(cardID, skippedID), mtgban.ScraperInfo{Shorthand: "REF"}),
+		mtgban.NewSellerFromInventory(graded(cardID, skippedID), mtgban.ScraperInfo{Shorthand: "TCGLow", MetadataOnly: true}),
+		mtgban.NewSellerFromInventory(graded(sealedID), mtgban.ScraperInfo{Shorthand: "REFSealed", SealedMode: true}),
+	}, []mtgban.Vendor{})
+
+	tests := []struct {
+		name      string
+		rule      customBuylistRule
+		source    mtgban.Seller
+		shorthand string
+		want      map[string]int // grades bought per id
+	}{
+		{
+			name:      "singles off the retail reference, skipped sets dropped",
+			rule:      customBuylistRule{rate: 0.5, seller: "REF"},
+			source:    singles,
+			shorthand: customStore,
+			want:      map[string]int{cardID: 2},
+		},
+		{
+			name:      "an index reference buys at NM only",
+			rule:      customBuylistRule{rate: 0.5, seller: "TCGLow"},
+			source:    singles,
+			shorthand: customStore,
+			want:      map[string]int{cardID: 1},
+		},
+		{
+			name:      "sealed off the sealed reference, skipped sets kept",
+			rule:      customBuylistRule{rate: 0.5, seller: "REFSealed", sealed: true},
+			source:    sealed,
+			shorthand: customSealedStore,
+			want:      map[string]int{sealedID: 2},
+		},
+		{
+			name:   "no reference loaded",
+			rule:   customBuylistRule{rate: 0.5, seller: "GONE", sealed: true},
+			source: sealed,
+		},
+		{
+			name:   "a singles rule for a sealed source",
+			rule:   customBuylistRule{rate: 0.5, seller: "REFSealed"},
+			source: sealed,
+		},
+		{
+			name:   "a sealed rule for a singles source",
+			rule:   customBuylistRule{rate: 0.5, seller: "REF", sealed: true},
+			source: singles,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vendor := newCustomBuylistVendor(backend(), currentPrices(), []customBuylistRule{tt.rule}, tt.source)
+			if tt.want == nil {
+				if vendor != nil {
+					t.Fatalf("got a vendor without a reference: %v", vendor.Info())
+				}
+				return
+			}
+			if vendor == nil {
+				t.Fatal("got no vendor")
+			}
+			info := vendor.Info()
+			if info.Shorthand != tt.shorthand || info.SealedMode != tt.source.Info().SealedMode {
+				t.Errorf("got %s sealed=%v, want %s sealed=%v", info.Shorthand, info.SealedMode, tt.shorthand, tt.source.Info().SealedMode)
+			}
+			got := map[string]int{}
+			for id, entries := range vendor.Buylist() {
+				got[id] = len(entries)
+			}
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The custom buylist's section on Arbit says its rule, and no other's does.
+func TestArbitSpellsTheCustomBuylistRule(t *testing.T) {
+	cards := closeVendors(t)
+	if LogPages["Arbitrage"] == nil {
+		LogPages["Arbitrage"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Arbitrage") })
+	}
+	stock := mtgban.InventoryRecord{}
+	ref := mtgban.InventoryRecord{}
+	for _, card := range cards {
+		stock[card] = []mtgban.InventoryEntry{{Conditions: "NM", Price: 1, Quantity: 2, URL: "u"}}
+		ref[card] = []mtgban.InventoryEntry{{Conditions: "NM", Price: 100}}
+	}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(stock, sessionInfo("ZZS")),
+		mtgban.NewSellerFromInventory(ref, sessionInfo("ZZA")),
+	}, currentPrices().vendors)
+
+	req := httptest.NewRequest(http.MethodGet, "/arbit?source=ZZS", nil)
+	for name, value := range map[string]string{
+		"UploadCustomOpts": "enabled", "UploadCustomRate": "0.5",
+		"UploadCustomBuyer": "ZZA", "UploadCustomMinPrice": "2",
+	} {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+	rec := httptest.NewRecorder()
+	testSite.Arbit(rec, req)
+	page := rec.Body.String()
+
+	const want = `<a class="arb-section-name" href="#top" title="50% of ZZA if ≥ $2.00" data-track="ui.arbit.row" data-track-value="section_nav">Custom Buylist</a>`
+	if !strings.Contains(page, want) {
+		t.Errorf("no rule on the custom buylist's section in the %d byte page", len(page))
+	}
+	if !strings.Contains(page, `<a class="arb-section-name" href="#top" data-track="ui.arbit.row" data-track-value="section_nav">Session ZZV</a>`) {
+		t.Error("another store's section has lost its plain name")
+	}
+}
+
+// The arbitrage pages list sellers of slabs in a section of their own, after
+// the sealed one, and their tables after the raw stores' tables, whatever
+// the raw stores are called.
+func TestArbitListsGradedStoresApart(t *testing.T) {
+	withSigMode(t, true, false)
+	store := func(name, shorthand string, price float64, info mtgban.ScraperInfo) mtgban.Seller {
+		inv := mtgban.InventoryRecord{}
+		if price > 0 {
+			inv["FIXTUREA-1"] = []mtgban.InventoryEntry{{Conditions: "NM", Price: price, Quantity: 1}}
+		}
+		info.Name, info.Shorthand = name, shorthand
+		return mtgban.NewSellerFromInventory(inv, info)
+	}
+	// The slab seller loads first, so only the page puts it last
+	s := fixtureSite(t, fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}}), []mtgban.Seller{
+		store("Slab Shop", "ZZSLAB", 900, mtgban.ScraperInfo{GradedMode: true}),
+		store("Raw Shop", "ZZRAW", 100, mtgban.ScraperInfo{}),
+		store("Other Raw", "ZZOTHER", 300, mtgban.ScraperInfo{}),
+		store("Graded Goods", "ZZGOODS", 0, mtgban.ScraperInfo{}),
+		store("Box Shop", "ZZBOX", 0, mtgban.ScraperInfo{SealedMode: true}),
+	}, nil)
+	allow := []string{"ZZSLAB", "ZZRAW", "ZZOTHER", "ZZGOODS", "ZZBOX"}
+	render := func(path string, pageVars PageVars) string {
+		rec := httptest.NewRecorder()
+		pageVars.UserNav = &NavElem{Short: "beta"}
+		s.scraperCompare(rec, httptest.NewRequest(http.MethodGet, path, nil), s.prices(), pageVars, allow, nil, scraperCompareOpts{AllResults: true, AnySpread: true})
+		return rec.Body.String()
+	}
+	inOrder := func(page, where string, parts ...string) {
+		t.Helper()
+		at := 0
+		for _, part := range parts {
+			i := strings.Index(page[at:], part)
+			if i < 0 {
+				t.Errorf("%s: no %s after %s", where, part, page[:at][max(0, at-40):])
+				return
+			}
+			at += i + len(part)
+		}
+	}
+	sep := "<option disabled>──────────</option>"
+
+	landing := render("/arbit", PageVars{})
+	inOrder(landing, "landing", "Select Store", "Graded Goods", "Other Raw", "Raw Shop", "Sealed Products", "Box Shop Sealed", "Graded Cards", "Slab Shop (Graded)")
+	if strings.Count(landing, "Slab Shop (Graded)") != 1 {
+		t.Error("landing: the slab seller is listed with the raw stores too")
+	}
+
+	page := render("/global?source=ZZRAW&legit=0", PageVars{ArbitVars: ArbitVars{GlobalMode: true}})
+	inOrder(page, "store picker", `data-pick="store"`, ">Graded Goods</option>", ">Other Raw</option>", ">Raw Shop</option>", sep, ">Box Shop Sealed</option>", sep, ">Slab Shop (Graded)</option>", "</select>")
+	inOrder(page, "jump menu", `data-pick="jump"`, ">Other Raw (1)</option>", sep, ">Slab Shop (Graded) (1)</option>", "</select>")
+	inOrder(page, "tables", `id="Other Raw"`, `id="Slab Shop (Graded)"`)
+
+	// With no raw table before them, the slab tables need no separator
+	page = render("/global?source=ZZOTHER&legit=0", PageVars{ArbitVars: ArbitVars{GlobalMode: true}})
+	jump, _, _ := strings.Cut(page[strings.Index(page, `data-pick="jump"`):], "</select>")
+	if !strings.Contains(jump, ">Slab Shop (Graded) (1)</option>") || strings.Contains(jump, ">Raw Shop") || strings.Contains(jump, sep) {
+		t.Errorf("jump menu of slab tables alone: %s", jump)
+	}
+}
+
+// Global names a store beside each of its two prices, so each price is the
+// link to buy there; Arbitrage keeps its Buy and Sell buttons.
+func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
+	row := mtgban.ArbitEntry{
+		CardID:         "card-a",
+		Quantity:       1,
+		InventoryEntry: mtgban.InventoryEntry{Price: 54.99, URL: "https://store.example/a", Quantity: 1},
+		ReferenceEntry: mtgban.InventoryEntry{Price: 320.10, URL: "https://index.example/a"},
+	}
+	global := renderArbit(t, PageVars{
+		ScraperShort: "CK",
+		StoreNames:   map[string]string{"CK": "Card Kingdom"},
+		ArbitVars:    ArbitVars{GlobalMode: true},
+		UserNav:      &NavElem{Short: "beta"},
+		Arb:          []Arbitrage{{Name: "MKM Trend", Key: "MKMTrend", Arbit: []mtgban.ArbitEntry{row}}},
+	})
+	for _, want := range []string{
+		`<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`,
+		`<a class="arb-price-link buy ref" href="https://index.example/a" target="_blank" rel="nofollow" title="Buy at MKM Trend">`,
+	} {
+		if !strings.Contains(global, want) {
+			t.Errorf("global: no %s", want)
+		}
+	}
+	if strings.Contains(global, `class="arb-qlink`) || strings.Contains(global, ">Links</th>") {
+		t.Error("global: the Buy buttons and their column are still there")
+	}
+
+	// A sealed source swaps the two names: the row's own price is the
+	// section's store, and a sealed product's reference price stays unlinked.
+	sealed := renderArbit(t, PageVars{
+		ScraperShort: "CKSealed",
+		StoreNames:   map[string]string{"CKSealed": "Card Kingdom"},
+		Metadata:     cardMetadata{"card-a": {UUID: "card-a", Sealed: true}},
+		ArbitVars:    ArbitVars{GlobalMode: true, SealedSource: true},
+		UserNav:      &NavElem{Short: "beta"},
+		Arb:          []Arbitrage{{Name: "ABU Games", Key: "ABUSealed", Arbit: []mtgban.ArbitEntry{row}}},
+	})
+	if want := `<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at ABU Games">$ 54.99</a>`; !strings.Contains(sealed, want) {
+		t.Errorf("global sealed: no %s", want)
+	}
+	if strings.Contains(sealed, "arb-price-link buy ref") {
+		t.Error("global sealed: the reference price became a link")
+	}
+
+	row.BuylistEntry = mtgban.BuylistEntry{BuyPrice: 60, URL: "https://buylist.example/a"}
+	row.ReferenceEntry = mtgban.InventoryEntry{}
+	arbit := renderArbit(t, PageVars{
+		ScraperShort: "CK",
+		StoreNames:   map[string]string{"CK": "Card Kingdom"},
+		UserNav:      &NavElem{Short: "beta"},
+		Arb:          []Arbitrage{{Name: "Store", Key: "SCG", Arbit: []mtgban.ArbitEntry{row}}},
+	})
+	for _, want := range []string{`class="arb-qlink buy" href="https://store.example/a"`, `class="arb-qlink sell" href="https://buylist.example/a"`, ">Links</th>"} {
+		if !strings.Contains(arbit, want) {
+			t.Errorf("arbitrage: no %s", want)
+		}
+	}
+	if strings.Contains(arbit, "arb-price-link") {
+		t.Error("arbitrage: a price became a link")
+	}
+}
+
+// The median sale is a section of Arbit's for a reader with SearchSales, and
+// of no other page's or reader's.
+func TestArbitMedianSales(t *testing.T) {
+	skipWithoutDatastore(t)
+	readyToRender(t)
+	signingEnabled(t, true)
+	for _, page := range []string{"Arbitrage", "Global"} {
+		if LogPages[page] == nil {
+			LogPages[page] = log.New(io.Discard, "", 0)
+			t.Cleanup(func() { delete(LogPages, page) })
+		}
+	}
+	stores := &Config().Stores
+	allow, probe := stores.GlobalAllowList, stores.GlobalProbeList
+	t.Cleanup(func() { stores.GlobalAllowList, stores.GlobalProbeList = allow, probe })
+	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP"}, []string{"DEARSHOP"}
+
+	boxes := backend().GetSealedUUIDsInSet("MH2")
+	if len(boxes) == 0 {
+		t.Fatal("no sealed product to list")
+	}
+	box := boxes[0]
+	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	at := uint32(time.Now().Add(-time.Hour).Unix())
+	recent := &salesvelocity.Recent{}
+	recent.Grades[1] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: 4000, Qty: 1}}, 5)
+	unopened := &salesvelocity.Recent{}
+	unopened.Grades[5] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: 20000, Qty: 1}}, 5)
+	saved := recentSalesStore.Snapshot()
+	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recent, box: unopened}})
+	t.Cleanup(func() { recentSalesStore.Publish(saved) })
+
+	// Nothing sold NM, so only the SP copy has a median sale to compare with.
+	// The buylist and the second seller give every page a section to draw.
+	stock := mtgban.InventoryRecord{bolt: {
+		{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"},
+		{Conditions: "SP", Price: 10, Quantity: 2, URL: "u"},
+	}}
+	sealed := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
+	// A product whose contents simulate unevenly, bought by one sealed store
+	sim := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 1, ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}}}}
+	sealedBuylist := mtgban.BuylistRecord{box: {{Conditions: "NM", BuyPrice: 90}}}
+	dear := mtgban.InventoryRecord{bolt: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
+	buylist := mtgban.BuylistRecord{bolt: {{Conditions: "NM", BuyPrice: 60}}}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{Name: "Median Shop", Shorthand: "MEDSHOP"}),
+		mtgban.NewSellerFromInventory(dear, mtgban.ScraperInfo{Name: "Dear Shop", Shorthand: "DEARSHOP"}),
+		mtgban.NewSellerFromInventory(sealed, mtgban.ScraperInfo{Name: "Box Shop", Shorthand: "BOXSHOP", SealedMode: true}),
+		mtgban.NewSellerFromInventory(sim, mtgban.ScraperInfo{Name: "TCG Low Sim", Shorthand: "TCGLowSim", SealedMode: true, MetadataOnly: true}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(buylist, mtgban.ScraperInfo{Name: "Median Buyer", Shorthand: "MEDBUY"}),
+		mtgban.NewVendorFromBuylist(sealedBuylist, mtgban.ScraperInfo{Name: "Box Buyer", Shorthand: "BOXBUY", SealedMode: true}),
+	})
+
+	render := func(path string, handler http.HandlerFunc, sales string) string {
+		fields := url.Values{
+			"UserEmail": {"reader@example.com"}, "UserTier": {"Test"},
+			"ArbitEnabled": {"ALL"}, "AnyEnabled": {"true"}, "SearchSales": {sales},
+		}
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))})
+		rec := httptest.NewRecorder()
+		handler(rec, r)
+		return rec.Body.String()
+	}
+	const section = `data-store="TCGSales"`
+
+	page := render("/arbit?source=MEDSHOP", testSite.Arbit, "true")
+	_, median, found := strings.Cut(page, section)
+	if !found {
+		t.Fatalf("no median sale section in the %d byte page", len(page))
+	}
+	for _, want := range []string{"TCG Median Sales", "Median Sales", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
+		if !strings.Contains(median, want) {
+			t.Errorf("the section lacks %q", want)
+		}
+	}
+	if strings.Count(median, "data-arb-id=") != 1 {
+		t.Errorf("%d rows, want the SP copy's alone", strings.Count(median, "data-arb-id="))
+	}
+	if strings.Contains(median, "Ratio") {
+		t.Error("the section has a buylist's ratio")
+	}
+
+	page = render("/arbit?source=BOXSHOP", testSite.Arbit, "true")
+	buylists, median, _ := strings.Cut(page, section)
+	const warning = "arb-price-warn"
+	if !strings.Contains(buylists, warning) {
+		t.Error("the sealed buylist lost its simulation warning")
+	}
+	if strings.Contains(median, warning) {
+		t.Error("the median sale has the simulation warning")
+	}
+	for _, want := range []string{"$ 200.00", "tcgplayer.com/product/"} {
+		if !strings.Contains(median, want) {
+			t.Errorf("the sealed section lacks %q", want)
+		}
+	}
+	if strings.Contains(median, "Condition=") {
+		t.Error("a sealed product's Sell link asks for a condition")
+	}
+
+	none := map[string]string{
+		"without SearchSales": render("/arbit?source=MEDSHOP", testSite.Arbit, "false"),
+		"reverse":             render("/reverse?source=MEDBUY", testSite.Reverse, "true"),
+		"global":              render("/global?source=MEDSHOP&legit=0", testSite.Global, "true"),
+	}
+	for name, page := range none {
+		if !strings.Contains(page, `class="arb-section"`) {
+			t.Errorf("%s: no section at all in the %d byte page", name, len(page))
+		}
+		if strings.Contains(page, section) {
+			t.Errorf("%s: the median sale shows", name)
+		}
+	}
+}
+
+// Arbitrage reads its grant only off a signature this host wrote: the ACL can
+// open the page to everyone, and then nothing checks the cookie before it.
+func TestArbitReadsGrantsOnlyOffAVerifiedSignature(t *testing.T) {
+	// DevMode so render reads templates from disk; SigCheck so a grant counts
+	// only when it verifies.
+	signingEnabled(t, true)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Arbitrage"] == nil {
+		LogPages["Arbitrage"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Arbitrage") })
+	}
+	seedReverseScrapers(t, "card-a")
+
+	fields := url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}, "ArbitEnabled": {"ALL"}}
+	signed := signedAs(t, fields, time.Now().Add(time.Hour))
+	fields.Set("Signature", "forged")
+	forged := base64.StdEncoding.EncodeToString([]byte(fields.Encode()))
+
+	page := func(sig string) string {
+		req := httptest.NewRequest(http.MethodGet, "/arbit", nil)
+		req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
+		rec := httptest.NewRecorder()
+		testSite.Arbit(rec, req)
+		return rec.Body.String()
+	}
+	const seller = `<span class="store-name">Reverse Shop</span>`
+	if !strings.Contains(page(signed), seller) {
+		t.Fatal("a signed ArbitEnabled=ALL does not list the seller")
+	}
+	if strings.Contains(page(forged), seller) {
+		t.Error("a forged ArbitEnabled=ALL listed the seller")
+	}
+	// The page alone grants no sources: those come from ArbitEnabled only.
+	pageOnly := signedAs(t, url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}, "Arbit": {"true"}}, time.Now().Add(time.Hour))
+	if strings.Contains(page(pageOnly), seller) {
+		t.Error("a signature with no ArbitEnabled listed the seller")
+	}
+}
+
+// renderArbit runs the arbit page the way the server does, so a test
+// exercises the real template rather than a parsed-but-unrendered one.
+func renderArbit(t *testing.T, pageVars PageVars) string {
+	// The cart buttons scraperCompare hands the page
+	for i := range pageVars.Arb {
+		pageVars.Arb[i].fillCarts(currentPrices(), &pageVars)
+	}
+	t.Helper()
+	baseName, files := renderTemplateFiles("arbit.html", false)
+	tmpl, err := tmplparse.ParseFiles(baseName, files, funcMap)
+	if err != nil {
+		t.Fatalf("parsing arbit.html: %v", err)
+	}
+	var b bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&b, baseName, pageVars); err != nil {
+		t.Fatalf("rendering arbit.html: %v", err)
+	}
+	return b.String()
+}
+
+// reversePageVars is one reverse-mode table whose second entry the page has
+// been told not to trust, so the badge has one row to land on and one to
+// leave alone.
+func reversePageVars() PageVars {
+	entry := func(id string, sell, buy float64) mtgban.ArbitEntry {
+		return mtgban.ArbitEntry{
+			CardID:         id,
+			InventoryEntry: mtgban.InventoryEntry{Price: sell, Conditions: "NM", Quantity: 1},
+			BuylistEntry:   mtgban.BuylistEntry{BuyPrice: buy},
+			Difference:     buy - sell,
+			Spread:         100 * (buy - sell) / sell,
+		}
+	}
+	return PageVars{
+		ScraperShort: "TCGDirectNet",
+		ReverseMode:  true,
+		UserNav:      &NavElem{Short: "beta"},
+		Arb: []Arbitrage{
+			{Name: "Store One", Key: "ONE", Arbit: []mtgban.ArbitEntry{
+				entry("card-a", 10, 14),
+				entry("card-b", 20, 23934.02),
+			}, SussyList: map[string]float64{"card-b": 483.56}},
+		},
+		Metadata: map[string]GenericCard{
+			"card-a": {Name: "Card A", Edition: "Edition A", SetCode: "AAA"},
+			"card-b": {Name: "Card B", Edition: "Edition B", SetCode: "BBB"},
+		},
+	}
+}
+
+// TestReverseSussyBadge pins the warning to the column reverse actually shows.
+// The buy price is the one TCG Direct (net) derives from a Direct listing, and
+// it is the only price on a reverse row that a bad listing can inflate, but
+// the badge used to render only beside a reference price that no reverse page
+// ever fills in.
+func TestReverseSussyBadge(t *testing.T) {
+	page := renderArbit(t, reversePageVars())
+
+	row := page[strings.Index(page, `data-arb-id="card-b"`):]
+	row = row[:strings.Index(row, "</tr>")]
+	if !strings.Contains(row, "$ 23934.02") {
+		t.Fatal("the buy price is missing from the row")
+	}
+	if !strings.Contains(row, "This price: $ 23934.02\nTCG Market: $ 483.56") {
+		t.Error("the suspect buy price carries no warning")
+	}
+
+	clean := page[strings.Index(page, `data-arb-id="card-a"`):]
+	clean = clean[:strings.Index(clean, "</tr>")]
+	if strings.Contains(clean, "Price looks off") {
+		t.Error("a price the market backs up was flagged anyway")
+	}
+}
+
+// seedReverseScrapers publishes one real seller, one index seller and one
+// vendor, all holding the same card, so a reverse comparison has both kinds
+// of buy side to choose between.
+func seedReverseScrapers(t *testing.T, cardID string) {
+	t.Helper()
+
+	shopInv := mtgban.InventoryRecord{}
+	shopInv.Add(cardID, &mtgban.InventoryEntry{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"})
+
+	// What an index reports for a card its market has no supply to average
+	idxInv := mtgban.InventoryRecord{}
+	idxInv.Add(cardID, &mtgban.InventoryEntry{Conditions: "NM", Price: 0.02, URL: "u"})
+
+	sellers := []mtgban.Seller{
+		mtgban.NewSellerFromInventory(shopInv, mtgban.ScraperInfo{
+			Name: "Reverse Shop", Shorthand: "REVSHOP",
+		}),
+		mtgban.NewSellerFromInventory(idxInv, mtgban.ScraperInfo{
+			Name: "Reverse Index", Shorthand: "REVIDX", MetadataOnly: true,
+		}),
+	}
+
+	bl := mtgban.BuylistRecord{}
+	bl.Add(cardID, &mtgban.BuylistEntry{Conditions: "NM", BuyPrice: 40, Quantity: 2, URL: "u"})
+
+	vendors := []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{
+			Name: "Reverse Buyer", Shorthand: "REVBUY",
+		}),
+	}
+	withPrices(t, sellers, vendors)
+}
+
+// renderReverse runs one reverse comparison the way the handler does.
+func renderReverse(t *testing.T, query string) string {
+	t.Helper()
+
+	oldDev := DevMode
+	DevMode = true
+	t.Cleanup(func() { DevMode = oldDev })
+
+	r := httptest.NewRequest("GET", "/reverse?"+query, nil)
+	w := httptest.NewRecorder()
+	pageVars := PageVars{ReverseMode: true, UserNav: &NavElem{Short: "beta"}}
+	testSite.scraperCompare(w, r, currentPrices(), pageVars, nil, nil, scraperCompareOpts{AllResults: true})
+	return w.Body.String()
+}
+
+// TestReverseDropsIndexSellers pins the buy side of a reverse row to something
+// that can actually be bought. An index reports a fraction of a cent where its
+// market has no supply, and dividing a real buy price by that put every such
+// row above every real listing on the page.
+func TestReverseDropsIndexSellers(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := backend().GetUUIDs()
+	seedReverseScrapers(t, uuids[0])
+
+	page := renderReverse(t, "source=REVBUY")
+	if !strings.Contains(page, "Reverse Shop") {
+		t.Fatal("the real seller is missing from the default page")
+	}
+	if strings.Contains(page, "Reverse Index") {
+		t.Error("an index price is still one side of a trade by default")
+	}
+
+	page = renderReverse(t, "source=REVBUY&tradable=0")
+	if !strings.Contains(page, "Reverse Index") {
+		t.Error("turning the option off does not bring the index back")
+	}
+}
+
+// TestSuspectPriceFor pins which side of a row carries the price a bad TCG
+// Direct listing inflates. The derived buy price is the same price on every
+// page, so the side it arrives on names it: reverse reads it off the source,
+// arbit off the vendor whose table it is. Reading only the source left every
+// arbit page unwarned.
+func TestSuspectPriceFor(t *testing.T) {
+	res := mtgban.ArbitEntry{
+		ReferenceEntry: mtgban.InventoryEntry{Price: 11},
+		BuylistEntry:   mtgban.BuylistEntry{BuyPrice: 22},
+	}
+	for _, tt := range []struct {
+		desc                    string
+		global, reverse         bool
+		sourceShort, scraperSho string
+		want                    float64
+	}{
+		{"global reads the reference listing off the probe", true, false, "CK", "TCGDirect", 11},
+		{"reverse reads the derived buy price off the source", false, true, "TCGDirectNet", "CK", 22},
+		{"arbit reads it off the vendor whose table it is", false, false, "CK", "TCGDirectNet", 22},
+		{"a seller of that name in arbit is not the vendor", false, false, "TCGDirectNet", "CK", 0},
+		{"an ordinary pairing carries no suspect price", false, false, "CK", "SCG", 0},
+		{"and neither does one in reverse", false, true, "CK", "SCG", 0},
+	} {
+		t.Run(tt.desc, func(t *testing.T) {
+			fn := suspectPriceFor(tt.global, tt.reverse, tt.sourceShort, tt.scraperSho)
+			if tt.want == 0 {
+				if fn != nil {
+					t.Errorf("suspectPriceFor(%v, %v, %q, %q) = a price, want none",
+						tt.global, tt.reverse, tt.sourceShort, tt.scraperSho)
+				}
+				return
+			}
+			if fn == nil {
+				t.Fatalf("suspectPriceFor(%v, %v, %q, %q) = none, want %.0f",
+					tt.global, tt.reverse, tt.sourceShort, tt.scraperSho, tt.want)
+			}
+			if got := fn(res); got != tt.want {
+				t.Errorf("suspect price = %.0f, want %.0f", got, tt.want)
+			}
+		})
+	}
+}
+
+// seedArbitScraper publishes one seller under the given shorthand, so a
+// filter-option test can render the page as either a sealed or a singles
+// source without depending on real scraper data being loaded.
+func seedArbitScraper(t *testing.T, shorthand string, sealed bool) {
+	t.Helper()
+
+	inv := mtgban.InventoryRecord{}
+	inv.Add("card-a", &mtgban.InventoryEntry{Conditions: "NM", Price: 10, Quantity: 1, URL: "u"})
+
+	sellers := []mtgban.Seller{
+		mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{
+			Name: "Filter Test", Shorthand: shorthand, SealedMode: sealed,
+		}),
+	}
+	withPrices(t, sellers, currentPrices().vendors)
+}
+
+// TestArbitFilterOptionsRouteBySealedMode pins which of legit/stable a
+// global page offers: on a sealed source Stable, with Legit greyed in place
+// so the bar keeps its shape; on a singles source Legit, and no Stable,
+// which is sealed's alone.
+func TestArbitFilterOptionsRouteBySealedMode(t *testing.T) {
+	for _, tt := range []struct {
+		sealed           bool
+		offers, withhold string
+	}{
+		{true, "stable", "legit"},
+	} {
+		seedArbitScraper(t, "CHIPSRC", tt.sealed)
+		mode := arbitMode{Global: true, Sealed: tt.sealed}
+		page := renderArbit(t, PageVars{
+			ScraperShort: "CHIPSRC",
+			ArbitVars: ArbitVars{
+				GlobalMode: true,
+				ArbitBar:   newArbitBar(parseArbitState(nil, arbitOffer{}), mode, arbitOffer{}, backend(), currentPrices(), "CHIPSRC"),
+			},
+			UserNav: &NavElem{Short: "beta"},
+		})
+		box := func(key string) string {
+			m := regexp.MustCompile(`<input type="checkbox" name="` + key + `"[^>]*>`).FindString(page)
+			if m == "" {
+				t.Fatalf("sealed=%v: a global page has no %s box", tt.sealed, key)
+			}
+			return m
+		}
+		if strings.Contains(box(tt.offers), "disabled") {
+			t.Errorf("sealed=%v: %s is greyed where it applies", tt.sealed, tt.offers)
+		}
+		if !strings.Contains(box(tt.withhold), "disabled") {
+			t.Errorf("sealed=%v: %s can be ticked where it does not apply", tt.sealed, tt.withhold)
+		}
+	}
+
+	seedArbitScraper(t, "CHIPSRC", false)
+	page := renderArbit(t, PageVars{
+		ScraperShort: "CHIPSRC",
+		ArbitVars: ArbitVars{
+			GlobalMode: true,
+			ArbitBar:   newArbitBar(parseArbitState(nil, arbitOffer{}), arbitMode{Global: true}, arbitOffer{}, backend(), currentPrices(), "CHIPSRC"),
+		},
+		UserNav: &NavElem{Short: "beta"},
+	})
+	if regexp.MustCompile(`<input type="checkbox" name="legit"[^>]*disabled`).MatchString(page) {
+		t.Error("a singles global page greys Legit")
+	}
+	if strings.Contains(page, `name="stable"`) {
+		t.Error("a singles global page shows Stable, which is sealed's alone")
+	}
+}
+
+// TestArbitAppliesOnlyShownFilters pins a filter to the pages that show its
+// chip. Typed into an arbit url, global's "only SYP" cut the page to the SYP
+// list, and emptied it where no SYP buylist loads, and "only Legit" hid the
+// TCG Direct warnings, with no chip there to turn either off.
+func TestArbitAppliesOnlyShownFilters(t *testing.T) {
+	skipWithoutDatastore(t)
+	m10 := backend().GetUUIDsInSet("M10")
+	if len(m10) == 0 {
+		t.Skip("M10 not present in this datastore")
+	}
+	cardID := m10[0]
+	withSigMode(t, true, false)
+	shelf := func(price float64) mtgban.InventoryRecord {
+		inv := mtgban.InventoryRecord{}
+		inv.Add(cardID, &mtgban.InventoryEntry{Conditions: "NM", Price: price, Quantity: 1, URL: "u"})
+		return inv
+	}
+	// The market backs the source's price, so "only Legit", which global
+	// turns on by default, keeps the row
+	sellers := []mtgban.Seller{
+		mtgban.NewSellerFromInventory(shelf(10), mtgban.ScraperInfo{Name: "Filter Shop", Shorthand: "FILTSHOP"}),
+		mtgban.NewSellerFromInventory(shelf(40), mtgban.ScraperInfo{Name: "Filter Market", Shorthand: "TCGMarket"}),
+	}
+	// TCG Direct (net) pays over twice the market, which arbit warns about
+	bl := mtgban.BuylistRecord{}
+	bl.Add(cardID, &mtgban.BuylistEntry{Conditions: "NM", BuyPrice: 100, URL: "u"})
+	vendors := []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{Name: "Filter Buyer", Shorthand: "TCGDirectNet"}),
+	}
+	withPrices(t, sellers, vendors)
+
+	// No SYP buylist is loaded, so wherever "only SYP" applies it drops the row
+	row := `data-arb-id="` + cardID + `"`
+	for _, tt := range []struct {
+		global     bool
+		query      string
+		want, warn bool
+	}{
+		{false, "", true, true},
+		{false, "&syp=1", true, true},
+		{false, "&legit=1", true, true},
+		{true, "", true, false},
+		{true, "&syp=1", false, false},
+	} {
+		r := httptest.NewRequest("GET", "/?source=FILTSHOP"+tt.query, nil)
+		w := httptest.NewRecorder()
+		pageVars := PageVars{ArbitVars: ArbitVars{GlobalMode: tt.global}, UserNav: &NavElem{Short: "beta"}}
+		testSite.scraperCompare(w, r, currentPrices(), pageVars, []string{"FILTSHOP"}, nil, scraperCompareOpts{AllResults: true})
+		got := strings.Contains(w.Body.String(), row)
+		if got != tt.want {
+			t.Errorf("global=%v source=FILTSHOP%s lists the row: %v, want %v", tt.global, tt.query, got, tt.want)
+		}
+		warned := strings.Contains(w.Body.String(), "Price looks off")
+		if warned != tt.warn {
+			t.Errorf("global=%v source=FILTSHOP%s warns: %v, want %v", tt.global, tt.query, warned, tt.warn)
+		}
+	}
+}
+
+// seedVolatileSealed publishes a sealed source and probe holding one
+// product, and the simulation that rates its contents too uneven to trust.
+func seedVolatileSealed(t *testing.T, productID string) {
+	t.Helper()
+
+	src := mtgban.InventoryRecord{}
+	src.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 100, Quantity: 1, URL: "u"})
+	probe := mtgban.InventoryRecord{}
+	probe.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 50, Quantity: 1, URL: "u"})
+	sim := mtgban.InventoryRecord{}
+	sim.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 1, URL: "u",
+		ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}})
+
+	sellers := []mtgban.Seller{
+		mtgban.NewSellerFromInventory(src, mtgban.ScraperInfo{Name: "Sealed Source", Shorthand: "SEALSRC", SealedMode: true}),
+		mtgban.NewSellerFromInventory(probe, mtgban.ScraperInfo{Name: "Sealed Probe", Shorthand: "SEALPRB", SealedMode: true}),
+		mtgban.NewSellerFromInventory(sim, mtgban.ScraperInfo{Name: "TCG Low Sim", Shorthand: "TCGLowSim", SealedMode: true, MetadataOnly: true}),
+	}
+	withPrices(t, sellers, currentPrices().vendors)
+}
+
+// renderGlobal runs one global comparison from the given source the way the
+// handler does.
+func renderGlobal(t *testing.T, source, query string) string {
+	t.Helper()
+
+	oldDev := DevMode
+	DevMode = true
+	t.Cleanup(func() { DevMode = oldDev })
+
+	r := httptest.NewRequest("GET", "/global?source="+source+query, nil)
+	w := httptest.NewRecorder()
+	pageVars := PageVars{ArbitVars: ArbitVars{GlobalMode: true}, UserNav: &NavElem{Short: "beta"}}
+	testSite.scraperCompare(w, r, currentPrices(), pageVars, []string{source}, nil, scraperCompareOpts{AllResults: true})
+	return w.Body.String()
+}
+
+// TestGlobalSealedDropsVolatile pins "only Stable" as on by default for a
+// sealed source, and turning it off as what brings the product back, flagged.
+func TestGlobalSealedDropsVolatile(t *testing.T) {
+	sealed := backend().GetSealedUUIDs()
+	if len(sealed) == 0 {
+		t.Skip("matcher data not loaded")
+	}
+	seedVolatileSealed(t, sealed[0])
+	row := `data-arb-id="` + sealed[0] + `"`
+
+	page := renderGlobal(t, "SEALSRC", "")
+	if strings.Contains(page, row) {
+		t.Error("a volatile product is listed by default")
+	}
+
+	page = renderGlobal(t, "SEALSRC", "&stable=0")
+	if !strings.Contains(page, row) {
+		t.Fatal("turning the option off does not bring the product back")
+	}
+	if !strings.Contains(page, "IQR:") {
+		t.Error("the volatile product carries no warning")
+	}
+}
+
+// The section carries its store for the row links, and the send buttons name theirs.
+func TestArbitSectionsNameTheirStore(t *testing.T) {
+	page := renderArbit(t, PageVars{
+		ScraperShort: "TCGLow",
+		UserNav:      &NavElem{Short: "beta"},
+		Arb:          []Arbitrage{{Name: "Store", Key: "CK", Arbit: []mtgban.ArbitEntry{{CardID: "card-a", Quantity: 1}}}},
+	})
+	for _, want := range []string{
+		`class="arb-section" data-fold data-store="CK"`,
+		`data-track="ui.arbit.send" data-track-value="sellcart" data-track-scope="CK"`,
+		`data-track="ui.arbit.send" data-track-value="csv" data-track-scope="CK"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+}
