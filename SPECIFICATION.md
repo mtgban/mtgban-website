@@ -915,7 +915,7 @@ built separately, by `newEditionsSnapshot()` as part of a datastore load
 ### 5.6 Charts (`chart.go`, `chart_resolve.go`, `api_chart.go`, `timeseries/`, `db_migration/`)
 
 `timeseries` is a PostgreSQL client over the long tables (`db_migration/`): a
-13-row `providers` lookup, a `variants` table (one row per printing: Magic
+14-row `providers` lookup, a `variants` table (one row per printing: Magic
 filed under `mtgban_id`, the matcher's id, with the alias columns
 `(mtgjson_uuid, is_foil, is_etched, is_alt, language)` kept for lookups, where
 `is_alt` marks the Alternate Fourth Edition copies, and non-Magic by TCGplayer

@@ -234,7 +234,7 @@ func TestVariantCacheMintsBetweenWarms(t *testing.T) {
 // a copy the caller may change.
 func TestProviderIDs(t *testing.T) {
 	ids := ProviderIDs()
-	if want := []int16{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}; !slices.Equal(ids, want) {
+	if want := []int16{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}; !slices.Equal(ids, want) {
 		t.Errorf("ProviderIDs() = %v, want %v", ids, want)
 	}
 	ids[0] = 99
@@ -299,6 +299,7 @@ func TestProviderConstantsMatchTheFile(t *testing.T) {
 		{ProviderABUBuylist, "ABUBuylist"},
 		{ProviderCSIBuylist, "CSIBuylist"},
 		{ProviderSealedEV, "SealedEV"},
+		{ProviderHABuylist, "HABuylist"},
 	} {
 		if id, ok := ids[tc.shorthand]; !ok || id != tc.constant {
 			t.Errorf("%s: constant %d, providers.json %d (listed %t)", tc.shorthand, tc.constant, id, ok)

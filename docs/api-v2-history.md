@@ -122,6 +122,7 @@ one two overrides want goes to the first, so no two sources share a key:
 | ABUBuylist (11) | buylist | `ABUGames` |
 | CSIBuylist (12) | buylist | `CSI` |
 | SealedEV (13) | retail | `TCGLowEV` |
+| HABuylist (14) | buylist | `HA` |
 
 TCGMid (5), TCGHigh (6) and TCGDirectLow (7) are in the table like every
 other provider. No store carries them, so their key is the provider's
@@ -129,6 +130,9 @@ name; they carry data for the other games, from tcgcsv. A sealed
 product's history is filed under the same providers (`CKSealed`,
 `TCGSealed` and `MKMSealed` are listed with them), under the finish
 `sealed`.
+
+HABuylist (14) is Hareruya's yen buylist converted to USD at each day's
+scrape, so its series also moves with the yen against the dollar.
 
 **Other games have only TCGplayer's history, with holes.** The Lorcana and
 One Piece deployments list no datasets of their own, so their history is

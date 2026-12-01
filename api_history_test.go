@@ -280,8 +280,8 @@ func TestHistoryDefaultKeysMatchTheDoc(t *testing.T) {
 		id, _ := strconv.Atoi(m[2])
 		got[int16(id)] = historyKey{m[3], m[4]}
 	}
-	if len(got) != 13 {
-		t.Errorf("doc table has %d rows, want 13", len(got))
+	if want := len(timeseries.ProviderIDs()); len(got) != want {
+		t.Errorf("doc table has %d rows, want %d", len(got), want)
 	}
 	if !maps.Equal(got, historyDefaultKeys) {
 		t.Errorf("doc table %v\nhistoryDefaultKeys %v", got, historyDefaultKeys)
