@@ -1483,9 +1483,9 @@ func TestQuantityPriorityRendersAsCountNotPrice(t *testing.T) {
 }
 
 // The "chart the top results" button leads to a page only a logged-in user can
-// see rendered: charts are gated server-side. It once keyed on PatreonLogin,
-// which is set when the login button is needed - so it showed itself to exactly
-// the visitors whose chart would come back empty, and hid from everyone else.
+// see rendered: charts are gated server-side. It follows DisableChart, not
+// PatreonLogin, which is set when the login button is needed and so marks
+// exactly the visitors whose chart would come back empty.
 func TestChartButtonFollowsTheChart(t *testing.T) {
 	pv := PageVars{
 		UserNav: &NavElem{Short: "b"},

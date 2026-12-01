@@ -63,9 +63,8 @@ func chartPageVars() PageVars {
 	}
 }
 
-// The series reaches the browser as numbers and nulls. The sentinel string this
-// used to emit had to be coerced back to a number on arrival and cost thirteen
-// bytes per gap, which on a long chart is most of the payload.
+// The series reaches the browser as numbers and nulls: a gap is four bytes,
+// and on a long chart gaps are most of the payload.
 func TestChartPageRendersGapsAsNull(t *testing.T) {
 	page := renderChartPage(t, chartPageVars())
 

@@ -99,8 +99,7 @@ func foilUUIDs(printings map[string]string) map[string]string {
 }
 
 // A non-Magic product is priced per finish under a sub-type, so a card's finish
-// has to pick its own variant — otherwise every finish charts the product's
-// canonical ("Normal") prices (issue #295).
+// picks its own variant, not the product's canonical ("Normal") prices.
 func TestTCGSubTypeForCard(t *testing.T) {
 	for _, tc := range tcgFinishCases {
 		subTypes := map[string]int64{}
@@ -162,8 +161,8 @@ func TestTCGFinishID(t *testing.T) {
 }
 
 // A ban_id names one finish, but the variants table stores the finish next to
-// the base uuid, so handing that uuid straight to the search used to render the
-// nonfoil row for a foil chart (issue #295).
+// the base uuid, so the search is handed the finish's own id: the base uuid
+// alone would render the nonfoil row for a foil chart.
 func TestMagicFinishSearchID(t *testing.T) {
 	skipWithoutDatastore(t)
 
