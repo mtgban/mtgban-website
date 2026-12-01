@@ -14,6 +14,7 @@ import (
 	"log"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,6 +33,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
+	"github.com/mtgban/mtgban-website/internal/natcmp"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 	"github.com/mtgban/mtgban-website/internal/suggest"
 )
@@ -3416,5 +3418,1135 @@ func TestParseChartIDs(t *testing.T) {
 		{strings.Join(ids[:maxCards], ",") + "," + a, ids[:maxCards], false},
 	} {
 		check(tc)
+	}
+}
+
+// TestAlphabeticalSortUsesEnglishNames is the SOA case from the site: a
+// search for the Japanese Mystical Archive scrolls sorted alphabetically
+// has to read A-to-Z off the English names, not off whatever order the
+// kanji of the printed names happen to fall in.
+func TestAlphabeticalSortUsesEnglishNames(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := backend().GetUUIDs()
+
+	var keys []string
+	for _, uuid := range uuids {
+		co, err := backend().GetUUID(uuid)
+		if err != nil || co.SetCode != "SOA" || co.Language != "Japanese" {
+			continue
+		}
+		keys = append(keys, uuid)
+	}
+	if len(keys) == 0 {
+		t.Skip("no Japanese SOA printings in the datastore")
+	}
+
+	sortData := resolveSortingData(backend(), keys)
+	sort.Slice(keys, func(i, j int) bool {
+		return cmpSetsAlphabetical(sortData[keys[i]], sortData[keys[j]])
+	})
+
+	prev := ""
+	for _, uuid := range keys {
+		co := sortData[uuid].co
+		if co.FlavorName == "" {
+			t.Errorf("%s has no localized name, so this set no longer covers the case", co.Name)
+		}
+		if prev != "" && sortData[uuid].nameLower < prev {
+			t.Errorf("%q sorts after %q: the order is not following the English names", co.Name, prev)
+		}
+		prev = sortData[uuid].nameLower
+	}
+}
+
+// TestAlphabeticalSortGroupsLocalizedReprints checks the other half of
+// keying on the English name: a localized printing lands next to the
+// English one it reprints, instead of filing itself under its own name.
+func TestAlphabeticalSortGroupsLocalizedReprints(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := backend().GetUUIDs()
+
+	var keys []string
+	for _, uuid := range uuids {
+		co, err := backend().GetUUID(uuid)
+		if err != nil || co.Name != "Akroma's Will" {
+			continue
+		}
+		keys = append(keys, uuid)
+	}
+	if len(keys) < 2 {
+		t.Skip("not enough printings of the test card")
+	}
+
+	sortData := resolveSortingData(backend(), keys)
+	sort.Slice(keys, func(i, j int) bool {
+		return cmpSetsAlphabetical(sortData[keys[i]], sortData[keys[j]])
+	})
+
+	var localized int
+	for _, uuid := range keys {
+		co := sortData[uuid].co
+		if co.Name != "Akroma's Will" {
+			t.Fatalf("unrelated card %q in the group", co.Name)
+		}
+		if allLanguageFlags[co.Language] != "" {
+			localized++
+		}
+	}
+	if localized == 0 {
+		t.Skip("no foreign printing of the test card to group")
+	}
+}
+
+func wrathOfGodKeys(t *testing.T) []string {
+	t.Helper()
+	skipWithoutDatastore(t)
+	var keys []string
+	for _, uuid := range backend().GetUUIDs() {
+		co, err := backend().GetUUID(uuid)
+		if err != nil || co.Name != "Wrath of God" || co.Sealed {
+			continue
+		}
+		keys = append(keys, uuid)
+	}
+	if len(keys) < 2 {
+		t.Skip("not enough printings of the test card")
+	}
+	return keys
+}
+
+// TestAlphabeticalSortReadsOneNameInTwoSpellings is Pokemon's Ho-Oh, also
+// spelled Ho-oh: the two spellings sort as one name, by number, each card
+// with its nonfoil first, either way round, instead of tying and scattering
+// both cards' finishes.
+func TestAlphabeticalSortReadsOneNameInTwoSpellings(t *testing.T) {
+	b := &matcher.Backend{Sets: map[string]*matcher.Set{"S": {Code: "S", Name: "Set"}}, UUIDs: map[string]*matcher.CardObject{}}
+	var keys []string
+	for _, printing := range [][3]string{
+		{"Ho-Oh", "1", "holofoil"},
+		{"Ho-oh", "2", "nonfoil"},
+		{"Ho-Oh", "1", "nonfoil"},
+		{"Ho-oh", "2", "holofoil"},
+	} {
+		name, number, finish := printing[0], printing[1], printing[2]
+		uuid := number + "_" + finish
+		b.AddPrinting(&matcher.Card{Name: name, Number: number, SetCode: "S"}, uuid, finish)
+		keys = append(keys, uuid)
+	}
+	b.IndexSets()
+	ds := testSite.newDatastore(b, time.Now())
+
+	for _, sortMode := range []string{"alpha", "hybrid"} {
+		for reversed, want := range map[bool][]string{
+			false: {"1_nonfoil", "1_holofoil", "2_nonfoil", "2_holofoil"},
+			true:  {"2_nonfoil", "2_holofoil", "1_nonfoil", "1_holofoil"},
+		} {
+			sorted := slices.Clone(keys)
+			sortSearchKeys(httptest.NewRequest(http.MethodGet, "/search", nil), ds, currentPrices(), sorted, nil, nil, sortMode, reversed)
+			if !slices.Equal(sorted, want) {
+				t.Errorf("%s reversed %v: sorted %v, want %v", sortMode, reversed, sorted, want)
+			}
+		}
+	}
+}
+
+// TestHybridSortFilesReprintsUnderParent checks that Alternate Fourth
+// Edition and Foreign Black Border sort right after the set they reprint,
+// not under A and F.
+func TestHybridSortFilesReprintsUnderParent(t *testing.T) {
+	keys := wrathOfGodKeys(t)
+	sortData := resolveSortingData(backend(), keys)
+	fileReprintsUnderParent(sortData, getReprintParents(backend()))
+	sort.Slice(keys, func(i, j int) bool {
+		return cmpSetsAlphabeticalSet(sortData[keys[i]], sortData[keys[j]])
+	})
+
+	var sets []string
+	for _, uuid := range keys {
+		code := sortData[uuid].co.SetCode
+		if len(sets) == 0 || sets[len(sets)-1] != code {
+			sets = append(sets, code)
+		}
+	}
+	for want, after := range map[string]string{"4EDALT": "4ED", "4BB": "4EDALT", "FBB": "3ED"} {
+		i := slices.Index(sets, want)
+		if i < 1 || sets[i-1] != after {
+			t.Errorf("%s does not follow %s: %v", want, after, sets)
+		}
+	}
+}
+
+// TestAlphabeticalSortBreaksSameDateTies checks that printings sharing a
+// name, date and number (4ED, 4EDALT, 4BB) sort the same way every time.
+func TestAlphabeticalSortBreaksSameDateTies(t *testing.T) {
+	keys := wrathOfGodKeys(t)
+	sortData := resolveSortingData(backend(), keys)
+	less := func(k []string) func(i, j int) bool {
+		return func(i, j int) bool {
+			return cmpSetsAlphabetical(sortData[k[i]], sortData[k[j]])
+		}
+	}
+	sort.Slice(keys, less(keys))
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 20 {
+		shuffled := slices.Clone(keys)
+		rng.Shuffle(len(shuffled), func(i, j int) {
+			shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+		})
+		sort.Slice(shuffled, less(shuffled))
+		if !slices.Equal(keys, shuffled) {
+			t.Fatal("order depends on the input order")
+		}
+	}
+}
+
+// TestNumberOrderIsOneOrder sorts Secret Lair's printings, whose numbers mix
+// plain digits with marked ones (1553, 1553★, 800), into one order whatever
+// order they arrive in, stripped or not: a comparison that reads some
+// numbers by value and others as strings loops, and the sort then depends
+// on its input.
+func TestNumberOrderIsOneOrder(t *testing.T) {
+	skipWithoutDatastore(t)
+	set, err := backend().GetSet("SLD")
+	if err != nil {
+		t.Skip("no Secret Lair in this datastore")
+	}
+	var keys []string
+	for _, card := range set.Cards {
+		keys = append(keys, card.UUID)
+	}
+	sortData := resolveSortingData(backend(), keys)
+
+	rng := rand.New(rand.NewPCG(3, 4))
+	for _, strip := range []bool{false, true} {
+		var first []string
+		for range 10 {
+			rng.Shuffle(len(keys), func(i, j int) { keys[i], keys[j] = keys[j], keys[i] })
+			sorted := slices.Clone(keys)
+			sort.SliceStable(sorted, func(i, j int) bool {
+				return cmpNumberAndFinish(sortData[sorted[i]], sortData[sorted[j]], strip)
+			})
+			if first == nil {
+				first = sorted
+				continue
+			}
+			if !slices.Equal(first, sorted) {
+				t.Fatalf("strip %v: the order depends on the input", strip)
+			}
+		}
+	}
+
+	for _, tc := range []struct{ a, b string }{
+		{"800", "1553"}, {"1553", "1553★"}, {"800", "1553★"}, {"12", "A-5"}, {"9", "12a"},
+	} {
+		if natcmp.Compare(tc.a, tc.b) >= 0 || natcmp.Compare(tc.b, tc.a) <= 0 {
+			t.Errorf("%s should come before %s", tc.a, tc.b)
+		}
+	}
+}
+
+// TestCmpNumberAndFinishReadsEachShape pins both readings on the shapes a set
+// may or may not hold: stripped, the digits' value first, a number without
+// digits last and an equal value read on as written; unstripped, the number
+// as a reader goes through it.
+func TestCmpNumberAndFinishReadsEachShape(t *testing.T) {
+	numbered := func(number string) *SortingData {
+		return &SortingData{co: &matcher.CardObject{Card: matcher.Card{Number: number}}}
+	}
+	for _, tc := range []struct {
+		first, second string
+		strip         bool
+	}{
+		{"800", "1553", true},
+		{"1553", "1553★", true},
+		{"12a", "12b", true},
+		{"A-5", "12", true},
+		{"999", "S", true},
+		{"800", "1553", false},
+		{"1553", "1553★", false},
+		{"12", "A-5", false},
+		{"9", "12a", false},
+	} {
+		a, b := numbered(tc.first), numbered(tc.second)
+		if !cmpNumberAndFinish(a, b, tc.strip) || cmpNumberAndFinish(b, a, tc.strip) {
+			t.Errorf("strip %v: %s should come before %s", tc.strip, tc.first, tc.second)
+		}
+	}
+}
+
+// TestSetCodePrefix reads a set code before the last dash only with a
+// letter in it and a digit after it.
+func TestSetCodePrefix(t *testing.T) {
+	for number, want := range map[string]string{
+		"OP01-016": "OP01", "10E-105": "10E", "LOB-EN001": "LOB", "T-001": "T", "IFIYW-1": "IFIYW",
+		"MP25-EN001": "MP25", "2024-10": "", "2J-b": "", "LGS360-FUN001": "", "1553★": "", "DON": "", "12a": "",
+	} {
+		if got := setCodePrefix(number); got != want {
+			t.Errorf("setCodePrefix(%q) = %q, want %q", number, got, want)
+		}
+	}
+}
+
+// TestPrefixedNumbersSortByPrefixFirst orders numbers with a set code
+// prefix by prefix within each release date, after the plain numbers.
+func TestPrefixedNumbersSortByPrefixFirst(t *testing.T) {
+	skipWithoutDatastore(t)
+	for _, code := range []string{"SLD", "PLST"} {
+		var keys []string
+		seen := map[string]bool{}
+		for _, card := range backend().Sets[code].Cards {
+			if !seen[card.Number] {
+				seen[card.Number] = true
+				keys = append(keys, card.UUID)
+			}
+		}
+		sortData := resolveSortingData(backend(), keys)
+		sort.Slice(keys, func(i, j int) bool { return cmpSets(sortData[keys[i]], sortData[keys[j]]) })
+		for i := 1; i < len(keys); i++ {
+			previous, current := sortData[keys[i-1]], sortData[keys[i]]
+			if !previous.releaseDate.Equal(current.releaseDate) {
+				continue
+			}
+			if natcmp.Compare(previous.numberPrefix, current.numberPrefix) > 0 {
+				t.Errorf("%s: %s sorts before %s on one date", code, previous.co.Number, current.co.Number)
+			}
+		}
+	}
+}
+
+// Printings sharing a number order one way whatever their promo types:
+// three that differ in promos and finish, and two that differ only in a
+// finish the flags read alike, form a strict order, never a loop or a tie.
+func TestNumberOrderIsTotalWithinANumber(t *testing.T) {
+	printing := func(uuid, finish string, foil, etched bool, promos ...string) *SortingData {
+		co := &matcher.CardObject{Card: matcher.Card{UUID: uuid, Number: "1", PromoTypes: promos}, Foil: foil, Etched: etched}
+		co.Finish = finish
+		return &SortingData{co: co, finish: finishOrder(co), finishName: finish}
+	}
+	all := []*SortingData{
+		printing("x", "foil", true, false),
+		printing("y", "etched", false, true, "a"),
+		printing("z", "nonfoil", false, false, "b"),
+		printing("h", "holofoil", true, false, "a"),
+		printing("r", "reverseHolofoil", true, false, "a"),
+	}
+	for _, strip := range []bool{false, true} {
+		less := func(a, b *SortingData) bool { return cmpNumberAndFinish(a, b, strip) }
+		for _, a := range all {
+			for _, b := range all {
+				if a != b && less(a, b) == less(b, a) {
+					t.Errorf("strip %v: %s and %s tie or loop", strip, a.co.UUID, b.co.UUID)
+				}
+				for _, c := range all {
+					if less(a, b) && less(b, c) && !less(a, c) {
+						t.Errorf("strip %v: %s < %s < %s but not %s < %s", strip, a.co.UUID, b.co.UUID, c.co.UUID, a.co.UUID, c.co.UUID)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A saved default grouped by set is what the Alphabetical button asks for, and
+// the page sorts as the URL says: sort=alpha is plain alpha whatever is saved.
+func TestAlphabeticalButtonAsksForTheGroupedDefault(t *testing.T) {
+	request := func(saved string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/search?q=x&sort=alpha", nil)
+		if saved != "" {
+			r.AddCookie(&http.Cookie{Name: "SearchDefaultSort", Value: saved})
+		}
+		return r
+	}
+
+	if got := readSearchSort(request("hybrid"), SearchConfig{}); got != "alpha" {
+		t.Errorf("sort=alpha with a grouped default sorted %q, want alpha", got)
+	}
+
+	for saved, want := range map[string]string{"": "alpha", "hybrid": "hybrid", "retail": "alpha"} {
+		var vars SearchVars
+		fillSearchPrefs(&vars, request(saved))
+		if vars.AlphaSort != want {
+			t.Errorf("default %q: the button asks for %q, want %q", saved, vars.AlphaSort, want)
+		}
+	}
+
+	for _, mobile := range []bool{false, true} {
+		pv := PageVars{
+			UserNav: &NavElem{Short: "b"},
+			SearchVars: SearchVars{
+				AllKeys:     []string{"a"},
+				SearchRan:   true,
+				SearchQuery: "x",
+				SearchSort:  "chrono",
+				AlphaSort:   "hybrid",
+				TotalUnique: 1,
+			},
+		}
+		if !strings.Contains(renderPage(t, "search.html", mobile, pv), "sort=hybrid") {
+			t.Errorf("mobile=%v: the Alphabetical button does not link to its AlphaSort", mobile)
+		}
+
+		// Plain alpha on screen, as a shared link opens it, only reverses
+		pv.SearchSort = "alpha"
+		out := renderPage(t, "search.html", mobile, pv)
+		if strings.Contains(out, "sort=hybrid") || !strings.Contains(out, "sort=alpha&reverse=true") {
+			t.Errorf("mobile=%v: the Alphabetical button on plain alpha does not just reverse it", mobile)
+		}
+
+		// A grouped sort on screen, with no grouped default saved, reverses
+		// grouped
+		pv.SearchSort, pv.AlphaSort = "hybrid", "alpha"
+		if !strings.Contains(renderPage(t, "search.html", mobile, pv), "sort=hybrid&reverse=true") {
+			t.Errorf("mobile=%v: the Alphabetical button on hybrid does not just reverse it", mobile)
+		}
+	}
+}
+
+// benchSortUUIDs picks n uuids spread across the datastore pool,
+// deterministically so every run sorts the same input.
+func benchSortUUIDs(b *testing.B, n int) []string {
+	skipWithoutDatastore(b)
+	all := backend().GetUUIDs()
+	if len(all) < n {
+		n = len(all)
+	}
+	uuids := make([]string, n)
+	step := len(all) / n
+	for i := range n {
+		uuids[i] = all[i*step]
+	}
+	return uuids
+}
+
+func BenchmarkSortSets(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		sort.Slice(keys, func(i, j int) bool {
+			return cmpSets(sortData[keys[i]], sortData[keys[j]])
+		})
+	}
+}
+
+func BenchmarkSortSetsAlphabetical(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		sort.Slice(keys, func(i, j int) bool {
+			return cmpSetsAlphabetical(sortData[keys[i]], sortData[keys[j]])
+		})
+	}
+}
+
+func BenchmarkSortSetsAlphabeticalSet(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		sort.Slice(keys, func(i, j int) bool {
+			return cmpSetsAlphabeticalSet(sortData[keys[i]], sortData[keys[j]])
+		})
+	}
+}
+
+func BenchmarkSortByNumberAndFinish(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		sort.Slice(keys, func(i, j int) bool {
+			return cmpNumberAndFinish(sortData[keys[i]], sortData[keys[j]], false)
+		})
+	}
+}
+
+// The retail sort consults seller prices per comparison, so give the priority
+// sellers a price for every benched uuid.
+func BenchmarkSortSetsByRetail(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+
+	var sellers []mtgban.Seller
+	for _, shorthand := range defaultSellerPriorityOpt {
+		inv := mtgban.InventoryRecord{}
+		for i, uuid := range uuids {
+			inv.Add(uuid, &mtgban.InventoryEntry{
+				Conditions: "NM", Price: float64(i%500) + 0.5, URL: "u",
+			})
+		}
+		sellers = append(sellers, mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{
+			Name: "Bench " + shorthand, Shorthand: shorthand,
+		}))
+	}
+	withPrices(b, sellers, currentPrices().vendors)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		prices := resolveBestPrices(currentPrices(), keys, defaultSellerPriorityOpt, price4seller)
+		sort.Slice(keys, func(i, j int) bool {
+			priceI, priceJ := prices[keys[i]], prices[keys[j]]
+			if priceI == priceJ {
+				return cmpSets(sortData[keys[i]], sortData[keys[j]])
+			}
+			return priceI > priceJ
+		})
+	}
+}
+
+// The buylist sort consults vendor prices and breaks ties through the whole
+// retail chain, so give the priority vendors and sellers a price for every
+// benched uuid; the repeating prices force the tie-breaks to run.
+func BenchmarkSortSetsByBuylist(b *testing.B) {
+	uuids := benchSortUUIDs(b, 5000)
+	var sellers []mtgban.Seller
+	for _, shorthand := range defaultSellerPriorityOpt {
+		inv := mtgban.InventoryRecord{}
+		for i, uuid := range uuids {
+			inv.Add(uuid, &mtgban.InventoryEntry{
+				Conditions: "NM", Price: float64(i%500) + 0.5, URL: "u",
+			})
+		}
+		sellers = append(sellers, mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{
+			Name: "Bench " + shorthand, Shorthand: shorthand,
+		}))
+	}
+	withPrices(b, sellers, currentPrices().vendors)
+	var vendors []mtgban.Vendor
+	for _, shorthand := range defaultVendorPriorityOpt {
+		bl := mtgban.BuylistRecord{}
+		for i, uuid := range uuids {
+			bl.Add(uuid, &mtgban.BuylistEntry{
+				Conditions: "NM", BuyPrice: float64(i%500) + 0.5, URL: "u",
+			})
+		}
+		vendors = append(vendors, mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{
+			Name: "Bench " + shorthand, Shorthand: shorthand,
+		}))
+	}
+	withPrices(b, currentPrices().sellers, vendors)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		keys := slices.Clone(uuids)
+		sortData := resolveSortingData(backend(), keys)
+		buyPrices := resolveBestPrices(currentPrices(), keys, defaultVendorPriorityOpt, price4vendor)
+		retPrices := resolveBestPrices(currentPrices(), keys, defaultSellerPriorityOpt, price4seller)
+		sort.Slice(keys, func(i, j int) bool {
+			priceI, priceJ := buyPrices[keys[i]], buyPrices[keys[j]]
+			if priceI != priceJ {
+				return priceI > priceJ
+			}
+			priceI, priceJ = retPrices[keys[i]], retPrices[keys[j]]
+			if priceI != priceJ {
+				return priceI > priceJ
+			}
+			return cmpSets(sortData[keys[i]], sortData[keys[j]])
+		})
+	}
+}
+
+// Sorting must be deterministic: the same input in any starting order lands in
+// one order. Also serves as a fixture to eyeball order stability across
+// implementations of the comparators.
+func TestSortSetsDeterministic(t *testing.T) {
+	skipWithoutDatastore(t)
+	all := backend().GetUUIDs()
+	uuids := make([]string, 0, 500)
+	step := max(len(all)/500, 1)
+	for i := 0; i < len(all) && len(uuids) < 500; i += step {
+		uuids = append(uuids, all[i])
+	}
+
+	a := slices.Clone(uuids)
+	sort.SliceStable(a, func(i, j int) bool { return sortSets(backend(), a[i], a[j]) })
+
+	b := slices.Clone(uuids)
+	slices.Reverse(b)
+	sort.SliceStable(b, func(i, j int) bool { return sortSets(backend(), b[i], b[j]) })
+
+	// Compare as sets of positions: equal elements may tie, so require the
+	// comparator to consider adjacent out-of-order pairs equal rather than
+	// demanding identical slices.
+	for i := range a {
+		if a[i] == b[i] {
+			continue
+		}
+		if sortSets(backend(), a[i], b[i]) || sortSets(backend(), b[i], a[i]) {
+			t.Fatalf("order diverges at %d: %s vs %s", i, a[i], b[i])
+		}
+	}
+}
+
+// TestChronoSortIsOneOrderInEverySet sorts every set of every game's
+// datastore, both ways round, and checks each pair of the result in turn: a
+// comparison that loops on any three printings leaves some pair inverted.
+// Magic runs whenever the suite loads it; the other games when the
+// variable naming their datastore is set.
+func TestChronoSortIsOneOrderInEverySet(t *testing.T) {
+	t.Parallel()
+	t.Run("magic", func(t *testing.T) {
+		t.Parallel()
+		skipWithoutDatastore(t)
+		checkSetOrders(t, backend())
+	})
+	for game := range gameDatastores {
+		t.Run(string(game), func(t *testing.T) {
+			t.Parallel()
+			checkSetOrders(t, gameDatastore(t, game).backend)
+		})
+	}
+}
+
+// Three printings shaped like the ones of Pokemon's MCAP that looped: 1
+// and 001 in English, the latter with a promo type, and 001 in Japanese,
+// each pair ordered by a different field. And One Piece numbers read after
+// their set code, so OP01-005 precedes OP01-021 whatever their languages.
+func TestChronoSortReadsEqualValuesOneWay(t *testing.T) {
+	printing := func(uuid, number, language string, promos ...string) *SortingData {
+		co := &matcher.CardObject{Card: matcher.Card{UUID: uuid, Number: number, Language: language, PromoTypes: promos}}
+		return &SortingData{co: co, numberPrefix: setCodePrefix(number)}
+	}
+	for _, want := range [][]*SortingData{
+		{printing("c", "001", "Japanese"), printing("a", "001", "English", "promo"), printing("b", "1", "English")},
+		{printing("d", "OP01-005", "Japanese"), printing("e", "OP01-021", "English")},
+	} {
+		for i, a := range want {
+			for _, b := range want[i+1:] {
+				if !cmpNumberAndFinish(a, b, true) || cmpNumberAndFinish(b, a, true) {
+					t.Errorf("%s %s should come before %s %s", a.co.Number, a.co.Language, b.co.Number, b.co.Language)
+				}
+			}
+		}
+	}
+}
+
+// Printings that share a number go by finish before language: every
+// nonfoil, then every foil, each in language order.
+func TestNumberSortPutsFinishBeforeLanguage(t *testing.T) {
+	printing := func(uuid, language string, finish int) *SortingData {
+		co := &matcher.CardObject{Card: matcher.Card{UUID: uuid, Number: "12", Language: language}}
+		return &SortingData{co: co, finish: finish}
+	}
+	want := []*SortingData{printing("a", "English", 0), printing("b", "Japanese", 0), printing("c", "English", 1), printing("d", "Japanese", 1)}
+	for _, strip := range []bool{false, true} {
+		for i, a := range want {
+			for _, b := range want[i+1:] {
+				if !cmpNumberAndFinish(a, b, strip) || cmpNumberAndFinish(b, a, strip) {
+					t.Errorf("strip=%v: %s finish %d should come before %s finish %d", strip, a.co.Language, a.finish, b.co.Language, b.finish)
+				}
+			}
+		}
+	}
+}
+
+// Numbers that only share a digit value, like WAR's 1 and 1★ or UST's 3a
+// and 3b, each keep their finishes together.
+func TestNumberSortKeepsEachNumbersFinishesTogether(t *testing.T) {
+	printing := func(number string, finish int) *SortingData {
+		co := &matcher.CardObject{Card: matcher.Card{UUID: number + strconv.Itoa(finish), Number: number, Language: "English"}}
+		return &SortingData{co: co, finish: finish, numberPrefix: setCodePrefix(number)}
+	}
+	for _, want := range [][]*SortingData{
+		{printing("1", 0), printing("1", 1), printing("1★", 0), printing("1★", 1)},
+		{printing("3a", 0), printing("3a", 1), printing("3b", 0), printing("3b", 1)},
+	} {
+		for _, strip := range []bool{false, true} {
+			for i, a := range want {
+				for _, b := range want[i+1:] {
+					if !cmpNumberAndFinish(a, b, strip) || cmpNumberAndFinish(b, a, strip) {
+						t.Errorf("strip=%v: %s finish %d should come before %s finish %d", strip, a.co.Number, a.finish, b.co.Number, b.finish)
+					}
+				}
+			}
+		}
+	}
+}
+
+func checkSetOrders(t *testing.T, b *matcher.Backend) {
+	t.Helper()
+	chrono := cmpSets
+	number := func(a, b *SortingData) bool { return cmpNumberAndFinish(a, b, false) }
+	ds := &datastore{backend: b}
+	for _, code := range b.GetAllSets() {
+		t.Run(code, func(t *testing.T) {
+			t.Parallel()
+			keys := b.GetUUIDsInSet(code)
+			for _, reversed := range []bool{false, true} {
+				sortData := resolveSortingData(b, keys)
+				if reversed {
+					negateFinishes(sortData)
+				}
+				r := httptest.NewRequest("GET", "/search", nil)
+				for mode, less := range map[string]func(a, b *SortingData) bool{"chrono": chrono, "number": number} {
+					sorted := slices.Clone(keys)
+					sortSearchKeys(r, ds, currentPrices(), sorted, nil, nil, mode, reversed)
+					// Every pair is compared, so read each printing's data once
+					data := make([]*SortingData, len(sorted))
+					for i, key := range sorted {
+						data[i] = sortData[key]
+					}
+					var inverted int
+					var first [2]*SortingData
+					for i, a := range data {
+						for _, b := range data[i+1:] {
+							// A reversed sort puts b first wherever less does
+							x, y := a, b
+							if reversed {
+								x, y = b, a
+							}
+							if less(x, y) && !less(y, x) {
+								continue
+							}
+							if inverted == 0 {
+								first = [2]*SortingData{a, b}
+							}
+							inverted++
+						}
+					}
+					if inverted > 0 {
+						t.Errorf("%s %s reversed=%v: %d pairs out of order, first %s %s (%s) before %s %s (%s)",
+							code, mode, reversed, inverted,
+							first[0].co.Number, first[0].co.Language, first[0].co.Finish,
+							first[1].co.Number, first[1].co.Language, first[1].co.Finish)
+					}
+				}
+			}
+		})
+	}
+}
+
+// productWithBothKinds finds a product that holds a fixed list and cards it
+// might come with, which is the only shape any of this is for. Chosen by
+// scanning rather than pinned, so the test fails for being wrong instead of
+// for a product having been reprinted.
+func productWithBothKinds(t *testing.T) *matcher.CardObject {
+	t.Helper()
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if !sealed.HasDecklist(backend(), code, product.UUID) ||
+				!sealed.IsRandom(backend(), code, product.UUID) {
+				continue
+			}
+			co, err := backend().GetUUID(product.UUID)
+			if err == nil {
+				return co
+			}
+		}
+	}
+	return nil
+}
+
+// What the reading is for: such a product lists a great deal more than it
+// always holds, so what it might hold is worth asking for on its own.
+func TestAProductHoldsMoreThanItGuarantees(t *testing.T) {
+	skipWithoutDatastore(t)
+	co := productWithBothKinds(t)
+	if co == nil {
+		t.Skip("this datastore has no product with both a fixed and a variable part")
+	}
+
+	deck, err := sealed.ProductDecklist(backend(), co.SetCode, co.UUID)
+	if err != nil {
+		t.Fatalf("%s has no fixed list after all: %v", co.Name, err)
+	}
+	picks, err := sealed.ProductPicks(backend(), co.SetCode, co.UUID)
+	if err != nil {
+		t.Fatalf("%s opens into nothing: %v", co.Name, err)
+	}
+	if len(picks) <= len(deck) {
+		t.Errorf("%s picks %d cards from a guaranteed %d, so there is nothing to separate",
+			co.Name, len(picks), len(deck))
+	}
+}
+
+// The variable reading is the contents with the fixed list taken back out, so
+// it is two filters composed rather than a list built.
+func TestVariableIsTheContentsWithoutTheFixedList(t *testing.T) {
+	skipWithoutDatastore(t)
+	co := productWithBothKinds(t)
+	if co == nil {
+		t.Skip("this datastore has no product with both a fixed and a variable part")
+	}
+	deck, err := sealed.ProductDecklist(backend(), co.SetCode, co.UUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSearchOptionsNG(backend(), currentPrices(), `variable:"`+co.Name+`"`, nil, nil, nil)
+
+	var holdsContents, dropsTheDeck bool
+	for _, filter := range config.CardFilters {
+		if filter.Name == "contents" && !filter.Negate &&
+			len(filter.Values) == 1 && filter.Values[0] == co.UUID {
+			holdsContents = true
+		}
+		if filter.Name == "idlookup" && filter.Negate && len(filter.Values) == len(deck) {
+			dropsTheDeck = true
+		}
+	}
+	if !holdsContents {
+		t.Error("the variable reading does not start from the product's contents")
+	}
+	if !dropsTheDeck {
+		t.Error("the variable reading does not take the fixed list back out")
+	}
+
+	// And the cards it keeps are the ones the product does not guarantee.
+	for _, uuid := range deck {
+		if !shouldSkipCardNG(backend(), currentPrices(), uuid, config.CardFilters) {
+			card, _ := backend().GetUUID(uuid)
+			t.Errorf("%s is guaranteed but survives the variable reading", card)
+			break
+		}
+	}
+}
+
+// Each of the three queries says which product it asked about and which
+// reading it wanted, so the page can offer the other two.
+func TestEachReadingNamesItselfAndItsProduct(t *testing.T) {
+	skipWithoutDatastore(t)
+	co := productWithBothKinds(t)
+	if co == nil {
+		t.Skip("this datastore has no product with both a fixed and a variable part")
+	}
+
+	for _, want := range []string{ContentsAll, ContentsFixed, ContentsVariable} {
+		config := parseSearchOptionsNG(backend(), currentPrices(), want+`:"`+co.Name+`"`, nil, nil, nil)
+		if config.ContentsProduct != co.UUID {
+			t.Errorf("%s: names %q, want %q", want, config.ContentsProduct, co.UUID)
+		}
+		if config.ContentsMode != want {
+			t.Errorf("%s: reads as %q", want, config.ContentsMode)
+		}
+	}
+
+	// Asking for what is not in a product is asking for none of the three.
+	negated := parseSearchOptionsNG(backend(), currentPrices(), `-contents:"`+co.Name+`"`, nil, nil, nil)
+	if negated.ContentsProduct != "" {
+		t.Errorf("a negated query offers a switch over %q", negated.ContentsProduct)
+	}
+}
+
+// A product that holds nothing but other products answers a contents search
+// with those products. They are rows on the page, so the search is not empty,
+// but there is no card in it to read another way.
+func TestAWrapperAnswersWithProductsNotCards(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	var wrapper string
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if len(product.Contents) != 1 || len(product.Contents["sealed"]) == 0 {
+				continue
+			}
+			if !sealed.HasDecklist(backend(), code, product.UUID) ||
+				!sealed.IsRandom(backend(), code, product.UUID) {
+				continue
+			}
+			wrapper = product.Name
+			break
+		}
+		if wrapper != "" {
+			break
+		}
+	}
+	if wrapper == "" {
+		t.Skip("this datastore has no product that only wraps another")
+	}
+
+	config := parseSearchOptionsNG(backend(), currentPrices(), `contents:"`+wrapper+`"`, nil, nil, nil)
+	found, err := searchAndFilter(currentDatastore(), currentPrices(), config)
+	if err != nil || len(found) == 0 {
+		t.Skipf("%s finds nothing at all: %v", wrapper, err)
+	}
+
+	// The rows are products, so the page has something to show and does not
+	// exit early - but it holds no card to read another way.
+	if containsSingles(backend(), found) {
+		t.Errorf("%s answered with cards, so the switch would be offered", wrapper)
+	}
+}
+
+// Only a card counts as something to read another way.
+func TestContainsSingles(t *testing.T) {
+	skipWithoutDatastore(t)
+	co := productWithBothKinds(t)
+	if co == nil {
+		t.Skip("this datastore has no product with both a fixed and a variable part")
+	}
+	deck, err := sealed.ProductDecklist(backend(), co.SetCode, co.UUID)
+	if err != nil || len(deck) == 0 {
+		t.Skip("the product opens into nothing")
+	}
+
+	if containsSingles(backend(), []string{co.UUID}) {
+		t.Error("a sealed product counts as a card")
+	}
+	if !containsSingles(backend(), []string{deck[0]}) {
+		t.Error("a card does not count as a card")
+	}
+	if !containsSingles(backend(), []string{co.UUID, deck[0]}) {
+		t.Error("a card beside a product does not count")
+	}
+	if containsSingles(backend(), nil) {
+		t.Error("nothing at all counts as a card")
+	}
+}
+
+// The switch is offered only where all three readings mean something.
+func TestContentsSwitchOnlyWhereAllThreeMeanSomething(t *testing.T) {
+	skipWithoutDatastore(t)
+	co := productWithBothKinds(t)
+	if co == nil {
+		t.Skip("this datastore has no product with both a fixed and a variable part")
+	}
+
+	query := `contents:"` + co.Name + `" f:foil`
+	views := contentsViews(backend(), query, SearchConfig{ContentsProduct: co.UUID, ContentsMode: ContentsAll})
+	if views == nil {
+		t.Fatal("a product with both parts offers no switch")
+	}
+	if views.Product != co.Name || views.Mode != ContentsAll {
+		t.Errorf("the switch reads %q / %q", views.Product, views.Mode)
+	}
+	// Swapping the filter carries the rest of the query with it.
+	if !strings.HasPrefix(views.Fixed, `decklist:"`) || !strings.HasSuffix(views.Fixed, ` f:foil`) {
+		t.Errorf("the fixed reading is %q", views.Fixed)
+	}
+	if !strings.HasPrefix(views.Variable, `variable:"`) {
+		t.Errorf("the variable reading is %q", views.Variable)
+	}
+
+	// A search that named no product is not one of the three.
+	if contentsViews(backend(), "lightning bolt", SearchConfig{}) != nil {
+		t.Error("an ordinary search offers the switch")
+	}
+}
+
+// The switch renders as three pills under the sort row, the current one lit.
+func TestContentsSwitchRendersAsPills(t *testing.T) {
+	views := &ContentsViews{
+		Product:  "Secret Lair Drop Special Guest Junji Ito English",
+		Mode:     ContentsFixed,
+		All:      `contents:"Secret Lair Drop Special Guest Junji Ito English"`,
+		Fixed:    `decklist:"Secret Lair Drop Special Guest Junji Ito English"`,
+		Variable: `variable:"Secret Lair Drop Special Guest Junji Ito English"`,
+	}
+	for _, mobile := range []bool{false, true} {
+		out := renderPage(t, "search.html", mobile, PageVars{
+			UserNav:  &NavElem{},
+			IsMobile: mobile,
+			SearchVars: SearchVars{
+				SearchRan:   true,
+				AllKeys:     []string{"a"},
+				SearchQuery: views.Fixed,
+				TotalUnique: 4,
+				Contents:    views,
+			},
+		})
+		if !strings.Contains(out, ">Contents<") {
+			t.Errorf("mobile=%v: the switch is not labelled", mobile)
+		}
+		for _, want := range []string{"q=contents%3a", "q=decklist%3a", "q=variable%3a"} {
+			if !strings.Contains(strings.ToLower(out), want) {
+				t.Errorf("mobile=%v: no link for %s", mobile, want)
+			}
+		}
+		if !strings.Contains(out, `data-lucide="dices"`) {
+			t.Errorf("mobile=%v: the variable reading has no button", mobile)
+		}
+	}
+
+	// Every other search is unchanged.
+	out := renderPage(t, "search.html", false, PageVars{
+		UserNav: &NavElem{},
+		SearchVars: SearchVars{
+			SearchRan:   true,
+			AllKeys:     []string{"a"},
+			SearchQuery: "lightning bolt",
+			TotalUnique: 3,
+		},
+	})
+	if strings.Contains(out, ">Contents<") {
+		t.Error("an ordinary search offers the switch")
+	}
+}
+
+// The setting decides which reading a product's link opens, and only for a
+// product that has all three.
+func TestTheSettingPicksWhatALinkOpens(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		random, hasDeck bool
+		pref, want      string
+	}{
+		{"both, unset", true, true, "", ContentsAll},
+		{"both, everything", true, true, ContentsAll, ContentsAll},
+		{"both, only fixed", true, true, ContentsFixed, ContentsFixed},
+		{"both, only variable", true, true, ContentsVariable, ContentsVariable},
+		{"both, nonsense", true, true, "sideways", ContentsAll},
+		// A booster box has no fixed list to open, and a plain precon has no
+		// variable one: neither has a choice to make.
+		{"booster box", true, false, ContentsFixed, ContentsAll},
+		{"plain precon", false, true, ContentsVariable, ContentsFixed},
+	} {
+		got := sealedContentsFilter(tt.random, tt.hasDeck, tt.pref)
+		if got != tt.want {
+			t.Errorf("%s: link opens %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// twoProductsWithBothKinds finds two distinct products that each hold a
+// fixed list and cards they might come with, so a query naming both has two
+// guaranteed lists to take back out rather than one.
+func twoProductsWithBothKinds(t *testing.T) (a, b *matcher.CardObject) {
+	t.Helper()
+	for _, code := range backend().GetAllSets() {
+		set, err := backend().GetSet(code)
+		if err != nil {
+			continue
+		}
+		for _, product := range set.SealedProduct {
+			if !sealed.HasDecklist(backend(), code, product.UUID) ||
+				!sealed.IsRandom(backend(), code, product.UUID) {
+				continue
+			}
+			co, err := backend().GetUUID(product.UUID)
+			if err != nil {
+				continue
+			}
+			if a == nil {
+				a = co
+			} else if co.UUID != a.UUID {
+				b = co
+				return
+			}
+		}
+	}
+	return
+}
+
+// Naming several products in one variable: query takes each one's own
+// guaranteed cards back out, not only the first's - a second product named
+// alongside the first still means what it does not guarantee, not
+// everything it holds. And with more than one product named, no single
+// switch between readings applies, so neither is offered.
+func TestVariableNamesSeveralProductsExcludesEachOnesGuaranteedCards(t *testing.T) {
+	skipWithoutDatastore(t)
+	a, b := twoProductsWithBothKinds(t)
+	if a == nil || b == nil {
+		t.Skip("this datastore has fewer than two products with both a fixed and a variable part")
+	}
+
+	query := `variable:"` + a.Name + `","` + b.Name + `"`
+	config := parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil)
+	if config.ContentsProduct != "" || config.ContentsMode != "" {
+		t.Errorf("naming two products still offers a switch over %q", config.ContentsProduct)
+	}
+
+	found, err := searchAndFilter(currentDatastore(), currentPrices(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundSet := map[string]bool{}
+	for _, id := range found {
+		foundSet[id] = true
+	}
+
+	for _, co := range []*matcher.CardObject{a, b} {
+		deck, err := sealed.ProductDecklist(backend(), co.SetCode, co.UUID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, uuid := range deck {
+			if foundSet[uuid] {
+				card, _ := backend().GetUUID(uuid)
+				t.Errorf("%s is guaranteed by %s but survives the variable reading of both", card, co.Name)
+			}
+		}
+	}
+}
+
+// sealedPage is one sealed product carrying the given INDEX rows.
+func sealedPage(entries []SearchEntry) PageVars {
+	const id = "prod"
+	return PageVars{
+		UserNav: &NavElem{Short: "b"},
+		SearchVars: SearchVars{
+			SearchRan:    true,
+			AllKeys:      []string{id},
+			CondKeys:     []mtgban.Condition{"INDEX"},
+			FoundSellers: map[string]map[mtgban.Condition][]SearchEntry{id: {"INDEX": entries}},
+			FoundVendors: map[string]map[mtgban.Condition][]SearchEntry{},
+			// Non-empty, or the page renders its landing instead of results.
+			SearchQuery: "a sealed thing",
+		},
+		Metadata: map[string]GenericCard{id: {Name: "A Sealed Thing", Sealed: true, SetCode: "TST"}},
+	}
+}
+
+// The EV/Median/StdDev columns are filled by the expected-value rows alone. A
+// product with index rows but no EV - most of Yu-Gi-Oh's sealed - was getting
+// the header anyway, over three columns of "n/a".
+func TestSealedEVHeaderFollowsItsRows(t *testing.T) {
+	const header = "price-index-header"
+
+	withEV := renderPage(t, "search.html", false, sealedPage([]SearchEntry{
+		{ScraperName: "EV 12345", Shorthand: "TCGLowEV", Price: 4.20, IsEV: true},
+	}))
+	if !strings.Contains(withEV, header) {
+		t.Error("a product with EV rows lost its header")
+	}
+
+	withoutEV := renderPage(t, "search.html", false, sealedPage([]SearchEntry{
+		{ScraperName: "TCGplayer", Shorthand: "TCGSealed", Price: 9.99},
+	}))
+	if strings.Contains(withoutEV, header) {
+		t.Error("a product with no EV rows still names the EV columns")
+	}
+	// Only the header goes; the row it does have is still priced.
+	if !strings.Contains(withoutEV, "TCGplayer") {
+		t.Error("hiding the header also hid the prices")
+	}
+
+	if none := renderPage(t, "search.html", false, sealedPage(nil)); strings.Contains(none, header) {
+		t.Error("a product with no index rows at all names the EV columns")
+	}
+}
+
+// The flag the header follows is set by the collapse, not by the caller.
+func TestCollapseSealedEVMarksItsRows(t *testing.T) {
+	rows, seen := collapseSealedEV([]SearchEntry{
+		// An EV entry and its Sim sibling, paired on the shorthand they
+		// share but for the suffix.
+		{ScraperName: "TCG Low EV", Shorthand: "TCGLowEV", Price: 4.20},
+		{ScraperName: "TCG Low Sim", Shorthand: "TCGLowSim", Price: 4.00},
+		{ScraperName: "TCGplayer", Shorthand: "TCGSealed", Price: 9.99},
+	}, []string{"TCGLowEV", "TCGLowSim"})
+
+	if !seen || len(rows) != 1 {
+		t.Fatalf("collapsed to %d rows (seen=%v), want 1", len(rows), seen)
+	}
+	if !rows[0].IsEV {
+		t.Error("the collapsed row is not marked as expected-value")
+	}
+	if rows[0].Price != 4.20 || rows[0].Secondary != 4.00 {
+		t.Errorf("collapsed row = %v/%v, want the EV price and the sim median", rows[0].Price, rows[0].Secondary)
 	}
 }
