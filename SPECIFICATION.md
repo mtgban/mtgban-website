@@ -1317,15 +1317,13 @@ staleness alarm's map and messages, from 15 minutes after startup.
 - **Commit convention**: lowercase area prefix — `search:`, `upload:`,
   `api/banprice:`, `fix(mobile):` — small focused commits, no `Co-Authored-By`
   trailer.
-- **Testing**: broad and per-feature, organized by subsystem rather than
-  one-per-source-file: search/searchfilter (query parser, sort
-  orders, sealed/collector-number edge cases), upload (parsers, unpack, magic
-  export/CSV), arbit (blocklists, language handling, suspicious-spread
-  heuristics), charts (axis, buttons, resolve/search-by-id), admin (ajax,
-  datastore, table-sort, usage), games-coverage/game-badge/game-body (every
-  game the matcher registers needs a badge and a template — checked in one
-  place), set-symbol, mobile variants, redirects, news, common ACL/affiliates,
-  plus `*_bench_test.go` benchmarks. `tests/` holds the Bun/JS tests, most of
+- **Testing**: one test file per source file, `foo.go`'s tests in
+  `foo_test.go`, its benchmarks included, with a fix's case added as a row
+  in the table test of the function it fixed (AGENTS.md). Two exceptions:
+  `*_render_test.go` beside a page's tests for its template (search,
+  upload, admin, the admin metrics page, the chart page), and
+  `metrics_drift_test.go`, the checks that scan templates, scripts and Go
+  against the metrics and settings registries. `tests/` holds the Bun/JS tests, most of
   them (`tests/offline/`) for the offline/service-worker mode. Go tests that need card data skip
   without the local `allprintings5.json` datastore, and
   `MTGBAN_TEST_DATASTORE=off` skips loading it (AGENTS.md). CI (`.github/workflows/ci.yml`)
