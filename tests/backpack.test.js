@@ -48,7 +48,7 @@ let submitHook = null;
 let confirms = [];
 let currentDoc = null;
 
-function page({ store = [], mobile = false, ban, pending, max, tabs, active, tabList, session, sections = [], results, navMenu = false, sort, fetch, signedIn = false, timers, uploadMode, narrowBar = false, heading = false } = {}) {
+function page({ store = [], mobile = false, ban, pending, max, tabs, active, tabList, session, sections = [], results, navMenu = false, sort, fetch, signedIn = false, timers, uploadMode, narrowBar = false, heading = false, path = '/search', query = '' } = {}) {
     ids = {}; submitted = []; submitHook = null; confirms = [];
     const m = { mtgban_backpack: JSON.stringify(store) };
     if (uploadMode) m.uploadMode = uploadMode;
@@ -125,7 +125,7 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
     const window = {
         localStorage, sessionStorage, confirm: (msg) => { confirms.push(msg); return true; },
         addEventListener: (ev, fn) => { if (ev === 'storage') storageListeners.push(fn); if (ev === 'pageshow') pageshowListeners.push(fn); if (ev === 'pagehide') pagehideListeners.push(fn); },
-        location: { pathname: '/search' },
+        location: { pathname: path, search: query },
         BAN: { track: (...a) => tracked.push(a) },
     };
     if (ban) window.BAN_BACKPACK = ban;
@@ -2838,6 +2838,75 @@ describe('closing the panel', () => {
         p.window.Backpack.close();
         expect(p.document.activeElement).toBe(p.hamburger);
         expect(p.nav.attrs['aria-expanded']).toBe('false');
+    });
+});
+
+describe('a reload with the panel open', () => {
+    const one = [{ id: 'uuid-1', name: 'One', qty: 2, t: 1, m: 1 }];
+    // left opens the panel on a page, scrolls its list and leaves the page.
+    function left(opts = {}) {
+        const p = page({ store: one, ...opts });
+        p.nav.click();
+        ids['backpack-list'].scrollTop = 420;
+        p.firePagehide();
+        return p.sm;
+    }
+
+    test('opens it again, scrolled where it was, without sliding in or counting an open', () => {
+        const p = page({ store: one, session: left({ query: '?q=x' }), query: '?q=x' });
+        expect(ids['backpack-panel'].classes.has('open')).toBe(true);
+        expect(ids['backpack-panel'].style.transition).toBe('none');
+        expect(ids['backpack-list'].scrollTop).toBe(420);
+        expect(p.nav.getAttribute('aria-expanded')).toBe('true');
+        expect(p.tracked.filter((t) => t[0] === 'ui.backpack.panel')).toEqual([]);
+    });
+
+    test('a later close slides out again', () => {
+        const p = page({ store: one, session: left() });
+        p.window.Backpack.close();
+        expect(ids['backpack-panel'].style.transition).toBe('');
+    });
+
+    test('another page, or another search on the same page, starts with it shut', () => {
+        page({ store: one, session: left(), path: '/upload' });
+        expect(ids['backpack-panel']).toBeUndefined();
+        page({ store: one, session: left({ query: '?q=x' }), query: '?q=y' });
+        expect(ids['backpack-panel']).toBeUndefined();
+    });
+
+    test('is put back once, and not after the panel was shut', () => {
+        const session = left();
+        page({ store: one, session });
+        expect(session.mtgban_backpack_panel).toBeUndefined();
+        const p = page({ store: one, session });
+        expect(ids['backpack-panel']).toBeUndefined();
+        p.nav.click();
+        p.window.Backpack.close();
+        p.firePagehide();
+        expect(session.mtgban_backpack_panel).toBeUndefined();
+    });
+
+    test('the panel\'s own send and search leave it shut on the page they open', async () => {
+        const s = page({ store: one, query: '?from=backpack', path: '/upload' });
+        s.nav.click();
+        ids['backpack-send'].click();
+        s.firePagehide();
+        expect(s.sm.mtgban_backpack_panel).toBeUndefined();
+        const q = page({ store: one, signedIn: true });
+        q.nav.click();
+        ids['backpack-search'].click();
+        await new Promise((r) => setTimeout(r, 0));
+        q.firePagehide();
+        expect(q.sm.mtgban_backpack_panel).toBeUndefined();
+    });
+
+    test('a page back from the cache after a send keeps it again on a reload', () => {
+        const s = page({ store: one, path: '/upload', query: '?from=backpack' });
+        s.nav.click();
+        ids['backpack-send'].click();
+        s.firePageshow(true);
+        s.firePagehide();
+        expect(JSON.parse(s.sm.mtgban_backpack_panel).url).toBe('/upload?from=backpack');
     });
 });
 

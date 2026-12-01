@@ -10,6 +10,7 @@
     var UNDO_KEY = "mtgban_backpack_undo";
     var ACTIVE_KEY = "mtgban_backpack_active";
     var TABS_KEY = "mtgban_backpack_tabs";
+    var PANEL_KEY = "mtgban_backpack_panel";
     var NAME_MAX = 40;
     // A dragged panel row carries its key under this type, which only the
     // backpack tabs take.
@@ -633,7 +634,7 @@
     function searchBackpack() {
         if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack", "search");
         var url = "/search?q=" + encodeURIComponent(searchQuery(active()));
-        var go = function () { window.location.href = url; };
+        var go = function () { leaving = true; window.location.href = url; };
         var sync = window.UserStateSync && window.UserStateSync.flush;
         var wait = new Promise(function (done) { setTimeout(done, 3000); });
         Promise.race([sync ? window.UserStateSync.flush() : null, wait]).then(go, go);
@@ -659,6 +660,7 @@
         try { sessionStorage.setItem(SENT_KEY, JSON.stringify({ pack: active(), ids: ordered().map(function (e) { return e.id; }) })); } catch (e) {}
         document.body.appendChild(form);
         if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack.upload", mode === "buylist" ? "buylist" : "retail");
+        leaving = true;
         form.submit();
     }
 
@@ -689,6 +691,31 @@
             if (id && !tr.classList.contains("ures-removed-row")) ids.push(id);
         });
         try { sessionStorage.setItem(SENT_KEY, JSON.stringify({ pack: sentPack, ids: ids })); } catch (e) {}
+    }
+
+    // keepPanel notes, as the page goes, that the panel is open and how far
+    // its list is scrolled, for a reload of the same page to put it back.
+    // A page the panel's own Search or Upload opens starts with it shut.
+    var leaving = false;
+    function here() { return window.location.pathname + (window.location.search || ""); }
+    function keepPanel() {
+        try {
+            if (leaving || !panel || !panel.classList.contains("open")) sessionStorage.removeItem(PANEL_KEY);
+            else sessionStorage.setItem(PANEL_KEY, JSON.stringify({ url: here(), top: listEl.scrollTop }));
+        } catch (e) {}
+    }
+
+    // restorePanel opens the panel where keepPanel left it, in place rather
+    // than sliding in, when this page is the one it was open on.
+    function restorePanel() {
+        var s = null;
+        try {
+            s = JSON.parse(sessionStorage.getItem(PANEL_KEY) || "null");
+            sessionStorage.removeItem(PANEL_KEY);
+        } catch (e) { s = null; }
+        if (!s || s.url !== here()) return;
+        open(true);
+        listEl.scrollTop = Number(s.top) || 0;
     }
 
     // ---- result rows and the navbar ----
@@ -1993,12 +2020,15 @@
     window.renderBackpack = render;
     window.syncTooLarge = function () { toast("Too much saved to sync. Remove backpack cards"); };
 
-    function open() {
+    // open shows the panel; back says it is coming back after a reload,
+    // which neither slides in nor counts as the reader opening it.
+    function open(back) {
         build();
-        if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack.panel", "open");
+        if (!back && window.BAN && window.BAN.track) window.BAN.track("ui.backpack.panel", "open");
         priceRefusal = "";
         // Each opening asks again whether a send empties the backpack
         emptySwitch.checked = false;
+        panel.style.transition = back ? "none" : "";
         overlay.classList.add("open");
         panel.classList.add("open");
         renderPanel();
@@ -2010,6 +2040,7 @@
 
     function close() {
         if (!panel || !panel.classList.contains("open")) return;
+        panel.style.transition = "";
         overlay.classList.remove("open");
         panel.classList.remove("open");
         var nav = document.getElementById("nav-backpack");
@@ -2067,10 +2098,16 @@
             if (ev.target && ev.target.closest && ev.target.closest(".ures-remove-btn, .ures-subtab")) markSections();
         });
         window.addEventListener("storage", function (ev) { if (!ev || !ev.key || ev.key === KEY || ev.key === ACTIVE_KEY || ev.key === TABS_KEY) render(); });
-        window.addEventListener("pageshow", function (ev) { if (ev && ev.persisted) render(); });
+        window.addEventListener("pageshow", function (ev) {
+            if (!ev || !ev.persisted) return;
+            leaving = false;
+            render();
+        });
         window.addEventListener("pagehide", keepSent);
+        window.addEventListener("pagehide", keepPanel);
         clearIfPriced();
         render();
+        restorePanel();
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
