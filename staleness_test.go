@@ -749,6 +749,9 @@ func TestStrayPricesAnnounceOnceUntilClear(t *testing.T) {
 	prevNotify, prevStray := strayNotify, strayPriceRows
 	t.Cleanup(func() { strayNotify, strayPriceRows = prevNotify, prevStray })
 	strayNotify = func(kind, msg string) { notes = append(notes, kind+": "+msg) }
+	prevState := staleAlarmState.strayPrices
+	t.Cleanup(func() { staleAlarmState.strayPrices = prevState })
+	staleAlarmState.strayPrices = false
 	count := int64(3)
 	strayPriceRows = func(context.Context) (int64, error) { return count, nil }
 
