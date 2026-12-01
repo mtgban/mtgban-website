@@ -489,12 +489,10 @@ body.mobile .backpack-row-ctl .backpack-row-paid { margin-left: auto; white-spac
 body.mobile .backpack-row-ctl .backpack-paid-edit { flex: 1; }
 body.mobile .backpack-row-ctl .backpack-paid-word { display: none; }
 
-.backpack-paid-short { display: none; }
-
-/* a phone too narrow for "(unknown)" beside the controls says n/a */
+/* a narrow phone closes the controls up to keep "Price $ 999.99" on
+   their line */
 @media (max-width: 370px) {
-    body.mobile .backpack-row-ctl .backpack-paid-long { display: none; }
-    body.mobile .backpack-row-ctl .backpack-paid-short { display: inline; }
+    body.mobile .backpack-row-ctl { column-gap: 0.25em; }
 }
 
 /* iOS zooms into a field under 16px */

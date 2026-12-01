@@ -1303,9 +1303,7 @@ describe('the price paid', () => {
         const panel = open(p);
         const other = panel.querySelectorAll('.backpack-row')[1];
         const line = panel.querySelector('.backpack-row-paid');
-        expect([line.tag, line.getAttribute('class'), line.getAttribute('aria-label')]).toEqual(['button', 'backpack-row-paid none', 'Paid (unknown)']);
-        // n/a stands in for "(unknown)" where a narrow phone has no room
-        expect(line.children.map((n) => [n.getAttribute('class'), n.textContent])).toEqual([[null, 'Paid '], ['backpack-paid-long', '(unknown)'], ['backpack-paid-short', 'n/a']]);
+        expect([line.tag, line.getAttribute('class'), line.textContent]).toEqual(['button', 'backpack-row-paid none', 'Price n/a']);
         expect(panel.querySelector('.backpack-cond').children.some((o) => o.value === '$')).toBe(false);
         const field = edit(panel, '4.256');
         expect(p.document.activeElement).toBe(field);
@@ -1313,7 +1311,7 @@ describe('the price paid', () => {
         press(field, 'Enter');
         expect(paid(p)).toEqual([['uuid-1', 'NM', 1, 4.26], ['uuid-2', 'NM', 1, undefined]]);
         expect(p.stored()[0].m).toBeGreaterThan(1);
-        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Paid $ 4.26');
+        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Price $ 4.26');
         expect([panel.querySelector('.backpack-row-paid').getAttribute('class'), panel.querySelector('.backpack-row-paid').getAttribute('aria-label')]).toEqual(['backpack-row-paid', null]);
         expect(p.document.activeElement).toBe(panel.querySelector('.backpack-row-paid'));
         expect(panel.querySelectorAll('.backpack-row')[1]).toBe(other);
@@ -1332,7 +1330,7 @@ describe('the price paid', () => {
         expect(field.parentNode.parentNode).toBe(ctl);
         press(field, 'Enter');
         expect(paid(p)[0][3]).toBe(3);
-        expect(ctl.children[4].textContent).toBe('Paid $ 3.00');
+        expect(ctl.children[4].textContent).toBe('Price $ 3.00');
     });
 
     test('Escape keeps it, leaving the field saves it, a blank one takes it away and Undo brings it back', () => {
@@ -1346,10 +1344,10 @@ describe('the price paid', () => {
         expect(ids['backpack-undo'].disabled).toBe(false);
         leave(edit(panel, ''));
         expect(paid(p)[0][3]).toBe(undefined);
-        expect(panel.querySelector('.backpack-row-paid').getAttribute('aria-label')).toBe('Paid (unknown)');
+        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Price n/a');
         ids['backpack-undo'].click();
         expect(paid(p)[0][3]).toBe(5);
-        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Paid $ 5.00');
+        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Price $ 5.00');
     });
 
     test('a redraw waits for the field, and the row keeps the control a click leaves it for', () => {
@@ -1363,7 +1361,7 @@ describe('the price paid', () => {
         field.value = '15';
         press(field, 'Enter');
         expect(paid(p)).toEqual([['uuid-1', 'NM', 1, 15], ['uuid-2', 'NM', 4, undefined]]);
-        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Paid $ 15.00');
+        expect(panel.querySelector('.backpack-row-paid').textContent).toBe('Price $ 15.00');
         expect(panel.querySelectorAll('.backpack-qty')[1].textContent).toBe('4');
         expect(p.document.activeElement).toBe(panel.querySelector('.backpack-row-paid'));
 

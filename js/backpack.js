@@ -1620,16 +1620,11 @@
     // meanwhile, which would take the field with what is typed in it.
     var asking = null, redraw = false;
 
-    // paidLine is what each copy of the row's card cost, unknown where
-    // none is set, and opens the field for it.
+    // paidLine is what each copy of the row's card cost, n/a where none
+    // is set, and opens the field for it.
     function paidLine(e, editPaid) {
-        var line = text("button", "backpack-row-paid" + (e.paid ? "" : " none"), e.paid ? "Paid $ " + e.paid.toFixed(2) : null);
+        var line = text("button", "backpack-row-paid" + (e.paid ? "" : " none"), e.paid ? "Price $ " + e.paid.toFixed(2) : "Price n/a");
         line.setAttribute("type", "button");
-        // A narrow phone says n/a for unknown, beside the controls
-        if (!e.paid) {
-            line.append(text("span", null, "Paid "), text("span", "backpack-paid-long", "(unknown)"), text("span", "backpack-paid-short", "n/a"));
-            line.setAttribute("aria-label", "Paid (unknown)");
-        }
         line.setAttribute("title", "What each copy cost");
         line.addEventListener("click", function () { editPaid(line); });
         return line;
@@ -1668,7 +1663,7 @@
             finish(ev.key === "Enter", true);
         });
         field.addEventListener("blur", function () { finish(true, false); });
-        edit.append(text("span", "backpack-paid-word", "Paid"), text("span", null, "$"), field);
+        edit.append(text("span", "backpack-paid-word", "Price"), text("span", null, "$"), field);
         line.replaceWith(edit);
         asking = field;
         field.focus();
