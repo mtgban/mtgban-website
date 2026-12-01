@@ -426,8 +426,8 @@ func TestSleepersLanguagesFollowDatastore(t *testing.T) {
 	}
 }
 
-// TestSleepersDropForeignPrintings exercises the two modes that go through
-// ArbitOpts, which is what issue #319 asks for.
+// TestSleepersDropForeignPrintings checks that the two modes that go through
+// ArbitOpts both leave foreign printings out.
 func TestSleepersDropForeignPrintings(t *testing.T) {
 	skipWithoutDatastore(t)
 	// Without scrapers there is nothing to compare and both come back empty,
