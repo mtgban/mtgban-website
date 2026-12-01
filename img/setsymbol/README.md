@@ -25,8 +25,9 @@ The pieces, and where each lives:
   game is stood up, not after.
 - `img/backs/<game>.webp` — the card back, served at `/img/backs/<game>.webp`
   by the `card_back` template func.
-- `registeredGames` (`games_coverage_test.go`) — kept in step with
-  go-mtgban's `matcher/games/games.go` by hand; nothing generates it.
+- `registeredGames` (`news_test.go`) — read from
+  `matcher.RegisteredGames()`, so a game the matcher registers is checked
+  with no edit here.
 
 ## Adding a game
 
@@ -88,10 +89,9 @@ The pieces, and where each lives:
    alone.
 
 7. **Register the game**, or it silently misbehaves rather than failing
-   loudly: `gameMap` and `gameBadgeMap` in `news.go`, and
-   `games_coverage_test.go`'s `registeredGames` list at the repo root.
-   `TestEveryRegisteredGameIsNamed` only catches a `gameMap` gap for games
-   that list already knows about.
+   loudly: `gameMap` and `gameBadgeMap` in `news.go`.
+   `TestEveryRegisteredGameIsNamed` (`news_test.go`) catches a `gameMap`
+   gap for every game the matcher registers.
 
 8. **Add the card back** — `img/backs/<game>.webp`, roughly 450–600px on the
    long edge at the game's own card aspect ratio (~0.71), matching the
@@ -107,8 +107,8 @@ The pieces, and where each lives:
    staying consistent with rather than defaulting to doing it yourself.
 
 9. **Verify.** `go build ./...`, `go vet ./...`, `go test .` —
-   `setsymbol_test.go`'s `TestSetSymbolsLoadForARegisteredGame` and
-   `TestSetSymbolImages` cover the rendering path, `games_coverage_test.go`
+   `utils_test.go`'s `TestSetSymbolsLoadForARegisteredGame` and
+   `TestSetSymbolImages` cover the rendering path, `news_test.go`
    covers registration. None of this needs go.mod's go-mtgban pin bumped to
    a version that ships the game's `matcher` package — `colorRarityMap`
    is plain data with no import on it. Bumping the dependency is a separate,

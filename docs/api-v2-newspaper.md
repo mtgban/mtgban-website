@@ -219,7 +219,7 @@ ranking,id,name,set,number,finish,rarity,bucket_name,bucket_rank,current_price
 The handler reads the cached slice and encodes it, so a read costs its
 response size and its encode time; the database is read only by the
 refresh, every three hours. `TestNewspaperReadCostLive`
-(`news_live_test.go`) reads each report's live edition from the
+(`news_test.go`) reads each report's live edition from the
 newspaper database, read-only, requests every page of each report
 through the handler as JSON and CSV, and prints the table below. Rerun
 it against a site config with `new_newspaper_sql_config`, with

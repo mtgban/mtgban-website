@@ -16,7 +16,7 @@ keeps its own output shape.
 
 Both assume records are sorted best-price-first per condition, so "search's
 top row per condition" and "the API's `Conditions[cond]`" are the same
-number. `price_parity_test.go` pins that.
+number. The parity tests in `api_banprice_test.go` pin that.
 
 ## The rules both sides follow
 
