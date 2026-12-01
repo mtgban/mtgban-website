@@ -894,7 +894,7 @@ func TestRawRecordIsCountedForAdminsOnly(t *testing.T) {
 
 func TestOEmbedAnswersAreCounted(t *testing.T) {
 	withSigMode(t, true, false)
-	openSearch(t) // oembed_test.go
+	openSearch(t)
 	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}})
 	s := fixtureSite(t, b, nil, nil)
 	page := func(q string) string { return url.QueryEscape("https://mtgban.com/search?q=" + url.QueryEscape(q)) }
