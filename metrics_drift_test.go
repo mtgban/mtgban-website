@@ -1470,10 +1470,10 @@ func TestEveryBoundSettingIsCounted(t *testing.T) {
 }
 
 // Every scope ui.settings.change lists is spelled as the settings registry
-// spells it. Skips while the registry is still 1e's empty table.
+// spells it.
 func TestSettingsChangeScopesAreSettings(t *testing.T) {
 	if len(observability.Settings()) == 0 {
-		t.Skip("the settings registry is empty")
+		t.Fatal("the settings registry is empty")
 	}
 	n, _ := observability.Lookup("ui.settings.change")
 	for _, scope := range n.Scopes {
