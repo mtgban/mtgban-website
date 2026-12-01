@@ -262,66 +262,40 @@ func BenchmarkGenPageNav(b *testing.B) {
 }
 
 // A grant's Overrides applies after its tier's own table, so it wins on the
-// keys it names and leaves everything else the tier set untouched.
-func TestApplyACLOverridesWinOverTier(t *testing.T) {
-	v := url.Values{}
-	tier := map[string]map[string]string{
-		"Search": {"SearchOfflineMode": "false"},
-		"Upload": {"UploadOptimizer": "true"},
-	}
-	overrides := map[string]map[string]string{
-		"Search": {"SearchOfflineMode": "true"},
-	}
-
-	applyACL(v, tier)
-	applyACL(v, overrides)
-
-	if got := v.Get("SearchOfflineMode"); got != "true" {
-		t.Errorf("SearchOfflineMode = %q, want %q (override should win)", got, "true")
-	}
-	if got := v.Get("UploadOptimizer"); got != "true" {
-		t.Errorf("UploadOptimizer = %q, want %q (untouched by override, should keep the tier's value)", got, "true")
-	}
-	if got := v.Get("Search"); got != "true" {
-		t.Errorf("Search = %q, want %q (page stays enabled)", got, "true")
-	}
-	if got := v.Get("Upload"); got != "true" {
-		t.Errorf("Upload = %q, want %q (page stays enabled)", got, "true")
-	}
-}
-
-// A nil Overrides map (the common case: a grant with no overrides) must not
-// touch anything the tier already set.
-func TestApplyACLNilOverridesIsANoop(t *testing.T) {
-	v := url.Values{}
-	tier := map[string]map[string]string{
-		"Search": {"SearchOfflineMode": "false"},
-	}
-
-	applyACL(v, tier)
-	applyACL(v, nil)
-
-	if got := v.Get("SearchOfflineMode"); got != "false" {
-		t.Errorf("SearchOfflineMode = %q, want %q (nil overrides must not change it)", got, "false")
-	}
-}
-
-// An override can turn on a page the tier itself never granted, scoped to
-// just this one signed user.
-func TestApplyACLOverridesCanEnableANewPage(t *testing.T) {
-	v := url.Values{}
-	tier := map[string]map[string]string{
-		"Search": {},
-	}
-	overrides := map[string]map[string]string{
-		"Global": {},
-	}
-
-	applyACL(v, tier)
-	applyACL(v, overrides)
-
-	if got := v.Get("Global"); got != "true" {
-		t.Errorf("Global = %q, want %q (override should be able to grant a new page)", got, "true")
+// keys it names and leaves everything else the tier set untouched; nil
+// overrides, a grant's usual case, change nothing; and an override can turn
+// on a page the tier never granted, for that one signed user.
+func TestApplyACL(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		tier, overrides map[string]map[string]string
+		want            map[string]string
+	}{
+		{
+			"overrides win",
+			map[string]map[string]string{"Search": {"SearchOfflineMode": "false"}, "Upload": {"UploadOptimizer": "true"}},
+			map[string]map[string]string{"Search": {"SearchOfflineMode": "true"}},
+			map[string]string{"SearchOfflineMode": "true", "UploadOptimizer": "true", "Search": "true", "Upload": "true"},
+		},
+		{
+			"nil overrides",
+			map[string]map[string]string{"Search": {"SearchOfflineMode": "false"}}, nil,
+			map[string]string{"SearchOfflineMode": "false", "Search": "true"},
+		},
+		{
+			"a new page",
+			map[string]map[string]string{"Search": {}}, map[string]map[string]string{"Global": {}},
+			map[string]string{"Search": "true", "Global": "true"},
+		},
+	} {
+		v := url.Values{}
+		applyACL(v, tc.tier)
+		applyACL(v, tc.overrides)
+		for key, want := range tc.want {
+			if got := v.Get(key); got != want {
+				t.Errorf("%s: %s = %q, want %q", tc.name, key, got, want)
+			}
+		}
 	}
 }
 
@@ -2034,49 +2008,29 @@ func navWithHiddenSubPage(t *testing.T, parentLink, subLink, marker string) http
 	}))
 }
 
-// A hidden subpage answers with the notice and nothing else: rendering it
-// and carrying on into the gated handler used to glue both documents into
-// one response, serving the very page the subpage was hiding.
-func TestEnforceSigningHiddenSubPageStopsAtNotice(t *testing.T) {
+// A hidden subpage answers with its notice alone, one document, and the
+// gated handler does not run. A subpage picked by a query parameter hides
+// only that query, not the page it hangs off, and a hidden subpage on a
+// path of its own leaves its parent alone too.
+func TestEnforceSigningHiddenSubPage(t *testing.T) {
 	const marker = "PAGE-BODY-MARKER"
-	handler := navWithHiddenSubPage(t, "/newspaper", "/newspaper?page=syp", marker)
-
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/newspaper?page=syp", nil))
-
-	body := recorder.Body.String()
-	if strings.Contains(body, marker) {
-		t.Error("gated handler ran after the notice was rendered")
-	}
-	if count := strings.Count(body, "</html>"); count != 1 {
-		t.Errorf("response holds %d documents, want exactly 1", count)
-	}
-}
-
-// Hiding a subpage must not hide the page it hangs off. The subpage is
-// picked by a query parameter, so matching on the path alone made every
-// plain request to the parent look like a request for the subpage.
-func TestEnforceSigningHiddenSubPageLeavesParentAlone(t *testing.T) {
-	const marker = "PAGE-BODY-MARKER"
-	handler := navWithHiddenSubPage(t, "/newspaper", "/newspaper?page=syp", marker)
-
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/newspaper", nil))
-
-	if !strings.Contains(recorder.Body.String(), marker) {
-		t.Error("parent page was withheld because one of its subpages is hidden")
-	}
-}
-
-// A subpage on a path of its own keeps working the same way.
-func TestEnforceSigningHiddenSubPageOwnPath(t *testing.T) {
-	const marker = "PAGE-BODY-MARKER"
-	handler := navWithHiddenSubPage(t, "/search", "/sealed", marker)
-
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/search", nil))
-
-	if !strings.Contains(recorder.Body.String(), marker) {
-		t.Error("parent page was withheld because a sibling subpage is hidden")
+	for _, tc := range []struct {
+		parent, sub, target string
+		served              bool
+	}{
+		{"/newspaper", "/newspaper?page=syp", "/newspaper?page=syp", false},
+		{"/newspaper", "/newspaper?page=syp", "/newspaper", true},
+		{"/search", "/sealed", "/search", true},
+	} {
+		handler := navWithHiddenSubPage(t, tc.parent, tc.sub, marker)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("GET", tc.target, nil))
+		body := recorder.Body.String()
+		if strings.Contains(body, marker) != tc.served {
+			t.Errorf("%s with %s hidden: page served = %v, want %v", tc.target, tc.sub, !tc.served, tc.served)
+		}
+		if count := strings.Count(body, "</html>"); !tc.served && count != 1 {
+			t.Errorf("%s: response holds %d documents, want exactly 1", tc.target, count)
+		}
 	}
 }
