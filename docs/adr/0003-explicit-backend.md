@@ -94,7 +94,7 @@ store names, the cart buttons and the guide's store list ride in
 
 ### Tests
 
-`backend_test.go` keeps `backend()` and `currentDatastore()` for tests,
+`site_test.go` keeps `backend()` and `currentDatastore()` for tests,
 reading `testSite`, which `TestMain` loads once and never republishes; a
 production function of either name fails `go vet` and `go test` (not
 `go build`) as a duplicate declaration. A test that needs a load of its own
