@@ -3375,3 +3375,46 @@ func TestChartSearchIDDoesNotGuessBanIDs(t *testing.T) {
 		}
 	})
 }
+
+// parseChartIDs reads a comma list of ids: blanks and whitespace dropped,
+// a repeat kept at its first place, an id the datastore does not know
+// skipped. Past the roster's cap the first maxCards are kept and the drop
+// flagged; a repeat past the cap is skipped before the cap check, so it
+// drops no renderable card. Nothing valid is nil.
+func TestParseChartIDs(t *testing.T) {
+	type parseCase struct {
+		in        string
+		want      []string
+		truncated bool
+	}
+	check := func(tc parseCase) {
+		t.Helper()
+		got, truncated := parseChartIDs(backend(), tc.in)
+		if !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) || truncated != tc.truncated {
+			t.Errorf("parseChartIDs(%q) = (%v, %v), want (%v, %v)", tc.in, got, truncated, tc.want, tc.truncated)
+		}
+	}
+	// These need no card data, so they run without the datastore too.
+	for _, tc := range []parseCase{
+		{"", nil, false},
+		{",,", nil, false},
+		{"not-a-real-uuid,nope", nil, false},
+	} {
+		check(tc)
+	}
+
+	maxCards := len(multiCardPalette)
+	ids := nRealUUIDs(t, maxCards+2)
+	a, b := ids[0], ids[1]
+	for _, tc := range []parseCase{
+		{a, []string{a}, false},
+		{"  " + a + " , ," + b + "  ", []string{a, b}, false},
+		{a + "," + b + "," + a, []string{a, b}, false},
+		{"not-a-real-uuid," + a + ",also-bogus", []string{a}, false},
+		{strings.Join(ids, ","), ids[:maxCards], true},
+		{strings.Join(ids[:maxCards], ","), ids[:maxCards], false},
+		{strings.Join(ids[:maxCards], ",") + "," + a, ids[:maxCards], false},
+	} {
+		check(tc)
+	}
+}
