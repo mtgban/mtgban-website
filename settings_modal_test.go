@@ -658,7 +658,7 @@ func TestSettingsBodyDrawsCustomRulesMax(t *testing.T) {
 	}
 	render := func(allowed int) string {
 		var buf bytes.Buffer
-		v := settingsModalVars{Tabs: []string{"upload"}, TabNames: settingsTabNames, CanUploadCustom: true, UploadCustomRulesMax: allowed}
+		v := settingsModalVars{Tabs: []string{"general"}, TabNames: settingsTabNames, CanUploadCustom: true, UploadCustomRulesMax: allowed}
 		err := tmpl.ExecuteTemplate(&buf, baseName, v)
 		if err != nil {
 			t.Fatal(err)
