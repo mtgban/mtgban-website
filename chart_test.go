@@ -1805,3 +1805,78 @@ func TestChartPointKeepsAZeroPrice(t *testing.T) {
 		t.Errorf("priceAt for an unquoted day = %+v, want a gap", got)
 	}
 }
+
+// categoryLorcana is TCGplayer's category id for Disney Lorcana.
+const categoryLorcana = 71
+
+// A non-Magic site names its own category through the catalog it ships, so
+// there is no table here to fall out of step with the games the matcher
+// registers - only a dump to ship. What still has to hold is that the scope
+// degrades safely when no catalog is loaded: it widens to the whole table
+// rather than resolving to nothing.
+func TestVariantScopeWithoutCatalog(t *testing.T) {
+	origGame := Config().Game
+	t.Cleanup(func() { Config().Game = origGame })
+
+	for _, game := range registeredGames {
+		if game == DefaultGame {
+			continue
+		}
+		Config().Game = game
+		scope := variantCacheScope()
+		if scope.Magic || len(scope.TCGCategoryIDs) != 0 {
+			t.Errorf("game %q with no catalog: scope is %+v, want the unscoped fallback", game, scope)
+		}
+	}
+}
+
+func TestVariantCacheScope(t *testing.T) {
+	origGame, origCatalog := Config().Game, tcgCatalogPtr.Load()
+	t.Cleanup(func() {
+		Config().Game = origGame
+		tcgCatalogPtr.Store(origCatalog)
+	})
+
+	cases := []struct {
+		name string
+		game matcher.Game
+		// catalog is the TCGplayer category the loaded dump names, which is
+		// how a non-Magic site learns its own; 0 stands for no dump loaded.
+		catalog int
+		want    timeseries.VariantScope
+	}{
+		{
+			name: "magic reads only the uuid-keyed rows",
+			game: DefaultGame,
+			want: timeseries.VariantScope{Magic: true},
+		},
+		{
+			name:    "a non-magic site reads only its own category",
+			game:    "lorcana",
+			catalog: categoryLorcana,
+			want:    timeseries.VariantScope{TCGCategoryIDs: []int{categoryLorcana}},
+		},
+		{
+			name: "a site whose catalog has not loaded falls back to the whole table",
+			game: "lorcana",
+			want: timeseries.VariantScope{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			Config().Game = tc.game
+			if tc.catalog != 0 {
+				tcgCatalogPtr.Store(&tcgCatalogSnapshot{CategoryID: tc.catalog})
+			} else {
+				tcgCatalogPtr.Store(nil)
+			}
+			got := variantCacheScope()
+			if got.Magic != tc.want.Magic {
+				t.Errorf("Magic = %v, want %v", got.Magic, tc.want.Magic)
+			}
+			if !slices.Equal(got.TCGCategoryIDs, tc.want.TCGCategoryIDs) {
+				t.Errorf("TCGCategoryIDs = %v, want %v", got.TCGCategoryIDs, tc.want.TCGCategoryIDs)
+			}
+		})
+	}
+}
