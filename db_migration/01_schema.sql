@@ -39,7 +39,7 @@ GROUP BY phase
 ORDER BY phase;
 
 -- ---------------------------------------------------------------------------
--- providers: 13-row lookup. kind is informational (plan 17.6).
+-- providers: 14-row lookup. kind is informational (plan 17.6).
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.providers (
     id          smallint    PRIMARY KEY,

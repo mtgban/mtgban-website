@@ -14,7 +14,8 @@ INSERT INTO public.providers (id, shorthand, public_name, kind, currency) VALUES
     (10, 'SCGBuylist',   'Star City Games Buylist',  'buylist', 'USD'),
     (11, 'ABUBuylist',   'ABU Games Buylist',        'buylist', 'USD'),
     (12, 'CSIBuylist',   'Cool Stuff Inc Buylist',   'buylist', 'USD'),
-    (13, 'SealedEV',     'Sealed EV (TCG Low)',      'derived', 'USD')
+    (13, 'SealedEV',     'Sealed EV (TCG Low)',      'derived', 'USD'),
+    (14, 'HABuylist',    'Hareruya Buylist',         'buylist', 'USD')
 ON CONFLICT (id) DO UPDATE
     SET shorthand   = EXCLUDED.shorthand,
         public_name = EXCLUDED.public_name,
