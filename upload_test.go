@@ -1542,44 +1542,38 @@ func TestOptimizerMovesALineByItsPrice(t *testing.T) {
 }
 
 // Moves come only from a results page pricing its own rows, in the mode
-// they were made in; a line short of a card or a store is skipped.
+// they were made in; a line short of a card or a store is skipped. With
+// conditions ignored no row holds one, so a move is read without the
+// condition its row showed, and a card moved to two stores has no move.
 func TestReadOptMoves(t *testing.T) {
 	const moves = "buylist\r\ncard\tNM\tSCG\r\nother\t\tCK\r\nbad line\r\n\tNM\tCK\r\nnostore\tNM\t\r\n"
 	both := map[string]string{"cardNM": "SCG", "other": "CK"}
 	for _, tc := range []struct {
-		name   string
-		rows   string
-		moves  string
-		blMode bool
-		want   map[string]string
+		name        string
+		rows        string
+		moves       string
+		blMode      bool
+		ignoreConds bool
+		want        map[string]string
 	}{
-		{"buylist", "card\t1", moves, true, both},
-		{"switched to retail", "card\t1", moves, false, nil},
-		{"a list that is not the page's", "", moves, true, nil},
-		{"retail", "card\t1", "retail\ncard\t\tCK", false, map[string]string{"card": "CK"}},
-		{"a line's price", "card\t1", "retail\ncard\tNM\tSCG\t4\ncard\tNM\tCK\t10m", false, map[string]string{"cardNM\t4": "SCG", "cardNM\t10m": "CK"}},
-		{"no moves", "card\t1", "", true, nil},
+		{"buylist", "card\t1", moves, true, false, both},
+		{"switched to retail", "card\t1", moves, false, false, nil},
+		{"a list that is not the page's", "", moves, true, false, nil},
+		{"retail", "card\t1", "retail\ncard\t\tCK", false, false, map[string]string{"card": "CK"}},
+		{"a line's price", "card\t1", "retail\ncard\tNM\tSCG\t4\ncard\tNM\tCK\t10m", false, false, map[string]string{"cardNM\t4": "SCG", "cardNM\t10m": "CK"}},
+		{"no moves", "card\t1", "", true, false, nil},
+		{
+			"conditions ignored", "card\t1", "retail\ncard\tSP\tSCG\ncard\tMP\tSCG\nother\t\tCK\nsplit\tSP\tSCG\nsplit\tMP\tCK\nsplit\tHP\tCK", false, true,
+			map[string]string{"card": "SCG", "other": "CK", "split": ""},
+		},
 	} {
 		form := url.Values{"rows": {tc.rows}, "opt_moves": {tc.moves}}
 		req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		got := readOptMoves(req, tc.blMode, false)
+		got := readOptMoves(req, tc.blMode, tc.ignoreConds)
 		if !maps.Equal(got, tc.want) {
 			t.Errorf("%s: read %v, want %v", tc.name, got, tc.want)
 		}
-	}
-}
-
-// With conditions ignored no row holds one, so a move is read without the
-// condition its row showed, and a card moved to two stores has no move.
-func TestReadOptMovesWithConditionsIgnored(t *testing.T) {
-	form := url.Values{"rows": {"card\t1"}, "opt_moves": {"retail\ncard\tSP\tSCG\ncard\tMP\tSCG\nother\t\tCK\nsplit\tSP\tSCG\nsplit\tMP\tCK\nsplit\tHP\tCK"}}
-	req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	got := readOptMoves(req, false, true)
-	want := map[string]string{"card": "SCG", "other": "CK", "split": ""}
-	if !maps.Equal(got, want) {
-		t.Errorf("read %v, want %v", got, want)
 	}
 }
 
@@ -2138,91 +2132,56 @@ func TestSortByProfitabilityLeadsWithOffersOverTheBase(t *testing.T) {
 	}
 }
 
-// TestNumberSortTiesGroupsEqualRows gives rows the sort cannot tell apart one
-// group, for the page to break their ties.
-func TestNumberSortTiesGroupsEqualRows(t *testing.T) {
-	uploaded := []UploadEntry{
-		{CardID: "b", OriginalPrice: 5},
-		{CardID: "d", OriginalPrice: 5},
-		{CardID: "a", OriginalPrice: 1},
-		{CardID: "c", OriginalPrice: 1},
-	}
-	results := map[string][]OptimizedUploadEntry{"store": {
-		{CardID: "y", BestPrice: 3},
-		{CardID: "x", BestPrice: 2},
-		{CardID: "z", BestPrice: 2},
-	}}
-	numberSortTies(uploaded, results, "highprice")
-
-	var got []int
-	for _, e := range uploaded {
-		got = append(got, e.SortLead)
-	}
-	if want := []int{1, 1, 2, 2}; !slices.Equal(got, want) {
-		t.Errorf("uploaded groups %v, want %v", got, want)
-	}
-	got = nil
-	for _, e := range results["store"] {
-		got = append(got, e.SortLead)
-	}
-	if want := []int{1, 2, 2}; !slices.Equal(got, want) {
-		t.Errorf("optimized groups %v, want %v", got, want)
-	}
-}
-
-// TestNumberSortTiesLeavesUnsortedListsUngrouped keeps SortLead 0 on a list
-// the setting does not sort, so the page's tie-breakers lead it.
-func TestNumberSortTiesLeavesUnsortedListsUngrouped(t *testing.T) {
-	for _, sorting := range []string{"", "highspread"} {
-		uploaded := []UploadEntry{{CardID: "a", OriginalPrice: 1}, {CardID: "b", OriginalPrice: 5}}
-		results := map[string][]OptimizedUploadEntry{"store": {{CardID: "x", Spread: 20}, {CardID: "y", Spread: 10}}}
-		numberSortTies(uploaded, results, sorting)
-		if uploaded[0].SortLead != 0 || uploaded[1].SortLead != 0 {
-			t.Errorf("%q: uploaded rows %+v, want them ungrouped", sorting, uploaded)
+// numberSortTies gives the rows a sort cannot tell apart one group, for
+// the page to break their ties, uploaded and optimized rows alike. A list
+// the setting does not sort stays ungrouped (0), so the page's tie-breakers
+// lead it. Profitability ties offers at or over the base on their factor
+// and spread, the rest on the spread alone. A card-data sort keeps one
+// printing's rows in one group though another printing sits between them.
+func TestNumberSortTies(t *testing.T) {
+	unsorted := []UploadEntry{{CardID: "a", OriginalPrice: 1}, {CardID: "b", OriginalPrice: 5}}
+	bySpread := []OptimizedUploadEntry{{CardID: "x", Spread: 20}, {CardID: "y", Spread: 10}}
+	for _, tc := range []struct {
+		sorting               string
+		uploaded              []UploadEntry
+		optimized             []OptimizedUploadEntry
+		wantUploaded, wantOpt []int
+	}{
+		{
+			"highprice",
+			[]UploadEntry{{CardID: "b", OriginalPrice: 5}, {CardID: "d", OriginalPrice: 5}, {CardID: "a", OriginalPrice: 1}, {CardID: "c", OriginalPrice: 1}},
+			[]OptimizedUploadEntry{{CardID: "y", BestPrice: 3}, {CardID: "x", BestPrice: 2}, {CardID: "z", BestPrice: 2}},
+			[]int{1, 1, 2, 2}, []int{1, 2, 2},
+		},
+		{"", unsorted, bySpread, []int{0, 0}, []int{0, 0}},
+		{"highspread", unsorted, bySpread, []int{0, 0}, []int{1, 2}},
+		{
+			"profitability", nil,
+			[]OptimizedUploadEntry{
+				{CardID: "a", Spread: 140}, {CardID: "b", Spread: 140}, {CardID: "c", Spread: 100},
+				{CardID: "d", Spread: 50, Profitability: 2}, {CardID: "e", Spread: -5, Profitability: 1}, {CardID: "f", Spread: -5, Profitability: 3},
+			},
+			nil, []int{1, 1, 2, 3, 4, 4},
+		},
+		{
+			"setchrono",
+			[]UploadEntry{{CardID: "a"}, {CardID: "b"}, {CardID: "a"}},
+			[]OptimizedUploadEntry{{CardID: "b"}, {CardID: "a"}, {CardID: "b"}},
+			[]int{1, 2, 1}, []int{1, 2, 1},
+		},
+	} {
+		uploaded, optimized := slices.Clone(tc.uploaded), slices.Clone(tc.optimized)
+		numberSortTies(uploaded, map[string][]OptimizedUploadEntry{"store": optimized}, tc.sorting)
+		var gotUploaded, gotOpt []int
+		for _, e := range uploaded {
+			gotUploaded = append(gotUploaded, e.SortLead)
 		}
-		led := results["store"][0].SortLead != 0
-		if led != (sorting == "highspread") {
-			t.Errorf("%q: optimized rows %+v", sorting, results["store"])
+		for _, e := range optimized {
+			gotOpt = append(gotOpt, e.SortLead)
 		}
-	}
-}
-
-// TestNumberSortTiesFollowsProfitability ties offers at or over the base on
-// their factor and spread, and the rest on the spread alone.
-func TestNumberSortTiesFollowsProfitability(t *testing.T) {
-	results := map[string][]OptimizedUploadEntry{"store": {
-		{CardID: "a", Spread: 140},
-		{CardID: "b", Spread: 140},
-		{CardID: "c", Spread: 100},
-		{CardID: "d", Spread: 50, Profitability: 2},
-		{CardID: "e", Spread: -5, Profitability: 1},
-		{CardID: "f", Spread: -5, Profitability: 3},
-	}}
-	numberSortTies(nil, results, "profitability")
-	var got []int
-	for _, e := range results["store"] {
-		got = append(got, e.SortLead)
-	}
-	if want := []int{1, 1, 2, 3, 4, 4}; !slices.Equal(got, want) {
-		t.Errorf("groups %v, want %v", got, want)
-	}
-}
-
-// TestNumberSortTiesKeepsAPrintingTogether gives one printing's rows one
-// group though a card-data sort left another printing between them.
-func TestNumberSortTiesKeepsAPrintingTogether(t *testing.T) {
-	uploaded := []UploadEntry{{CardID: "a"}, {CardID: "b"}, {CardID: "a"}}
-	results := map[string][]OptimizedUploadEntry{"store": {{CardID: "b"}, {CardID: "a"}, {CardID: "b"}}}
-	numberSortTies(uploaded, results, "setchrono")
-	var got []int
-	for _, e := range uploaded {
-		got = append(got, e.SortLead)
-	}
-	for _, e := range results["store"] {
-		got = append(got, e.SortLead)
-	}
-	if want := []int{1, 2, 1, 1, 2, 1}; !slices.Equal(got, want) {
-		t.Errorf("groups %v, want %v", got, want)
+		if !slices.Equal(gotUploaded, tc.wantUploaded) || !slices.Equal(gotOpt, tc.wantOpt) {
+			t.Errorf("%q: groups %v and %v, want %v and %v", tc.sorting, gotUploaded, gotOpt, tc.wantUploaded, tc.wantOpt)
+		}
 	}
 }
 
