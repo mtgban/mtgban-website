@@ -145,8 +145,10 @@ func prepareDecklist(deck *Deck, maxRows int) []Item {
 	return items
 }
 
-// Collection is one page of a user's collection.
+// Collection is one page of a user's collection. Status is set only on
+// the problem body Moxfield answers in place of a page.
 type Collection struct {
+	Status       int `json:"status"`
 	PageNumber   int `json:"pageNumber"`
 	PageSize     int `json:"pageSize"`
 	TotalResults int `json:"totalResults"`
@@ -168,13 +170,7 @@ type Collection struct {
 }
 
 func getMoxCollectionPage(ctx context.Context, collectionURL string, page int) (*Collection, error) {
-	// Tweak pagiation so that the first page will only yield pagination info
-	pageSize := "100"
-	if page == 0 {
-		pageSize = "1"
-	}
-
-	link := collectionURL + "?pageSize=" + pageSize + "&pageNumber=" + fmt.Sprint(page) + "&sortColumn=cardName&sortType=cardName&sortDirection=ascending"
+	link := collectionURL + "?pageSize=100&pageNumber=" + fmt.Sprint(page) + "&sortColumn=cardName&sortType=cardName&sortDirection=ascending"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, http.NoBody)
 	if err != nil {
 		return nil, err
@@ -194,6 +190,14 @@ func getMoxCollectionPage(ctx context.Context, collectionURL string, page int) (
 	if err != nil {
 		return nil, err
 	}
+	// The proxy relays Moxfield's own error status as a 200
+	if collection.Status != 0 {
+		return nil, fmt.Errorf("status code: %d", collection.Status)
+	}
+	// and its refusal of a request as a body with no page in it
+	if collection.Data == nil {
+		return nil, fmt.Errorf("no page %d in the answer", page)
+	}
 
 	return &collection, nil
 }
@@ -207,7 +211,7 @@ var conditionMap = map[string]mtgban.Condition{
 }
 
 // collectionTimeout bounds a whole collection walk, one fetch per page of
-// 100: a 15,000-row collection is 151 pages, about 75 s at the half second
+// 100: a 15,000-row collection is 150 pages, about 75 s at the half second
 // a deck or cube takes to arrive.
 var collectionTimeout = 2 * time.Minute
 
@@ -216,14 +220,9 @@ func getMoxCollection(ctx context.Context, collectionURL string, maxRows int) ([
 	ctx, cancel := context.WithTimeout(ctx, collectionTimeout)
 	defer cancel()
 
-	pagination, err := getMoxCollectionPage(ctx, collectionURL, 0)
-	if err != nil {
-		return nil, err
-	}
-
 	var items []Item
-	var count int
-	for page := 1; page <= pagination.TotalResults/100+1; page++ {
+	var count, seen int
+	for page := 1; ; page++ {
 		collection, err := getMoxCollectionPage(ctx, collectionURL, page)
 		if err != nil {
 			return nil, err
@@ -251,7 +250,9 @@ func getMoxCollection(ctx context.Context, collectionURL string, maxRows int) ([
 			count++
 		}
 
-		if count >= maxRows {
+		// Pages start at 1, and every page carries the collection's size
+		seen += len(collection.Data)
+		if count >= maxRows || len(collection.Data) == 0 || seen >= collection.TotalResults {
 			break
 		}
 	}

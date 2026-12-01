@@ -3,9 +3,11 @@ package moxfield
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -190,14 +192,10 @@ func TestGetMoxDeckServerErrorIsNotRetried(t *testing.T) {
 // still stops at the one deadline the whole walk shares.
 func TestCollectionWalkSharesOneDeadline(t *testing.T) {
 	var pages atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("pageNumber") == "0" {
-			w.Write([]byte(`{"totalResults":10000}`))
-			return
-		}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		pages.Add(1)
 		time.Sleep(time.Millisecond)
-		w.Write([]byte(`{"data":[{"game":"arena"}]}`))
+		w.Write([]byte(`{"totalResults":10000,"data":[{"game":"arena"}]}`))
 	}))
 	defer srv.Close()
 
@@ -212,5 +210,66 @@ func TestCollectionWalkSharesOneDeadline(t *testing.T) {
 	// A deadline per page would let every page through
 	if got := pages.Load(); got >= 101 {
 		t.Fatalf("the walk fetched all %d pages, want the deadline to cut it", got)
+	}
+}
+
+// fakeCollection serves rows paper cards a page at a time the way Moxfield
+// does, refusing page 0, and counts the pages asked for.
+func fakeCollection(t *testing.T, rows int, pages *atomic.Int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("pageNumber"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("pageSize"))
+		if page < 1 || size < 1 {
+			w.Write([]byte(`{"":["The page number and page size must be at least 1."]}`))
+			return
+		}
+		pages.Add(1)
+		var data []string
+		for i := (page - 1) * size; i < min(page*size, rows); i++ {
+			data = append(data, fmt.Sprintf(`{"game":"paper","quantity":1,"card":{"scryfall_id":"id-%d"}}`, i))
+		}
+		fmt.Fprintf(w, `{"pageNumber":%d,"pageSize":%d,"totalResults":%d,"data":[%s]}`, page, size, rows, strings.Join(data, ","))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Every page of a collection uploads, and the walk stops at its last one.
+func TestCollectionWalkReadsEveryPage(t *testing.T) {
+	for _, rows := range []int{0, 45, 100, 1700} {
+		var pages atomic.Int32
+		srv := fakeCollection(t, rows, &pages)
+
+		items, err := getMoxCollection(context.Background(), srv.URL, 10000)
+		if err != nil {
+			t.Fatalf("%d rows: %v", rows, err)
+		}
+		if len(items) != rows {
+			t.Errorf("%d rows: got %d items", rows, len(items))
+		}
+		want := max(1, (rows+99)/100)
+		if got := int(pages.Load()); got != want {
+			t.Errorf("%d rows: asked for %d pages, want %d", rows, got, want)
+		}
+	}
+}
+
+// A collection Moxfield will not show, or a request it refuses, fails the
+// upload rather than uploading nothing.
+func TestCollectionProblemBodyFails(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Not Found","status":404}`, "status code: 404"},
+		{`{"":["The page number and page size must be at least 1."]}`, "no page 1 in the answer"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Write([]byte(tc.body))
+		}))
+
+		_, err := getMoxCollection(context.Background(), srv.URL, 100)
+		srv.Close()
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %s", tc.body, err, tc.want)
+		}
 	}
 }
