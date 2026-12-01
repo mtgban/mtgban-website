@@ -403,7 +403,7 @@ func TestMetricsLinkKeepsOnlyWhatDiffers(t *testing.T) {
 	}
 }
 
-// M6: the page candidates leave out what is not a page to remove.
+// The page candidates leave out what is not a page to remove.
 func TestMetricsPagesLeaveOutWhatIsNotAPage(t *testing.T) {
 	none := metricsPagesWith(func(*NavElem) bool { return false })
 	if len(none) == 0 || !slices.IsSorted(none) {
@@ -509,7 +509,7 @@ func TestMetricsCacheIsKeptPerStore(t *testing.T) {
 	}
 }
 
-// L20: an ok run drops this process's report cache; a failed one keeps it.
+// An ok run drops this process's report cache; a failed one keeps it.
 func TestAnOkMetricsJobDropsTheReportCache(t *testing.T) {
 	resetMetricsCache(t)
 	setTestJobs(t)
@@ -575,7 +575,7 @@ func TestLoadMetricsViewAsksForTheRightDays(t *testing.T) {
 	}
 }
 
-// M8: the digest reads its fixed windows whatever the picker says.
+// The digest reads its fixed windows whatever the picker says.
 func TestDigestReadsItsFixedWindows(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -604,14 +604,14 @@ func TestDigestReadsItsFixedWindows(t *testing.T) {
 	}) {
 		t.Errorf("no weekly page.view by device in %+v", store.queries)
 	}
-	// D3: a cold Overview reads page hits once, the last 30 complete days whatever the picker says
+	// A cold Overview reads page hits once, the last 30 complete days whatever the picker says
 	want := [][2]time.Time{{loaderTestDay.AddDate(0, 0, -29), loaderTestDay.AddDate(0, 0, 1)}}
 	if !slices.Equal(store.visitCalls, want) {
 		t.Errorf("page visits %v, want one call %v", store.visitCalls, want)
 	}
 }
 
-// D3: a failed page hits read is remembered a minute, so reloads do not ask again; then it is asked again.
+// A failed page hits read is remembered a minute, so reloads do not ask again; then it is asked again.
 func TestAFailedPageHitsReadIsRememberedAMinute(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -728,7 +728,7 @@ func TestRemoveViewGroupsAndDecorates(t *testing.T) {
 	if len(sets) != 2 || sets[0].Value != "alerts" || sets[1].Value != "sets" || sets[1].Tiers != "Legacy 2" || sets[0].Class != metricsreport.ClassUnused {
 		t.Errorf("page rows = %+v", sets)
 	}
-	// M3: a row carries its registry Help, which says what the count means.
+	// A row carries its registry Help, which says what the count means.
 	arbit := view.Areas[2].Kinds[0].Rows[0]
 	if arbit.Help != "Counted when turned away from its default." {
 		t.Errorf("arbit row help = %q", arbit.Help)
@@ -935,7 +935,7 @@ func TestStockNamesAreReadUnderShared(t *testing.T) {
 	}
 }
 
-// M9: a view only notes the families whose rows it loaded.
+// A view only notes the families whose rows it loaded.
 func TestCoverageNotesOnlyForLoadedData(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -955,7 +955,7 @@ func TestCoverageNotesOnlyForLoadedData(t *testing.T) {
 	}
 }
 
-// L9: before the first fold every view renders and says so, asking nothing of feature_days but stock.
+// Before the first fold every view renders and says so, asking nothing of feature_days but stock.
 func TestNothingFoldedYet(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	for _, view := range []string{"overview", "remove", "invest"} {
@@ -1049,7 +1049,7 @@ func TestSecondLoadIsServedFromTheCache(t *testing.T) {
 	}
 }
 
-// S1: minute rows are at most a minute old, page hits ten minutes; day rows wait for the stamp.
+// Minute rows are at most a minute old, page hits ten minutes; day rows wait for the stamp.
 func TestMinuteLoadsExpire(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -1149,7 +1149,7 @@ func usedThenUnused() map[time.Time][]observability.DayTotal {
 	return map[time.Time][]observability.DayTotal{loaderTestDay: now, loaderTestDay.AddDate(0, 0, -7): before}
 }
 
-// Finding 1: another site's pages are not filtered by this site's hiding, and its unviewed pages are not judged.
+// Another site's pages are not filtered by this site's hiding, and its unviewed pages are not judged.
 func TestAnotherSitesUnviewedPagesAreNotJudged(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	if got, want := metricsListsFor(testSite, nil, "magic").Pages, metricsPages(testSite); !slices.Equal(got, want) {
@@ -1236,7 +1236,7 @@ func TestDigestSkipsAnotherSitesUnviewedPages(t *testing.T) {
 	}
 }
 
-// Finding 4: the digest's two weeks and two candidate windows are each read at their own end.
+// The digest's two weeks and two candidate windows are each read at their own end.
 func TestDigestComparesTwoDifferentWeeks(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	names := metricsTestRegistry()
@@ -1260,7 +1260,7 @@ func TestDigestComparesTwoDifferentWeeks(t *testing.T) {
 	}
 }
 
-// Finding 2: a failed read is told apart from a fact.
+// A failed read is told apart from a fact.
 func TestTheViewSaysWhatIsKnown(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	p := metricsParams{View: "overview", Instance: "magic", Days: 90}
@@ -1286,7 +1286,7 @@ func TestTheViewSaysWhatIsKnown(t *testing.T) {
 	}
 }
 
-// Finding 3: a failed reviews read is said, and no digest is built without the reviews.
+// A failed reviews read is said, and no digest is built without the reviews.
 func TestAFailedReviewsReadIsSaid(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -1553,7 +1553,7 @@ func stockFixture() []observability.DayTotal {
 	}
 }
 
-// M2: a stored-state name is its newest day under shared on Feature, an area page and Explore.
+// A stored-state name is its newest day under shared on Feature, an area page and Explore.
 func TestStockNameIsTheNewestDayOnEveryView(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	names := featureTestRegistry()
@@ -1770,7 +1770,7 @@ func TestHealthListsEveryRegisteredJob(t *testing.T) {
 			t.Errorf("%s = %+v, problems %v", j.Job, j, h.Problems)
 		}
 	}
-	// L10: the stock job says it is scheduled only with the user-state database.
+	// The stock job says it is scheduled only with the user-state database.
 	if i := slices.IndexFunc(h.Jobs, func(j MetricsJobRow) bool { return j.Job == "stock" }); i < 0 || h.Jobs[i].Note != metricsreport.JobNote("stock") || h.Jobs[i].Note == "" {
 		t.Errorf("stock note: %+v", h.Jobs)
 	}
@@ -1886,7 +1886,7 @@ func TestHealthBrokenAndQuietFromSilent(t *testing.T) {
 	}
 }
 
-// L14: the beacon reasons, with an injected registry.
+// The beacon reasons, with an injected registry.
 func TestHealthClientRowsAreReasons(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	names := beaconTestRegistry()
@@ -2188,7 +2188,7 @@ func TestMetricsSummaryCountsAnAreaByClass(t *testing.T) {
 	if s := metricsTotal(areas[1:]); s != "1 candidate, rare" {
 		t.Errorf("one candidate: total %q", s)
 	}
-	// W3: one class holding every row is said once
+	// One class holding every row is said once
 	soFar := []MetricsRemoveArea{{Kinds: []MetricsRemoveKind{{Rows: []MetricsCandidateRow{row(metricsreport.ClassUnusedSoFar), row(metricsreport.ClassUnusedSoFar)}}}}}
 	if s := metricsTotal(soFar); s != "2 candidates, all unused so far" {
 		t.Errorf("one class: total %q", s)
@@ -2331,7 +2331,7 @@ func TestNewViewsTellEmptyFromUnread(t *testing.T) {
 	}
 }
 
-// Finding 2: a metric page is one cache entry, shared by Feature and Explore, and a full click-through
+// A metric page is one cache entry, shared by Feature and Explore, and a full click-through
 // of the registry, by day and by hour, leaves the Overview's entries in the cache.
 func TestAClickThroughKeepsTheCache(t *testing.T) {
 	withMetricsInstance(t, "magic")
@@ -3001,7 +3001,7 @@ func TestReviewRefusalReachesTheSection(t *testing.T) {
 	wantNone(t, metricsSection(t, v, false), "the desktop section", metricsReviewNoVerdict)
 }
 
-// A3: page hits that fail alone are said where their sections are, never "Nothing to report".
+// Page hits that fail alone are said where their sections are, never "Nothing to report".
 func TestPageHitsThatFailAreSaid(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3026,7 +3026,7 @@ func TestPageHitsThatFailAreSaid(t *testing.T) {
 	wantAll(t, metricsPage(t, ov), "overview with no page hits", "The page hits could not be read just now, so the phone and depth rows are left out.")
 }
 
-// A3: a tier split that fails alone says so in each Tiers cell.
+// A tier split that fails alone says so in each Tiers cell.
 func TestTierSplitThatFailsIsSaid(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3051,7 +3051,7 @@ func TestTierSplitThatFailsIsSaid(t *testing.T) {
 	}
 }
 
-// A4: Growing and New say what they could not compare, with the numbers, before they can.
+// Growing and New say what they could not compare, with the numbers, before they can.
 func TestGrowingAndNewSayWhyTheyCannotCompare(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3083,7 +3083,7 @@ func TestGrowingAndNewSayWhyTheyCannotCompare(t *testing.T) {
 		"The last 30 complete days against the 30 before, per counted day, whatever the window above.", "it needs 14 in each")
 }
 
-// A6: Last seen names a day or the days read, never "never".
+// Last seen names a day or the days read, never "never".
 func TestLastSeenSaysWhatWasRead(t *testing.T) {
 	if got := metricsLastSeen(time.Time{}, 60); got != "not in the last 60 days" {
 		t.Errorf("none: %q", got)
@@ -3100,7 +3100,7 @@ func TestLastSeenSaysWhatWasRead(t *testing.T) {
 	wantNone(t, html, "remove at 90 days", ">never<")
 }
 
-// A7: before any candidate could be classed, the empty Remove view says how many wait.
+// Before any candidate could be classed, the empty Remove view says how many wait.
 func TestRemoveEmptySaysWhatWaits(t *testing.T) {
 	names := metricsTestRegistry()
 	w := metricsreport.Window{Days: 30, Signed: true, Humans: true}
@@ -3121,7 +3121,7 @@ func TestRemoveEmptySaysWhatWaits(t *testing.T) {
 	}
 }
 
-// A8: a site with no instance name says so and reads nothing of its own.
+// A site with no instance name says so and reads nothing of its own.
 func TestNoInstanceNameIsSaid(t *testing.T) {
 	withMetricsInstance(t, "")
 	store := newFakeMetrics()
@@ -3134,7 +3134,7 @@ func TestNoInstanceNameIsSaid(t *testing.T) {
 	wantNone(t, html, "no instance", metricsReadFailedText, "could not be read")
 }
 
-// A9: stored state that stopped says when it last ran, or that none ran, not "not measured".
+// Stored state that stopped says when it last ran, or that none ran, not "not measured".
 func TestStaleStoredStateIsSaid(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3156,7 +3156,7 @@ func TestStaleStoredStateIsSaid(t *testing.T) {
 	}
 }
 
-// A9: a stored-state name whose parts are not a partition heads its counts Rows and shows no share.
+// A stored-state name whose parts are not a partition heads its counts Rows and shows no share.
 func TestStockPartsThatAreNoPartitionAreNotShares(t *testing.T) {
 	day := loaderTestDay
 	names := []observability.Name{
@@ -3179,7 +3179,7 @@ func TestStockPartsThatAreNoPartitionAreNotShares(t *testing.T) {
 	}
 }
 
-// D1: one deadline over a Metrics request, made from the request.
+// One deadline over a Metrics request, made from the request.
 func TestMetricsRequestHasOneDeadline(t *testing.T) {
 	ctx, cancel := metricsContext(httptest.NewRequest(http.MethodGet, "/admin?page=metrics", nil))
 	defer cancel()
@@ -3189,7 +3189,7 @@ func TestMetricsRequestHasOneDeadline(t *testing.T) {
 	}
 }
 
-// D1: past the deadline, every load fails as unread and the view still renders.
+// Past the deadline, every load fails as unread and the view still renders.
 func TestAnEndedRequestReadsNothingAndRenders(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3222,7 +3222,7 @@ func (b *blockingStore) DayTotals(ctx context.Context, q observability.DayQuery)
 	return b.fakeMetricsStore.DayTotals(ctx, q)
 }
 
-// D1: a request whose deadline passes during a hung load returns, and its page renders; the load goes on for others.
+// A request whose deadline passes during a hung load returns, and its page renders; the load goes on for others.
 func TestAHungLoadDoesNotHoldTheRequest(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := &blockingStore{fakeMetricsStore: newFakeMetrics(), entered: make(chan struct{}), release: make(chan struct{})}
@@ -3246,7 +3246,7 @@ func TestAHungLoadDoesNotHoldTheRequest(t *testing.T) {
 	}
 }
 
-// C1: every mark of the instance is listed, one whose unit is gone by its stored key, clear only.
+// Every mark of the instance is listed, one whose unit is gone by its stored key, clear only.
 func TestAReviewWhoseRowIsGoneIsListed(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	reviews := []observability.Review{
@@ -3279,7 +3279,7 @@ func TestAReviewWhoseRowIsGoneIsListed(t *testing.T) {
 	}
 }
 
-// C1: a clear takes a stored mark for a unit no longer listed; a save still needs a candidate.
+// A clear takes a stored mark for a unit no longer listed; a save still needs a candidate.
 func TestAReviewWhoseRowIsGoneCanBeCleared(t *testing.T) {
 	stored := []observability.Review{{Instance: "lorcana", Name: "retired.name", Scope: "s", Value: "v", Verdict: "keep"}}
 	form := url.Values{"reviewName": {"retired.name"}, "reviewScope": {"s"}, "reviewValue": {"v"}, "reviewVerdict": {"clear"}}
@@ -3301,7 +3301,7 @@ func TestAReviewWhoseRowIsGoneCanBeCleared(t *testing.T) {
 	}
 }
 
-// N1: a look-back that fails says stored state could not be read, in the block and the note.
+// A look-back that fails says stored state could not be read, in the block and the note.
 func TestAFailedStockLookBackIsNotAFinding(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
@@ -3316,7 +3316,7 @@ func TestAFailedStockLookBackIsNotAFinding(t *testing.T) {
 	wantNone(t, html, "a failed look-back", "nightly count", "Stored state: not measured")
 }
 
-// N2: a review write runs on the request's own context, so a page deadline already passed does not fail it.
+// A review write runs on the request's own context, so a page deadline already passed does not fail it.
 func TestAReviewWriteOutlivesThePageDeadline(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -3333,7 +3333,7 @@ func TestAReviewWriteOutlivesThePageDeadline(t *testing.T) {
 	}
 }
 
-// O1: the minute rows' reach comes from Go, never a literal in a partial.
+// The minute rows' reach comes from Go, never a literal in a partial.
 func TestPartialsWriteNoMinuteDays(t *testing.T) {
 	files, err := filepath.Glob("templates/partials/admin-metrics*.html")
 	if err != nil || len(files) == 0 {
@@ -3355,7 +3355,7 @@ func TestPartialsWriteNoMinuteDays(t *testing.T) {
 	wantAll(t, metricsPage(t, h), "health", want, fmt.Sprintf("last %d days, on any site", metricsreport.MinuteDays))
 }
 
-// O4: the Overview says its phone rows cover the last 30 complete days whatever the window.
+// The Overview says its phone rows cover the last 30 complete days whatever the window.
 func TestOverviewSaysWhatThePhoneRowsCover(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := newFakeMetrics()
