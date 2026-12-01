@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +13,279 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtgban/mtgban-website/internal/access"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
+
+// The editor must not accept a table that locks the site out of fixing it.
+func TestValidateACLTable(t *testing.T) {
+	if err := validateACLTable(access.Table{}); err == nil {
+		t.Error("empty table accepted")
+	}
+	noAdmin := access.Table{"Root": {"Search": {}}}
+	if err := validateACLTable(noAdmin); err == nil {
+		t.Error("table without any Admin tier accepted")
+	}
+	empty := access.Table{"Root": {"Admin": {}}, "Mods": {"Alerts": {"AlertChannels": ""}}}
+	if err := validateACLTable(empty); err == nil {
+		t.Error("table with an empty option accepted")
+	}
+	ok := access.Table{"Root": {"Search": {}, "Admin": {}}, "Mods": {"Search": {}}}
+	if err := validateACLTable(ok); err != nil {
+		t.Errorf("valid table refused: %v", err)
+	}
+}
+
+// withAffiliateConfig points the config's affiliates path at the given
+// value for one test, restoring the config and the published value after.
+func withAffiliateConfig(t *testing.T, path string) {
+	t.Helper()
+	withConfigCopy(t)
+	savedValue := affiliatesPtr.Load()
+	t.Cleanup(func() { affiliatesPtr.Store(savedValue) })
+	Config().AffiliatesPath = path
+}
+
+// With no path configured, both Load and Save refuse rather than reaching
+// for a path that names no file.
+func TestNoAffiliatesPathIsRefused(t *testing.T) {
+	withAffiliateConfig(t, "")
+	if err := loadAffiliates(context.Background()); err == nil {
+		t.Error("load with no affiliates path did not error")
+	}
+	if err := saveAffiliates(context.Background(), AffiliatesConfig{}); err == nil {
+		t.Error("save with no affiliates path did not error")
+	}
+}
+
+// A Load reads the affiliate data from its shared file.
+func TestLoadAffiliatesReadsThePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "affiliates.json")
+	data := []byte(`{"affiliate": {"TCG": "67890"}, "affiliates_list": ["CK", "SCG"]}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	withAffiliateConfig(t, path)
+	if err := loadAffiliates(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if Affiliates().Codes["TCG"] != "67890" {
+		t.Errorf("codes did not come from the path: %v", Affiliates().Codes)
+	}
+	if len(Affiliates().List) != 2 {
+		t.Errorf("got %d list entries from the path, want 2", len(Affiliates().List))
+	}
+	if Affiliates().BuylistList != nil {
+		t.Errorf("buylist list not in the file but not empty: %v", Affiliates().BuylistList)
+	}
+}
+
+// A save writes the shared file and publishes the value. (The peer
+// notification is a no-op here: tests run without a price DB.)
+func TestSaveAffiliatesWritesThePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "affiliates.json")
+	withAffiliateConfig(t, path)
+
+	next := AffiliatesConfig{Codes: map[string]string{"TCG": "67890"}, List: []string{"CK"}}
+	if err := saveAffiliates(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+	if Affiliates().Codes["TCG"] != "67890" {
+		t.Errorf("published codes are not the saved ones: %v", Affiliates().Codes)
+	}
+
+	var onDisk AffiliatesConfig
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	if onDisk.Codes["TCG"] != "67890" || len(onDisk.List) != 1 {
+		t.Errorf("file holds %+v, want the saved value", onDisk)
+	}
+}
+
+// A configured path that cannot be read is an error, not a silent fallback,
+// and the previously published value survives the failed reload.
+func TestLoadAffiliatesKeepsTheValueOnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "affiliates.json")
+	data := []byte(`{"affiliate": {"TCG": "12345"}}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	withAffiliateConfig(t, path)
+	if err := loadAffiliates(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	Config().AffiliatesPath = filepath.Join(t.TempDir(), "nope.json")
+	if err := loadAffiliates(context.Background()); err == nil {
+		t.Fatal("missing affiliates path did not error")
+	}
+	if Affiliates().Codes["TCG"] != "12345" {
+		t.Errorf("failed reload dropped the codes: %v", Affiliates().Codes)
+	}
+}
+
+// withDatasetsConfig points the config's datasets path at the given value
+// for one test, restoring the config, the published datasets and the chart
+// providers after.
+func withDatasetsConfig(t *testing.T, path string) {
+	t.Helper()
+	withConfigCopy(t)
+	savedValue := datasetsPtr.Load()
+	savedRegistry := providerRegistry.Load()
+	t.Cleanup(func() {
+		datasetsPtr.Store(savedValue)
+		providerRegistry.Store(savedRegistry)
+	})
+	Config().DatasetsPath = path
+}
+
+// With no path configured there are no datasets, even ones read from a path
+// the config named before.
+func TestDatasetsWithoutAPathAreNone(t *testing.T) {
+	withDatasetsConfig(t, "")
+	datasetsPtr.Store(&[]DatasetConfig{{PublicName: "Stale", Provider: 3}})
+
+	err := loadDatasets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Datasets()
+	if got != nil {
+		t.Errorf("datasets %+v with no path, want none", got)
+	}
+}
+
+// The datasets come from the configured path, and the chart providers are
+// rebuilt from the file.
+func TestLoadDatasetsReadsThePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datasets.json")
+	data := []byte(`[{"retail": ["TCGMarket"], "public_name": "TCGplayer Market", "index": 3, "provider": 4, "color": "rgb(255, 159, 64)"}]`)
+	err := os.WriteFile(path, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withDatasetsConfig(t, path)
+	err = loadDatasets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Datasets()
+	if len(got) != 1 || got[0].PublicName != "TCGplayer Market" || got[0].Retail[0] != "TCGMarket" {
+		t.Errorf("datasets did not come from the path: %+v", got)
+	}
+	providers := chartProviders()
+	if len(providers) != 1 || providers[0].Provider != 4 {
+		t.Errorf("providers were not rebuilt from the path: %+v", providers)
+	}
+}
+
+// A configured path that cannot be read is an error, not a silent fallback,
+// and the previously published datasets survive the failed reload.
+func TestLoadDatasetsKeepsTheValueOnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datasets.json")
+	err := os.WriteFile(path, []byte(`[{"public_name": "Kept", "provider": 4}]`), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withDatasetsConfig(t, path)
+	err = loadDatasets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	Config().DatasetsPath = filepath.Join(t.TempDir(), "nope.json")
+	err = loadDatasets(context.Background())
+	if err == nil {
+		t.Fatal("missing datasets path did not error")
+	}
+	got := Datasets()
+	if len(got) != 1 || got[0].PublicName != "Kept" {
+		t.Errorf("failed reload dropped the datasets: %+v", got)
+	}
+}
+
+// With no path configured a save refuses rather than reaching for a path that
+// names no file.
+func TestNoDatasetsPathRefusesSave(t *testing.T) {
+	withDatasetsConfig(t, "")
+	err := saveDatasets(context.Background(), []DatasetConfig{{PublicName: "Saved", Provider: 4}})
+	if err == nil {
+		t.Error("save with no datasets path did not error")
+	}
+}
+
+// A save writes the file, publishes the datasets and rebuilds the chart
+// providers from them. (The peer notification is a no-op here: tests run
+// without a price DB.)
+func TestSaveDatasetsWritesThePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datasets.json")
+	withDatasetsConfig(t, path)
+
+	err := saveDatasets(context.Background(), []DatasetConfig{{PublicName: "Saved", Provider: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Datasets()
+	if len(got) != 1 || got[0].PublicName != "Saved" {
+		t.Errorf("published datasets are not the saved ones: %+v", got)
+	}
+	providers := chartProviders()
+	if len(providers) != 1 || providers[0].Name != "Saved" {
+		t.Errorf("providers were not rebuilt from the save: %+v", providers)
+	}
+
+	datasetsPtr.Store(nil)
+	err = loadDatasets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = Datasets()
+	if len(got) != 1 || got[0].PublicName != "Saved" || got[0].Provider != 4 {
+		t.Errorf("file holds %+v, want the saved datasets", got)
+	}
+}
+
+// The Datasets file offers Update, and an editable editor, only when there is
+// a file to save to.
+func TestAdminDatasetsUpdateNeedsAPath(t *testing.T) {
+	pv := PageVars{UserNav: &NavElem{Short: "b"}, AdminVars: AdminVars{ACLText: "{}"}}
+	const update = `data-update-for="datasets"`
+	readOnly := regexp.MustCompile(`formId: "datasetsForm", readOnly:\s*true\s*}`)
+	editable := regexp.MustCompile(`formId: "datasetsForm", readOnly:\s*false\s*}`)
+
+	withDatasetsConfig(t, "")
+	out := renderPage(t, "admin.html", false, pv)
+	if strings.Contains(out, update) {
+		t.Error("Update offered with no datasets path")
+	}
+	panel := out[strings.Index(out, `id="file-datasets"`):]
+	panel = panel[:strings.Index(panel, `class="admin-file`)]
+	if !strings.Contains(panel, "not configured") {
+		t.Error("file does not say no datasets file is configured")
+	}
+	if !readOnly.MatchString(out) {
+		t.Error("editor is editable with no datasets path")
+	}
+
+	Config().DatasetsPath = "datasets.json"
+	out = renderPage(t, "admin.html", false, pv)
+	if !strings.Contains(out, update) {
+		t.Error("Update not offered with a datasets path")
+	}
+	if !editable.MatchString(out) {
+		t.Error("editor is read-only with a datasets path")
+	}
+}
 
 // withInfrastructureConfig points the config's infrastructure path at the
 // given value for one test, restoring the config and the published file
