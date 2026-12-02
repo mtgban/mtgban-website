@@ -46,7 +46,6 @@ Nov 1, 54.1k on Nov 30.
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
 | `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
-| `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
 | Deploy workflows are nine copies | Infra | 1/1/1 | 10 | S | 433 lines; the six App Platform ones differ by an app id. Fold into one reusable workflow when a game is added |
 
@@ -126,6 +125,10 @@ before and after; neither is enforced.
   should not stop while search still serves.
 - Remembering the stale-store alarm across restarts: a deploy posting the
   stale stores once more is accepted.
+- Covering `timeseries`' SQL in CI: its database-free code (query
+  builders, dedupe, batching, partition math, ids) is fully tested, and
+  the rest needs Postgres. The live tests run by hand against the archive
+  with `TCGLIVE_*`; no scratch or fake database is built for CI.
 - Pinning GitHub Actions to commit SHAs: a changed action should fail the
   workflow where it can be seen, so actions stay on version tags.
 
