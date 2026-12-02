@@ -143,8 +143,10 @@ window.addEventListener("beforeunload", function(e) {
     }
 });
 
-// Render UTC timestamps in the browser's local time; click toggles to UTC.
+// Render UTC timestamps in the browser's local time. Hovering shows the UTC
+// time as a tooltip; on a touch screen, with no hover, a tap toggles to it.
 (function() {
+    var hover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
     var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     function p(n) { return n < 10 ? '0' + n : '' + n; }
     function fmt(d, utc, withSeconds) {
@@ -166,6 +168,11 @@ window.addEventListener("beforeunload", function(e) {
         var withSeconds = el.closest('td') !== null;
         var local = fmt(d, false, withSeconds);
         var utc = fmt(d, true, withSeconds) + ' UTC';
+        if (hover) {
+            el.textContent = local;
+            el.title = utc;
+            return;
+        }
 
         // Stack both labels in the same grid cell so the element always sizes
         // to the wider (UTC) text. Toggling visibility never reflows the layout
@@ -186,12 +193,10 @@ window.addEventListener("beforeunload", function(e) {
         el.appendChild(utcSpan);
 
         el.dataset.showing = 'local';
-        el.title = 'Click to show UTC';
         el.addEventListener('click', function() {
             var toUtc = el.dataset.showing === 'local';
             localSpan.style.visibility = toUtc ? 'hidden' : 'visible';
             utcSpan.style.visibility = toUtc ? 'visible' : 'hidden';
-            el.title = toUtc ? 'Click to show local time' : 'Click to show UTC';
             el.dataset.showing = toUtc ? 'utc' : 'local';
         });
     });
