@@ -1077,46 +1077,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			arbit = arbit[:MaxArbitResults]
 		}
 
-		// The trade credit belongs to whichever side is the vendor: the
-		// per-table scraper normally, the shared source in reverse mode
-		// (there the scrapers are sellers and the trade-in happens at the
-		// source, so its credit policy applies to every table).
-		creditInfo := scraper.Info()
-		if pageVars.ReverseMode {
-			creditInfo = source.Info()
-		}
-
-		name := p.listedName(scraper.Info().Shorthand)
-		if name == "" {
-			name = scraper.Info().Name
-		}
-		entry := Arbitrage{
-			Name:             name,
-			Key:              scraper.Info().Shorthand,
-			Arbit:            arbit,
-			HasNoCredit:      creditInfo.CreditMultiplier == 0,
-			HasNoQty:         hasNoQty(scraper, pageVars.ReverseMode),
-			CreditMultiplier: creditInfo.CreditMultiplier,
-			SussyList:        sussy,
-		}
-		_, isCustom := scraper.(*customBuylistVendor)
-		if isCustom {
-			entry.RuleTip = customBuylistTips(p, cmp.CustomBuylist, scraper.Info().SealedMode)
-		}
-		if scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
-			entry.RuleTip = salesvelocity.MedianSalesTip
-			entry.MedianSales = true
-			// The rows are this request's own copies
-			for i := range arbit {
-				arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
-			}
-		}
-		if pageVars.GlobalMode {
-			entry.HasNoCredit = true
-			entry.HasNoConds = source.Info().MetadataOnly || source.Info().SealedMode
-		} else if source.Info().SealedMode {
-			entry.HasNoConds = scraper.Info().MetadataOnly
-		}
+		entry := newArbitTable(b, p, mode, cmp, source, scraper, arbit, sussy)
 		entry.fillCarts(p, &pageVars)
 
 		pageVars.Arb = append(pageVars.Arb, entry)
@@ -1137,6 +1098,52 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// newArbitTable is the table of one scraper's rows against source: its
+// name, credit, the columns it lacks and the tips its rows carry.
+func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source, scraper mtgban.Scraper, arbit []mtgban.ArbitEntry, sussy map[string]float64) Arbitrage {
+	// The trade credit belongs to whichever side is the vendor: the
+	// per-table scraper normally, the shared source in reverse mode
+	// (there the scrapers are sellers and the trade-in happens at the
+	// source, so its credit policy applies to every table).
+	creditInfo := scraper.Info()
+	if mode.Reverse {
+		creditInfo = source.Info()
+	}
+
+	name := p.listedName(scraper.Info().Shorthand)
+	if name == "" {
+		name = scraper.Info().Name
+	}
+	entry := Arbitrage{
+		Name:             name,
+		Key:              scraper.Info().Shorthand,
+		Arbit:            arbit,
+		HasNoCredit:      creditInfo.CreditMultiplier == 0,
+		HasNoQty:         hasNoQty(scraper, mode.Reverse),
+		CreditMultiplier: creditInfo.CreditMultiplier,
+		SussyList:        sussy,
+	}
+	_, isCustom := scraper.(*customBuylistVendor)
+	if isCustom {
+		entry.RuleTip = customBuylistTips(p, cmp.CustomBuylist, scraper.Info().SealedMode)
+	}
+	if scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
+		entry.RuleTip = salesvelocity.MedianSalesTip
+		entry.MedianSales = true
+		// The rows are this request's own copies
+		for i := range arbit {
+			arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
+		}
+	}
+	if mode.Global {
+		entry.HasNoCredit = true
+		entry.HasNoConds = source.Info().MetadataOnly || source.Info().SealedMode
+	} else if source.Info().SealedMode {
+		entry.HasNoConds = scraper.Info().MetadataOnly
+	}
+	return entry
 }
 
 // fillArbitTitle names the page after its mode and source.
