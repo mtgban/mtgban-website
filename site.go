@@ -49,6 +49,10 @@ type site struct {
 	matchJobMu sync.Mutex
 	matchJob   *auctionMatchJob
 
+	// lotsMu is held for a whole run of the auction lots job, which the
+	// scheduler and a datastore load both start.
+	lotsMu sync.Mutex
+
 	// alerts is the price alerts service; openDBs attaches its store.
 	alerts *alerts.Service
 	// alertsSend lets dev mode deliver real DMs and mail (-alerts-send).
@@ -309,6 +313,11 @@ func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	// old one, instead of waiting for the next half hour.
 	if job := s.auctionMatch(); job != nil {
 		go tracked(jobAuctionMatch, job.run)()
+	}
+	// Live lots resolve their cards against the new backend too; a dev site,
+	// where nothing is scheduled, builds them here once.
+	if job := s.newAuctionLotsJob(); job != nil {
+		go tracked(jobAuctionLots, job.run)()
 	}
 	// The landing strip's ranking resolves its tiles against the datastore,
 	// only where the observability database holds the votes.

@@ -430,6 +430,10 @@ func loadVars(port, datastorePath, aclPath, grantsPath string) error {
 		log.Println(err, "- ignoring auction_sales_live in dev mode")
 		config.AuctionSalesLive = nil
 	}
+	err = checkAuctionLotsLiveSetting(&config)
+	if err != nil {
+		return err
+	}
 	applyOverrides(&config, port, datastorePath, aclPath, grantsPath)
 	finishConfig(config)
 	return nil

@@ -362,6 +362,12 @@ func buildStoreIndex(sellers []mtgban.Seller, vendors []mtgban.Vendor) storeInde
 		if _, dup := idx.sellerExact[key]; !dup {
 			idx.sellerExact[key] = seller
 		}
+		// The lowercase index keeps the first of two sellers whose shorthands
+		// differ only in case, as the exact one does for equal ones. That would
+		// let a store shadow an auction seller, or the other way round, were
+		// one ever named like the other; installAuctionSeller and updateSellers
+		// refuse an equal shorthand, and none of the houses' differs from a
+		// store's by case alone.
 		key = strings.ToLower(key)
 		if _, dup := idx.sellerLower[key]; !dup {
 			idx.sellerLower[key] = seller
@@ -829,6 +835,13 @@ func (s *site) updateSellers(scraper mtgban.Scraper) error {
 		return errDroppedDump
 	}
 
+	// A store's dump never replaces an auction seller of its shorthand, and is
+	// never filed beside it either, where the exact index would hide one of
+	// the two: the auction seller is built by its own job.
+	if sellerIndex >= 0 && auctionSeller(current[sellerIndex].Info()) && !auctionSeller(seller.Info()) {
+		return fmt.Errorf("%s is an auction seller's shorthand, not replaced by a store's dump", seller.Info().Shorthand)
+	}
+
 	next, err := buildNextSellers(current, seller, sellerIndex)
 	if err != nil {
 		return err
@@ -837,6 +850,93 @@ func (s *site) updateSellers(scraper mtgban.Scraper) error {
 
 	log.Printf("%s inventory updated at position %d", scraper.Info().Shorthand, sellerIndex)
 	return nil
+}
+
+// sellersWith is current and seller, a shorthand it has none of, in the order
+// the store list runs: by name, then shorthand. current is left as it is.
+func sellersWith(current []mtgban.Seller, seller mtgban.Seller) []mtgban.Seller {
+	next := make([]mtgban.Seller, len(current)+1)
+	copy(next, current)
+	next[len(current)] = seller
+
+	slices.SortFunc(next, func(a, b mtgban.Seller) int {
+		ret := strings.Compare(a.Info().Name, b.Info().Name)
+		if ret == 0 {
+			ret = strings.Compare(a.Info().Shorthand, b.Info().Shorthand)
+		}
+		return ret
+	})
+	return next
+}
+
+// installAuctionSeller is updateSellers for an auction house's lots: over the
+// seller held under its shorthand or beside the others, never over a store,
+// without buildNextSellers' size refusals (ADR-0015, 2).
+func (s *site) installAuctionSeller(seller mtgban.Seller) error {
+	info := seller.Info()
+	switch {
+	case !auctionSeller(info):
+		return fmt.Errorf("%s is not an auction seller", info.Shorthand)
+	case info.InventoryTimestamp == nil:
+		return errors.New("new inventory names no time")
+	}
+
+	s.scrapersMu.Lock()
+	defer s.scrapersMu.Unlock()
+
+	p := s.prices()
+	at := slices.IndexFunc(p.sellers, func(held mtgban.Seller) bool {
+		return held.Info().Shorthand == info.Shorthand
+	})
+	var next []mtgban.Seller
+	if at < 0 {
+		next = sellersWith(p.sellers, seller)
+	} else {
+		held := p.sellers[at].Info()
+		switch {
+		case !auctionSeller(held):
+			return fmt.Errorf("%s is a store's shorthand", info.Shorthand)
+		case held.InventoryTimestamp != nil && info.InventoryTimestamp.Before(*held.InventoryTimestamp):
+			return errors.New("new inventory is older than current one")
+		}
+		next = slices.Clone(p.sellers)
+		next[at] = seller
+	}
+	s.pricesPtr.Store(newPrices(p, next, p.vendors, p.scrapers))
+	return nil
+}
+
+// auctionSellerTime is when the lots of the auction seller served under
+// shorthand were read, false where there is none.
+func (s *site) auctionSellerTime(shorthand string) (time.Time, bool) {
+	seller, found := s.prices().index.sellerExact[shorthand]
+	if !found || !auctionSeller(seller.Info()) || seller.Info().InventoryTimestamp == nil {
+		return time.Time{}, false
+	}
+	return *seller.Info().InventoryTimestamp, true
+}
+
+// removeAuctionSeller takes the auction seller under shorthand off the served
+// snapshot, answering whether there was one. A store of that shorthand stays.
+// Removing is what a house with no live lots, one switched off and one whose
+// crawl has gone quiet get: nothing reads a seller that is not there, where an
+// empty one would still be listed, aged and compared by the places that walk
+// every seller.
+func (s *site) removeAuctionSeller(shorthand string) bool {
+	s.scrapersMu.Lock()
+	defer s.scrapersMu.Unlock()
+
+	p := s.prices()
+	at := slices.IndexFunc(p.sellers, func(held mtgban.Seller) bool {
+		info := held.Info()
+		return info.Shorthand == shorthand && auctionSeller(info)
+	})
+	if at < 0 {
+		return false
+	}
+	next := slices.Delete(slices.Clone(p.sellers), at, at+1)
+	s.pricesPtr.Store(newPrices(p, next, p.vendors, p.scrapers))
+	return true
 }
 
 func buildNextSellers(current []mtgban.Seller, seller mtgban.Seller, i int) ([]mtgban.Seller, error) {
@@ -863,18 +963,7 @@ func buildNextSellers(current []mtgban.Seller, seller mtgban.Seller, i int) ([]m
 			return nil, errors.New("new inventory is missing too many entries")
 		}
 
-		next := make([]mtgban.Seller, len(current)+1)
-		copy(next, current)
-		next[len(current)] = seller
-
-		slices.SortFunc(next, func(a, b mtgban.Seller) int {
-			ret := strings.Compare(a.Info().Name, b.Info().Name)
-			if ret == 0 {
-				ret = strings.Compare(a.Info().Shorthand, b.Info().Shorthand)
-			}
-			return ret
-		})
-		return next, nil
+		return sellersWith(current, seller), nil
 	}
 
 	if seller.Info().InventoryTimestamp.Before(*current[i].Info().InventoryTimestamp) {

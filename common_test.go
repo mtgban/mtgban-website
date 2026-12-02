@@ -812,3 +812,127 @@ func TestAuctionMatchConfigIsGuardedLikeTheOtherDatabases(t *testing.T) {
 		t.Error("adding the login does not say it takes effect on restart")
 	}
 }
+
+// auction_lots_live is checked wherever a config is saved, as auction_sales_live
+// is: a house the site builds no lots for, or a game it has no newspaper name
+// for, is refused naming it. These read no file: a file read is covered for
+// auction_sales_live (TestAuctionSalesLiveRefusedAtLoad), whose check the lots
+// one is called beside in loadVars.
+func TestAuctionLotsLiveRefusedAtSave(t *testing.T) {
+	bad := `{"auction_lots_live": {"Pokemon": ["sothebys"]}}`
+	badGame := `{"auction_lots_live": {"pokemon": ["fanatics"]}}`
+	notBuilt := `{"auction_lots_live": {"Pokemon": ["ebay"]}}`
+
+	// The infrastructure file, saved.
+	for _, body := range []string{bad, badGame, notBuilt} {
+		var parsed infrastructure.Config
+		err := json.Unmarshal([]byte(body), &parsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = validateInfrastructure(parsed, infrastructure.Config{})
+		if err == nil || !strings.Contains(err.Error(), "auction_lots_live") {
+			t.Errorf("%s: a save would pass, err %v", body, err)
+		}
+	}
+	var good infrastructure.Config
+	err := json.Unmarshal([]byte(`{"auction_lots_live": {"Pokemon": ["fanatics"]}}`), &good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = validateInfrastructure(good, infrastructure.Config{})
+	if err != nil {
+		t.Errorf("a good setting was refused: %v", err)
+	}
+
+	// The config file, saved: refused before anything is written.
+	withConfigCopy(t)
+	var config ConfigType
+	err = json.Unmarshal([]byte(`{"game": "pokemon", "auction_lots_live": {"pokemon": ["fanatics"]}}`), &config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = saveConfig(context.Background(), config)
+	if err == nil || !strings.Contains(err.Error(), `"pokemon"`) {
+		t.Errorf("config save err %v, want one naming the game key", err)
+	}
+	if Config().AuctionLotsLive != nil {
+		t.Errorf("live config %v, want none", Config().AuctionLotsLive)
+	}
+	err = checkAuctionLotsLive(map[string][]string{"Pokemon": {"sothebys"}})
+	if err == nil || !strings.Contains(err.Error(), `"sothebys"`) {
+		t.Errorf("config check err %v, want one naming sothebys", err)
+	}
+	err = checkAuctionLotsLive(map[string][]string{"Pokemon": {"fanatics"}})
+	if err != nil {
+		t.Errorf("config check refused a good setting: %v", err)
+	}
+}
+
+// The shared infrastructure file is every deployment's, so a house or game a
+// newer build knows must not stop an older one from starting: what is in effect
+// leaves them out, the note says what, the file as written keeps them, and the
+// sales setting is unaffected.
+func TestAuctionLotsLiveFilteredFromInfrastructure(t *testing.T) {
+	withInfrastructureConfig(t, "infrastructure.json")
+	t.Cleanup(func() { auctionLotsLiveDropped.Store(nil) })
+
+	publishInfrastructure("infrastructure.json", infrastructure.Config{
+		GoogleCredentials: "file.json",
+		AuctionLotsLive:   map[string][]string{"Pokemon": {"fanatics", "sothebys"}, "Some Future Game": {"goldin"}},
+		AuctionSalesLive:  map[string][]string{"Pokemon": {"fanatics"}},
+	})
+	infra := Infrastructure()
+	if got := infra.AuctionLotsLive; len(got) != 1 || len(got["Pokemon"]) != 1 || got["Pokemon"][0] != "fanatics" {
+		t.Errorf("auction_lots_live %v, want Pokemon's fanatics alone", got)
+	}
+	if infra.GoogleCredentials != "file.json" || len(infra.AuctionSalesLive["Pokemon"]) != 1 {
+		t.Errorf("lost the rest of the file: %+v", infra)
+	}
+	if written := infrastructureFile().AuctionLotsLive; len(written["Pokemon"]) != 2 || written["Some Future Game"] == nil {
+		t.Errorf("the file as written lost entries: %v", written)
+	}
+	note := auctionLotsLiveDroppedNote()
+	for _, want := range []string{`"sothebys"`, `"Some Future Game"`, "infrastructure.json"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note %q does not name %s", note, want)
+		}
+	}
+	if auctionSalesLiveDroppedNote() != "" {
+		t.Errorf("the sales note %q took the lots lines", auctionSalesLiveDroppedNote())
+	}
+	if problem := withAuctionLotsLiveDropped(""); problem != note {
+		t.Errorf("problem %q, want the note", problem)
+	}
+	if problem := withAuctionLotsLiveDropped("boom"); problem != "boom; "+note {
+		t.Errorf("problem %q, want boom then the note", problem)
+	}
+
+	// A clean file clears the note.
+	publishInfrastructure("infrastructure.json", infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics"}}})
+	if note := auctionLotsLiveDroppedNote(); note != "" {
+		t.Errorf("note %q after a clean file, want none", note)
+	}
+}
+
+// An older build must not erase from the shared file the auction_lots_live
+// entries a newer build added: a save keeps what the file already holds, and
+// refuses what it adds.
+func TestAuctionLotsLiveSaveKeepsUnknownEntries(t *testing.T) {
+	running := infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics", "sothebys"}}}
+	same := infrastructure.Config{GoogleCredentials: "edited.json", AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics", "sothebys"}}}
+	err := validateInfrastructure(same, running)
+	if err != nil {
+		t.Errorf("an unrelated edit was refused: %v", err)
+	}
+	for _, added := range []map[string][]string{
+		{"Pokemon": {"fanatics", "sothebys", "christies"}},
+		{"Pokemon": {"fanatics", "sothebys", "sothebys"}},
+		{"Pokemon": {"fanatics", "sothebys"}, "Some Future Game": {"goldin"}},
+	} {
+		err = validateInfrastructure(infrastructure.Config{AuctionLotsLive: added}, running)
+		if err == nil || !strings.Contains(err.Error(), "auction_lots_live") {
+			t.Errorf("%v: saved, err %v; want what it adds refused", added, err)
+		}
+	}
+}

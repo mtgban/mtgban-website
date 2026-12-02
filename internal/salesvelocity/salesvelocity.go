@@ -384,6 +384,12 @@ func ordersUnavailable(err error) string {
 	return ""
 }
 
+// CardMatcher is cardMatcher for the loaders outside this package that
+// resolve a verdict's product and printing the way the Graded page does.
+func CardMatcher(b *matcher.Backend) func(productID int64, variant string) string {
+	return cardMatcher(b)
+}
+
 // cardMatcher resolves a product and printing to b's card id, "" for none.
 func cardMatcher(b *matcher.Backend) func(productID int64, variant string) string {
 	return func(productID int64, variant string) string {
