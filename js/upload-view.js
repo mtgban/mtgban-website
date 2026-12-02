@@ -19,9 +19,19 @@ var UPLOAD_VIEW_STORE = 'mtgban_upload_view';
         btn.classList.toggle('on', cards);
     }
 
+    // A card's name link is stretched over its image, so only the cards'
+    // link names the printing: a row has it in its Set column already
     function show(store, cards) {
         store.classList.toggle('opt-cards', cards);
         press(store.querySelector('.opt-view-btn'), cards);
+        store.querySelectorAll('.opt-name-text a').forEach(function (a) {
+            if (cards) {
+                a.setAttribute('title', a.getAttribute('data-card-title'));
+            } else {
+                a.removeAttribute('title');
+                a.removeAttribute('data-ban-title');
+            }
+        });
     }
 
     function optimizerOpen() {
