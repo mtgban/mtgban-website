@@ -923,7 +923,7 @@
                         <a href="{{$card.SearchURL}}" target="_blank">{{$card.Name}}</a>
                         <span class="ures-block-sub">{{$card.Edition}}{{if gt .Product.Quantity 1}} &middot; &times;{{.Product.Quantity}}{{end}}</span>
                     </h3>
-                    {{template "ures-unpacked-strip" (dict "Section" . "Root" $root "StoreKeys" $root.ScraperKeys "IndexKeys" $root.IndexKeys "SealedIndexKeys" $root.SealedIndexKeys)}}
+                    {{if not $root.PublicShare}}{{template "ures-unpacked-strip" (dict "Section" . "Root" $root "StoreKeys" $root.ScraperKeys "IndexKeys" $root.IndexKeys "SealedIndexKeys" $root.SealedIndexKeys)}}{{end}}
                     <div class="ures-wrap">
                         {{template "ures-results-table" (dict "Entries" .Entries "StoreKeys" $root.ScraperKeys "IndexKeys" $root.IndexKeys "Quantity" .Quantity "Noun" "card" "Root" $root "Scoped" true "Unpacked" true "Totals" .Totals "Missing" .Missing "MissingPrices" .MissingPrices)}}
                     </div>
@@ -936,8 +936,9 @@
                 {{if .SealedEntries}}<button class="ures-subtab{{if eq .DefaultResultView "sealed"}} on{{end}}" onclick="window.showUresView && showUresView('sealed', this)" data-track="ui.upload.result_tab" data-track-value="sealed">Sealed</button>{{end}}
                 {{if .NotFoundEntries}}<button class="ures-subtab{{if eq .DefaultResultView "notfound"}} on{{end}}" onclick="window.showUresView && showUresView('notfound', this)" data-track="ui.upload.result_tab" data-track-value="not_found">Not Found</button>{{end}}
             </div>
+            {{/* A shared list's public page shows the cards, not the summary strips */}}
             <div class="ures-views" data-ures-view="{{.DefaultResultView}}">
-                {{if .ShowAllTab}}
+                {{if and .ShowAllTab (not .PublicShare)}}
                 <div class="ures-strip ures-strip-all">
                     <div class="res-summary">
                         <div class="res-summary-stat">
@@ -955,17 +956,17 @@
                     </div>
                 </div>
                 {{end}}
-                {{if .SinglesEntries}}
+                {{if and .SinglesEntries (not .PublicShare)}}
                 <div class="ures-strip ures-strip-singles">
                     {{template "ures-cat-strip" (dict "CountLabel" "Cards" "Quantity" .SinglesQuantity "StoreKeys" .ScraperKeys "IndexKeys" .IndexKeys "Highest" .SinglesHighest "Root" .)}}
                 </div>
                 {{end}}
-                {{if .SealedEntries}}
+                {{if and .SealedEntries (not .PublicShare)}}
                 <div class="ures-strip ures-strip-sealed">
                     {{template "ures-cat-strip" (dict "CountLabel" "Products" "Quantity" .SealedQuantity "StoreKeys" .SealedScraperKeys "IndexKeys" .SealedIndexKeys "Highest" .SealedHighest "Root" .)}}
                 </div>
                 {{end}}
-                {{if .NotFoundEntries}}
+                {{if and .NotFoundEntries (not .PublicShare)}}
                 <div class="ures-strip ures-strip-notfound">
                     <div class="res-summary">
                         <div class="res-summary-stat">
@@ -1002,22 +1003,24 @@
                 {{end}}
             </div>
         {{else if .SinglesEntries}}
-            {{template "ures-cat-strip" (dict "CountLabel" "Cards" "Quantity" .SinglesQuantity "StoreKeys" .ScraperKeys "IndexKeys" .IndexKeys "Highest" .SinglesHighest "Root" .)}}
+            {{if not .PublicShare}}{{template "ures-cat-strip" (dict "CountLabel" "Cards" "Quantity" .SinglesQuantity "StoreKeys" .ScraperKeys "IndexKeys" .IndexKeys "Highest" .SinglesHighest "Root" .)}}{{end}}
             <div class="ures-wrap">
                 {{template "ures-results-table" (dict "Entries" .SinglesEntries "StoreKeys" .ScraperKeys "IndexKeys" .IndexKeys "Quantity" .SinglesQuantity "Noun" "card" "Root" .)}}
             </div>
         {{else if .SealedEntries}}
-            {{template "ures-cat-strip" (dict "CountLabel" "Products" "Quantity" .SealedQuantity "StoreKeys" .SealedScraperKeys "IndexKeys" .SealedIndexKeys "Highest" .SealedHighest "Root" .)}}
+            {{if not .PublicShare}}{{template "ures-cat-strip" (dict "CountLabel" "Products" "Quantity" .SealedQuantity "StoreKeys" .SealedScraperKeys "IndexKeys" .SealedIndexKeys "Highest" .SealedHighest "Root" .)}}{{end}}
             <div class="ures-wrap">
                 {{template "ures-results-table" (dict "Entries" .SealedEntries "StoreKeys" .SealedScraperKeys "IndexKeys" .SealedIndexKeys "Quantity" .SealedQuantity "Noun" "product" "Root" .)}}
             </div>
         {{else}}
+            {{if not .PublicShare}}
             <div class="res-summary">
                 <div class="res-summary-stat">
                     <span class="label">Not Found</span>
                     <span class="val">{{len .NotFoundEntries}}</span>
                 </div>
             </div>
+            {{end}}
             <div class="ures-wrap">
                 {{template "ures-notfound-table" (dict "Entries" .NotFoundEntries)}}
             </div>

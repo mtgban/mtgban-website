@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -103,10 +104,17 @@ func sharedRowsOf(ids []string) string {
 }
 
 // The public page shows every row of the share on the retail side, read
-// only, opening on cards, with its link preview; the CSV waits for a login.
+// only, opening on cards and without the totals strips above them, with its
+// link preview; the CSV waits for a login.
 func TestUploadSharedShowsTheWholeListReadOnly(t *testing.T) {
 	ids := sharedIDs(t, MaxUploadEntries+50)
-	share := userstate.UploadShare{Key: goodShareKey, Rows: sharedRowsOf(ids), Buylist: true, ExpiresAt: time.Now().Add(time.Hour)}
+	// A sealed product splits the Results into tabs, each with a strip
+	sealed := backend().GetSealedUUIDs()
+	if len(sealed) == 0 {
+		t.Skip("no sealed products in the datastore")
+	}
+	rows := sharedRowsOf(ids) + "\n" + sealed[0] + "\t1\t\t\t\t\t"
+	share := userstate.UploadShare{Key: goodShareKey, Rows: rows, Buylist: true, ExpiresAt: time.Now().Add(time.Hour)}
 	rec := sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.1:1", share, true, "")
 	body := rec.Body.String()
 
@@ -124,6 +132,7 @@ func TestUploadSharedShowsTheWholeListReadOnly(t *testing.T) {
 		"Log in to download this list as CSV",
 		`<meta property="og:title" content="Shared buylist" />`,
 		`data-track="ui.upload.public"`,
+		"ures-block-sealed",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s", want)
@@ -142,6 +151,7 @@ func TestUploadSharedShowsTheWholeListReadOnly(t *testing.T) {
 		"BAN_UPLOAD_PRINTINGS",
 		"Back to Uploader",
 		"download=true",
+		`class="res-summary"`,
 	} {
 		if strings.Contains(body, absent) {
 			t.Errorf("page carries %s", absent)
@@ -152,6 +162,36 @@ func TestUploadSharedShowsTheWholeListReadOnly(t *testing.T) {
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Errorf("headers %v, want no-store and same-origin", rec.Header())
+	}
+}
+
+// Every layout the Results take leaves out its summary strip on the public
+// page: one category, the other, and a product's opened contents.
+func TestUploadSharedShowsNoSummaryStrips(t *testing.T) {
+	ids := sharedIDs(t, 5)
+	sealed := backend().GetSealedUUIDs()
+	if len(sealed) == 0 {
+		t.Skip("no sealed products in the datastore")
+	}
+	var opened []string
+	for _, id := range ids {
+		opened = append(opened, id+"\t1\t\t\t\t"+sealed[0]+"\t1")
+	}
+	for i, tc := range []struct {
+		name, rows, layout string
+	}{
+		{"singles only", sharedRowsOf(ids), `class="ures-wrap"`},
+		{"sealed only", sharedRowsOf(sealed[:1]), `class="ures-wrap"`},
+		{"opened product", strings.Join(opened, "\n"), "ures-block-unpacked"},
+	} {
+		share := userstate.UploadShare{Key: goodShareKey, Rows: tc.rows, ExpiresAt: time.Now().Add(time.Hour)}
+		body := sharedPage(t, "/upload/shared?share="+goodShareKey, fmt.Sprintf("198.51.100.6:%d", i), share, true, "").Body.String()
+		if !strings.Contains(body, tc.layout) || strings.Contains(body, "ures-subtabs") {
+			t.Errorf("%s: not the layout under test (want %s and no tabs)", tc.name, tc.layout)
+		}
+		if strings.Contains(body, `class="res-summary"`) {
+			t.Errorf("%s: page carries a summary strip", tc.name)
+		}
 	}
 }
 
