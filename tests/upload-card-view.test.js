@@ -3,12 +3,14 @@ import { read } from './metrics-helpers.js';
 
 // In the card view the name link is stretched over the image, so the link
 // carries the tooltip naming the card: one on the image would never show.
+// The page sends it unset, for upload-view.js to set on the cards alone.
 test('an optimizer card is named by its link, not its covered image', () => {
     const html = read('templates/upload.html');
     const links = html.match(/<div class="opt-name-text"><a [^>]*>/g);
     expect(links.length).toBe(2);
     for (const link of links) {
-        expect(link).toContain('title="{{$card.Name}} [{{$card.Title}}]"');
+        expect(link).toContain('data-card-title="{{$card.Name}} [{{$card.Title}}]"');
+        expect(link).not.toMatch(/ title=/);
     }
     const art = html.match(/<div class="foil-wrap opt-art[^]*?<img [^>]*>/g);
     expect(art.length).toBe(2);
@@ -33,7 +35,11 @@ function startView(saved, phone, optOpen = false, startAttr = null) {
         const attrs = {};
         return listeners({ classList: classes(), attrs, setAttribute: (k, v) => { attrs[k] = v; } });
     };
-    const store = { classList: classes(), querySelector: button };
+    const link = { attrs: { 'data-card-title': 'Sol Ring [Commander]' } };
+    link.getAttribute = (k) => link.attrs[k];
+    link.setAttribute = (k, v) => { link.attrs[k] = v; };
+    link.removeAttribute = (k) => { delete link.attrs[k]; };
+    const store = { classList: classes(), querySelector: button, querySelectorAll: () => [link], link };
     const results = { classList: classes(), getAttribute: (k) => (k === 'data-start-view' ? startAttr : null) };
     const panel = listeners({
         classList: classes(new Set(optOpen ? ['active'] : [])),
@@ -115,4 +121,17 @@ test('a store button leaves the results alone', () => {
     expect(page.store.classList.contains('opt-cards')).toBe(true);
     expect(page.results.classList.contains('ures-cards')).toBe(false);
     expect(page.all.attrs['aria-pressed']).toBe('true');
+});
+
+// Only a card names its printing on hover; a row has its Set column.
+test('the name link carries its title on the cards alone', () => {
+    const page = startView(null, false, true);
+    expect(page.store.link.attrs.title).toBeUndefined();
+    const btn = { closest: (sel) => (sel === '.opt-view-btn' ? btn : sel === '.opt-store' ? page.store : null) };
+    page.panel.clicks.forEach((fn) => fn({ target: btn }));
+    expect(page.store.link.attrs.title).toBe('Sol Ring [Commander]');
+    page.store.link.attrs['data-ban-title'] = 'Sol Ring [Commander]';
+    page.panel.clicks.forEach((fn) => fn({ target: btn }));
+    expect(page.store.link.attrs.title).toBeUndefined();
+    expect(page.store.link.attrs['data-ban-title']).toBeUndefined();
 });
