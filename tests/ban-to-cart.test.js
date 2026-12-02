@@ -163,7 +163,7 @@ describe('ban-to-cart bookmarklet on ABU', () => {
     });
 
     test('a list that does not decode is reported and nothing is sent', async () => {
-        const {alerts, posts} = await run({hash: '#ban=1:1%2'});
+        const {alerts, posts} = await run({hash: '#ban=1%3a1%2'});
         expect(alerts[0]).toBe('The list from BAN could not be read: go back to BAN and press Load at ABU again.');
         expect(posts).toHaveLength(0);
     });
@@ -175,9 +175,9 @@ describe('ban-to-cart bookmarklet on ABU', () => {
 
     test('a pair that does not read is left out and counted', async () => {
         const abu = fakeABU();
-        const {alerts} = await run({hash: '#ban=1:1,a.b:2,3:0,4:x,5:2', abu});
+        const {alerts} = await run({hash: '#ban=1:1,a.b:2,a%2Cb:1,6%:1,3:0,4:x,5:2', abu});
         expect(abu.lines).toEqual(['1', '5']);
-        expect(alerts[0]).toBe('Loaded 2 cards into your ABU cart. 3 in the list from BAN could not be read and were left out.');
+        expect(alerts[0]).toBe('Loaded 2 cards into your ABU cart. 5 in the list from BAN could not be read and were left out.');
     });
 
     test('a guest is told to log in and nothing is sent', async () => {
@@ -749,6 +749,20 @@ describe('ban-to-cart bookmarklet on Game Nerdz\'s store', () => {
         ]);
         expect(gn.calls.find(([method]) => method === 'PUT')).toEqual(['PUT', '/api/storefront/carts/cart-1/items/line-MTG-C-3', {lineItem: {productId: 7, quantity: 1}}]);
         expect(alerts[0]).toBe('Loaded 3 cards into your Game Nerdz cart. 1 were not taken by Game Nerdz.');
+    });
+
+    test('a SKU holding any character arrives escaped, in a list whose separators are escaped or not', async () => {
+        const stock = {'MTG-7ED-57★-F(LP)': 1, 'MTG-SPE, MAR-026-X': 1, 'MTG-LIST-174/277-Z': 1};
+        const raw = fakeGNShop({stock});
+        await run({...shop, hash: '#ban=MTG-7ED-57%E2%98%85-F%28LP%29:1,MTG-SPE%2C%20MAR-026-X:1,MTG-LIST-174%2F277-Z:1&side=retail', abu: raw});
+        expect(raw.lines).toEqual({'MTG-7ED-57★-F(LP)': 1, 'MTG-SPE, MAR-026-X': 1, 'MTG-LIST-174/277-Z': 1});
+        expect(raw.calls.filter(([, url]) => url.startsWith('/cart.php')).map(([, url]) => url)).toEqual([
+            '/cart.php?action=add&sku=MTG-7ED-57%E2%98%85-F(LP)&qty=1', '/cart.php?action=add&sku=MTG-SPE%2C%20MAR-026-X&qty=1',
+            '/cart.php?action=add&sku=MTG-LIST-174%2F277-Z&qty=1',
+        ]);
+        const encoded = fakeGNShop({stock});
+        await run({...shop, hash: '#ban=MTG-SPE%252C%2520MAR-026-X%3a1%2cMTG-LIST-174%252F277-Z%3a1&side=retail', abu: encoded});
+        expect(encoded.lines).toEqual({'MTG-SPE, MAR-026-X': 1, 'MTG-LIST-174/277-Z': 1});
     });
 
     test('a change the store refuses stops the load instead of reporting it loaded', async () => {

@@ -351,8 +351,10 @@ GET    /api/storefront/carts?include=lineItems.physicalItems.options
 PUT    /api/storefront/carts/<cart>/items/<line>   {"lineItem": {"productId", "quantity"}}
 ```
 
-- The SKU is each store row's `InstanceID`. 266 of 32,804 Magic SKUs carry
-  a ★ or a /, which no id the loader takes can, so those rows are left out.
+- The SKU is each store row's `InstanceID`. 319 of 36,998 Magic SKUs hold
+  a ★, /, comma, space, parenthesis, † or colon, so the loader takes any
+  SKU, escaped in the add link; one of each of a ★ with `(LP)`, a / and a
+  comma with a space was measured against a guest cart and added.
 - The add refuses a quantity above the stock outright, answering with the
   product's page, whose `available_to_sell` the loader adds again at; a
   card already in the cart is set through the storefront API.
@@ -721,9 +723,12 @@ the section's, as `scraperCompare` picks its seller.
 - `cartLoadFor` (`cartload.go`, filled into each split's `CartLoads` by
   `UploadVars.fillCarts`) builds
   the button, and `cartRows` turns the split into `item_id:quantity`
-  pairs. Each id names one condition. An id of anything but letters,
-  digits, `_` and `-` is left out (`cartItemID`), as the loader would
-  leave it, and the loader's report counts any pair it could not read.
+  pairs. Each id names one condition and goes percent-encoded, so no id
+  holds a separator. An id of anything but letters, digits, `_` and `-`
+  is left out (`cartItemID`), as the loader would leave it, but on a
+  store whose loader escapes ids where it sends them (`cartAnyIDs`, Game
+  Nerdz's store alone), and the loader's report counts any pair it could
+  not read.
   - A buylist row always goes in as NM, and the store grades what
     arrives, so the cart quotes NM prices and reads higher than the
     split's total when the list has played cards; the panel says so.
@@ -766,8 +771,8 @@ the section's, as `scraperCompare` picks its seller.
   `js/ban-to-cart.js` as a `javascript:` link (`cart_bookmarklet`),
   without its indentation, blank lines and whole-line comments
   (`stripLoader`), which keeps it under Firefox's limit of 65,536
-  characters on a bookmark's URL: about 63,900 with thirteen stores.
-  `TestCartBookmarklet` fails past 64,000, so the store that takes it
+  characters on a bookmark's URL: about 64,100 with thirteen stores.
+  `TestCartBookmarklet` fails past 65,000, so the store that takes it
   there is a decision about the loader's size rather than a surprise. It
   says to click the bookmark after the store's page loads, since nothing
   on that page can. Its Continue @ store button continues to the store, and
