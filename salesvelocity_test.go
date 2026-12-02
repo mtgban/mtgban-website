@@ -1662,3 +1662,19 @@ func TestVelocityRateCarriesPace(t *testing.T) {
 		t.Error("the tooltip does not name the band under its heading")
 	}
 }
+
+// TestEveryGameHasAnAuctionName checks every site game, which an operator may
+// list under auction_sales_live, has the newspaper's name for it: without one
+// checkAuctionSalesLive refuses the entry and the game's auction sales cannot
+// be read.
+func TestEveryGameHasAnAuctionName(t *testing.T) {
+	for game, name := range gameMap {
+		if _, found := salesvelocity.AuctionGame(name); !found {
+			t.Errorf("%s: no newspaper name for %q", game, name)
+		}
+		err := checkAuctionSalesLive(map[string][]string{name: {"fanatics"}})
+		if err != nil {
+			t.Errorf("%s: %v", game, err)
+		}
+	}
+}

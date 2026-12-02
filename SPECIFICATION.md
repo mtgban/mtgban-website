@@ -712,9 +712,21 @@ override; phone UA detection via `mileusna/useragent`).
   a grader's unscored labels, then the other slabs) in place of the
   conditions. The Buyers column is Last Sold, which shows no buylist and
   none of the raw copies' sales: for a signature carrying `SearchSales`,
-  each listed grade's newest eBay and Fanatics sales, drawn as the Sales pane
-  draws the recent orders (`gradedSales`), under the slabs' Sales Velocity
-  row (`gradedVelocity`, both from `gradedSalesStore`; ADR-0012). On desktop
+  each listed grade's newest sales on eBay and auction houses, drawn as the
+  Sales pane draws the recent orders (`gradedSales`), under the slabs' Sales
+  Velocity row (`gradedVelocity`, both from `gradedSalesStore`; ADR-0012).
+  eBay's come from the newspaper's pokemonpricetracker pull; a house's come
+  from that pull too, unless the infrastructure file's `auction_sales_live`
+  names the house for the game, when they come from our own auction crawl
+  instead, never from both (ADR-0013); if that read fails, every house comes
+  from pokemonpricetracker for the load and the job's problem says so. A
+  sale whose source the site does not know is dropped and counted in the
+  graded sales job's problem: with nothing configured, a pokemonpricetracker
+  row whose source is neither `ebay` nor `fanatics` is now dropped where it
+  used to show as eBay. Each line is labelled with its source
+  and links to its listing where the site can build one (eBay, Fanatics); a
+  hammer price, before the buyer's premium, is marked as one and left out of
+  the grade's average, as a best offer is. On desktop
   that row is in the sidebar in place of Available In, which no slab has,
   and follows the card on show; below 900px and on the phone it heads Last
   Sold. Charts,

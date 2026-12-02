@@ -1423,10 +1423,15 @@ func storeConfigFile(ctx context.Context, config ConfigType) error {
 // saveConfig writes config to the config file and, once it is there, makes
 // it the live one: the admin editor's save.
 func saveConfig(ctx context.Context, config ConfigType) error {
+	err := checkAuctionSalesLive(config.AuctionSalesLive)
+	if err != nil {
+		return err
+	}
+
 	configMu.Lock()
 	defer configMu.Unlock()
 
-	err := storeConfigFile(ctx, config)
+	err = storeConfigFile(ctx, config)
 	if err != nil {
 		return err
 	}

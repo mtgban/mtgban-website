@@ -363,7 +363,7 @@ func TestGradedPageLastSold(t *testing.T) {
 					{At: at(1), Cents: 51500, ListingID: "111"},
 					{At: at(3), Cents: 70000, ListingID: "222", BestOffer: true},
 				}},
-				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Fanatics: true, ListingID: "fanatics:W1"}}},
+				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Source: salesvelocity.SourceFanatics, ListingID: "fanatics:W1"}}},
 				// No store lists a PSA 10 of it.
 				{Grader: "PSA", Score: 10}: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 123400, ListingID: "333"}}},
 			},
@@ -653,7 +653,7 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{
 		cards[0]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
 			psa9:  {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 99900, BestOffer: true}, {At: at(5), Cents: 12300}}},
-			bgs10: {Sales: []salesvelocity.GradedSale{{At: at(3), Cents: 45600, Fanatics: true}}},
+			bgs10: {Sales: []salesvelocity.GradedSale{{At: at(3), Cents: 45600, Source: salesvelocity.SourceFanatics}}},
 		}},
 		cards[1]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
 			psa9: {Sales: []salesvelocity.GradedSale{{At: at(2), Cents: 7800}}},

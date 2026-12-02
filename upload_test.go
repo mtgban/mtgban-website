@@ -3282,7 +3282,7 @@ func TestLoadCollectionGoesThroughTheProxy(t *testing.T) {
 	defer srv.Close()
 	useCollectionServer(t, srv, 30*time.Second)
 	withInfrastructureConfig(t, "infrastructure.json")
-	infrastructurePtr.Store(&infrastructure.Config{Uploader: map[string]string{"tcgplayer": "https://proxifier.test/tcgcollection/"}})
+	publishInfrastructure("infrastructure.json", infrastructure.Config{Uploader: map[string]string{"tcgplayer": "https://proxifier.test/tcgcollection/"}})
 
 	entries, _, err := loadCollection(context.Background(), collectionParser(), collectionLink+"/extra", uploadRowLimit)
 	if err != nil || len(entries) != 1 {
