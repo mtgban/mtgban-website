@@ -998,18 +998,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		render(w, "search.html", pageVars)
 		return
 	}
-	pageVars.CardHashes = result.hashes[:min(len(result.hashes), MaxUploadTransfer)]
-	if len(result.hashes) > MaxUploadTransfer {
-		pageVars.Notices = append(pageVars.Notices, TransferCutMessage)
-	}
-
-	// Allow displaying the "search all" link only when something
-	// was searched and no options were specified for it
-	pageVars.CanShowAll = !pageVars.IsSealed && config.CleanQuery != "" && (len(config.CardFilters) != 0 || len(config.UUIDs) != 0)
-
-	if pageVars.IsMobile && !pageVars.IsSealed {
-		pageVars.EditionFilterList = editionsForSearch(ds, result.keys)
-	}
+	fillResultLinks(&pageVars, ds, config, result)
 
 	// Sort sets as requested, default to chronological
 	shown := orderSearchKeys(r, ds, p, result, config.Sales, pageVars.SearchSort, readSearchReverse(r, config))
@@ -1058,6 +1047,23 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	render(w, "search.html", pageVars)
 	if DevMode {
 		log.Println("render took", time.Since(start))
+	}
+}
+
+// fillResultLinks fills what leads on from a result: the cards handed to
+// Upload, the "search all" link and the mobile edition filter.
+func fillResultLinks(pageVars *PageVars, ds *datastore, config SearchConfig, result searchResults) {
+	pageVars.CardHashes = result.hashes[:min(len(result.hashes), MaxUploadTransfer)]
+	if len(result.hashes) > MaxUploadTransfer {
+		pageVars.Notices = append(pageVars.Notices, TransferCutMessage)
+	}
+
+	// Allow displaying the "search all" link only when something
+	// was searched and no options were specified for it
+	pageVars.CanShowAll = !pageVars.IsSealed && config.CleanQuery != "" && (len(config.CardFilters) != 0 || len(config.UUIDs) != 0)
+
+	if pageVars.IsMobile && !pageVars.IsSealed {
+		pageVars.EditionFilterList = editionsForSearch(ds, result.keys)
 	}
 }
 
