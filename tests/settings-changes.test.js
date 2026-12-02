@@ -156,7 +156,7 @@ test('snapshot reads exactly the drawer cookies', () => {
 // to the array of those on, and a store grid to {name: ticked}; opened null saves with no open
 // recorded.
 function runDrawer({ jar = {}, listing = true, factors = null, BAN, loaded = true, opened, controls = {} } = {}) {
-    const page = read('templates/mobile/search.html');
+    const page = read('js/mobile-search.js');
     const start = page.indexOf('function writeDrawer(');
     const save = page.indexOf('function saveSettings()', start);
     const fn = page.slice(start, page.indexOf('\n}\n', save) + 2);
@@ -217,7 +217,7 @@ test('a listing priority the reader picked is counted', () => {
 });
 
 test('opening the drawer records its controls after it loads them from the cookies', () => {
-    expect(read('templates/mobile/search.html')).toMatch(/function openSettings\(\) \{\s+loadSettings\(\);\s+markDrawerOpened\(\);/);
+    expect(read('js/mobile-search.js')).toMatch(/function openSettings\(\) \{\s+loadSettings\(\);\s+markDrawerOpened\(\);/);
 });
 
 test('a control left where it opened is not a change', () => {
@@ -249,7 +249,7 @@ test('the drawer keeps a skipped store it has no box for', () => {
 });
 
 test('the drawer ticks every store its skip list does not name', () => {
-    const page = read('templates/mobile/search.html');
+    const page = read('js/mobile-search.js');
     const start = page.indexOf('function tickShown(');
     const fn = page.slice(start, page.indexOf('\n}\n', start) + 2);
     const boxes = [{ name: 'CK' }, { name: 'SCG' }, { name: 'TCG' }];
