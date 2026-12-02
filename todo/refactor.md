@@ -44,7 +44,6 @@ Nov 1, 54.1k on Nov 30.
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
-| Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
@@ -122,6 +121,11 @@ before and after; neither is enforced.
   Moving a family into a function of its own (#1705, closed) listed its
   options twice and put each case a jump away, for a smaller line count
   and nothing clearer. A new option is a new case in the switch.
+- A database check in `/healthz` or a database alarm: `/healthz` gates
+  the droplet deploys and the offline banner, which a database outage
+  should not stop while search still serves.
+- Remembering the stale-store alarm across restarts: a deploy posting the
+  stale stores once more is accepted.
 - Pinning GitHub Actions to commit SHAs: a changed action should fail the
   workflow where it can be seen, so actions stay on version tags.
 
