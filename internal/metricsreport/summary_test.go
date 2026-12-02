@@ -155,6 +155,7 @@ func TestAreaNotUseMatchesTheRegistry(t *testing.T) {
 		"ui.search.sort_locked", // a reader pressed the tier-locked sort
 		"ui.row.locked",         // a reader pressed Join or Log in on a locked row, or the velocity upsell
 		"ui.upload.upsell",      // a reader pressed Join BAN beside the locked upload mode switch
+		"ui.upload.public",      // a reader of a shared list's public page pressed Log in, Join BAN or Open in Uploader
 	}
 	for name := range notUse {
 		n, ok := observability.Lookup(name)

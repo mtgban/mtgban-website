@@ -539,9 +539,17 @@ type UploadVars struct {
 	// list was unpacked
 	UnpackedSections []UnpackedSection
 
-	// SharePreview is a share link's unfurl, set on the page refusing a
-	// reader with no signature, which is what a link unfurler is.
+	// SharePreview is a share link's unfurl, set on the public page of
+	// the share (upload_shared.go), which is where a link unfurler lands.
 	SharePreview *embed.SharePreview
+	// PublicShare is that page: a share's Results, read-only, for a
+	// reader the uploader refuses. ShareKey is its share's key.
+	PublicShare bool
+	ShareKey    string
+	// ShareCSV offers the share's own CSV, every row: to a logged-in reader
+	// of the public page, from /upload/shared at its prices, and in the
+	// uploader to a tier without Get CSV, from /upload at the reader's.
+	ShareCSV bool
 }
 
 func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
@@ -600,6 +608,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		shared = &share
+		pageVars.ShareKey = key
 		if isPageView(r) {
 			observe(r, "upload_share.open", "ok")
 		}
@@ -618,6 +627,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	if shared != nil {
 		blMode = sharedMode(shared.Buylist, canBuylist)
+		pageVars.ShareCSV = !canBuylist
 	}
 
 	st := readUploadSettings(r, blMode)
@@ -643,7 +653,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	modes := readUploadModes(r, canBuylist, st.magicOnlyExports)
 	in := readUploadInput(r)
 	if shared != nil {
-		in = withSharedRows(in, shared.Rows, modes.maxRows)
+		in = withSharedRows(in, shared.Rows)
 	}
 	if in.fileErr != nil && in.remoteURL == "" && in.textArea == "" && len(in.hashes) == 0 {
 		// A GET is someone arriving at the uploader, which is this page. A
@@ -770,8 +780,9 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	prices := fetchUploadPrices(r, b, p, blMode, st, selected, ids)
 
-	// Allow downloading data as CSV
-	if modes.download && canBuylist {
+	// Allow downloading data as CSV: a shared list's to any reader, priced
+	// with their own stores as the page shows it
+	if modes.download && (canBuylist || shared != nil) {
 		err := writePricesCSV(w, r, b, p, st, selected, ids, prices, uploadedData)
 		if err != nil {
 			UserNotify("upload", err.Error())
@@ -2426,12 +2437,8 @@ func loadUploadShare(ctx context.Context, rd uploadShareReader, key string) (use
 	return share, found
 }
 
-// uploadSharePreview is the link preview of the share r names, or nil.
-func uploadSharePreview(r *http.Request, b *matcher.Backend) *embed.SharePreview {
-	share, found := loadUploadShare(r.Context(), uploadShareSource(), r.URL.Query().Get("share"))
-	if !found {
-		return nil
-	}
+// uploadSharePreview is share's link preview, or nil.
+func uploadSharePreview(b *matcher.Backend, share userstate.UploadShare) *embed.SharePreview {
 	hashes, qtys, _, _, _, _, _, _ := splitRows(share.Rows)
 	preview := embed.UploadShare(b, hashes, qtys, share.Buylist, share.ExpiresAt)
 	if preview.Title == "" {
@@ -2450,25 +2457,17 @@ func knownShareCondition(cond string) bool {
 	return false
 }
 
-// withSharedRows puts a share's rows where the hash path reads them, cut
-// to maxRows when that is positive. The owner's notes stay behind and an
-// unknown condition is blanked: the reader's CSV copies both as they are,
-// and a URL note would become their price link.
-func withSharedRows(in uploadInput, rows string, maxRows int) uploadInput {
+// withSharedRows puts a share's rows where the hash path reads them, all
+// of them: a shared list is seen whole, whatever the reader's own row cap.
+// The owner's notes stay behind and an unknown condition is blanked: the
+// reader's CSV copies both as they are, and a URL note would become their
+// price link.
+func withSharedRows(in uploadInput, rows string) uploadInput {
 	var cut bool
 	in.hashes, in.hashesQtys, in.hashesCond, in.hashesPrice, _,
 		in.hashesFrom, in.hashesFromQtys, cut = splitRows(rows)
 	if cut {
 		in.rowsCap = maxPackedRows
-	}
-	if maxRows > 0 {
-		for _, f := range []*[]string{&in.hashes, &in.hashesQtys, &in.hashesCond, &in.hashesPrice,
-			&in.hashesFrom, &in.hashesFromQtys} {
-			if len(*f) > maxRows {
-				*f = (*f)[:maxRows]
-				in.rowsCap = maxRows
-			}
-		}
 	}
 	for i, cond := range in.hashesCond {
 		if !knownShareCondition(cond) {

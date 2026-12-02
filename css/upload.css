@@ -2125,6 +2125,11 @@ tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
     .opt-cards .opt-table tbody td:last-child { grid-row: 3; }
 }
 
+/* A shared list's public page: its way in, where the uploader's back link sits */
+.upload-public-cta { margin: 0 0 0.5em; font-size: var(--text-md); color: var(--text-dim); }
+.upload-public-open { display: inline-flex; margin: 0; }
+.upload-public-notice { font-size: var(--text-md); }
+
 /* ── Results card view (upload-view.js sets .ures-cards on the panel) ──
    Each row drawn as its card: the image and name, the condition and copies,
    then one price, named: yours where the row has one, else the top store's.

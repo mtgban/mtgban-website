@@ -1,0 +1,227 @@
+package main
+
+import (
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mtgban/mtgban-website/ratelimit"
+	"github.com/mtgban/mtgban-website/userstate"
+)
+
+// A share link the uploader refuses opens the share's public page; one it
+// admits stays in the uploader, and anything else is refused as before.
+func TestShareLinkRedirectsWhenRefused(t *testing.T) {
+	signingEnabled(t, true)
+	savedLimiter := UserRateLimiter
+	t.Cleanup(func() { UserRateLimiter = savedLimiter })
+
+	reached := false
+	page := enforceSigning(testSite, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	hour := time.Now().Add(time.Hour)
+	uploader := signedAs(t, url.Values{"UserEmail": {"a@example.com"}, "UserTier": {"Test"}, "Upload": {"true"}}, hour)
+	noUpload := signedAs(t, url.Values{"UserEmail": {"b@example.com"}, "UserTier": {"Test"}}, hour)
+	expired := signedAs(t, url.Values{"UserEmail": {"c@example.com"}, "UserTier": {"Test"}, "Upload": {"true"}}, time.Now().Add(-time.Hour))
+	public := "/upload/shared?share=" + goodShareKey
+
+	for _, tc := range []struct {
+		name      string
+		target    string
+		sig       string
+		throttled bool
+		want      string // the redirect, or "" for none
+		reach     bool
+	}{
+		{"no signature", "/upload?share=" + goodShareKey, "", false, public, false},
+		{"tier without Upload", "/upload?share=" + goodShareKey, noUpload, false, public, false},
+		{"expired signature", "/upload?share=" + goodShareKey, expired, false, public, false},
+		{"throttled, no signature", "/upload?share=" + goodShareKey, "", true, public, false},
+		{"Upload holder", "/upload?share=" + goodShareKey, uploader, false, "", true},
+		{"throttled Upload holder", "/upload?share=" + goodShareKey, uploader, true, "", false},
+		{"malformed key", "/upload?share=nope", "", false, "", false},
+		{"no key", "/upload", "", false, "", false},
+		{"another page", "/arbit?share=" + goodShareKey, "", false, "", false},
+	} {
+		reached = false
+		UserRateLimiter = ratelimit.NewLimiter(1000, 1000)
+		if tc.throttled {
+			UserRateLimiter = ratelimit.NewLimiter(0, 0)
+		}
+		req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+		if tc.sig != "" {
+			req.AddCookie(&http.Cookie{Name: signatureCookie, Value: tc.sig})
+		}
+		rec := httptest.NewRecorder()
+		page.ServeHTTP(rec, req)
+		if reached != tc.reach {
+			t.Errorf("%s: reached the uploader %v, want %v", tc.name, reached, tc.reach)
+		}
+		got := ""
+		if rec.Code == http.StatusSeeOther {
+			got = rec.Header().Get("Location")
+		}
+		if got != tc.want {
+			t.Errorf("%s: redirect %q (status %d), want %q", tc.name, got, rec.Code, tc.want)
+		}
+	}
+}
+
+// sharedPage runs the public page for a share of ids, from a distinct
+// client address per test so each test spends a limiter budget of its own.
+func sharedPage(t *testing.T, target, addr string, share userstate.UploadShare, found bool, sig string) *httptest.ResponseRecorder {
+	t.Helper()
+	signingEnabled(t, true)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	savedSrc, savedLog := uploadShareSource, LogPages["Upload"]
+	t.Cleanup(func() { uploadShareSource, LogPages["Upload"] = savedSrc, savedLog })
+	LogPages["Upload"] = log.New(io.Discard, "", 0)
+	uploadShareSource = func() uploadShareReader { return &fakeShareReader{share: share, found: found} }
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.RemoteAddr = addr
+	if sig != "" {
+		req.AddCookie(&http.Cookie{Name: signatureCookie, Value: sig})
+	}
+	rec := httptest.NewRecorder()
+	testSite.UploadShared(rec, req)
+	return rec
+}
+
+// sharedRowsOf packs ids as a share stores them, two copies each.
+func sharedRowsOf(ids []string) string {
+	var lines []string
+	for _, id := range ids {
+		lines = append(lines, id+"\t2\t\t\t\t\t")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// The public page shows every row of the share on the retail side, read
+// only, opening on cards, with its link preview; the CSV waits for a login.
+func TestUploadSharedShowsTheWholeListReadOnly(t *testing.T) {
+	ids := sharedIDs(t, MaxUploadEntries+50)
+	share := userstate.UploadShare{Key: goodShareKey, Rows: sharedRowsOf(ids), Buylist: true, ExpiresAt: time.Now().Add(time.Hour)}
+	rec := sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.1:1", share, true, "")
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", rec.Code)
+	}
+	for _, id := range ids {
+		if !strings.Contains(body, `data-hash="`+id+`"`) {
+			t.Fatalf("row %s missing: the page holds %d rows, want %d", id, strings.Count(body, `<tr data-hash=`), len(ids))
+		}
+	}
+	for _, want := range []string{
+		"Retail mode",
+		`data-start-view="cards"`,
+		"Log in to download this list as CSV",
+		`<meta property="og:title" content="Shared buylist" />`,
+		`data-track="ui.upload.public"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+	for _, absent := range []string{
+		`id="panel-optimizer"`,
+		`id="upload_form"`,
+		"copyShareLink",
+		"ures-remove-btn",
+		"ures-edit-btn",
+		"ures-pick-btn",
+		"/js/upload-edit.js",
+		"/js/upload-share.js",
+		"/js/backpack.js",
+		"BAN_UPLOAD_PRINTINGS",
+		"Back to Uploader",
+		"download=true",
+	} {
+		if strings.Contains(body, absent) {
+			t.Errorf("page carries %s", absent)
+		}
+	}
+	if got := rec.Header().Values("Set-Cookie"); len(got) != 0 {
+		t.Errorf("page sets cookies %v, want none", got)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Errorf("headers %v, want no-store and same-origin", rec.Header())
+	}
+}
+
+// The CSV holds every row of the share, for a reader who is logged in,
+// whatever their tier; one who is not gets no list.
+func TestUploadSharedCSVHoldsEveryRow(t *testing.T) {
+	ids := sharedIDs(t, MaxUploadEntries+50)
+	share := userstate.UploadShare{Key: goodShareKey, Rows: sharedRowsOf(ids), ExpiresAt: time.Now().Add(time.Hour)}
+	target := "/upload/shared?share=" + goodShareKey + "&download=true"
+
+	out := sharedPage(t, target, "198.51.100.2:1", share, true, "")
+	if out.Code != http.StatusUnauthorized || strings.Contains(out.Body.String(), ",") {
+		t.Errorf("logged out: status %d; want 401 and no CSV", out.Code)
+	}
+
+	sig := signedAs(t, url.Values{"UserEmail": {"d@example.com"}, "UserTier": {"Test"}}, time.Now().Add(time.Hour))
+	page := sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.2:2", share, true, sig)
+	if !strings.Contains(page.Body.String(), `href="/upload/shared?share=`+goodShareKey+`&amp;download=true"`) {
+		t.Error("a logged-in reader's page lacks the CSV")
+	}
+	rec := sharedPage(t, target, "198.51.100.2:3", share, true, sig)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Disposition"), "ban_prices.csv") {
+		t.Fatalf("status %d, headers %v; want the CSV", rec.Code, rec.Header())
+	}
+	lines := strings.Count(strings.TrimSpace(rec.Body.String()), "\n")
+	if lines != len(ids) {
+		t.Errorf("CSV holds %d rows, want %d", lines, len(ids))
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("CSV Cache-Control %q, want no-store", rec.Header().Get("Cache-Control"))
+	}
+}
+
+// A gone share, a request past the limiter or with every pricing slot
+// taken, and a POST are each answered on their own, never with the list.
+func TestUploadSharedRefusals(t *testing.T) {
+	share := userstate.UploadShare{Key: goodShareKey, Rows: "uuid-1\t1\t\t\t\t\t", ExpiresAt: time.Now().Add(time.Hour)}
+
+	rec := sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.3:1", userstate.UploadShare{}, false, "")
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), uploadShareMissingMsg) {
+		t.Errorf("gone share: status %d; want 404 and %q", rec.Code, uploadShareMissingMsg)
+	}
+
+	saved := uploadSharedPageLimiter
+	t.Cleanup(func() { uploadSharedPageLimiter = saved })
+	uploadSharedPageLimiter = ratelimit.NewLimiter(0, 0)
+	rec = sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.4:1", share, true, "")
+	if rec.Code != http.StatusTooManyRequests || strings.Contains(rec.Body.String(), "data-hash=") {
+		t.Errorf("throttled: status %d; want 429 and no rows", rec.Code)
+	}
+
+	uploadSharedPageLimiter = ratelimit.NewLimiter(1000, 1000)
+	savedWait := uploadSharedWait
+	t.Cleanup(func() { uploadSharedWait = savedWait })
+	uploadSharedWait = 0
+	for range cap(uploadSharedSlots) {
+		uploadSharedSlots <- struct{}{}
+	}
+	rec = sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.5:1", share, true, "")
+	for range cap(uploadSharedSlots) {
+		<-uploadSharedSlots
+	}
+	if rec.Code != http.StatusTooManyRequests || strings.Contains(rec.Body.String(), "data-hash=") {
+		t.Errorf("every slot taken: status %d; want 429 and no rows", rec.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/upload/shared?share="+goodShareKey, nil)
+	post := httptest.NewRecorder()
+	testSite.UploadShared(post, req)
+	if post.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: status %d, want 405", post.Code)
+	}
+}

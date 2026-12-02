@@ -19,7 +19,7 @@ test('an optimizer card is named by its link, not its covered image', () => {
 
 // startView runs upload-view.js over the Results and one Optimizer store,
 // with the Optimizer tab open when optOpen, and hands back the page.
-function startView(saved, phone, optOpen = false) {
+function startView(saved, phone, optOpen = false, startAttr = null) {
     const classes = (set = new Set()) => ({
         toggle: (name, on) => { if (on) set.add(name); else set.delete(name); },
         contains: (name) => set.has(name),
@@ -34,7 +34,7 @@ function startView(saved, phone, optOpen = false) {
         return listeners({ classList: classes(), attrs, setAttribute: (k, v) => { attrs[k] = v; } });
     };
     const store = { classList: classes(), querySelector: button };
-    const results = { classList: classes() };
+    const results = { classList: classes(), getAttribute: (k) => (k === 'data-start-view' ? startAttr : null) };
     const panel = listeners({
         classList: classes(new Set(optOpen ? ['active'] : [])),
         querySelectorAll: () => [store],
@@ -72,6 +72,17 @@ test.each([
     ['cards', false, true],
 ])('saved %p on a phone %p opens the results on cards: %p', (saved, phone, want) => {
     expect(startView(saved, phone).results.classList.contains('ures-cards')).toBe(want);
+});
+
+// A page that names its start view, a shared list's public page, opens
+// the Results on it unless the reader kept a choice.
+test.each([
+    [null, true, true],
+    [null, false, true],
+    ['rows', false, false],
+    ['cards', true, true],
+])('saved %p on a phone %p opens a cards-start page on cards: %p', (saved, phone, want) => {
+    expect(startView(saved, phone, false, 'cards').results.classList.contains('ures-cards')).toBe(want);
 });
 
 test('the toolbar button sets both tabs and keeps the choice', () => {

@@ -656,6 +656,9 @@ type signingRefusal struct {
 	title  string
 	msg    string
 	login  bool
+	// named is set on a throttled request counted against a reader, who
+	// keeps the uploader rather than the public page of a share link.
+	named bool
 }
 
 // write answers the refused request: the JSON error for a script, the error
@@ -666,16 +669,15 @@ func (ref signingRefusal) write(w http.ResponseWriter, r *http.Request, s *site,
 		errorResponse(w, ref.status, ref.msg)
 		return
 	}
+	if !ref.named && redirectToPublicShare(w, r) {
+		return
+	}
 	pageVars := genPageNav(s, r, "Error", sig)
 	pageVars.Title = ref.title
 	pageVars.ErrorMessage = ref.msg
 	// genPageNav already offers it to a reader with no signature
 	if ref.login {
 		pageVars.PatreonLogin = true
-	}
-	// Not on a throttled request: the preview costs a userstate read.
-	if r.URL.Path == "/upload" && ref.status != http.StatusTooManyRequests {
-		pageVars.SharePreview = uploadSharePreview(r, s.backend())
 	}
 	render(w, "home.html", pageVars)
 }
@@ -756,7 +758,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 		}
 		if !UserRateLimiter.Allow(limitKey) && r.URL.Path != "/admin" {
 			observe(r, "ratelimit.reject", "page")
-			signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI}.write(w, r, s, sig, script)
+			signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI, named: limitKey != ""}.write(w, r, s, sig, script)
 			return
 		}
 
@@ -835,6 +837,9 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				}
 				if SigCheck && !canDo {
 					observeScoped(r, routeLabel(r.Pattern, r.URL.Path), "auth.refuse", "no_access")
+					if redirectToPublicShare(w, r) {
+						return
+					}
 					pageVars := genPageNav(s, r, nav.Name, sig)
 					pageVars.Title = "This feature is BANned"
 					pageVars.ErrorMessage = ErrMsgPlus
