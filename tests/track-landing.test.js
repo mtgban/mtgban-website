@@ -39,9 +39,10 @@ function container(id, chartsEnabled, items = []) {
 function runFavorites({ favs = [], panes = {}, stars = [], sort = {}, BAN, confirmDialog } = {}) {
     let list = favs.map((f) => ({ ...f }));
     const sortValues = new Map(Object.entries(sort));
+    const clicks = [];
     const document = {
         readyState: 'complete', documentElement: { dataset: {} },
-        addEventListener: () => {},
+        addEventListener: (type, fn) => { if (type === 'click') clicks.push(fn); },
         getElementById: (id) => panes[id] || null,
         querySelector: () => null,
         querySelectorAll: (sel) => (sel.indexOf('fav-btn') >= 0 ? stars : []),
@@ -67,7 +68,13 @@ function runFavorites({ favs = [], panes = {}, stars = [], sort = {}, BAN, confi
     };
     new Function('window', 'document', 'localStorage', 'fetch', 'navigator', 'location', 'ListStorage', 'escapeAttr', 'escapeHtml', 'setTimeout', 'requestIdleCallback',
         favorites)(window, document, localStorage, () => Promise.reject(new Error('offline')), {}, window.location, ListStorage, String, String, () => 0, undefined);
-    return { window, list: () => list };
+    // click presses a button whose data-fav-action is action, el's other
+    // fields included.
+    const click = (action, el = {}) => {
+        const btn = { ...el, dataset: { ...(el.dataset || {}), favAction: action } };
+        clicks.forEach((fn) => fn({ target: { closest: () => btn }, preventDefault() {}, stopPropagation() {} }));
+    };
+    return { window, list: () => list, click };
 }
 
 // nine favorites, the fifth pinned, each field a reader's list holds seeded with text no count may carry.
@@ -125,9 +132,9 @@ test('the empty state still offers the import', () => {
 
 test('a sort pill counts the direction it left', () => {
     const calls = [];
-    const { window } = runFavorites({ sort: { mtgban_fav_sort: 'chrono', mtgban_fav_sort_dir: 'desc' }, BAN: { track: (...a) => calls.push(a) } });
-    window.cycleFavSort('chrono');
-    window.cycleFavSort('sell');
+    const { click } = runFavorites({ sort: { mtgban_fav_sort: 'chrono', mtgban_fav_sort_dir: 'desc' }, BAN: { track: (...a) => calls.push(a) } });
+    click('sort', { dataset: { val: 'chrono' } });
+    click('sort', { dataset: { val: 'sell' } });
     expect(calls).toEqual([['ui.fav.sort', 'chrono', 'asc'], ['ui.fav.sort', 'sell', 'desc']]);
 });
 
@@ -155,14 +162,14 @@ test('clearing counts when it is confirmed, and clears with no BAN', () => {
     let kept = null;
     const pane = container('desktop-favorites', true);
     const page = runFavorites({ favs: nine(), panes: { 'desktop-favorites': pane }, BAN: { track: (...a) => calls.push(a) }, confirmDialog: (msg, cb) => { kept = cb; } });
-    page.window.clearFavorites({ closest: () => null });
+    page.click('clear', { closest: () => null });
     expect(calls).toEqual([]);
     kept();
     expect(calls).toEqual([['ui.fav', 'clear']]);
     expect(page.list().filter((f) => !f.del)).toEqual([]);
 
     const bare = runFavorites({ favs: nine() });
-    bare.window.clearFavorites({ closest: () => null });
+    bare.click('clear', { closest: () => null });
     expect(bare.list().filter((f) => !f.del)).toEqual([]);
 });
 

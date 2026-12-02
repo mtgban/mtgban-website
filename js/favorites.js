@@ -64,7 +64,7 @@
         pills.forEach(function(p) {
             var active = p.val === key;
             var arrow = (active && key !== 'manual') ? (dir === 'asc' ? '<i data-lucide="arrow-up" class="fav-sort-dir asc"></i>' : '<i data-lucide="arrow-down" class="fav-sort-dir desc"></i>') : '';
-            html += '<button class="fav-sort-pill' + (active ? ' active' : '') + '" data-val="' + p.val + '" onclick="window.cycleFavSort(\'' + p.val + '\')" title="' + p.title + '"><i data-lucide="' + p.icon + '"></i>' + arrow + '</button>';
+            html += '<button class="fav-sort-pill' + (active ? ' active' : '') + '" data-val="' + p.val + '" data-fav-action="sort" title="' + p.title + '"><i data-lucide="' + p.icon + '"></i>' + arrow + '</button>';
         });
         return html;
     }
@@ -173,8 +173,8 @@
             html += '<span class="m-fav-actions">';
             html += '<span class="m-fav-sort">' + sortPillsHtml() + '</span>';
             html += shareButtonHtml('mobile');
-            html += '<button class="m-fav-refresh" onclick="window.manualRefreshFavorites()" title="Refresh prices" data-track="ui.fav" data-track-value="refresh"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg></button>';
-            html += '<button class="m-fav-clear" onclick="window.clearFavorites(this)">Clear</button>';
+            html += '<button class="m-fav-refresh" data-fav-action="refresh" title="Refresh prices" data-track="ui.fav" data-track-value="refresh"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg></button>';
+            html += '<button class="m-fav-clear" data-fav-action="clear">Clear</button>';
             html += '</span>';
             html += '</div>';
             html += '<div class="m-fav-list">';
@@ -192,7 +192,7 @@
                 if (f.finishTag) html += '<span class="m-badge ' + escapeAttr(f.finishClass || 'foil') + '">' + escapeHtml(f.finishTag) + '</span>';
                 if (f.treatments) f.treatments.forEach(function(tag) { html += '<span class="m-badge treatment">' + escapeHtml(tag) + '</span>'; });
                 html += '</span>';
-                html += '<button class="m-fav-pin' + (f.pinned ? ' pinned' : '') + '" data-id="' + escapeAttr(f.id) + '" onclick="event.preventDefault(); event.stopPropagation(); window.toggleFavoritePin(this.dataset.id, event)" title="' + (f.pinned ? 'Unpin' : 'Pin to top') + '"' + (f.pinned ? ' data-track="ui.fav" data-track-value="unpin"' : ' data-track="ui.fav" data-track-value="pin"') + '><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="' + (f.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>';
+                html += '<button class="m-fav-pin' + (f.pinned ? ' pinned' : '') + '" data-id="' + escapeAttr(f.id) + '" data-fav-action="pin" title="' + (f.pinned ? 'Unpin' : 'Pin to top') + '"' + (f.pinned ? ' data-track="ui.fav" data-track-value="unpin"' : ' data-track="ui.fav" data-track-value="pin"') + '><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="' + (f.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>';
                 html += '</div>';
                 html += '<div class="m-fav-item-prices">';
                 if (f.sellPrice !== null && f.sellPrice !== undefined) {
@@ -221,22 +221,22 @@
             // Retail/Buylist follow the search sidebar's colour coding.
             html += '<span class="landing-pane-export">';
             html += '<span class="landing-pane-export-pair">';
-            html += '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.downloadFavoritesCSV()" title="Download favorites as CSV" aria-label="Download favorites as CSV" data-track="ui.fav.csv" data-track-value="download"><i data-lucide="download"></i></button>';
-            html += '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.importFavoritesCSV()" title="Import favorites from CSV" aria-label="Import favorites from CSV" data-track="ui.fav.csv" data-track-value="import"><i data-lucide="file-up"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="download" title="Download favorites as CSV" aria-label="Download favorites as CSV" data-track="ui.fav.csv" data-track-value="download"><i data-lucide="download"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="import" title="Import favorites from CSV" aria-label="Import favorites from CSV" data-track="ui.fav.csv" data-track-value="import"><i data-lucide="file-up"></i></button>';
             html += '</span>';
             html += '<span class="landing-pane-export-pair">';
-            html += '<button class="landing-pane-btn landing-pane-btn-icon landing-pane-btn-retail" onclick="window.sendFavoritesToUploader(\'retail\')" title="Send to uploader (retail)" aria-label="Send to uploader (retail)" data-track="ui.fav.upload" data-track-value="retail"><i data-lucide="upload"></i></button>';
-            html += '<button class="landing-pane-btn landing-pane-btn-icon landing-pane-btn-buylist" onclick="window.sendFavoritesToUploader(\'buylist\')" title="Send to uploader (buylist)" aria-label="Send to uploader (buylist)" data-track="ui.fav.upload" data-track-value="buylist"><i data-lucide="upload"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon landing-pane-btn-retail" data-fav-action="send" data-mode="retail" title="Send to uploader (retail)" aria-label="Send to uploader (retail)" data-track="ui.fav.upload" data-track-value="retail"><i data-lucide="upload"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon landing-pane-btn-buylist" data-fav-action="send" data-mode="buylist" title="Send to uploader (buylist)" aria-label="Send to uploader (buylist)" data-track="ui.fav.upload" data-track-value="buylist"><i data-lucide="upload"></i></button>';
             html += '</span>';
             html += '</span>';
             html += shareButtonHtml('desktop');
             // Charts are login-gated server-side, so only offer the button
             // where the page that rendered the pane could chart at all.
             if (favs.length > 1 && container.dataset.chartsEnabled === 'true') {
-                html += '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.chartFavorites()" title="Chart favorites" aria-label="Chart favorites" data-track="ui.fav.chart"><i data-lucide="chart-line"></i></button>';
+                html += '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="chart" title="Chart favorites" aria-label="Chart favorites" data-track="ui.fav.chart"><i data-lucide="chart-line"></i></button>';
             }
-            html += '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.manualRefreshFavorites()" title="Update prices" aria-label="Update prices" data-track="ui.fav" data-track-value="refresh"><i data-lucide="refresh-cw"></i></button>';
-            html += '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.clearFavorites(this)" title="Clear favorites" aria-label="Clear favorites"><i data-lucide="trash-2"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="refresh" title="Update prices" aria-label="Update prices" data-track="ui.fav" data-track-value="refresh"><i data-lucide="refresh-cw"></i></button>';
+            html += '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="clear" title="Clear favorites" aria-label="Clear favorites"><i data-lucide="trash-2"></i></button>';
             html += '</span>';
             html += '</div>';
             html += '<div class="landing-pane-body">';
@@ -271,10 +271,10 @@
                 }
                 html += '</div>';
                 html += '<div class="landing-item-actions">';
-                html += '<button class="landing-item-pin' + (f.pinned ? ' pinned' : '') + '" data-id="' + escapeAttr(f.id) + '" onclick="window.toggleFavoritePin(this.dataset.id, event)" title="' + (f.pinned ? 'Unpin' : 'Pin to top') + '"' + (f.pinned ? ' data-track="ui.fav" data-track-value="unpin"' : ' data-track="ui.fav" data-track-value="pin"') + '>';
+                html += '<button class="landing-item-pin' + (f.pinned ? ' pinned' : '') + '" data-id="' + escapeAttr(f.id) + '" data-fav-action="pin" title="' + (f.pinned ? 'Unpin' : 'Pin to top') + '"' + (f.pinned ? ' data-track="ui.fav" data-track-value="unpin"' : ' data-track="ui.fav" data-track-value="pin"') + '>';
                 html += '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="' + (f.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
                 html += '</button>';
-                html += '<button class="landing-item-delete" data-id="' + escapeAttr(f.id) + '" onclick="window.deleteFavorite(this.dataset.id, event)" title="Remove from favorites" data-track="ui.fav" data-track-value="delete">';
+                html += '<button class="landing-item-delete" data-id="' + escapeAttr(f.id) + '" data-fav-action="delete" title="Remove from favorites" data-track="ui.fav" data-track-value="delete">';
                 html += '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
                 html += '</button>';
                 html += '</div>';
@@ -283,9 +283,9 @@
             html += '</div>';
             if (totalPages > 1) {
                 html += '<div class="landing-pane-footer">';
-                html += '<button class="landing-page-btn" onclick="window.favPage(\'' + containerId + '\', -1)" ' + (page === 0 ? 'disabled ' : '') + 'data-track="ui.fav" data-track-value="page">&lsaquo;</button>';
+                html += '<button class="landing-page-btn" data-fav-action="page" data-container="' + containerId + '" data-delta="-1" ' + (page === 0 ? 'disabled ' : '') + 'data-track="ui.fav" data-track-value="page">&lsaquo;</button>';
                 html += '<span class="landing-page-label">' + (page + 1) + ' / ' + totalPages + '</span>';
-                html += '<button class="landing-page-btn" onclick="window.favPage(\'' + containerId + '\', 1)" ' + (page === totalPages - 1 ? 'disabled ' : '') + 'data-track="ui.fav" data-track-value="page">&rsaquo;</button>';
+                html += '<button class="landing-page-btn" data-fav-action="page" data-container="' + containerId + '" data-delta="1" ' + (page === totalPages - 1 ? 'disabled ' : '') + 'data-track="ui.fav" data-track-value="page">&rsaquo;</button>';
                 html += '</div>';
             }
         }
@@ -354,7 +354,7 @@
             '<div class="landing-pane-header">' +
                 '<span class="landing-pane-title">Favorites</span>' +
                 '<span class="landing-pane-actions">' +
-                    '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.importFavoritesCSV()" title="Import favorites from CSV" aria-label="Import favorites from CSV" data-track="ui.fav.csv" data-track-value="import"><i data-lucide="file-up"></i></button>' +
+                    '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="import" title="Import favorites from CSV" aria-label="Import favorites from CSV" data-track="ui.fav.csv" data-track-value="import"><i data-lucide="file-up"></i></button>' +
                 '</span>' +
             '</div>' +
             '<div class="landing-empty-fav">' +
@@ -409,13 +409,13 @@
             '</div>';
     }
 
-    window.favPage = function(containerId, delta) {
+    function favPage(containerId, delta) {
         if (!paginationState[containerId]) paginationState[containerId] = { page: 0 };
         paginationState[containerId].page += delta;
         renderFavorites();
-    };
+    }
 
-    window.deleteFavorite = function(cardId, ev) {
+    function deleteFavorite(cardId, ev) {
         if (ev) { ev.preventDefault(); ev.stopPropagation(); }
         if (!cardId) return;
         var favs = getFavorites();
@@ -429,9 +429,9 @@
         document.querySelectorAll('.fav-btn[data-card-id="' + cardId + '"]').forEach(function(btn) {
             setStar(btn, false);
         });
-    };
+    }
 
-    window.toggleFavoritePin = function(cardId, ev) {
+    function toggleFavoritePin(cardId, ev) {
         if (ev) { ev.preventDefault(); ev.stopPropagation(); }
         if (!cardId) return;
         var favs = getFavorites();
@@ -452,9 +452,9 @@
             saveFavorites(favs);
             renderFavorites();
         }
-    };
+    }
 
-    window.cycleFavSort = function(val) {
+    function cycleFavSort(val) {
         var current = getSort();
         var dir = getSortDir();
         if (val === current) {
@@ -465,9 +465,9 @@
         if (window.BAN && window.BAN.track) window.BAN.track('ui.fav.sort', val, dir);
         setSort(val, dir);
         renderFavorites();
-    };
+    }
 
-    window.clearFavorites = function(trigger) {
+    function clearFavorites(trigger) {
         var doClear = function() {
             if (window.BAN && window.BAN.track) window.BAN.track('ui.fav', 'clear');
             var now = Date.now();
@@ -487,7 +487,7 @@
         } else {
             doClear();
         }
-    };
+    }
 
     // ── Export: download as CSV / send to the uploader ──────────────
     // Not gated: the CSV is built entirely client-side from the user's
@@ -503,7 +503,7 @@
         if (f.foil) return 'Foil';
         return '';
     }
-    window.downloadFavoritesCSV = function() {
+    function downloadFavoritesCSV() {
         var favs = getLiveFavorites();
         if (!favs.length) return;
         var rows = [['UUID', 'Name', 'Edition', 'Set', 'Number', 'Finish', 'Best Sell', 'Sell Store', 'Best Buy', 'Buy Store']];
@@ -524,19 +524,19 @@
         a.click();
         document.body.removeChild(a);
         setTimeout(function() { URL.revokeObjectURL(url); }, 0);
-    };
+    }
     // Open the multi-card chart seeded with the favorites, in the order
     // shown (pinned first). The server caps the roster at the palette
     // size, so send at most that many rather than truncating silently.
-    window.chartFavorites = function() {
+    function chartFavorites() {
         var favs = ListStorage.pinnedFirst(sortFavs(getLiveFavorites()));
         var ids = favs.slice(0, 10).map(function(f) { return encodeURIComponent(f.id); });
         if (ids.length < 2) return;
         window.location = '/search?chart=' + ids.join(',');
-    };
+    }
     // Hand the favorites off to the uploader exactly like the search
     // sidebar does: POST one "hashes" input per card plus the mode.
-    window.sendFavoritesToUploader = function(mode) {
+    function sendFavoritesToUploader(mode) {
         var favs = getLiveFavorites();
         if (!favs.length) return;
         var form = document.createElement('form');
@@ -558,7 +558,7 @@
         });
         document.body.appendChild(form);
         form.submit();
-    };
+    }
 
     /* Sharing: a signed-in user's favorites by link. The server keeps one
      * live link per owner; the panel shows it, copies it, or ends it. */
@@ -569,17 +569,17 @@
     function shareButtonHtml(mode) {
         if (!isSignedIn()) return '';
         if (mode === 'mobile') {
-            return '<button class="m-fav-btn m-fav-share" onclick="window.openFavoritesShare(this)" title="Share this list">Share</button>';
+            return '<button class="m-fav-btn m-fav-share" data-fav-action="share-open" title="Share this list">Share</button>';
         }
-        return '<button class="landing-pane-btn landing-pane-btn-icon" onclick="window.openFavoritesShare(this)" title="Share favorites by link" aria-label="Share favorites by link"><i data-lucide="share-2"></i></button>';
+        return '<button class="landing-pane-btn landing-pane-btn-icon" data-fav-action="share-open" title="Share favorites by link" aria-label="Share favorites by link"><i data-lucide="share-2"></i></button>';
     }
 
     function sharePanelHtml(id) {
         var link = location.origin + '/search/shared?id=' + encodeURIComponent(id);
         return '<div class="fav-share-panel" id="fav-share-panel">' +
-            '<input class="fav-share-link" type="text" readonly value="' + escapeAttr(link) + '" onclick="this.select()" aria-label="Share link">' +
-            '<button class="landing-pane-btn fav-share-copy" type="button" onclick="window.copyFavoritesShare()" data-track="ui.fav.share" data-track-value="copy">Copy</button>' +
-            '<button class="landing-pane-btn fav-share-stop" type="button" onclick="window.stopFavoritesShare()" data-track="ui.fav.share" data-track-value="stop">Stop sharing</button>' +
+            '<input class="fav-share-link" type="text" readonly value="' + escapeAttr(link) + '" data-fav-action="select" aria-label="Share link">' +
+            '<button class="landing-pane-btn fav-share-copy" type="button" data-fav-action="share-copy" data-track="ui.fav.share" data-track-value="copy">Copy</button>' +
+            '<button class="landing-pane-btn fav-share-stop" type="button" data-fav-action="share-stop" data-track="ui.fav.share" data-track-value="stop">Stop sharing</button>' +
             '</div>';
     }
 
@@ -595,7 +595,7 @@
     // The pending open, so a second click does not POST a second link.
     var shareBusy = null;
 
-    window.openFavoritesShare = function(btn) {
+    function openFavoritesShare(btn) {
         if (shareBusy) return shareBusy;
         var open = document.getElementById('fav-share-panel');
         if (open) { open.remove(); return Promise.resolve(); }
@@ -618,9 +618,9 @@
         pending.then(done, done);
         shareBusy = pending;
         return pending;
-    };
+    }
 
-    window.copyFavoritesShare = function() {
+    function copyFavoritesShare() {
         var input = document.querySelector('#fav-share-panel .fav-share-link');
         if (!input) return;
         var done = function() { showToast('Link copied'); };
@@ -630,9 +630,9 @@
         } else {
             fallback();
         }
-    };
+    }
 
-    window.stopFavoritesShare = function() {
+    function stopFavoritesShare() {
         return shareRequest('DELETE').then(function() {
             var panel = document.getElementById('fav-share-panel');
             if (panel) panel.remove();
@@ -640,7 +640,7 @@
         }).catch(function() {
             showToast('Could not stop sharing');
         });
-    };
+    }
 
     // ── Import: restore favorites from a BAN favorites CSV ──────
     // Only accepts the exact format produced by downloadFavoritesCSV
@@ -747,7 +747,7 @@
     }
 
     var favImportInput = null;
-    window.importFavoritesCSV = function() {
+    function importFavoritesCSV() {
         if (!favImportInput) {
             favImportInput = document.createElement('input');
             favImportInput.type = 'file';
@@ -765,7 +765,7 @@
             document.body.appendChild(favImportInput);
         }
         favImportInput.click();
-    };
+    }
 
     // Refresh stale favorites from server
     var STALE_MS = 60 * 60 * 1000; // 1 hour
@@ -888,14 +888,38 @@
     }
 
     // Manual refresh - rate limited to once per hour
-    window.manualRefreshFavorites = function() {
+    function manualRefreshFavorites() {
         var now = Date.now();
         if ((now - lastRefreshAttempt) < STALE_MS) {
             return; // Rate limited
         }
         lastRefreshAttempt = now;
         doRefresh(true);
+    }
+
+    // The buttons this file draws name their action in data-fav-action; one
+    // listener answers them all, so none needs a global.
+    var favActions = {
+        sort: function(el) { cycleFavSort(el.dataset.val); },
+        refresh: function() { manualRefreshFavorites(); },
+        clear: function(el) { clearFavorites(el); },
+        pin: function(el, ev) { toggleFavoritePin(el.dataset.id, ev); },
+        'delete': function(el, ev) { deleteFavorite(el.dataset.id, ev); },
+        page: function(el) { favPage(el.dataset.container, Number(el.dataset.delta)); },
+        download: function() { downloadFavoritesCSV(); },
+        'import': function() { importFavoritesCSV(); },
+        send: function(el) { sendFavoritesToUploader(el.dataset.mode); },
+        chart: function() { chartFavorites(); },
+        'share-open': function(el) { openFavoritesShare(el); },
+        'share-copy': function() { copyFavoritesShare(); },
+        'share-stop': function() { stopFavoritesShare(); },
+        select: function(el) { el.select(); },
     };
+    document.addEventListener('click', function(ev) {
+        var el = ev.target.closest && ev.target.closest('[data-fav-action]');
+        var action = el && favActions[el.dataset.favAction];
+        if (action) action(el, ev);
+    });
 
     // Initialize
     function init() {
