@@ -78,3 +78,41 @@ test('the store header is the first row of the optimizer thead', () => {
     expect(labels).toBeGreaterThan(header);
     expect(tbody).toBeGreaterThan(labels);
 });
+
+// The sheet with every @media block taken out, and every block of one header
+// joined, by their braces.
+function splitMedia(header) {
+    let base = '', inside = '', i = 0;
+    for (;;) {
+        const at = css.indexOf('@media', i);
+        if (at < 0) return { base: base + css.slice(i), inside };
+        base += css.slice(i, at);
+        let depth = 0, end = css.indexOf('{', at);
+        for (; end < css.length; end++) {
+            if (css[end] === '{') depth++;
+            if (css[end] === '}' && --depth === 0) break;
+        }
+        if (css.startsWith(header, at)) inside += css.slice(at, end + 1);
+        i = end + 1;
+    }
+}
+
+// The Results table scrolls with the page on desktop, its labels reaching the
+// navbar before the rows move. A box of its own would scroll first and unstick them.
+test('on desktop the page scrolls the results, their labels under the navbar', () => {
+    const { base } = splitMedia('@media');
+    expect(declarations('.ures-table thead', 'position', base)).toContain('sticky');
+    expect(declarations('.ures-table thead', 'top', base)).toEqual(['var(--nav-height)']);
+    expect(rules('.ures-wrap', base).length).toBeGreaterThan(0);
+    expect(declarations('.ures-wrap', 'overflow', base)).toEqual(['clip']);
+    for (const prop of ['overflow-x', 'overflow-y', 'max-height']) {
+        expect(declarations('.ures-wrap', prop, base), prop).toEqual([]);
+    }
+});
+
+test('a tablet scrolls the results in a box, their labels at its top', () => {
+    const { inside } = splitMedia('@media (max-width: 900px)');
+    expect(declarations('.ures-wrap', 'overflow', inside)).toEqual(['auto']);
+    expect(declarations('.ures-wrap', 'max-height', inside)).toEqual(['80vh']);
+    expect(declarations('.ures-table thead', 'top', inside)).toEqual(['0']);
+});
