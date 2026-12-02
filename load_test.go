@@ -908,6 +908,19 @@ func BenchmarkScraperName(b *testing.B) {
 	}
 }
 
+// A store's dump half the size of the one before is refused as ever, with an
+// auction seller served beside it.
+func TestStoreHalfSizeDumpStillRefusedBesideAnAuctionSeller(t *testing.T) {
+	now := time.Now()
+	current := []mtgban.Seller{inventoryOf("CK", 500, now.Add(-time.Hour)), auctionSellerOf("uuid-0", now)}
+	if _, err := buildNextSellers(current, inventoryOf("CK", 100, now), 0); err == nil {
+		t.Error("a store dump missing 80% of its entries was accepted")
+	}
+	if _, err := buildNextSellers(current, inventoryOf("CK", 0, now), 0); err == nil {
+		t.Error("an empty store dump was accepted")
+	}
+}
+
 // An auction house's prices are bids, not asks: one at $5 beside a store
 // that asks $500 for the same card must never reach a place that compares
 // or serves store prices. The tests of each consumer hold this fixture
@@ -1227,12 +1240,12 @@ type sellerRead struct {
 const (
 	searchResultsField = "result.sellers is the search's own offers by card, not the snapshot's sellers"
 	bookkeeping        = "snapshot bookkeeping or a name by shorthand, no price"
-	staleness          = "the staleness alarm lists every store and its age"
+	staleness          = "the staleness alarm's reads, each leaving an auction seller out (its age is the lots job's 12 hours)"
 	postStoresMap      = "the post filters' own map of the stores storeSellers handed them"
 )
 
 var sellerReads = map[string]sellerRead{
-	"admin.go|adminScraperTable":                          {1, "the admin dashboard lists every seller and its age"},
+	"admin.go|adminScraperTable":                          {1, "the admin dashboard lists every seller and its last sighting; an auction row is never marked stale"},
 	"admin_metrics.go|metricsStores":                      {1, bookkeeping},
 	"api.go|writeSearchCSV":                               {2, searchResultsField},
 	"api_banprice.go|SimplePrice2CSV":                     {1, "marks the columns of index stores among keys already priced"},

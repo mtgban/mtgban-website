@@ -33,6 +33,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/access"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
@@ -6108,6 +6109,210 @@ func TestDidYouMeanNearestPromoType(t *testing.T) {
 		if nearest(got) != tt.want {
 			t.Errorf("%q: did-you-mean %q, want %q", tt.query, got, tt.want)
 		}
+	}
+}
+
+func TestAuctionLive(t *testing.T) {
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		endsAt time.Time
+		want   bool
+	}{
+		"ends in an hour":        {now.Add(time.Hour), true},
+		"ends a second from now": {now.Add(time.Second), true},
+		"ends exactly now":       {now, false},
+		"ended a second ago":     {now.Add(-time.Second), false},
+		"ended yesterday":        {now.Add(-24 * time.Hour), false},
+		"no end time":            {time.Time{}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := auctionLive(SearchEntry{EndsAt: tc.endsAt}, now); got != tc.want {
+				t.Errorf("auctionLive = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// auctionInfo is an auction house's seller info.
+func auctionInfo() mtgban.ScraperInfo {
+	return mtgban.ScraperInfo{Name: auctionName, Shorthand: auctionShorthand, GradedMode: true, AuctionMode: true}
+}
+
+func TestAuctionSearchEntryReadsTheLotFromExtraValues(t *testing.T) {
+	ends := time.Now().Add(3 * time.Hour).Truncate(time.Second)
+	entry := mtgban.InventoryEntry{
+		Conditions: "NM", Price: 5, Quantity: 1, URL: "https://auction.example/lot/9",
+		Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+		ExtraValues: map[string]float64{
+			auctionlots.ExtraBids: 7, auctionlots.ExtraEndsAt: float64(ends.Unix()), auctionlots.ExtraPremiumPct: 20,
+		},
+	}
+	info := auctionInfo()
+	withPrices(t, []mtgban.Seller{mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {entry}}, info)}, nil)
+
+	got := auctionSearchEntry(currentPrices(), info, entry)
+	if got.Bids != 7 || !got.EndsAt.Equal(ends) || got.PremiumPct != 20 {
+		t.Errorf("bids %d, ends %v, premium %v; want 7, %v, 20", got.Bids, got.EndsAt, got.PremiumPct, ends)
+	}
+	if got.Price != 5 || got.URL != entry.URL || got.Shorthand != auctionShorthand || got.ScraperName != auctionName ||
+		got.Slab == nil || got.Slab.Grader != "PSA" || got.Grade != "NM" || got.Quantity != 1 {
+		t.Errorf("the ordinary fields were not filled: %+v", got)
+	}
+	if !auctionLive(got, ends.Add(-time.Minute)) || auctionLive(got, ends.Add(time.Minute)) {
+		t.Error("auctionLive does not follow the entry's end time")
+	}
+}
+
+func TestAuctionSearchEntryWithNoPremiumOrNoEnd(t *testing.T) {
+	info := auctionInfo()
+	withPrices(t, []mtgban.Seller{mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, info)}, nil)
+
+	noPremium := auctionSearchEntry(currentPrices(), info, mtgban.InventoryEntry{
+		Price: 5, ExtraValues: map[string]float64{auctionlots.ExtraBids: 0, auctionlots.ExtraEndsAt: float64(time.Now().Add(time.Hour).Unix())},
+	})
+	if noPremium.PremiumPct != 0 || noPremium.Bids != 0 {
+		t.Errorf("no premium stated read as %v with %d bids, want 0 and 0", noPremium.PremiumPct, noPremium.Bids)
+	}
+
+	// An entry with no end time, or a zero one, is never live: not "ends in 0s", not forever
+	for name, extra := range map[string]map[string]float64{
+		"no extra values": nil,
+		"no endsAt":       {auctionlots.ExtraBids: 3},
+		"a zero endsAt":   {auctionlots.ExtraEndsAt: 0},
+	} {
+		got := auctionSearchEntry(currentPrices(), info, mtgban.InventoryEntry{Price: 5, ExtraValues: extra})
+		if !got.EndsAt.IsZero() || auctionLive(got, time.Now()) {
+			t.Errorf("%s: ends %v, live %v; want no end and not live", name, got.EndsAt, auctionLive(got, time.Now()))
+		}
+	}
+}
+
+// A store's row never carries the auction fields, whatever its ExtraValues hold.
+func TestStoreSearchEntryLeavesTheAuctionFieldsAlone(t *testing.T) {
+	extra := map[string]float64{auctionlots.ExtraBids: 7, auctionlots.ExtraEndsAt: 1e9, auctionlots.ExtraPremiumPct: 20}
+	got := sellerSearchEntry(mtgban.ScraperInfo{Name: "Shop", Shorthand: "ZZSHOP"}, "Shop", false, mtgban.InventoryEntry{Price: 5, ExtraValues: extra})
+	if got.Bids != 0 || !got.EndsAt.IsZero() || got.PremiumPct != 0 {
+		t.Errorf("a store's row has bids %d, ends %v, premium %v", got.Bids, got.EndsAt, got.PremiumPct)
+	}
+	if got.ExtraValues[auctionlots.ExtraBids] != 7 {
+		t.Error("a store's ExtraValues were not carried across")
+	}
+}
+
+// An end time in the local zone would read the same instant but format and
+// compare differently from the rest of the site, which is UTC.
+func TestSellerSearchEntryEndsAtIsUTC(t *testing.T) {
+	ends := time.Now().Add(time.Hour).Truncate(time.Second)
+	got := sellerSearchEntry(auctionInfo(), "Auction", false, mtgban.InventoryEntry{
+		Price: 5, ExtraValues: map[string]float64{auctionlots.ExtraEndsAt: float64(ends.Unix())},
+	})
+	if got.EndsAt.Location() != time.UTC || !got.EndsAt.Equal(ends) {
+		t.Errorf("EndsAt %v in %v, want %v in UTC", got.EndsAt, got.EndsAt.Location(), ends)
+	}
+}
+
+// What a lot's numbers read as when the crawl stored something absurd: no
+// end time (never live), no bids, no premium.
+func TestSellerSearchEntryRefusesAbsurdNumbers(t *testing.T) {
+	nan, inf := math.NaN(), math.Inf(1)
+	ends := time.Now().Add(time.Hour).Truncate(time.Second)
+	read := func(key string, v float64) SearchEntry {
+		return sellerSearchEntry(auctionInfo(), "Auction", false, mtgban.InventoryEntry{
+			Price: 5, ExtraValues: map[string]float64{key: v},
+		})
+	}
+
+	for name, tc := range map[string]struct {
+		v    float64
+		want time.Time // zero: no end time
+	}{
+		"NaN":            {nan, time.Time{}},
+		"+Inf":           {inf, time.Time{}},
+		"-Inf":           {-inf, time.Time{}},
+		"1e30":           {1e30, time.Time{}},
+		"negative":       {-5, time.Time{}},
+		"before 2000":    {float64(minEndsAt.Unix() - 1), time.Time{}},
+		"from 2200":      {float64(maxEndsAt.Unix()), time.Time{}},
+		"a normal value": {float64(ends.Unix()), ends},
+	} {
+		t.Run("endsAt "+name, func(t *testing.T) {
+			got := read(auctionlots.ExtraEndsAt, tc.v)
+			if !got.EndsAt.Equal(tc.want) {
+				t.Errorf("EndsAt %v, want %v", got.EndsAt, tc.want)
+			}
+			if tc.want.IsZero() && auctionLive(got, time.Now()) {
+				t.Error("an entry with no usable end time is live")
+			}
+		})
+	}
+	for name, tc := range map[string]struct {
+		v    float64
+		want int
+	}{
+		"NaN": {nan, 0}, "+Inf": {inf, 0}, "-Inf": {-inf, 0}, "1e30": {1e30, 0}, "negative": {-3, 0},
+		"a fraction": {2.9, 2}, "a normal value": {7, 7},
+	} {
+		t.Run("bids "+name, func(t *testing.T) {
+			if got := read(auctionlots.ExtraBids, tc.v).Bids; got != tc.want {
+				t.Errorf("Bids %d, want %d", got, tc.want)
+			}
+		})
+	}
+	for name, tc := range map[string]struct {
+		v, want float64
+	}{
+		"NaN": {nan, 0}, "+Inf": {inf, 0}, "-Inf": {-inf, 0}, "negative": {-20, 0}, "a normal value": {20, 20},
+	} {
+		t.Run("premiumPct "+name, func(t *testing.T) {
+			if got := read(auctionlots.ExtraPremiumPct, tc.v).PremiumPct; got != tc.want {
+				t.Errorf("PremiumPct %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A store's entry carries every field of the store's own: the name, price,
+// quantity, link, flags, credit, grade and slab.
+func TestSellerSearchEntryKeepsAStoresFields(t *testing.T) {
+	withConfigCopy(t)
+	Config().ScraperConfig.Icons = map[string]string{"ZZSHOP": "zzshop.png", "ZZWANT": "zzwant.png"}
+
+	for name, tc := range map[string]struct {
+		info       mtgban.ScraperInfo
+		restricted bool
+		want       SearchEntry
+	}{
+		"a retail store with a credit rate": {
+			info:       mtgban.ScraperInfo{Name: "Shop", Shorthand: "ZZSHOP", CreditMultiplier: 0.8, CountryFlag: "EU"},
+			restricted: true,
+			want: SearchEntry{
+				ScraperName: "Shop Name", Shorthand: "ZZSHOP", Price: 12.5, Credit: 12.5 / 0.8, Quantity: 3, URL: "https://shop.example/x",
+				Country: Country2flag["EU"], BundleIcon: "zzshop.png", PriceUnit: PriceUnitDollar, Restricted: true,
+			},
+		},
+		"a store with no stock count that counts copies": {
+			info: mtgban.ScraperInfo{Name: "Want", Shorthand: "ZZWANT", NoQuantityInventory: true, QuantityPriority: true, CountryFlag: "JP"},
+			want: SearchEntry{
+				ScraperName: "Shop Name", Shorthand: "ZZWANT", Price: 12.5, Quantity: 3, URL: "https://shop.example/x",
+				Country: Country2flag["JP"], BundleIcon: "zzwant.png", PriceUnit: PriceUnitCount, NoQuantity: true,
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := sellerSearchEntry(tc.info, "Shop Name", tc.restricted, mtgban.InventoryEntry{Price: 12.5, Quantity: 3, URL: "https://shop.example/x"})
+			w := tc.want
+			for field, ok := range map[string]bool{
+				"ScraperName": got.ScraperName == w.ScraperName, "Shorthand": got.Shorthand == w.Shorthand,
+				"Price": got.Price == w.Price, "Credit": got.Credit == w.Credit, "Quantity": got.Quantity == w.Quantity,
+				"URL": got.URL == w.URL, "Country": got.Country == w.Country, "BundleIcon": got.BundleIcon == w.BundleIcon,
+				"PriceUnit": got.PriceUnit == w.PriceUnit, "NoQuantity": got.NoQuantity == w.NoQuantity,
+				"Restricted": got.Restricted == w.Restricted,
+			} {
+				if !ok {
+					t.Errorf("%s differs: got %+v, want %+v", field, got, w)
+				}
+			}
+		})
 	}
 }
 

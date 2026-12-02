@@ -6,8 +6,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/dsreload"
+	"github.com/mtgban/mtgban-website/internal/sessionstore"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -379,5 +382,33 @@ func TestAdminUsageOtherIsNotALink(t *testing.T) {
 	}
 	if !strings.Contains(html, ">other<") {
 		t.Error("the usage panel does not show other")
+	}
+}
+
+// The dashboard keeps the auction row, but never calls it stale by a store's
+// rule, and its time is the crawl's last sighting.
+func TestAdminRowOfAnAuctionSellerIsNotStale(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-3 * 24 * time.Hour)
+	withPrices(t, []mtgban.Seller{inventoryOf("ZZSTALE", 1, old), auctionSellerOf("uuid-0", old)}, nil)
+
+	var pv PageVars
+	adminScraperTable(currentPrices(), sessionstore.Retail, now, &pv)
+	rows := map[string][]string{}
+	for _, row := range pv.Tables[0] {
+		rows[row[1]] = row
+	}
+	if got := rows["ZZSTALE"]; got == nil || got[8] != "stale 3d" {
+		t.Errorf("store row %q, want it marked stale 3d", got)
+	}
+	got := rows[auctionShorthand]
+	if got == nil {
+		t.Fatal("the auction row is gone from the dashboard")
+	}
+	if got[8] != "" {
+		t.Errorf("auction row badge %q, want none", got[8])
+	}
+	if want := old.UTC().Format(time.RFC3339); got[3] != want {
+		t.Errorf("auction row time %q, want the last sighting %q", got[3], want)
 	}
 }
