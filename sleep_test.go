@@ -451,3 +451,113 @@ func TestSleepersDropForeignPrintings(t *testing.T) {
 		}
 	}
 }
+
+// The hotlist ranks the cards CK buys for more than the hotlist's older price,
+// by gain over price and log of the spread; a card with no older price, one
+// in an edition left out (by the caller or by default), and an id the
+// datastore does not know have no tier.
+func TestGetHotlist(t *testing.T) {
+	prev := infosPtr.Load()
+	t.Cleanup(func() { infosPtr.Store(prev) })
+	b := sealedBackend(map[string]string{"HOTA": "expansion", "SKIP": "expansion", "30A": "expansion"}, []sealedCard{
+		{set: "HOTA", number: "1", name: "Tripled"},
+		{set: "HOTA", number: "2", name: "Up A Fifth"},
+		{set: "HOTA", number: "3", name: "No Older Price"},
+		{set: "SKIP", number: "1", name: "Skipped By The Caller"},
+		{set: "30A", number: "1", name: "Skipped By Default"},
+	})
+	infos := map[string]mtgban.InventoryRecord{"hotlist": {
+		"HOTA-1": {{Price: 2}}, "HOTA-2": {{Price: 10}}, "HOTA-3": {{Price: 0}},
+		"SKIP-1": {{Price: 2}}, "30A-1": {{Price: 2}}, "UNKNOWN-1": {{Price: 2}},
+	}}
+	infosPtr.Store(&infos)
+	ck := mtgban.NewVendorFromBuylist(buylistAt(map[string]float64{
+		"HOTA-1": 5, "HOTA-2": 12, "HOTA-3": 9, "SKIP-1": 5, "30A-1": 5, "UNKNOWN-1": 5,
+	}), mtgban.ScraperInfo{Shorthand: "CK"})
+	p := newPrices(nil, nil, []mtgban.Vendor{ck}, scraperIndex{})
+
+	// 100 * gain / (price + 10) * ln(1 + spread%): 100*3/15*ln(151), 100*2/22*ln(21)
+	want := map[string]int{"HOTA-1": 100, "HOTA-2": 27}
+	if got := getHotlist(b, p, []string{"SKIP"}); !maps.Equal(got, want) {
+		t.Errorf("hotlist tiers %v, want %v", got, want)
+	}
+}
+
+// A reprint is ranked at its cheapest printing outside the editions left
+// out, by the log of the time since the latest printing times that price
+// squared; a card whose printings are all left out, or priced at nothing,
+// or missing from the map, has no tier.
+func TestGetReprints(t *testing.T) {
+	prev := reprintsPtr.Load()
+	t.Cleanup(func() { reprintsPtr.Store(prev) })
+	twoYears := time.Now().Add(-2 * 365 * 24 * time.Hour)
+	reprintsPtr.Store(&reprintsSnapshot{
+		Keys: []string{"Reprinted", "Only Skipped", "Unpriced", "Not In The Map"},
+		Map: map[string][]ReprintEntry{
+			"Reprinted":    {{UUID: "NEW-1", SetCode: "NEW", Date: twoYears, Price: 12}, {UUID: "OLD-1", SetCode: "OLD", Price: 3}},
+			"Only Skipped": {{UUID: "SKIP-1", SetCode: "SKIP", Date: twoYears, Price: 5}},
+			"Unpriced":     {{UUID: "FREE-1", SetCode: "FREE", Date: twoYears}},
+		},
+	})
+	for _, tc := range []struct {
+		skip []string
+		want map[string]int
+	}{
+		// ln(63,072,000 s * 3²) and ln(63,072,000 s * 12²)
+		{[]string{"SKIP"}, map[string]int{"OLD-1": 20}},
+		{[]string{"SKIP", "OLD"}, map[string]int{"NEW-1": 22}},
+	} {
+		if got := getReprints(tc.skip); !maps.Equal(got, tc.want) {
+			t.Errorf("skipping %v: tiers %v, want %v", tc.skip, got, tc.want)
+		}
+	}
+}
+
+// The gap compares two raw single sellers: a card priced lower at the target
+// than at the reference ranks by the spread. With TCGLow as the reference, a
+// card whose TCGLow tops its TCG Market price, or that has no market price,
+// is left out, as is a serialized card and one under the minimum price. A
+// store missing, blocked or not a raw single seller leaves nothing to
+// compare.
+func TestGetGap(t *testing.T) {
+	b := sealedBackend(map[string]string{"GAPA": "expansion"}, []sealedCard{
+		{set: "GAPA", number: "1", name: "Half Price", rarity: "rare"},
+		{set: "GAPA", number: "2", name: "A Third", rarity: "rare"},
+		{set: "GAPA", number: "3", name: "Above Market", rarity: "rare"},
+		{set: "GAPA", number: "4", name: "No Market", rarity: "rare"},
+		{set: "GAPA", number: "5", name: "Serialized", rarity: "rare", promoTypes: []string{"serialized"}},
+		{set: "GAPA", number: "6", name: "Too Cheap", rarity: "rare"},
+	})
+	for _, co := range b.UUIDs {
+		co.Language = "English"
+	}
+	low := mtgban.NewSellerFromInventory(inventoryAt(map[string]float64{
+		"GAPA-1": 20, "GAPA-2": 30, "GAPA-3": 20, "GAPA-4": 20, "GAPA-5": 20, "GAPA-6": 4,
+	}), mtgban.ScraperInfo{Shorthand: "TCGLow"})
+	ck := mtgban.NewSellerFromInventory(inventoryAt(map[string]float64{
+		"GAPA-1": 10, "GAPA-2": 10, "GAPA-3": 10, "GAPA-4": 10, "GAPA-5": 10, "GAPA-6": 1,
+	}), mtgban.ScraperInfo{Shorthand: "CK"})
+	market := mtgban.NewSellerFromInventory(inventoryAt(map[string]float64{
+		"GAPA-1": 25, "GAPA-2": 40, "GAPA-3": 15, "GAPA-5": 25, "GAPA-6": 5,
+	}), mtgban.ScraperInfo{Shorthand: "TCGMarket"})
+	sealed := mtgban.NewSellerFromInventory(inventoryAt(map[string]float64{"GAPA-1": 1}), mtgban.ScraperInfo{Shorthand: "CKSealed", SealedMode: true})
+	p := newPrices(nil, []mtgban.Seller{low, ck, market, sealed}, nil, scraperIndex{})
+
+	// The spread in percent, times 100: 100*(20-10)/10 and 100*(30-10)/10
+	tiers := getGap(b, p, nil, "TCGLow", "CK", nil)
+	if want := map[string]int{"GAPA-1": 10000, "GAPA-2": 20000}; !maps.Equal(tiers, want) {
+		t.Errorf("ranked %v, want the two cards under market, %v", tiers, want)
+	}
+	for _, tc := range []struct {
+		name, target string
+		blocked      []string
+	}{
+		{"a missing target", "NOPE", nil},
+		{"a blocked target", "CK", []string{"CK"}},
+		{"a sealed target", "CKSealed", nil},
+	} {
+		if got := getGap(b, p, tc.blocked, "TCGLow", tc.target, nil); got != nil {
+			t.Errorf("%s: %v, want nothing", tc.name, got)
+		}
+	}
+}
