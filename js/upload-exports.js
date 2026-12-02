@@ -199,4 +199,10 @@ window.reprocessUploadResults = function() {
 
 document.addEventListener('DOMContentLoaded', function() {
     updateExportButtons(currentExportView());
+    // The side this page is priced in is the last one used, however the
+    // reader got here, and the one the backpack sends next. A share's side
+    // is the sharer's, so it is left alone.
+    var mode = document.getElementById('res_mode');
+    if (!mode || 'shared' in mode.dataset) return;
+    try { localStorage.setItem('uploadMode', mode.value === 'true' ? 'buylist' : 'retail'); } catch (e) {}
 });

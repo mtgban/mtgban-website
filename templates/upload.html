@@ -1366,7 +1366,7 @@
     {{if not .PublicShare}}
     <!-- Hidden form for pick-printing re-submission and exports -->
     <form id="upload_form" action="/upload?from=results_reload" method="post" style="display:none">
-        <input type="hidden" id="res_mode" name="mode" value="{{if .IsBuylist}}true{{else}}false{{end}}">
+        <input type="hidden" id="res_mode" name="mode" value="{{if .IsBuylist}}true{{else}}false{{end}}"{{if .ShareKey}} data-shared{{end}}>
         {{if .CanPublishStore}}<input type="hidden" id="res_publishstore" name="publishstore" value="">{{end}}
         <input type="hidden" id="res_download" name="download" value="">
         <input type="hidden" id="res_estimate" name="estimate" value="">
