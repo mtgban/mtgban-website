@@ -694,25 +694,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		defer in.file.Close()
 	}
 
-	if len(in.hashes) != 0 {
-		log.Printf("Loading from POST %d cards", len(in.hashes))
-		pageVars.CardHashes = in.hashes
-	} else if in.textArea != "" {
-		log.Printf("Loading freeform text area (%d bytes)", len(in.textArea))
-	} else if in.remoteURL != "" {
-		log.Printf("Loading spreadsheet: %+v", in.remoteURL)
-	} else {
-		log.Printf("Uploaded File: %+v", in.handler.Filename)
-		log.Printf("File Size: %+v bytes", in.handler.Size)
-		log.Printf("MIME Header: %+v", in.handler.Header)
-	}
-	log.Printf("Buylist mode: %+v", blMode)
-	log.Printf("Enabled stores: %+v", selected.enabledStores)
-	if blMode {
-		log.Printf("Sealed vendors: %+v", selected.sealedVendors)
-	} else {
-		log.Printf("Sealed sellers: %+v", selected.sealedSellers)
-	}
+	logUploadInput(&pageVars, in, blMode, selected)
 
 	// Reset the cookie for this preference
 	if len(in.hashes) == 0 && cachedRemoteURL != in.remoteURL {
@@ -858,6 +840,30 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// logUploadInput logs where the list came from and the stores it runs on,
+// and keeps the posted hashes for the page.
+func logUploadInput(pageVars *PageVars, in uploadInput, blMode bool, selected uploadStores) {
+	if len(in.hashes) != 0 {
+		log.Printf("Loading from POST %d cards", len(in.hashes))
+		pageVars.CardHashes = in.hashes
+	} else if in.textArea != "" {
+		log.Printf("Loading freeform text area (%d bytes)", len(in.textArea))
+	} else if in.remoteURL != "" {
+		log.Printf("Loading spreadsheet: %+v", in.remoteURL)
+	} else {
+		log.Printf("Uploaded File: %+v", in.handler.Filename)
+		log.Printf("File Size: %+v bytes", in.handler.Size)
+		log.Printf("MIME Header: %+v", in.handler.Header)
+	}
+	log.Printf("Buylist mode: %+v", blMode)
+	log.Printf("Enabled stores: %+v", selected.enabledStores)
+	if blMode {
+		log.Printf("Sealed vendors: %+v", selected.sealedVendors)
+	} else {
+		log.Printf("Sealed sellers: %+v", selected.sealedSellers)
+	}
 }
 
 // saveUploadStores saves the stores the upload ran with to the reader's
