@@ -478,8 +478,9 @@ func (s *site) HistoryAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	idMode := r.FormValue("id")
-	if idMode != "" && !slices.Contains(v2IDModes, idMode) {
-		historyError(w, http.StatusBadRequest, fmt.Sprintf("unknown id %q, use one of %s", idMode, strings.Join(v2IDModes, ", ")))
+	err := checkV2ID(idMode)
+	if err != nil {
+		historyError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	lang, err := apiLanguage(r.FormValue("language"))
