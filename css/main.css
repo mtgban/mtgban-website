@@ -1169,6 +1169,11 @@ th[role=columnheader]:not([data-sort-method='none']):hover:after {
 .foil-wrap.hoverWrap.is-visible {
     display: block;
 }
+/* A full-screen dialog opened from a row hides the row's art, which waits
+   for a mouse move to clear. */
+body:has(.ban-confirm-dialog-host:not([hidden]):not(.anchored), .settings-backdrop.open) .hoverWrap {
+    display: none !important;
+}
 .hoverWrap > img.hoverImage {
     position: static;
     width: auto;
