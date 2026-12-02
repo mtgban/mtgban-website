@@ -128,6 +128,12 @@ output, not a claim written here.
   names the struct: `PageVars{UploadVars: UploadVars{IsBuylist: true}}`.
 - Match the surrounding code's style; this is plain idiomatic Go with a flat
   root package — most features live in one top-level file each.
+- **A handler reads as a list of its phases.** `Search`, `Upload`, `Admin`
+  and the other big handlers call one function per phase
+  (`fillSearchAccess`, `gateSearchConfig`, `runSearch`, ...), each right
+  below the handler. New work goes in the phase it belongs to, or in a new
+  function there, not inline in the handler; `todo/refactor.md` lists the
+  largest functions and the command that measures them.
 - **A feature with a package of its own keeps its logic there.** Where
   `internal/` already holds the feature (`internal/suggest` for the
   did-you-mean, `internal/palette` and the like), new logic goes in that
