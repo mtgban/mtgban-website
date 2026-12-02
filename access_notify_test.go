@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -373,5 +375,75 @@ func TestSaveGrantsRefusedPokesThePeersGrantee(t *testing.T) {
 	b := userstate.HashEmail("b@example.com")
 	if !errors.Is(err, access.ErrGrantsChanged) || pokes.Len() != 1 || !pokes.Poked(b, time.Now(), pokeWindow()) {
 		t.Errorf("err %v, poked %v; want the save refused and only b poked", err, pokes.Len())
+	}
+}
+
+// A deployment subscribes to the reload of each value it reads from a file of
+// its own, and to nothing for a value with no path.
+func TestAccessReloads(t *testing.T) {
+	withConfigCopy(t)
+	for _, tc := range []struct {
+		name  string
+		paths func(c *ConfigType)
+		want  []string
+	}{
+		{"no files", func(c *ConfigType) {}, nil},
+		{"the access table and grants", func(c *ConfigType) { c.ACLPath, c.PatreonGrantsPath = "acl.json", "grants.json" }, []string{aclReloadChannel, grantsReloadChannel}},
+		{"every file", func(c *ConfigType) {
+			c.ACLPath, c.PatreonGrantsPath, c.AffiliatesPath, c.DatasetsPath, c.InfrastructurePath = "a", "b", "c", "d", "e"
+		}, []string{aclReloadChannel, affiliatesReloadChannel, datasetsReloadChannel, grantsReloadChannel, infrastructureReloadChannel}},
+	} {
+		config := *Config()
+		config.ACLPath, config.PatreonGrantsPath, config.AffiliatesPath, config.DatasetsPath, config.InfrastructurePath = "", "", "", "", ""
+		tc.paths(&config)
+		liveConfig.Store(&config)
+		got := slices.Sorted(maps.Keys(accessReloads()))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: subscribes to %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A reconnect reloads every value, since a save notified while the
+// connection was down is lost; a peer's save reloads its value; this
+// instance's own save, a poke, and a channel with no reload reload nothing:
+// a poke is taken before any reload, even one listening on its channel.
+func TestDispatchAccessNotification(t *testing.T) {
+	withConfigCopy(t)
+	config := *Config()
+	config.InstanceName = "here"
+	liveConfig.Store(&config)
+
+	var ran []string
+	reload := func(channel string) func(context.Context) error {
+		return func(context.Context) error {
+			ran = append(ran, channel)
+			return nil
+		}
+	}
+	reloads := map[string]func(context.Context) error{
+		aclReloadChannel:        reload(aclReloadChannel),
+		grantsReloadChannel:     reload(grantsReloadChannel),
+		affiliatesReloadChannel: reload(affiliatesReloadChannel),
+		patreonPokeChannel:      reload(patreonPokeChannel),
+	}
+	for _, tc := range []struct {
+		name string
+		n    *pq.Notification
+		want []string
+	}{
+		{"reconnect", nil, []string{aclReloadChannel, affiliatesReloadChannel, grantsReloadChannel, patreonPokeChannel}},
+		{"a peer's save", &pq.Notification{Channel: grantsReloadChannel, Extra: "there"}, []string{grantsReloadChannel}},
+		{"an unnamed save", &pq.Notification{Channel: aclReloadChannel}, []string{aclReloadChannel}},
+		{"this instance's save", &pq.Notification{Channel: aclReloadChannel, Extra: "here"}, nil},
+		{"a value not read here", &pq.Notification{Channel: datasetsReloadChannel, Extra: "there"}, nil},
+		{"a poke", &pq.Notification{Channel: patreonPokeChannel, Extra: "not-a-hash there"}, nil},
+	} {
+		ran = nil
+		dispatchAccessNotification(tc.n, reloads)
+		slices.Sort(ran)
+		if !slices.Equal(ran, tc.want) {
+			t.Errorf("%s: reloaded %v, want %v", tc.name, ran, tc.want)
+		}
 	}
 }

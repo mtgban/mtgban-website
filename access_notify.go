@@ -158,22 +158,7 @@ func startAccessReloadListener() {
 	if sqlConfig == nil {
 		return
 	}
-	reloads := map[string]func(context.Context) error{}
-	if Config().ACLPath != "" {
-		reloads[aclReloadChannel] = reloadACL
-	}
-	if Config().PatreonGrantsPath != "" {
-		reloads[grantsReloadChannel] = reloadGrants
-	}
-	if Config().AffiliatesPath != "" {
-		reloads[affiliatesReloadChannel] = loadAffiliates
-	}
-	if Config().DatasetsPath != "" {
-		reloads[datasetsReloadChannel] = loadDatasets
-	}
-	if Config().InfrastructurePath != "" {
-		reloads[infrastructureReloadChannel] = loadInfrastructure
-	}
+	reloads := accessReloads()
 
 	// The listener holds its own connection outside PricesArchiveDB's pool:
 	// LISTEN is per-session, and lib/pq reconnects and re-subscribes this one
@@ -203,29 +188,7 @@ func startAccessReloadListener() {
 		for {
 			select {
 			case n := <-listener.Notify:
-				if takePoke(n) {
-					continue
-				}
-				if skipAccessNotification(n, Config().InstanceName) {
-					continue
-				}
-				if n == nil {
-					// Reconnected: anything notified in between is lost, so
-					// refresh every subscribed value.
-					for channel, reload := range reloads {
-						runAccessReload(channel, "reconnect", reload)
-					}
-					continue
-				}
-				reload := reloads[n.Channel]
-				if reload == nil {
-					continue
-				}
-				source := "notify"
-				if n.Extra != "" {
-					source = "notify from " + n.Extra
-				}
-				runAccessReload(n.Channel, source, reload)
+				dispatchAccessNotification(n, reloads)
 			case <-time.After(90 * time.Second):
 				// A dead connection surfaces nothing on the Notify channel;
 				// pinging is what makes the listener notice and reconnect.
@@ -234,6 +197,55 @@ func startAccessReloadListener() {
 		}
 	}()
 	log.Println("access reload: listening for", len(reloads)+1, "channels")
+}
+
+// accessReloads is the reload of each value this deployment reads from a file
+// of its own, by the channel its peers announce a save of it on.
+func accessReloads() map[string]func(context.Context) error {
+	reloads := map[string]func(context.Context) error{}
+	if Config().ACLPath != "" {
+		reloads[aclReloadChannel] = reloadACL
+	}
+	if Config().PatreonGrantsPath != "" {
+		reloads[grantsReloadChannel] = reloadGrants
+	}
+	if Config().AffiliatesPath != "" {
+		reloads[affiliatesReloadChannel] = loadAffiliates
+	}
+	if Config().DatasetsPath != "" {
+		reloads[datasetsReloadChannel] = loadDatasets
+	}
+	if Config().InfrastructurePath != "" {
+		reloads[infrastructureReloadChannel] = loadInfrastructure
+	}
+	return reloads
+}
+
+// dispatchAccessNotification answers one notification off the listener: a
+// poke pokes, a reconnect (nil) reloads every value, since anything notified
+// while disconnected is lost, and a peer's save reloads that value.
+func dispatchAccessNotification(n *pq.Notification, reloads map[string]func(context.Context) error) {
+	if takePoke(n) {
+		return
+	}
+	if skipAccessNotification(n, Config().InstanceName) {
+		return
+	}
+	if n == nil {
+		for channel, reload := range reloads {
+			runAccessReload(channel, "reconnect", reload)
+		}
+		return
+	}
+	reload := reloads[n.Channel]
+	if reload == nil {
+		return
+	}
+	source := "notify"
+	if n.Extra != "" {
+		source = "notify from " + n.Extra
+	}
+	runAccessReload(n.Channel, source, reload)
 }
 
 func runAccessReload(channel, source string, reload func(context.Context) error) {
