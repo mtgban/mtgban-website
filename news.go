@@ -1540,31 +1540,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		report = newspage
-		pageVars.Page = newspage.Option
-		pageVars.Subtitle = newspage.Title
-		pageVars.InfoMessage = newspage.Desc
-		pageVars.Headings = newspage.Head
-		pageVars.OffsetCards = newspage.Offset
-
-		if newspage.Priced != "" {
-			pageVars.CanFilterByPrice = true
-		}
-		if newspage.PercChanged != "" {
-			pageVars.CanFilterByPercentage = true
-		}
-
-		if newspage.HasBucket {
-			pageVars.Tiers = BucketNames
-		}
-
-		results = newspage.Results
-		pageVars.Editions = newspage.AvailableEditions
-		pageVars.Finishes = newspage.PossibleFinish
-		if !pageVars.IsOneDay {
-			results = newspage.Results3Day
-			pageVars.Editions = newspage.AvailableEditions3Day
-			pageVars.Finishes = newspage.PossibleFinish3Day
-		}
+		results = fillNewsReport(&pageVars, newspage)
 
 		// Checked per edition: the delayed edition can be missing while the
 		// live one is cached, and an empty table reads as a broken page
@@ -1627,6 +1603,39 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	noteNewspaperStaleness(&pageVars)
 	render(w, "news.html", pageVars)
+}
+
+// fillNewsReport fills the page with a report's headings, filters and
+// editions, and returns its rows: the live ones, or the delayed ones on a
+// three-day view.
+func fillNewsReport(pageVars *PageVars, newspage NewspaperPage) []NewspaperResult {
+	var results []NewspaperResult
+	pageVars.Page = newspage.Option
+	pageVars.Subtitle = newspage.Title
+	pageVars.InfoMessage = newspage.Desc
+	pageVars.Headings = newspage.Head
+	pageVars.OffsetCards = newspage.Offset
+
+	if newspage.Priced != "" {
+		pageVars.CanFilterByPrice = true
+	}
+	if newspage.PercChanged != "" {
+		pageVars.CanFilterByPercentage = true
+	}
+
+	if newspage.HasBucket {
+		pageVars.Tiers = BucketNames
+	}
+
+	results = newspage.Results
+	pageVars.Editions = newspage.AvailableEditions
+	pageVars.Finishes = newspage.PossibleFinish
+	if !pageVars.IsOneDay {
+		results = newspage.Results3Day
+		pageVars.Editions = newspage.AvailableEditions3Day
+		pageVars.Finishes = newspage.PossibleFinish3Day
+	}
+	return results
 }
 
 // newsRowsPerPage is how many rows a report page shows, doubled by the
