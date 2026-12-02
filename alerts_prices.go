@@ -43,7 +43,7 @@ func alertStorePrices(p *prices, cardID string, sealed bool, side alerts.Side, b
 		})
 	}
 	if side == alerts.SideRetail {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			entries := seller.Inventory()[cardID]
 			generic := make([]mtgban.GenericEntry, len(entries))
 			for i := range entries {

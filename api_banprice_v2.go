@@ -173,7 +173,7 @@ func pricesByCondition(info mtgban.ScraperInfo) bool {
 
 // sellerSectionV2 is the retail section of a request.
 func sellerSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, sealed bool) *v2Section {
-	sellers := p.sellers
+	sellers := p.storeSellers()
 	section := newV2Section(b, p, mode, lang, filterByEdition, filterByHash, filterByFinish, sealed, sellers)
 	for _, seller := range sellers {
 		info := seller.Info()
@@ -188,7 +188,7 @@ func sellerSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 
 // vendorSectionV2 is the buylist section of a request.
 func vendorSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, sealed bool) *v2Section {
-	section := newV2Section(b, p, mode, lang, filterByEdition, filterByHash, filterByFinish, sealed, p.sellers)
+	section := newV2Section(b, p, mode, lang, filterByEdition, filterByHash, filterByFinish, sealed, p.storeSellers())
 	for _, vendor := range p.vendors {
 		info := vendor.Info()
 		if info.SealedMode != sealed || !slices.Contains(enabledStores, info.Shorthand) {
@@ -210,7 +210,7 @@ func searchSectionV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs [
 // sellerSearchV2 is the retail section of a v2 search: the cards it found,
 // with every entry the search's store, condition and price filters keep.
 func sellerSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []string, config SearchConfig, sealed bool) *v2Section {
-	sellers := p.sellers
+	sellers := p.storeSellers()
 	section := searchSectionV2(b, p, mode, lang, cardIDs, sealed, sellers)
 	for _, seller := range sellers {
 		if shouldSkipStoreNG(seller, config.StoreFilters) {
@@ -237,7 +237,7 @@ func sellerSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []
 
 // vendorSearchV2 is the buylist section of a v2 search.
 func vendorSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []string, config SearchConfig, sealed bool) *v2Section {
-	section := searchSectionV2(b, p, mode, lang, cardIDs, sealed, p.sellers)
+	section := searchSectionV2(b, p, mode, lang, cardIDs, sealed, p.storeSellers())
 	for _, vendor := range p.vendors {
 		if shouldSkipStoreNG(vendor, config.StoreFilters) {
 			continue
@@ -465,7 +465,7 @@ func v2StoreList(p *prices, enabledSellers, enabledVendors []string, filter stri
 
 	out := banprice.Stores{Sellers: []banprice.Store{}, Vendors: []banprice.Store{}}
 	seen := map[string]bool{}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if !keep(info, enabledSellers) || seen[info.Shorthand] {
 			continue

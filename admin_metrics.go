@@ -403,7 +403,7 @@ func metricsStores(p *prices) []string {
 		return nil
 	}
 	set := map[string]bool{}
-	for shorthand := range p.index.seller {
+	for shorthand := range p.index.sellerExact {
 		set[shorthand] = true
 	}
 	for shorthand := range p.index.vendor {

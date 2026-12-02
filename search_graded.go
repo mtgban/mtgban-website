@@ -39,7 +39,7 @@ func slabLabelRank(label string) int {
 
 // hasGradedStores says whether a loaded seller lists slabs.
 func (p *prices) hasGradedStores() bool {
-	return slices.ContainsFunc(p.sellers, func(seller mtgban.Seller) bool {
+	return slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
 		return seller.Info().GradedMode
 	})
 }
@@ -216,7 +216,7 @@ func slabShowcase(sellers []mtgban.Seller) []showcaseSlab {
 	var out []showcaseSlab
 	for _, seller := range sellers {
 		info := seller.Info()
-		if !info.GradedMode {
+		if !info.GradedMode || auctionSeller(info) {
 			continue
 		}
 		var dearest []showcaseSlab
@@ -250,7 +250,12 @@ func compareShowcase(a, b showcaseSlab) int {
 // slabShowcaseFor is the showcase over sellers, carried across from prev, as
 // mkmIDsFor carries its map, where the graded stores are the same ones.
 func slabShowcaseFor(prev *prices, sellers []mtgban.Seller) []showcaseSlab {
-	raw := func(seller mtgban.Seller) bool { return !seller.Info().GradedMode }
+	// An auction seller never reaches the showcase, so its refresh, every few
+	// minutes, does not rebuild it
+	raw := func(seller mtgban.Seller) bool {
+		info := seller.Info()
+		return !info.GradedMode || auctionSeller(info)
+	}
 	if prev != nil && slices.Equal(slices.DeleteFunc(slices.Clone(prev.sellers), raw), slices.DeleteFunc(slices.Clone(sellers), raw)) {
 		return prev.showcase
 	}

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1677,5 +1678,34 @@ func TestUtilsLoadsBeforeContent(t *testing.T) {
 	}
 	if utils > content {
 		t.Fatal("base.html: utils.js must load before content")
+	}
+}
+
+// A store: filter naming the auction house beside two stores bolds the
+// stores' rows and none of the house's: it is never among the stores.
+func TestAuctionSellerNotBoldedByAStoreFilter(t *testing.T) {
+	cardID := auctionStores(t)
+	withSigMode(t, true, false)
+	co, err := backend().GetUUID(cardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := url.QueryEscape(`"` + co.Name + `" s:` + co.SetCode + " store:" + strings.ToLower(rawShorthand+","+slabShorthand+","+auctionShorthand))
+	selected := regexp.MustCompile(`class="store-name[^"]*store-selected"[^>]*>([^<]*)<`)
+	for path, want := range map[string]string{"/search": rawShorthand, "/graded": slabShorthand} {
+		rec := httptest.NewRecorder()
+		testSite.Search(rec, httptest.NewRequest(http.MethodGet, path+"?q="+query, nil))
+		var bold []string
+		for _, m := range selected.FindAllStringSubmatch(rec.Body.String(), -1) {
+			bold = append(bold, strings.TrimSpace(m[1]))
+		}
+		if !slices.Contains(bold, want) {
+			t.Errorf("%s: the stores in bold are %q, without %s", path, bold, want)
+		}
+		for _, name := range bold {
+			if strings.Contains(name, auctionName) || strings.Contains(name, auctionShorthand) {
+				t.Errorf("%s: the auction house is in bold: %q", path, bold)
+			}
+		}
 	}
 }

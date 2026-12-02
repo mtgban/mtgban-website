@@ -451,8 +451,8 @@ func TestMetricsListsStoresAndRoutes(t *testing.T) {
 		t.Errorf("stores with no snapshot = %v", got)
 	}
 	p := &prices{index: storeIndex{
-		seller: map[string]mtgban.Seller{"TCGPlayer": nil, "CK": nil},
-		vendor: map[string]mtgban.Vendor{"CK": nil, "SCG": nil},
+		sellerExact: map[string]mtgban.Seller{"TCGPlayer": nil, "CK": nil},
+		vendor:      map[string]mtgban.Vendor{"CK": nil, "SCG": nil},
 	}}
 	if got := metricsStores(p); !slices.Equal(got, []string{"CK", "SCG", "TCGPlayer"}) {
 		t.Errorf("stores = %v", got)

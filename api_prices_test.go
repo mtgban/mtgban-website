@@ -64,3 +64,21 @@ func TestBatchPricesReadsOnlyThePickedStores(t *testing.T) {
 		t.Errorf("lacking: %+v, want no prices", lacking)
 	}
 }
+
+func TestAuctionSellerLeftOutOfBatchPrices(t *testing.T) {
+	cardID := auctionStores(t)
+	rec := httptest.NewRecorder()
+	testSite.BatchPricesAPI(rec, httptest.NewRequest(http.MethodGet, "/data/prices/"+cardID, nil))
+	var got map[string]PriceResult
+	err := json.Unmarshal(rec.Body.Bytes(), &got)
+	if err != nil {
+		t.Fatalf("%d %q: %v", rec.Code, rec.Body.String(), err)
+	}
+	best := got[cardID].SellPrice
+	if best == nil || *best != 500 {
+		t.Errorf("best retail = %v, want the store's 500 and not the bid", best)
+	}
+	if got[cardID].SellVendor == auctionName {
+		t.Error("best retail is the auction house")
+	}
+}

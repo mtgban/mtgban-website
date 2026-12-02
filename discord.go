@@ -782,7 +782,7 @@ func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCre
 	p := s.prices()
 	b := ds.backend
 	// Ignore requests if starting up
-	if len(p.sellers) == 0 || len(p.vendors) == 0 {
+	if len(p.storeSellers()) == 0 || len(p.vendors) == 0 {
 		return
 	}
 

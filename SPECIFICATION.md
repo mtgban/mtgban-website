@@ -705,6 +705,21 @@ override; phone UA detection via `mileusna/useragent`).
   Arbitrage, Reverse and Global show a rate over `0.1/day` as text beside
   the card's name, upload's optimizer in the INFO column, with the row's
   details as its tooltip, for whoever reaches those pages.
+- An auction house's seller (`ScraperInfo.AuctionMode`, also `GradedMode`)
+  holds bids, not asks. Every place that compares or serves store prices
+  walks `prices.storeSellers()` (or `storeSeller`, `storeSellerFold`,
+  `filterSellers`, `sellerInventory`, `rawSingles`), which leave it out:
+  search, arbit, alerts, the APIs (a key's own store list too), the offline
+  payload, Sleepers, uploads, the chart archive, the store lists and the
+  readiness checks. The walking test in `load_test.go` parses the module
+  and fails on any selector named `sellers`, `sellerExact` or
+  `sellerLower` (the store index's two seller maps, whose names no other
+  field has), on any receiver, in a function not listed there with that
+  many reads and a reason, so a new
+  read, a further read in a listed function and a stale entry all fail. It
+  cannot see a seller reached through a method or a value it does not
+  name, such as a `[]mtgban.Seller` handed on by a function that did read
+  them: that read is the one listed.
 - `/graded` (`search_graded.go`) is the search over the sellers of slabs
   alone (`SearchConfig.GradedOnly`), shown only where a `GradedMode` seller
   is loaded. It finds only the cards one offers, and lists each card's offers

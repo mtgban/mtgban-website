@@ -153,7 +153,7 @@ func metricValidators(p *prices) observability.Validators {
 			if p == nil {
 				return false
 			}
-			_, seller := p.index.seller[shorthand]
+			_, seller := p.index.sellerExact[shorthand]
 			_, vendor := p.index.vendor[shorthand]
 			return seller || vendor
 		},

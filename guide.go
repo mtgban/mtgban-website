@@ -57,7 +57,7 @@ func guideStoresJSON(p *prices) template.JS {
 		return s
 	}
 
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if seller == nil {
 			continue
 		}

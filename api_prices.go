@@ -73,7 +73,7 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 	// the Info() copies and blocklist checks are per store, and each
 	// store's record map is probed once per id.
 	bestSell := map[string]PriceResult{}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if info.MetadataOnly || slices.Contains(blocklistRetail, info.Shorthand) {
 			continue

@@ -217,7 +217,7 @@ func directListings(s mtgban.Scraper) *tcgListingsSnapshot {
 func (p *prices) publishes(s mtgban.Scraper) bool {
 	shorthand := s.Info().Shorthand
 	seller, isSeller := s.(mtgban.Seller)
-	if isSeller && p.index.seller[shorthand] == seller {
+	if isSeller && p.index.sellerExact[shorthand] == seller {
 		return true
 	}
 	vendor, isVendor := s.(mtgban.Vendor)
@@ -232,7 +232,7 @@ func (p *prices) sameStores(q *prices, shorthands string) bool {
 		return true
 	}
 	for shorthand := range strings.SplitSeq(strings.ToLower(shorthands), ",") {
-		if p.index.sellerFold[shorthand] != q.index.sellerFold[shorthand] || p.index.vendorFold[shorthand] != q.index.vendorFold[shorthand] {
+		if p.index.sellerLower[shorthand] != q.index.sellerLower[shorthand] || p.index.vendorFold[shorthand] != q.index.vendorFold[shorthand] {
 			return false
 		}
 	}

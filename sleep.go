@@ -335,10 +335,10 @@ type sleeperPair struct {
 // sleeperPairs lists the pairs of p's stores the blocklists keep, every
 // one for nil blocklists.
 func sleeperPairs(p *prices, blocklistRetail, blocklistBuylist []string) []sleeperPair {
-	tcgSeller := p.index.seller["TCGLow"]
+	tcgSeller := p.index.sellerExact["TCGLow"]
 
 	var pairs []sleeperPair
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if seller.Info().MetadataOnly {
 			continue
 		}
@@ -503,7 +503,7 @@ func getGap(b *matcher.Backend, p *prices, blocklistRetail []string, ref, target
 
 	var referenceSeller mtgban.Seller
 	var targetSeller mtgban.Seller
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if !rawSingles(seller.Info()) ||
 			slices.Contains(blocklistRetail, seller.Info().Shorthand) {
 			continue

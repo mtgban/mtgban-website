@@ -908,3 +908,46 @@ func TestArbitSectionsNameTheirStore(t *testing.T) {
 		}
 	}
 }
+
+// Arbit: the comparison pool, the source menu, the landing and the pages.
+func TestAuctionSellerLeftOutOfArbit(t *testing.T) {
+	withSigMode(t, true, false)
+	if comparableSeller(mtgban.ScraperInfo{AuctionMode: true, GradedMode: true}) {
+		t.Error("comparableSeller compares against a bid")
+	}
+	now := time.Now()
+	store := func(name, shorthand string, price float64, info mtgban.ScraperInfo) mtgban.Seller {
+		info.Name, info.Shorthand, info.InventoryTimestamp = name, shorthand, &now
+		return mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+			"FIXTUREA-1": {{Conditions: "NM", Price: price, Quantity: 1}},
+		}, info)
+	}
+	s := fixtureSite(t, fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}}), []mtgban.Seller{
+		store("Raw Shop", "ZZRAW", 500, mtgban.ScraperInfo{}),
+		store("Other Raw", "ZZOTHER", 600, mtgban.ScraperInfo{}),
+		store(auctionName, auctionShorthand, 5, mtgban.ScraperInfo{GradedMode: true, AuctionMode: true}),
+	}, nil)
+	allow := []string{"ZZRAW", "ZZOTHER", auctionShorthand}
+	render := func(path string, pageVars PageVars) string {
+		rec := httptest.NewRecorder()
+		pageVars.UserNav = &NavElem{Short: "beta"}
+		s.scraperCompare(rec, httptest.NewRequest(http.MethodGet, path, nil), s.prices(), pageVars, allow, nil, scraperCompareOpts{AllResults: true, AnySpread: true})
+		return rec.Body.String()
+	}
+	landing := render("/arbit", PageVars{})
+	if !strings.Contains(landing, "Raw Shop") {
+		t.Fatalf("the landing lists no store: %.300s", landing)
+	}
+	notAuction(t, "the arbit landing", landing)
+	for _, source := range []string{"ZZRAW", auctionShorthand} {
+		page := render("/global?source="+source+"&legit=0", PageVars{ArbitVars: ArbitVars{GlobalMode: true}})
+		if source == "ZZRAW" {
+			if !strings.Contains(page, "Other Raw") {
+				t.Errorf("global from %s lists no comparison: %.300s", source, page)
+			}
+			notAuction(t, "global from "+source, page)
+		} else if !strings.Contains(page, "Unknown "+auctionShorthand+" source") {
+			t.Errorf("global from the auction house does not refuse it as a source: %.300s", page)
+		}
+	}
+}

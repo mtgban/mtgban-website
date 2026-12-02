@@ -763,7 +763,7 @@ func (s *site) adminKeyOverrides(r *http.Request, b *matcher.Backend, p *prices,
 
 	// -- Key overrides: store list for the builder dropdown --
 	storeSet := map[string]struct{}{}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		storeSet[seller.Info().Shorthand] = struct{}{}
 	}
 	for _, v := range p.vendors {

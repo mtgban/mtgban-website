@@ -473,7 +473,7 @@ func fixupStoreCodeNG(p *prices, code string) []string {
 		filters[i] = strings.Trim(filters[i], "\"")
 
 		// Validate the input against the registered scrapers
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if filters[i] != strings.ToLower(p.scraperName(seller.Info().Shorthand)) &&
 				filters[i] != strings.ToLower(seller.Info().Shorthand) {
 				continue
