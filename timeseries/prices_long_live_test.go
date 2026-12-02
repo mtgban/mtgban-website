@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -88,7 +87,7 @@ func TestLongFormLive(t *testing.T) {
 	_ = unprepared.stmtHGetAllByBanID.Close()
 
 	// The month after next, so the write is accepted and its partition is new.
-	scratch := os.Getenv("TCGLIVE_SCRATCH") == "1"
+	scratch := liveScratch()
 	now := time.Now().UTC()
 	mon := time.Date(now.Year(), now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
 	monthDay, strayDay := mon.Format("2006-01")+"-15", mon.AddDate(0, 1, 0).Format("2006-01")+"-15"
@@ -266,7 +265,7 @@ func TestLongFormLive(t *testing.T) {
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE provider=$1 AND date=$2`, liveSentinelProvider, monthDay)
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM price_dates WHERE provider=$1 AND date=$2`, liveSentinelProvider, monthDay)
 	} else if !scratch {
-		t.Log("partition-creating cases skipped: set TCGLIVE_SCRATCH=1 on a scratch database to run them")
+		t.Log("partition-creating cases skipped: run them on a scratch database (TIMESERIES_TEST=1, or TCGLIVE_SCRATCH=1)")
 	}
 
 	// --- HGetAllLong: one printing's series by its id ---
@@ -707,7 +706,7 @@ func TestEnsureTCGVariantsLive(t *testing.T) {
 		t.Fatalf("EnsurePriceDatesSchema: %v", err)
 	}
 
-	scratch := os.Getenv("TCGLIVE_SCRATCH") == "1"
+	scratch := liveScratch()
 	layout, err := c.priceLayout(ctx)
 	if err != nil {
 		t.Fatalf("priceLayout: %v", err)

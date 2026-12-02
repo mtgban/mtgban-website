@@ -75,6 +75,11 @@ jobs:
       OBS_USER: postgres
       OBS_PASS: ""
       OBS_DB: postgres
+      # The timeseries tests make a database of their own on the same server
+      # and load db_migration's base schema into it.
+      TIMESERIES_TEST: 1
+      TIMESERIES_TEST_HOST: 127.0.0.1
+      TIMESERIES_TEST_USER: postgres
     services:
       postgres:
         image: postgres:17
