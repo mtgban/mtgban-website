@@ -133,7 +133,9 @@ output, not a claim written here.
   (`fillSearchAccess`, `gateSearchConfig`, `runSearch`, ...), each right
   below the handler. New work goes in the phase it belongs to, or in a new
   function there, not inline in the handler; `todo/refactor.md` lists the
-  largest functions and the command that measures them.
+  largest functions and the command that measures them. The query parser,
+  `parseSearchOptionsDepth`, is the exception: one flat switch with a case
+  per option, kept whole at any length. A new option is a new case there.
 - **A feature with a package of its own keeps its logic there.** Where
   `internal/` already holds the feature (`internal/suggest` for the
   did-you-mean, `internal/palette` and the like), new logic goes in that
