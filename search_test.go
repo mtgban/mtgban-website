@@ -6399,3 +6399,34 @@ func TestAuctionSellerChangesNoSearchResult(t *testing.T) {
 		}
 	}
 }
+
+// The Graded page's unfurl finds the cards the page lists for an open reader,
+// a card with only a lot among them, and names the card without a bid: the
+// preview is built from the stores' offers alone.
+func TestGradedOEmbedNamesALotsCardWithoutItsBid(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	withSigMode(t, true, true)
+	openSearch(t)
+	withConfigCopy(t)
+	unfurl := func() (int, string) {
+		w := httptest.NewRecorder()
+		target := "/search/oembed?format=json&url=" + url.QueryEscape("https://mtgban.com/graded?q="+cards[1])
+		testSite.SearchOEmbed(w, httptest.NewRequest(http.MethodGet, target, nil))
+		return w.Code, w.Body.String()
+	}
+	code, body := unfurl()
+	name := currentDatastore().backend.UUIDs[cards[1]].Name
+	if code != http.StatusOK || !strings.Contains(body, name) {
+		t.Fatalf("the unfurl of a card with only a lot = %d %.300s", code, body)
+	}
+	for _, not := range []string{"lots.example", "Zz Fanatics", "ZZFAN", "12.00", "12 ", "bid"} {
+		if strings.Contains(body, not) {
+			t.Errorf("the unfurl carries %q: %s", not, body)
+		}
+	}
+	// Where an open reader is shown no lot, the unfurl finds no card for one
+	Config().SearchHideNonAffiliates = true
+	if code, body := unfurl(); code != http.StatusNotFound {
+		t.Errorf("with the houses hidden, the unfurl = %d %.300s", code, body)
+	}
+}

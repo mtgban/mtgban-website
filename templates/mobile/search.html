@@ -356,13 +356,14 @@
             {{$buyersList := or $hasBuyers $salesRow $.IsGraded}}
             {{$salesFirst := and $hasSales (or (eq $.BuyersMode "sales") (not $buyersList))}}
             {{$sellerConds := (index $.FoundSellers $cardId)}}
-            {{$vendorConds := (index $.FoundVendors $cardId)}}
+            {{$vendorConds := (index $.FoundVendors $cardId)}}{{$hasLots := (index $.FoundAuctions $cardId)}}
 
             {{/* Cards: the best ask and offer at the picture's edges, each
                  opening its list; never between the panels, which landscape
                  pairs as adjacent siblings */}}
             {{if $hasSellers}}{{$ask := edge_offer $.CondKeys $sellerConds}}{{template "m-edge-sell" dict "Price" (and $ask ($ask.PriceLabel $.Currency))}}{{end}}
-            {{if $salesFirst}}{{template "m-edge-buy" dict "Pane" "sales" "Title" "Sales" "Price" ""}}
+            {{if $hasLots}}{{template "m-edge-buy" dict "Pane" "auctions" "Title" "Live Auctions" "Price" ""}}
+            {{else if $salesFirst}}{{template "m-edge-buy" dict "Pane" "sales" "Title" "Sales" "Price" ""}}
             {{else if $buyersList}}{{$offer := edge_offer $.CondKeys $vendorConds}}{{template "m-edge-buy" dict "Pane" "buyers" "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Price" (and $offer ($offer.PriceLabel $.Currency))}}{{end}}
             {{/* Cards: the star, backpack and chart between the edge buttons,
                  leaving the header to the card's name */}}
@@ -386,12 +387,16 @@
             </div>
             {{end}}
 
-            {{if $salesFirst}}{{template "m-sales-panel" dict "CardID" $cardId "Prev" "picture" "Next" (or (and $buyersList "buyers") "")}}{{end}}
+            {{if $hasLots}}<div class="m-tab-panel active" id="auctions-{{$cardId}}" role="region" aria-label="Live Auctions">
+                {{template "m-pane-head" dict "Title" "Live Auctions" "Prev" "picture" "Next" "buyers"}}
+                {{template "result-auctions" dict "Page" $ "CardID" $cardId}}
+            </div>
+            {{end}}{{if $salesFirst}}{{template "m-sales-panel" dict "CardID" $cardId "Prev" "picture" "Next" (or (and $buyersList "buyers") "")}}{{end}}
 
             {{/* Buyers panel */}}
             {{if $buyersList}}
             <div class="m-tab-panel active" id="buyers-{{$cardId}}" role="region" aria-label="{{if $.IsGraded}}Last Sold{{else}}Buyers{{end}}">
-                {{template "m-pane-head" dict "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Prev" (or (and $salesFirst "sales") "picture") "Next" (or (and $hasSales (not $salesFirst) "sales") "")}}
+                {{template "m-pane-head" dict "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Prev" (or (and $salesFirst "sales") (and $hasLots "auctions") "picture") "Next" (or (and $hasSales (not $salesFirst) "sales") "")}}
                 {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId}}
             </div>
             {{end}}
@@ -805,7 +810,7 @@
 {{if .CanAlerts}}<script type="text/javascript" src="/js/alerts.js?hash={{.Hash}}" defer></script>{{end}}
 <script type="text/javascript" src="/js/search-track.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-velocity.js?hash={{.Hash}}" defer></script>
-{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}
+{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if .FoundAuctions}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}
 {{if not .DisableChart}}
 <script type="text/javascript" src="/js/mobile-chart.js?hash={{.Hash}}" defer></script>
 {{end}}

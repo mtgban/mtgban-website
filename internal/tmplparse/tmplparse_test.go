@@ -18,11 +18,18 @@ func TestCollapseIndentKeepsOneSeparator(t *testing.T) {
 	}
 }
 
+// A source with CRLF line endings, as a Windows checkout has, collapses to
+// what the same source with LF does.
 func TestCollapseIndentDropsBlankLines(t *testing.T) {
-	got := CollapseIndent("<div>\n\n    \n        <p>x</p>\n</div>")
-	want := "<div>\n<p>x</p>\n</div>"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+	for _, src := range []string{
+		"<div>\n\n    \n        <p>x</p>\n</div>",
+		"<div>\r\n\r\n    \r\n        <p>x</p>\r\n</div>",
+	} {
+		got := CollapseIndent(src)
+		want := "<div>\n<p>x</p>\n</div>"
+		if got != want {
+			t.Errorf("%q: got %q, want %q", src, got, want)
+		}
 	}
 }
 

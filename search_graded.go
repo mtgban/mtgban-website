@@ -2,13 +2,17 @@ package main
 
 import (
 	"cmp"
+	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
@@ -37,11 +41,143 @@ func slabLabelRank(label string) int {
 	return rank
 }
 
-// hasGradedStores says whether a loaded seller lists slabs.
+// hasGradedStores says whether the Graded page has slabs to list: a loaded
+// seller of slabs, or an auction house with a lot still open, which the page
+// shows in its Live Auctions column. The menu asks it on every page, so it
+// never walks an inventory. It cannot see the reader: where the config hides
+// the stores that are no affiliates, a signed-out reader in a game with only
+// lots sees the menu entry and empty searches (ADR-0015 decision 7).
 func (p *prices) hasGradedStores() bool {
-	return slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
+	return p.gradedAt(time.Now())
+}
+
+// gradedAt is hasGradedStores at now.
+func (p *prices) gradedAt(now time.Time) bool {
+	return p.lotsEnd.After(now) || slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
 		return seller.Info().GradedMode
 	})
+}
+
+// lastLotEnd is the latest end among the auction houses' lots in sellers, the
+// zero time where none has one: worked out once per published snapshot.
+func lastLotEnd(sellers []mtgban.Seller) time.Time {
+	var last time.Time
+	for _, seller := range sellers {
+		if !auctionSeller(seller.Info()) {
+			continue
+		}
+		for _, entries := range seller.Inventory() {
+			for _, entry := range entries {
+				if end := auctionEndsAt(entry.ExtraValues[auctionlots.ExtraEndsAt]); end.After(last) {
+					last = end
+				}
+			}
+		}
+	}
+	return last
+}
+
+// auctionSellers is the loaded auction houses, whose prices are bids. Only
+// the Graded page's Live Auctions column reads them.
+func (p *prices) auctionSellers() []mtgban.Seller {
+	var out []mtgban.Seller
+	for _, seller := range p.sellers {
+		if auctionSeller(seller.Info()) {
+			out = append(out, seller)
+		}
+	}
+	return out
+}
+
+// liveLots is the auction houses' lots of cardIDs still open at now, by card
+// and the condition each folds to, as searchSellers files the stores' offers.
+// Each card is looked up in each house's inventory, so a call costs one map
+// lookup per card and house. The store and condition filters apply as they do
+// to the stores; the price filters do not, a bid being no price. nil where
+// there is none.
+func liveLots(p *prices, cardIDs []string, config SearchConfig, now time.Time) map[string]map[mtgban.Condition][]SearchEntry {
+	houses := p.auctionSellers()
+	if len(houses) == 0 {
+		return nil
+	}
+	cardIDs = dedupeKeys(cardIDs)
+	var lots map[string]map[mtgban.Condition][]SearchEntry
+	for _, seller := range houses {
+		if shouldSkipStoreNG(seller, config.StoreFilters) {
+			continue
+		}
+		info := seller.Info()
+		inventory := seller.Inventory()
+		for _, cardID := range cardIDs {
+			for _, entry := range inventory[cardID] {
+				if shouldSkipEntryNG(entry, config.EntryFilters) {
+					continue
+				}
+				res := auctionSearchEntry(p, info, entry)
+				if !auctionLive(res, now) {
+					continue
+				}
+				if lots == nil {
+					lots = map[string]map[mtgban.Condition][]SearchEntry{}
+				}
+				if lots[cardID] == nil {
+					lots[cardID] = map[mtgban.Condition][]SearchEntry{}
+				}
+				lots[cardID][entry.Conditions] = append(lots[cardID][entry.Conditions], res)
+			}
+		}
+	}
+	return lots
+}
+
+// gateLots locks or leaves out each card's lots as gateNonAffiliates does a
+// store's offers for an open-mode reader, and drops the cards left with none.
+func gateLots(lots map[string]map[mtgban.Condition][]SearchEntry, affiliates []string, hide bool) {
+	for cardID, conds := range lots {
+		gateNonAffiliates(conds, affiliates, hide)
+		if len(conds) == 0 {
+			delete(lots, cardID)
+		}
+	}
+}
+
+// BidWord says what a lot's amount is: its current bid, or the opening bid
+// where no one has bid yet.
+func (e SearchEntry) BidWord() string {
+	if e.Bids == 0 {
+		return "opening bid"
+	}
+	return "bid"
+}
+
+// BidCount is how many bids a lot has, empty where it has none.
+func (e SearchEntry) BidCount() string {
+	switch e.Bids {
+	case 0:
+		return ""
+	case 1:
+		return "1 bid"
+	}
+	return fmt.Sprintf("%d bids", e.Bids)
+}
+
+// PremiumNote is the buyer's premium the house adds to a lot's bid, empty
+// where it states none.
+func (e SearchEntry) PremiumNote() string {
+	if e.PremiumPct <= 0 {
+		return ""
+	}
+	return "+" + strconv.FormatFloat(e.PremiumPct, 'f', -1, 64) + "% buyer's premium"
+}
+
+// EndsISO is a lot's end in UTC, as its time element's datetime gives it.
+func (e SearchEntry) EndsISO() string {
+	return e.EndsAt.UTC().Format(time.RFC3339)
+}
+
+// EndsText is a lot's end in words, what the row says with scripts off.
+func (e SearchEntry) EndsText() string {
+	return "ends " + e.EndsAt.UTC().Format("Jan 2, 15:04 UTC")
 }
 
 // gradedSearch makes a search the Graded page's: of slabs alone, which no
@@ -127,19 +263,39 @@ func slabOrder(x, y mtgban.Slab) int {
 }
 
 // gradedKeys is the cards the Graded page lists of keys: those a graded store
-// offers, and those a slab of sold, where sold is not nil.
-func gradedKeys(stores *postStores, keys []string, sold *salesvelocity.GradedSnapshot) []string {
+// offers, those a slab of sold, where sold is not nil, and those lots holds an
+// open auction lot of, in the order found. Where there are more than limit,
+// the search's cap, the cards listed for a lot alone go after the others, so
+// the cut never drops a store's card for one.
+func gradedKeys(stores *postStores, keys []string, sold *salesvelocity.GradedSnapshot, lots map[string]map[mtgban.Condition][]SearchEntry, limit int) []string {
 	offered := stores.offered(keys)
-	if sold == nil {
+	if sold == nil && len(lots) == 0 {
 		return offered
 	}
 	kept := map[string]bool{}
 	for _, cardID := range offered {
 		kept[cardID] = true
 	}
-	return slices.DeleteFunc(slices.Clone(keys), func(cardID string) bool {
-		return !kept[cardID] && sold.For(cardID) == nil
+	listed := func(cardID string) bool {
+		return kept[cardID] || (sold != nil && sold.For(cardID) != nil)
+	}
+	out := slices.DeleteFunc(slices.Clone(keys), func(cardID string) bool {
+		return !listed(cardID) && len(lots[cardID]) == 0
 	})
+	if len(out) > limit {
+		slices.SortStableFunc(out, func(a, b string) int {
+			return cmp.Compare(btoi(!listed(a)), btoi(!listed(b)))
+		})
+	}
+	return out
+}
+
+// btoi is 1 for true, 0 for false.
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // slabGroup is the group a slab is listed under, on the Graded page and in
@@ -157,39 +313,81 @@ func slabGroup(slab *mtgban.Slab) (mtgban.Condition, bool) {
 // below them all, the other slabs last. A grade's offers are cheapest first with byPrice, else
 // in the order they came in.
 func groupBySlab(found map[string]map[mtgban.Condition][]SearchEntry, byPrice bool) []mtgban.Condition {
-	slabs := map[mtgban.Condition]mtgban.Slab{}
-	other := false
+	return regroupBySlab(found, offerOrder(byPrice)).keys()
+}
+
+// offerOrder is the order of a grade's offers: cheapest first with byPrice,
+// else nil, the order they came in.
+func offerOrder(byPrice bool) func(a, b SearchEntry) int {
+	if !byPrice {
+		return nil
+	}
+	return func(a, b SearchEntry) int {
+		return cmp.Compare(a.Price, b.Price)
+	}
+}
+
+// gradedGroups is groupBySlab over the stores' offers and the auction lots,
+// each kept in its own map, and returns the grades of both in the page's
+// order: a slab with lots and no offer has its place too. A grade's lots end
+// soonest first.
+func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool) []mtgban.Condition {
+	set := regroupBySlab(sellers, offerOrder(byPrice))
+	if len(lots) == 0 {
+		return set.keys()
+	}
+	bids := regroupBySlab(lots, func(a, b SearchEntry) int {
+		return cmp.Or(a.EndsAt.Compare(b.EndsAt), strings.Compare(a.Shorthand, b.Shorthand))
+	})
+	maps.Copy(set.slabs, bids.slabs)
+	set.other = set.other || bids.other
+	return set.keys()
+}
+
+// slabSet is the slabs some offers were grouped under, by their grades, and
+// whether any had no grader.
+type slabSet struct {
+	slabs map[mtgban.Condition]mtgban.Slab
+	other bool
+}
+
+// regroupBySlab files each card's offers in found under their slabs' grades
+// in place of their conditions, each grade's in order where order is not nil.
+func regroupBySlab(found map[string]map[mtgban.Condition][]SearchEntry, order func(a, b SearchEntry) int) slabSet {
+	set := slabSet{slabs: map[mtgban.Condition]mtgban.Slab{}}
 	for cardID, conds := range found {
 		groups := map[mtgban.Condition][]SearchEntry{}
 		for _, cond := range AllConditions {
 			for _, entry := range conds[cond] {
 				group, graded := slabGroup(entry.Slab)
 				if graded {
-					slabs[group] = *entry.Slab
+					set.slabs[group] = *entry.Slab
 				} else {
-					other = true
+					set.other = true
 				}
 				groups[group] = append(groups[group], entry)
 			}
 		}
-		if byPrice {
+		if order != nil {
 			for _, entries := range groups {
-				slices.SortStableFunc(entries, func(a, b SearchEntry) int {
-					return cmp.Compare(a.Price, b.Price)
-				})
+				slices.SortStableFunc(entries, order)
 			}
 		}
 		found[cardID] = groups
 	}
+	return set
+}
 
+// keys is the grades in the page's order.
+func (set slabSet) keys() []mtgban.Condition {
 	var keys []mtgban.Condition
-	for group := range slabs {
+	for group := range set.slabs {
 		keys = append(keys, group)
 	}
 	slices.SortFunc(keys, func(a, b mtgban.Condition) int {
-		return slabOrder(slabs[a], slabs[b])
+		return slabOrder(set.slabs[a], set.slabs[b])
 	})
-	if other {
+	if set.other {
 		keys = append(keys, otherSlabs)
 	}
 	return keys

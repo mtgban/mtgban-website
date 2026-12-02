@@ -1,0 +1,130 @@
+// The Graded page's Live Auctions column (templates/partials/search-columns.html,
+// docs/adr/0015-auction-lots-seller.md). The server writes each lot's end as
+// an absolute UTC time, which is what shows with scripts off; this turns it
+// into the time left and keeps it current, so a page held open or served from
+// a cache stays right. A lot whose end passes is hidden, locked rows too (they
+// carry their end and nothing else), a slab left with no open lot loses its
+// header, and a column left with none says so.
+//
+// Time is the server's: the column says when it was drawn (data-now), and the
+// gap between that and the reader's clock, taken once when the script first
+// runs, corrects every count after it, so a clock set fast or slow shows what
+// the server would. Elapsed time is the reader's own clock. A page put back
+// from the back/forward cache keeps the gap it had; one read again from the
+// browser's cache on a history step carries an old data-now that would make
+// the clock look fast, so there a gap that puts the time back is not taken
+// (one that puts it forward still proves the clock slow).
+(function () {
+    'use strict';
+
+    var MINUTE = 60 * 1000;
+    // How often the counts move: they read in minutes, so twice a minute keeps
+    // each within half a minute of the truth.
+    var TICK = 30 * 1000;
+
+    // left is the time from now to an end ms away in words: days and hours,
+    // hours and minutes, minutes, or "ending" in its last minute.
+    function left(ms) {
+        if (ms < MINUTE) return 'ending';
+        var minutes = Math.floor(ms / MINUTE);
+        var hours = Math.floor(minutes / 60);
+        var days = Math.floor(hours / 24);
+        if (days > 0) return days + 'd ' + (hours % 24) + 'h';
+        if (hours > 0) return hours + 'h ' + (minutes % 60) + 'm';
+        return minutes + 'm';
+    }
+
+    // label is what a lot's time element says ms before its end.
+    function label(ms) {
+        var words = left(ms);
+        return words === 'ending' ? words : 'ends in ' + words;
+    }
+
+    // offset is what to add to the reader's clock to get the server's, from
+    // when the page was drawn (server) and the reader's clock then (reader);
+    // 0 where the page gives no time. restored is a page read again on a
+    // history step, whose drawn time may be old.
+    function offset(server, reader, restored) {
+        if (isNaN(server)) return 0;
+        var gap = server - reader;
+        return restored && gap < 0 ? 0 : gap;
+    }
+
+    // tidy hides each slab header with no open lot under it, and shows the
+    // column's note where no lot is left.
+    function tidy(col) {
+        var open = 0;
+        var head = null, shown = 0;
+        var rows = col.querySelectorAll('.rows-main > *');
+        function close() {
+            if (head) head.hidden = shown === 0;
+        }
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            if (row.classList.contains('auction-group')) {
+                close();
+                head = row;
+                shown = 0;
+            } else if (!row.hidden) {
+                shown++;
+                open++;
+            }
+        }
+        close();
+        var none = col.querySelector('.auction-none');
+        if (none) none.hidden = open > 0;
+    }
+
+    // tick brings every lot under root up to now, the server's time: the
+    // time left on each, and hidden once its end has passed. An end the page
+    // cannot read is left as the server wrote it.
+    function tick(root, now) {
+        var cols = root.querySelectorAll('.auctions-col');
+        for (var c = 0; c < cols.length; c++) {
+            var rows = cols[c].querySelectorAll('[data-ends]');
+            for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                var end = Date.parse(row.getAttribute('data-ends'));
+                if (isNaN(end)) continue;
+                var ms = end - now;
+                if (ms <= 0) {
+                    row.hidden = true;
+                    continue;
+                }
+                var time = row.querySelector('time');
+                if (!time) continue;
+                var words = label(ms);
+                if (time.textContent !== words) time.textContent = words;
+            }
+            tidy(cols[c]);
+        }
+    }
+
+    // restoredFromHistory says whether the page was read again on a history
+    // step, where the browser may hand back its cached copy.
+    function restoredFromHistory() {
+        if (typeof performance === 'undefined' || !performance.getEntriesByType) return false;
+        var nav = performance.getEntriesByType('navigation')[0];
+        return !!nav && nav.type === 'back_forward';
+    }
+
+    var first = typeof document !== 'undefined' && document.querySelector && document.querySelector('.auctions-col');
+    if (first) {
+        var gap = offset(Date.parse(first.getAttribute('data-now')), Date.now(), restoredFromHistory());
+        var run = function () {
+            tick(document, Date.now() + gap);
+        };
+        run();
+        setInterval(run, TICK);
+        // A tab in the background is throttled; it catches up when it is back
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) run();
+        });
+        // A page put back from the back/forward cache has missed its ticks
+        window.addEventListener('pageshow', function (e) {
+            if (e.persisted) run();
+        });
+    }
+
+    self.SearchAuctions = { left: left, label: label, offset: offset, tick: tick };
+})();

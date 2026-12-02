@@ -73,6 +73,10 @@ type prices struct {
 
 	// The slabs the Graded page's landing can show
 	showcase []showcaseSlab
+
+	// The latest end among the auction houses' lots, which the Graded
+	// page's menu entry compares with now (lastLotEnd)
+	lotsEnd time.Time
 }
 
 // emptyPrices is what a site serves before its first publish, so a reader
@@ -94,6 +98,7 @@ func newPrices(prev *prices, sellers []mtgban.Seller, vendors []mtgban.Vendor, s
 		tcgSKUs:  tcgSKUsFor(prev, sellers),
 		scrapers: scrapers,
 		showcase: slabShowcaseFor(prev, sellers),
+		lotsEnd:  lastLotEnd(sellers),
 	}
 	p.sleepers = sleeperTiersFor(prev, p)
 	p.arbit = arbitHeldFor(prev, p)
@@ -133,6 +138,7 @@ func withVendors(p *prices, vendors []mtgban.Vendor) *prices {
 		tcgSKUs:  p.tcgSKUs,
 		scrapers: p.scrapers,
 		showcase: p.showcase,
+		lotsEnd:  p.lotsEnd,
 	}
 	next.sleepers = sleeperTiersFor(p, next)
 	next.arbit = arbitHeldFor(p, next)

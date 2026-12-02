@@ -545,6 +545,8 @@ var trackValueAllowlist = []string{
 	`templates/partials/search-columns.html: ui.row.store: data-track-value="{{or .Shorthand "other"}}" data-track-s`,
 	// ui.graded.sale: a graded Line's Source, a SaleSource's label set server side, never reader text; TCGplayer's lines take the other branch, and each label is a registered value (TestGradedSaleTrackedBySource).
 	`templates/partials/sales-pane.html: ui.graded.sale: data-track-value="{{.Line.Source}}">{{end}}{{template "sa`,
+	// ui.graded.lot: an auction seller's shorthand, set server side from internal/auctionlots.Houses(), never reader text; each a registered value (TestGradedLotTrackedByHouse).
+	`templates/partials/search-columns.html: ui.graded.lot: data-track-value="{{.Shorthand}}">{{.ScraperName}}</a>`,
 	// ui.settings.tab: . ranges over settingsTabs, keys of settingsTabNames, each a registered value (TestEverySettingsTabIsACountedValue).
 	`templates/settings/body.html: ui.settings.tab: data-track-value="{{.}}">`,
 	// ui.optimizer.send: the optimizer section's store shorthand, a key of .Optimized set server side, never reader text; the registry types the scope a store, so Check folds an unloaded one to other.

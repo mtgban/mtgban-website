@@ -88,6 +88,7 @@ var scripts = []string{
 	"scope.js",
 	"screener.js",
 	"sealed.js",
+	"search-auctions.js",
 	"search-buyers.js",
 	"search-cards.js",
 	"search-chart.js",
