@@ -38,7 +38,10 @@ places that compare or serve store prices must never see one, and
    run, so a crawl that died after the last lot ended looks the same as a house
    between auctions, and this job cannot tell them apart. The newspaper's own
    alerts cover a dead crawl. A read that fails keeps the seller while its lots
-   were read within 12 hours, and takes it down with a problem after that.
+   were read within 12 hours, and takes it down with a problem after that. The
+   Graded page hides a lot whose end has passed by the clock, not by the
+   crawl's age: at render (`auctionLive`) and, while the page is open, in the
+   reader's browser (decision 7).
 4. A lot is shown only when its verdict is `matched` and at least as new as the
    lot's last change in what a matcher reads, it is `live`, it ends after now (a
    lot with no end time is never live), it has started (`starts_at` null or past:
@@ -77,3 +80,31 @@ places that compare or serve store prices must never see one, and
    current bid is counted under `price`; a label outside the stores' wording
    is counted under `label` for every house. A binary without the
    exclusion of `load_test.go`'s walking test must not name a house in it.
+7. The Graded page shows the lots in a column of their own, Live Auctions,
+   between Sellers and Last Sold (a pane of its own between the picture and
+   Last Sold on a phone), under the slab headers the Sellers use, a slab's
+   lots soonest end first; never among the stores' asks (layout A of the
+   mockups, chosen 2026-12-01). `liveLots` (`search_graded.go`) looks each
+   card up in each house's inventory, one map lookup per card and house, and
+   builds each row with `auctionSearchEntry`; the only read of the auction
+   sellers is `prices.auctionSellers`. A row is the house's name linking to
+   the lot's own page (`ui.graded.lot`, by shorthand), the bid ("opening bid"
+   with none; in the reader's display currency, as the Sellers' asks are),
+   the bid count, the end and the buyer's premium where the house states one.
+   The end is an absolute UTC time in a `<time>` element, which
+   `js/search-auctions.js` turns into the time left and keeps current, hiding
+   a lot once it ends. A card with an open lot is listed though no store
+   offers it, and the page is in the menu where a house has a lot open
+   (`hasGradedStores`, against the latest end among the lots, worked out
+   once per published snapshot so the menu never walks an inventory), but
+   the landing's showcase and random card stay the stores' alone, so a game
+   with only lots has a landing with no slab at a price. The menu entry
+   cannot see the reader: in a game with only lots and the config hiding
+   the stores that are no affiliates, a signed-out reader sees the entry
+   and every search empty. The page's unfurl (`SearchOEmbed`) finds the
+   cards the page lists for a reader with no signature, a card with only a
+   lot among them, and names it; its preview reads the stores' offers alone,
+   so it never quotes a bid. Lots follow the Sellers' gating (locked, or hidden, for an
+   open-mode reader where a store that is no affiliate is) and the store and
+   condition filters, not the price filters; a card with no open lot renders
+   as it did before the column.

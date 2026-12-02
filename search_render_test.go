@@ -1682,7 +1682,8 @@ func TestUtilsLoadsBeforeContent(t *testing.T) {
 }
 
 // A store: filter naming the auction house beside two stores bolds the
-// stores' rows and none of the house's: it is never among the stores.
+// stores' rows and none of the house's: it is never among the stores, and the
+// Graded page's Live Auctions rows carry no mark of a filter.
 func TestAuctionSellerNotBoldedByAStoreFilter(t *testing.T) {
 	cardID := auctionStores(t)
 	withSigMode(t, true, false)
@@ -1707,5 +1708,11 @@ func TestAuctionSellerNotBoldedByAStoreFilter(t *testing.T) {
 				t.Errorf("%s: the auction house is in bold: %q", path, bold)
 			}
 		}
+	}
+	rec := httptest.NewRecorder()
+	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+query, nil))
+	lots := column(rec.Body.String(), "Live Auctions")
+	if !strings.Contains(lots, auctionName) || strings.Contains(lots, "store-selected") {
+		t.Errorf("the Live Auctions column lacks the lot or marks it selected:\n%s", lots)
 	}
 }

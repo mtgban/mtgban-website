@@ -933,12 +933,13 @@ const (
 )
 
 // auctionSellerOf is the auction house's seller: one slab of the card at a
-// $5 bid. It is a seller of slabs, as the site builds it.
+// $5 bid, open for two more days. It is a seller of slabs, as the site
+// builds it, and its lot is one the Graded page's Live Auctions column shows.
 func auctionSellerOf(cardID string, ts time.Time) mtgban.Seller {
 	return mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{
 		Conditions: "NM", Price: 5, Quantity: 1, URL: "https://auction.example/lot/1",
 		Slab:        &mtgban.Slab{Grader: "PSA", Score: 10},
-		ExtraValues: map[string]float64{"bids": 2},
+		ExtraValues: map[string]float64{"bids": 2, "endsAt": float64(time.Now().Add(48 * time.Hour).Unix()), "premiumPct": 20},
 	}}}, mtgban.ScraperInfo{
 		Name: auctionName, Shorthand: auctionShorthand, GradedMode: true, AuctionMode: true, InventoryTimestamp: &ts,
 	})
@@ -1180,34 +1181,82 @@ func TestAuctionSellerChangesNoSearchFilterResult(t *testing.T) {
 		"is:lastsold s:" + co.SetCode,
 		"not:lastsold " + name,
 	}
-	serve := func(path, query string) string {
-		rec := httptest.NewRecorder()
-		testSite.Search(rec, httptest.NewRequest(http.MethodGet, path+"?q="+url.QueryEscape(query), nil))
+	// serveOn answers the page a query lands on for a browser (agent), and
+	// whether it is the Graded page
+	serveOn := func(path, query, agent string) (string, bool) {
+		get := func(path string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodGet, path+"?q="+url.QueryEscape(query), nil)
+			req.Header.Set("User-Agent", agent)
+			rec := httptest.NewRecorder()
+			testSite.Search(rec, req)
+			return rec
+		}
+		rec := get(path)
 		if rec.Code == http.StatusFound {
-			rec = httptest.NewRecorder()
-			testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+url.QueryEscape(query), nil))
+			path = "/graded"
+			rec = get(path)
 		}
-		return rec.Body.String()
+		return rec.Body.String(), path == "/graded" && rec.Code == http.StatusOK
 	}
-	// The pages are compared whole, scripts and inline data hooks included: nothing
-	// differs between the two renders, so an offer leaking into one would fail
-	for _, path := range []string{"/search", "/graded"} {
-		for _, query := range queries {
-			withPrices(t, stores, with.vendors)
-			want := serve(path, query)
-			withPrices(t, with.sellers, with.vendors)
-			got := serve(path, query)
-			if got != want {
-				t.Errorf("%s %q: the page changes with an auction seller loaded\nwithout: %.600s\nwith: %.600s", path, query, want, got)
-			}
-			// The page echoes the query, which may name the auction house; its offers are rows
-			if strings.Contains(got, `data-track-value="`+auctionShorthand+`"`) || strings.Contains(got, "auction.example") {
-				t.Errorf("%s %q shows an auction offer", path, query)
-			}
-			if strings.Contains(query, "store:"+auctionShorthand) && strings.Contains(got, `data-card-id="`+cardID+`"`) {
-				t.Errorf("%s %q finds the card through the auction house", path, query)
+	serve := func(path, query string) string {
+		body, _ := serveOn(path, query, "")
+		return body
+	}
+	// The pages are compared whole, scripts and inline data hooks included, on
+	// the desktop and on a phone. The search page does not change at all, so
+	// an offer leaking into it would fail. The Graded page (where is:graded
+	// sends a search too) changes by its Live Auctions alone: the Sellers and
+	// Last Sold columns are the same to the byte, the bid is in the new column
+	// and nowhere else, and the page without that column, its script and its
+	// body's mark (on a phone: without the pane, and with the picture's right
+	// edge and Last Sold's back arrow pointing where they did) is the page
+	// without the auction house, but for whitespace.
+	shownLots := map[string]int{}
+	for _, agent := range []string{"", iPhone} {
+		for _, path := range []string{"/search", "/graded"} {
+			for _, query := range queries {
+				withPrices(t, stores, with.vendors)
+				want, _ := serveOn(path, query, agent)
+				withPrices(t, with.sellers, with.vendors)
+				got, graded := serveOn(path, query, agent)
+				if strings.Contains(query, "store:"+auctionShorthand) && strings.Contains(got, `data-card-id="`+cardID+`"`) {
+					t.Errorf("%q %s %q finds the card through the auction house", agent, path, query)
+				}
+				if got == want {
+					// The page echoes the query, which may name the auction house; its offers are rows
+					if strings.Contains(got, `data-track-value="`+auctionShorthand+`"`) || strings.Contains(got, "auction.example") {
+						t.Errorf("%q %s %q shows an auction offer", agent, path, query)
+					}
+					continue
+				}
+				lots := column(got, "Live Auctions")
+				if !graded || lots == "" {
+					t.Errorf("%q %s %q: the page changes with an auction seller loaded\nwithout: %.600s\nwith: %.600s", agent, path, query, want, got)
+					continue
+				}
+				shownLots[agent]++
+				if column(got, "Sellers") != column(want, "Sellers") || column(got, "Last Sold") != column(want, "Last Sold") {
+					t.Errorf("%q %s %q: the Sellers or Last Sold column changes with an auction seller loaded", agent, path, query)
+				}
+				if !strings.Contains(lots, `<span class="amt">5.00</span>`) || !strings.Contains(lots, "https://auction.example/lot/1") {
+					t.Errorf("%q %s %q: the Live Auctions column lacks the bid: %s", agent, path, query, lots)
+				}
+				for _, mark := range []string{"auction.example", `data-track-value="` + auctionShorthand + `"`, auctionName, ">5.00<"} {
+					if strings.Count(got, mark) != strings.Count(lots, mark) || strings.Contains(want, mark) {
+						t.Errorf("%q %s %q: %q is outside the Live Auctions column", agent, path, query, mark)
+					}
+				}
+				bare, err := withoutLiveAuctions(got)
+				if err != nil {
+					t.Errorf("%q %s %q: %v", agent, path, query, err)
+				} else if strings.Join(strings.Fields(bare), " ") != strings.Join(strings.Fields(want), " ") {
+					t.Errorf("%q %s %q: the page changes by more than its Live Auctions\nwithout: %.600s\nwith: %.600s", agent, path, query, want, bare)
+				}
 			}
 		}
+	}
+	if shownLots[""] == 0 || shownLots[iPhone] == 0 {
+		t.Errorf("a Graded page showed the auction house's lot %d times on the desktop and %d on a phone: a comparison is vacuous", shownLots[""], shownLots[iPhone])
 	}
 	// A search of the store gives the store's offer, so the queries above are not all empty
 	if body := serve("/search", name); !strings.Contains(body, `data-card-id="`+cardID+`"`) {
@@ -1275,6 +1324,7 @@ var sellerReads = map[string]sellerRead{
 	"search.go|site.SearchOEmbed":                         {1, searchResultsField},
 	"search.go|sortOfferRows":                             {4, searchResultsField},
 	"search_graded.go|slabShowcaseFor":                    {1, "whether the showcase carries across; the showcase leaves auction sellers out"},
+	"search_graded.go|prices.auctionSellers":              {1, "the auction sellers alone, for the Graded page's Live Auctions column (liveLots): bids in a column of their own, never among the stores' asks"},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
 	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},
 	"session_store.go|sessionHooks":                       {1, "which shorthand an uploaded store is served under, no price"},
@@ -1508,7 +1558,7 @@ var gradedModeReaders = map[string]string{
 	"api_graded.go":      "the graded endpoints, over p.storeSellers()",
 	"load.go":            "gradedName marks a name; rawSingles leaves auction sellers out",
 	"search.go":          "searchSellers' GradedOnly and SkipGraded, over p.storeSellers()",
-	"search_graded.go":   "hasGradedStores over p.storeSellers(); slabShowcase skips auction sellers",
+	"search_graded.go":   "hasGradedStores over p.storeSellers(), and the lots' latest end (lastLotEnd, once per snapshot) for the menu alone; slabShowcase skips auction sellers",
 	"search_presence.go": "the post filters, over p.storeSellers()",
 	"utils.go":           "findSellerInventoryByName and randomGradedUUID, over p.storeSellers()",
 }

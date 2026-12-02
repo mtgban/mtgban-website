@@ -73,7 +73,11 @@ What the phone page already has, and this decision builds on:
    where the reader's Buyers column opens on Sales, as it does by default
    on Pokemon; the sales are fetched the first time any card is swiped
    24 px off its picture towards them, a list early where the buyers come
-   first, so they are there when a swipe lands on them.
+   first, so they are there when a swipe lands on them. On the Graded page
+   a card with live auction lots has its Live Auctions one swipe before Last
+   Sold, as the desktop puts the column between the two, and the picture's
+   right edge opens it; in landscape it is a column between the sellers and
+   Last Sold (ADR-0015 decision 7).
    A card with only one side has two panes. A list shows every condition
    group with its heading, is headed with its name under the card's
    header, centred between arrows to the list or picture on either side,

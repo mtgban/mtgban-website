@@ -1,16 +1,400 @@
 package main
 
 import (
+	"flag"
+	"fmt"
 	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/observability"
 )
+
+var updateGolden = flag.Bool("update-golden", false, "rewrite the Graded page's golden renders in testdata/")
+
+// What differs between two renders of one page that is not the page: the
+// assets' cache-busting hash and the footer's current year.
+var (
+	goldenHash = regexp.MustCompile(`hash(=|: ")-?[0-9a-f]+`)
+	goldenYear = regexp.MustCompile(`2019(–|&ndash;)\d{4}`)
+)
+
+// gradedGoldenPage renders a small Graded page with no auction data, on a
+// fixture backend of its own so no datastore changes it: two cards, one a
+// store offers in two slabs, one nobody lists.
+func gradedGoldenPage(t *testing.T, agent string) string {
+	t.Helper()
+	withSigMode(t, true, false)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Search") })
+	}
+	b := fixtureBackend("FIXTUREG", "Fixture Edition Graded", "2020-01-01", [][2]string{{"Fixture Card Slab", "1"}, {"Fixture Card Bare", "2"}})
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	cgc95 := mtgban.Slab{Grader: "CGC", Score: 9.5}
+	s := fixtureSite(t, b, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"FIXTUREG-1": {
+			{Conditions: "NM", Price: 900, Quantity: 1, URL: "https://slabs.example/1", Slab: &psa10},
+			{Conditions: "NM", Price: 310, Quantity: 2, URL: "https://slabs.example/2", Slab: &cgc95},
+		}}, mtgban.ScraperInfo{Name: "Slab Shop", Shorthand: "SLABSHOP", GradedMode: true, InventoryTimestamp: &at}),
+	}, nil)
+	req := httptest.NewRequest(http.MethodGet, "/graded?q=FIXTUREG-1,FIXTUREG-2", nil)
+	req.Header.Set("User-Agent", agent)
+	rec := httptest.NewRecorder()
+	s.Search(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	body := goldenHash.ReplaceAllString(rec.Body.String(), "hash${1}HASH")
+	return goldenYear.ReplaceAllString(body, "2019${1}YEAR")
+}
+
+// A Graded page with no auction data is the page it was before the Live
+// Auctions column: these renders were written by upstream's build at the
+// last rebase on master, and -update-golden rewrites them from this
+// build:
+//
+//	go test -run TestGradedPageGolden -update-golden .
+func TestGradedPageGolden(t *testing.T) {
+	for name, agent := range map[string]string{
+		"desktop.html": "",
+		"phone.html":   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148",
+	} {
+		path := filepath.Join("testdata", "graded-golden", name)
+		// The goldens are LF. A checkout with CRLF line endings renders CRLF
+		// inside the elements the templates' collapse leaves as written
+		// (script, style), and reads the golden back as CRLF, so both sides
+		// are compared with LF line endings and nothing else is changed.
+		got := strings.ReplaceAll(gradedGoldenPage(t, agent), "\r\n", "\n")
+		if *updateGolden {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+			gotLines, wantLines := strings.Split(got, "\n"), strings.Split(strings.ReplaceAll(string(want), "\r\n", "\n"), "\n")
+			for i := range max(len(gotLines), len(wantLines)) {
+				var g, w string
+				if i < len(gotLines) {
+					g = gotLines[i]
+				}
+				if i < len(wantLines) {
+					w = wantLines[i]
+				}
+				if g != w {
+					t.Fatalf("%s differs at line %d\n- want: %q\n+ got:  %q", path, i+1, w, g)
+				}
+			}
+		}
+	}
+}
+
+// column is the markup of the result column headed title, up to the next
+// column or the end of the card.
+func column(body, title string) string {
+	_, rest, found := strings.Cut(body, `<div class="result-col-header">`+title+`</div>`)
+	if !found {
+		return ""
+	}
+	end := len(rest)
+	for _, next := range []string{`<div class="result-col`, `<div class="m-tab-panel`, `<div class="result-header`, `<div id="`, `<div class="m-card`, `<script`} {
+		if i := strings.Index(rest, next); i >= 0 && i < end {
+			end = i
+		}
+	}
+	return strings.TrimSpace(rest[:end])
+}
+
+var liveAuctionsScript = regexp.MustCompile(`<script type="text/javascript" src="/js/search-auctions\.js\?hash=[^"]*" defer></script>`)
+
+// What a phone's card with lots points at in place of Last Sold: the
+// picture's right edge, and Last Sold's back arrow.
+const (
+	auctionsEdge = `data-pane="auctions" aria-label="Live Auctions" data-track="ui.cards.pane" data-track-value="auctions" data-track-scope="tap"><span class="m-edge-label">Live Auctions</span>`
+	lastSoldEdge = `data-pane="buyers" aria-label="Last Sold" data-track="ui.cards.pane" data-track-value="buyers" data-track-scope="tap"><span class="m-edge-label">Last Sold</span>`
+	auctionsBack = `data-pane="auctions" aria-label="Back to the auctions" data-track="ui.cards.pane" data-track-value="auctions" data-track-scope="arrow"`
+	pictureBack  = `data-pane="picture" aria-label="Back to the picture" data-track="ui.cards.pane" data-track-value="picture" data-track-scope="arrow"`
+)
+
+// cutBlocks removes each run of body from start up to the next end after it.
+func cutBlocks(body, start, end string) (string, int) {
+	n := 0
+	for {
+		i := strings.Index(body, start)
+		if i < 0 {
+			return body, n
+		}
+		j := strings.Index(body[i+len(start):], end)
+		if j < 0 {
+			return body, n
+		}
+		body = body[:i] + body[i+len(start)+j:]
+		n++
+	}
+}
+
+// withoutLiveAuctions is a page without what its Live Auctions add: on the
+// desktop each column and its result body's mark, on a phone each pane, the
+// right edge and back arrow that point at it put back to Last Sold and the
+// picture, and the column's script. It fails where a phone's card with a pane
+// does not change its edge and arrow exactly once each.
+func withoutLiveAuctions(body string) (string, error) {
+	// The phone's pane holds the column, so it goes first
+	body, panes := cutBlocks(body, `<div class="m-tab-panel active" id="auctions-`, `<div class="m-tab-panel`)
+	body, _ = cutBlocks(body, `<div class="result-col auctions-col"`, `<div class="result-col">`)
+	if edges, backs := strings.Count(body, auctionsEdge), strings.Count(body, auctionsBack); edges != panes || backs != panes {
+		return "", fmt.Errorf("%d Live Auctions panes, %d right edges and %d back arrows pointing at them", panes, edges, backs)
+	}
+	body = strings.ReplaceAll(body, auctionsEdge, lastSoldEdge)
+	body = strings.ReplaceAll(body, auctionsBack, pictureBack)
+	body = strings.ReplaceAll(body, " with-auctions", "")
+	return liveAuctionsScript.ReplaceAllString(body, ""), nil
+}
+
+func serveGraded(t *testing.T, query, agent string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/graded?q="+query, nil)
+	req.Header.Set("User-Agent", agent)
+	rec := httptest.NewRecorder()
+	testSite.Search(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/graded?q=%s: status %d", query, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
+
+// The Graded page's Live Auctions column: the auction houses' open lots of a
+// card, under the slab headers the Sellers use but in a column of their own,
+// each a bid with its count and the time left.
+func TestGradedLiveAuctionsColumn(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	withSigMode(t, true, false)
+
+	for _, agent := range []string{"", iPhone} {
+		body := serveGraded(t, cards[0], agent)
+		sellers, lots, sold := column(body, "Sellers"), column(body, "Live Auctions"), column(body, "Last Sold")
+		if sellers == "" || lots == "" || sold == "" {
+			t.Fatalf("%q: a column is missing: sellers %v, lots %v, last sold %v", agent, sellers != "", lots != "", sold != "")
+		}
+		if s, l, ls := strings.Index(body, ">Sellers<"), strings.Index(body, ">Live Auctions<"), strings.Index(body, ">Last Sold<"); !(s < l && l < ls) {
+			t.Errorf("%q: the columns are not Sellers, Live Auctions, Last Sold", agent)
+		}
+		// Bids never sit among the asks, nor asks among the bids
+		for _, not := range []string{"lots.example", "ZZFAN", "ZZALT", "bid"} {
+			if strings.Contains(sellers, not) || strings.Contains(sold, not) {
+				t.Errorf("%q: %q is in the Sellers or Last Sold column", agent, not)
+			}
+		}
+		if !strings.Contains(sellers, "900.00") || strings.Contains(lots, "900.00") || strings.Contains(lots, "SLABSHOP") {
+			t.Errorf("%q: the store's ask is not in the Sellers column alone", agent)
+		}
+		for _, want := range []string{
+			`href="https://lots.example/later" target="_blank" rel="nofollow" data-track="ui.graded.lot" data-track-value="ZZFAN">Zz Fanatics</a>`,
+			`data-track="ui.graded.lot" data-track-value="ZZALT">Zz Alt</a>`,
+			`<span class="cur">$</span><span class="amt">5.00</span></span> <span class="auction-kind">bid</span>`,
+			`<span class="amt">7.00</span></span> <span class="auction-kind">opening bid</span>`,
+			"<span>3 bids</span>", "<span>1 bid</span>",
+			"&#43;20% buyer&#39;s premium",
+			`<time class="auction-ends" datetime="`,
+			`class="price-row auction-row" data-ends="`,
+		} {
+			if !strings.Contains(lots, want) {
+				t.Errorf("%q: the Live Auctions column lacks %q\n%s", agent, want, lots)
+			}
+		}
+		for _, not := range []string{"lots.example/ended", "lots.example/noend", "/go/r/", "<span>0 bids</span>"} {
+			if strings.Contains(body, not) {
+				t.Errorf("%q: %q is on the page", agent, not)
+			}
+		}
+		// Alt states no premium, so its rows have no note
+		altRow := lots[strings.Index(lots, "lots.example/sooner"):]
+		altRow, _, _ = strings.Cut(altRow, `<div class="price-row`)
+		if strings.Contains(altRow, "premium") {
+			t.Errorf("%q: a house with no premium shows one: %s", agent, altRow)
+		}
+		// The slab headers of the Sellers, in their order, the PSA 9 no store has among them; a slab's lots end soonest first
+		heads := regexp.MustCompile(`auction-group">([^<]*)<`).FindAllStringSubmatch(lots, -1)
+		var names []string
+		for _, h := range heads {
+			names = append(names, h[1])
+		}
+		if want := []string{"PSA 10", "PSA 9", "CGC 10"}; !slices.Equal(names, want) {
+			t.Errorf("%q: the Live Auctions headers are %q, want %q", agent, names, want)
+		}
+		if sooner, later := strings.Index(lots, "lots.example/sooner"), strings.Index(lots, "lots.example/later"); sooner < 0 || later < sooner {
+			t.Errorf("%q: the PSA 10 lots are not soonest end first", agent)
+		}
+		if !regexp.MustCompile(`<div class="result-col auctions-col" data-now="20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ">`).MatchString(body) {
+			t.Errorf("%q: the column does not say when it was drawn", agent)
+		}
+		if !strings.Contains(body, `src="/js/search-auctions.js?hash=`) {
+			t.Errorf("%q: the countdown script is not loaded", agent)
+		}
+	}
+
+	// The desktop gives the card's body a third column; the phone a pane of its own between the picture and Last Sold
+	body := serveGraded(t, cards[0], "")
+	if !strings.Contains(body, `with-auctions`) {
+		t.Error("the desktop result body is not marked for its third column")
+	}
+	body = serveGraded(t, cards[0], iPhone)
+	for _, want := range []string{
+		`id="auctions-` + cards[0] + `" role="region" aria-label="Live Auctions"`,
+		`data-pane="auctions" aria-label="Live Auctions"`,
+		`aria-label="Back to the auctions"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("phone: %q is missing", want)
+		}
+	}
+	if a, b := strings.Index(body, `id="auctions-`+cards[0]), strings.Index(body, `id="buyers-`+cards[0]); a < 0 || b < a {
+		t.Error("phone: the Live Auctions pane is not before Last Sold")
+	}
+
+	// A card no store lists is on the page for its lot, with no offers beside it
+	body = serveGraded(t, cards[1], "")
+	if !strings.Contains(body, `data-card-id="`+cards[1]+`"`) || !strings.Contains(column(body, "Sellers"), "No offers") ||
+		!strings.Contains(column(body, "Live Auctions"), "lots.example/alone") {
+		t.Error("a card with a lot and no store offer is not listed with its lot alone")
+	}
+}
+
+// A reader on euros sees a lot's bid in euros, as the Sellers' asks beside it:
+// the bid is converted by the same helpers, never left in dollars.
+func TestGradedLiveAuctionsInDisplayCurrency(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	withSigMode(t, true, false)
+	euros := testEuros(t)
+	rates, err := currency.FromFeed(map[string]float64{"cad": 0.8, "eur": 1 / 0.9, "gbp": 1.25, "jpy": 1 / 150.0}, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := testSite.rates.Load()
+	t.Cleanup(func() { testSite.rates.Store(saved) })
+	testSite.rates.Store(rates)
+
+	for _, agent := range []string{"", iPhone} {
+		req := httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil)
+		req.Header.Set("User-Agent", agent)
+		req.AddCookie(&http.Cookie{Name: displayCurrencyCookie, Value: "EUR"})
+		rec := httptest.NewRecorder()
+		testSite.Search(rec, req)
+		body := rec.Body.String()
+		sellers, lots := column(body, "Sellers"), column(body, "Live Auctions")
+		if lots == "" {
+			t.Fatalf("%q: no Live Auctions column", agent)
+		}
+		ask := `<span class="cur">€</span><span class="amt">` + euros.Amount(900) + `</span>`
+		bid := `<span class="cur">€</span><span class="amt">` + euros.Amount(5) + `</span></span> <span class="auction-kind">bid</span>`
+		if !strings.Contains(sellers, ask) {
+			t.Errorf("%q: the Sellers column has no %s:\n%s", agent, ask, sellers)
+		}
+		if !strings.Contains(lots, bid) {
+			t.Errorf("%q: the Live Auctions column has no %s:\n%s", agent, bid, lots)
+		}
+		if strings.Contains(lots, `<span class="cur">$</span>`) {
+			t.Errorf("%q: a bid still prints dollars:\n%s", agent, lots)
+		}
+	}
+}
+
+// An auction house whose lots have all ended, or have no end, changes nothing
+// on the page: no column, no placeholder, no script. That the page without
+// lots is the page before the column is TestGradedPageGolden's to prove.
+func TestGradedPageUnchangedByClosedLots(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	withSigMode(t, true, false)
+	p := currentPrices()
+	var stores []mtgban.Seller
+	for _, seller := range p.sellers {
+		if !auctionSeller(seller.Info()) {
+			stores = append(stores, seller)
+		}
+	}
+	now := time.Now()
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	closed := house("Zz Closed", "ZZCLOSED", mtgban.InventoryRecord{cards[0]: {
+		lot("https://lots.example/over", 6, 4, psa10, now.Add(-time.Minute), 20),
+		lot("https://lots.example/never", 8, 2, psa10, time.Time{}, 20),
+	}})
+	for _, agent := range []string{"", iPhone} {
+		withPrices(t, stores, nil)
+		want := serveGraded(t, cards[0], agent)
+		withPrices(t, append(slices.Clone(stores), closed), nil)
+		got := serveGraded(t, cards[0], agent)
+		if got != want {
+			t.Errorf("%q: an auction house with no open lot changes the page", agent)
+		}
+		for _, not := range []string{"Live Auctions", "auctions-col", "auction-row", "with-auctions", "search-auctions.js", "lots.example", "Zz Closed"} {
+			if strings.Contains(got, not) {
+				t.Errorf("%q: %q is on a page with no open lot", agent, not)
+			}
+		}
+	}
+}
+
+// The column follows the Sellers' gating: an open-mode reader sees each lot
+// locked, as a store that is no affiliate, and nothing of it where the config
+// hides those stores, and no card is listed for a lot it cannot see.
+func TestGradedLiveAuctionsLocked(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	withSigMode(t, true, true)
+	saved := affiliatesPtr.Load()
+	t.Cleanup(func() { affiliatesPtr.Store(saved) })
+	affiliatesPtr.Store(&AffiliatesConfig{List: []string{"SLABSHOP"}})
+	withConfigCopy(t)
+
+	lots := column(serveGraded(t, cards[0], ""), "Live Auctions")
+	if !strings.Contains(lots, "price-row-locked") || !strings.Contains(lots, `<span class="store-name dim">Zz Fanatics`) {
+		t.Errorf("an open-mode reader does not see the lots locked: %s", lots)
+	}
+	// A locked row carries its end, for the script to hide it by, and
+	// nothing else of the lot: no bid, no link, no count
+	if !regexp.MustCompile(`<div class="price-row price-row-locked auction-locked" data-ends="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ" title=`).MatchString(lots) {
+		t.Errorf("a locked lot does not carry its end: %s", lots)
+	}
+	for _, not := range []string{"lots.example", "5.00", "7.00", "bid", "<time", "premium", "data-track=\"ui.graded.lot\""} {
+		if strings.Contains(lots, not) {
+			t.Errorf("a locked lot shows %q", not)
+		}
+	}
+
+	Config().SearchHideNonAffiliates = true
+	body := serveGraded(t, cards[0], "")
+	if strings.Contains(body, "Live Auctions") || strings.Contains(body, "Zz Fanatics") {
+		t.Error("a hidden house's lots are on the page")
+	}
+	if strings.Contains(serveGraded(t, cards[1], ""), `data-card-id="`+cards[1]+`"`) {
+		t.Error("a card is listed for a lot the reader cannot see")
+	}
+}
 
 // renderSalesPane is the Sales pane's markup for groups, the sales-pane
 // partial alone run as the pages run it.

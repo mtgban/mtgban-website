@@ -2118,6 +2118,47 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         content: attr(aria-label);
     }
 
+    /* The Graded page's Live Auctions, between the sellers and Last Sold:
+       4 columns with sellers, image | sellers | auctions | last sold */
+    .m-card:has(> [id^="sellers"] ~ [id^="auctions"]) {
+        grid-template-columns: auto 1fr 1fr 1fr;
+        grid-template-areas:
+            "image  header  header   header"
+            "image  sellers auctions buyers";
+    }
+
+    .m-card:has(> [id^="auctions"]) > .m-tab-panel[id^="auctions"] {
+        grid-area: auctions;
+        border-left: 1px solid var(--border);
+    }
+
+    .m-card:has(> [id^="auctions"]) > .m-tab-panel[id^="auctions"]::before {
+        content: attr(aria-label);
+    }
+
+    /* and 3 for a card no store lists, image | auctions | last sold; each
+       rule outranks the single panel's above */
+    .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) {
+        grid-template-columns: auto 1fr 1fr;
+        grid-template-areas:
+            "image  header   header"
+            "image  auctions buyers";
+    }
+
+    .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel[id^="auctions"] {
+        grid-area: auctions;
+        border-left: 0;
+    }
+
+    .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel[id^="buyers"] {
+        grid-area: buyers;
+        border-left: 1px solid var(--border);
+    }
+
+    .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel[id^="auctions"]::before {
+        content: attr(aria-label);
+    }
+
     /* Tighter vertical spacing in landscape */
     .m-card-header {
         padding: 0.35em 0.75em;

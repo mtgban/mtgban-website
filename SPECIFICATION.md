@@ -758,7 +758,11 @@ override; phone UA detection via `mileusna/useragent`).
   them: that read is the one listed.
 - `/graded` (`search_graded.go`) is the search over the sellers of slabs
   alone (`SearchConfig.GradedOnly`), shown only where a `GradedMode` seller
-  is loaded. It finds only the cards one offers, and lists each card's offers
+  is loaded or an auction house has a lot open. It finds only the cards one
+  offers or a house has a lot of open, the lots in a Live Auctions column of
+  their own between Sellers and Last Sold, never among the offers
+  (`liveLots`, `gradedGroups`, `js/search-auctions.js`; ADR-0015 decision 7),
+  and lists each card's offers
   under their slabs' grades (`groupBySlab`: "PSA 10", "CGC 10 Pristine",
   a grader's unscored labels, then the other slabs) in place of the
   conditions. The Buyers column is Last Sold, which shows no buylist and

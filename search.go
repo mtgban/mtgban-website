@@ -779,6 +779,13 @@ type SearchVars struct {
 	// The Graded page's Last Sold column, per card: its listed grades' sales,
 	// drawn as the Sales pane draws the recent orders.
 	GradedSales map[string][]salesvelocity.Group
+	// FoundAuctions is the Graded page's Live Auctions column: each card's
+	// open auction lots by slab, bids that never join FoundSellers; nil
+	// where no card shown has one.
+	FoundAuctions map[string]map[mtgban.Condition][]SearchEntry
+	// AuctionsAt is when the Live Auctions were drawn, in UTC, for the
+	// script to set its clock by.
+	AuctionsAt string
 	// VelocityNotice says a velocity filter needs a higher tier, for the phone's
 	// empty page, which quotes the query instead of listing the notices.
 	VelocityNotice string
@@ -980,7 +987,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	fillEmbed(&pageVars.SearchVars, pageVars.Metadata, b, p, preview, shown.keys)
 
 	if pageVars.IsGraded {
-		fillGradedResults(&pageVars, result, shown, byPrice, sig)
+		fillGradedResults(&pageVars, p, config, result, shown, byPrice, sig)
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
@@ -1068,6 +1075,9 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
 	}
 	if pageVars.IsGraded {
 		gradedSearch(config)
+		// A reader the stores' gating hides the houses from is not shown a
+		// card for its lots alone
+		config.GradedLots = !pageVars.ListingLocked || !Config().SearchHideNonAffiliates
 		if canSeeSales(sig) {
 			config.GradedSales = gradedSalesStore.Snapshot()
 			unlockLastSold(config.CardFilters, config.GradedSales)
@@ -1100,15 +1110,22 @@ func fillResultLinks(pageVars *PageVars, ds *datastore, config SearchConfig, res
 }
 
 // fillGradedResults fills the Graded page's results: its offers grouped by
-// slab, and their sales and velocity.
-func fillGradedResults(pageVars *PageVars, result searchResults, shown searchPage, byPrice bool, sig string) {
+// slab beside the auction houses' open lots, and their sales and velocity.
+func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, result searchResults, shown searchPage, byPrice bool, sig string) {
+	// The auction houses' open lots, in a column of their own beside the
+	// stores' asks and never among them
+	drawn := time.Now()
+	lots := liveLots(p, shown.keys, config, drawn)
 	// No index quotes a slab, so there are no index rows to rebuild
 	if pageVars.ListingLocked {
 		for _, cardID := range shown.keys {
 			gateNonAffiliates(result.sellers[cardID], Affiliates().List, Config().SearchHideNonAffiliates)
 		}
+		gateLots(lots, Affiliates().List, Config().SearchHideNonAffiliates)
 	}
-	pageVars.CondKeys = groupBySlab(result.sellers, byPrice)
+	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice)
+	pageVars.FoundAuctions = lots
+	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
 	// Filled for every reader: the template shows a locked reader the
 	// upsell only where there are sales to unlock.
@@ -1230,6 +1247,10 @@ func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.URL.Path == "/graded" {
 		gradedSearch(&config)
+		// The cards the page lists for a reader with no signature, a card with
+		// only a lot among them; the preview reads the stores' offers alone,
+		// so it names such a card and never quotes its bid
+		config.GradedLots = !SigCheck || !Config().SearchHideNonAffiliates
 	}
 
 	result := runSearch(page, ds, p, config)
@@ -1529,7 +1550,11 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 		allKeys = withoutSealed(b, allKeys)
 	}
 	if config.GradedOnly {
-		allKeys = gradedKeys(newPostStores(b, p, r, allKeys, config), allKeys, config.GradedSales)
+		var lots map[string]map[mtgban.Condition][]SearchEntry
+		if config.GradedLots {
+			lots = liveLots(p, allKeys, config, time.Now())
+		}
+		allKeys = gradedKeys(newPostStores(b, p, r, allKeys, config), allKeys, config.GradedSales, lots, MaxSearchTotalResults)
 	}
 
 	// Limit results to avoid hogging the website with large queries
