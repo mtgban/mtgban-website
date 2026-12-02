@@ -1462,32 +1462,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		switch sorting {
-		default:
-			sortData := resolveSortingData(b, arbitCardIDs(arbit))
-			sort.Slice(arbit, func(i, j int) bool {
-				if arbit[i].CardID == arbit[j].CardID {
-					return arbit[i].InventoryEntry.Conditions < arbit[j].InventoryEntry.Conditions
-				}
-				return cmpSets(sortData[arbit[i].CardID], sortData[arbit[j].CardID])
-			})
-		case "alpha":
-			sortData := resolveSortingData(b, arbitCardIDs(arbit))
-			sort.Slice(arbit, func(i, j int) bool {
-				if arbit[i].CardID == arbit[j].CardID {
-					return arbit[i].InventoryEntry.Conditions < arbit[j].InventoryEntry.Conditions
-				}
-				return cmpSetsAlphabetical(sortData[arbit[i].CardID], sortData[arbit[j].CardID])
-			})
-		case "available":
-			sort.Slice(arbit, func(i, j int) bool {
-				return arbit[i].InventoryEntry.Quantity > arbit[j].InventoryEntry.Quantity
-			})
-		case "sell_price":
-			sort.Slice(arbit, func(i, j int) bool {
-				return arbit[i].InventoryEntry.Price > arbit[j].InventoryEntry.Price
-			})
-		}
+		sortSYP(b, arbit, sorting)
 		pageVars.SortOption = sorting
 
 		// If results can't fit in one page, chunk response and enable pagination
@@ -1603,6 +1578,37 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	noteNewspaperStaleness(&pageVars)
 	render(w, "news.html", pageVars)
+}
+
+// sortSYP orders the SYP list as asked: by edition, by name, by quantity or
+// by price.
+func sortSYP(b *matcher.Backend, arbit []mtgban.ArbitEntry, sorting string) {
+	switch sorting {
+	default:
+		sortData := resolveSortingData(b, arbitCardIDs(arbit))
+		sort.Slice(arbit, func(i, j int) bool {
+			if arbit[i].CardID == arbit[j].CardID {
+				return arbit[i].InventoryEntry.Conditions < arbit[j].InventoryEntry.Conditions
+			}
+			return cmpSets(sortData[arbit[i].CardID], sortData[arbit[j].CardID])
+		})
+	case "alpha":
+		sortData := resolveSortingData(b, arbitCardIDs(arbit))
+		sort.Slice(arbit, func(i, j int) bool {
+			if arbit[i].CardID == arbit[j].CardID {
+				return arbit[i].InventoryEntry.Conditions < arbit[j].InventoryEntry.Conditions
+			}
+			return cmpSetsAlphabetical(sortData[arbit[i].CardID], sortData[arbit[j].CardID])
+		})
+	case "available":
+		sort.Slice(arbit, func(i, j int) bool {
+			return arbit[i].InventoryEntry.Quantity > arbit[j].InventoryEntry.Quantity
+		})
+	case "sell_price":
+		sort.Slice(arbit, func(i, j int) bool {
+			return arbit[i].InventoryEntry.Price > arbit[j].InventoryEntry.Price
+		})
+	}
 }
 
 // fillNewsReport fills the page with a report's headings, filters and
