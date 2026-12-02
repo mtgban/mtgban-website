@@ -86,8 +86,8 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
     // Upload optimizer sections, each an add and a take button and rows of [id, qty, unticked, cond, price].
     const optSections = sections.map((rows) => {
         const section = el('div'); section.classes.add('opt-store');
-        const add = el('button'); add.classes.add('pack-add-btn'); add.hidden = true;
-        const take = el('button'); take.classes.add('pack-take-btn'); take.hidden = true;
+        const add = el('button'); add.classes.add('pack-add-btn'); add.setAttribute('title', 'Add to backpack'); add.hidden = true;
+        const take = el('button'); take.classes.add('pack-take-btn'); take.setAttribute('title', 'Remove from backpack'); take.hidden = true;
         const move = el('button'); move.classes.add('pack-move-btn'); move.hidden = true;
         const fold = el('button'); fold.classes.add('section-fold');
         section.append(add, take, move, fold);
@@ -506,14 +506,31 @@ describe('numbered backpacks', () => {
 
     test('the search buttons name the active backpack once there are several', () => {
         const p = page({ store: [{ id: 'uuid-1', qty: 2, t: 1, m: 1 }, { id: 'uuid-1', pack: 2, qty: 1, t: 1, m: 1 }], active: 2, tabList: [{ pack: 1, name: 'Trades' }, { pack: 2, name: 'Deck' }] });
-        expect(p.rows[0].getAttribute('title')).toBe('Add another to Deck');
-        expect(p.minus[0].getAttribute('title')).toBe('Remove from Deck');
-        expect(p.rows[1].getAttribute('title')).toBe('Add to Deck');
+        expect(p.rows[0].getAttribute('title')).toBe('Add another: Deck');
+        expect(p.minus[0].getAttribute('title')).toBe('Remove from backpack: Deck');
+        expect(p.rows[1].getAttribute('title')).toBe('Add to backpack: Deck');
         p.window.addToBackpack(p.rows[0]);
-        expect(p.minus[0].getAttribute('title')).toBe('Remove one from Deck');
+        expect(p.minus[0].getAttribute('title')).toBe('Remove one: Deck');
         const one = page({ store: [{ id: 'uuid-1', qty: 1, t: 1, m: 1 }], tabList: [{ pack: 1, name: 'Trades' }] });
         expect(one.rows[1].getAttribute('title')).toBe('Add to backpack');
         expect(one.minus[0].getAttribute('title')).toBe('Remove from backpack');
+        // A tier with room for more names its one backpack, as its strip does
+        const room = page({ store: [{ id: 'uuid-1', qty: 1, t: 1, m: 1 }], tabs: 2, tabList: [{ pack: 1, name: 'Trades' }] });
+        expect(room.rows[1].getAttribute('title')).toBe('Add to backpack: Trades');
+    });
+
+    test('the upload buttons name the active backpack, and follow a switch', () => {
+        const tabList = [{ pack: 1, name: 'Trades' }, { pack: 2, name: 'Deck' }];
+        const p = page({ store: two, tabs: 2, active: 1, tabList, sections: [[['uuid-1', 1, false, 'NM']]] });
+        const { add, take } = p.optSections[0];
+        expect(add.getAttribute('title')).toBe('Add to backpack: Trades');
+        expect(take.getAttribute('aria-label')).toBe('Remove from backpack: Trades');
+        p.m.mtgban_backpack_active = '2';
+        p.fireStorage('mtgban_backpack_active');
+        expect(add.getAttribute('title')).toBe('Add to backpack: Deck');
+        expect(add.getAttribute('aria-label')).toBe('Add to backpack: Deck');
+        const one = page({ store: [two[0]], sections: [[['uuid-1', 1, false, 'NM']]] });
+        expect(one.optSections[0].add.getAttribute('title')).toBe('Add to backpack');
     });
 
     test('the add starts a card in the active backpack beside another backpack\'s copy', () => {
@@ -2509,8 +2526,8 @@ describe("a result row's grade list", () => {
     test('the buttons act on the active backpack and name it', () => {
         const p = page({ store: two, tabs: 2, navMenu: true, tabList: [{ pack: 1, name: 'Trades' }, { pack: 2 }] });
         const list = over(p, 0);
-        expect(list.children[1].children[0].getAttribute('title')).toBe('Remove one SP from Trades');
-        expect(list.children[1].children[2].getAttribute('title')).toBe('Add one SP to Trades');
+        expect(list.children[1].children[0].getAttribute('title')).toBe('Remove one SP: Trades');
+        expect(list.children[1].children[2].getAttribute('title')).toBe('Add one SP: Trades');
         ids['nav-backpack-menu'].children[1].click();
         expect(shown(list)).toEqual(['NM', 'v']);
         more(list).click();
