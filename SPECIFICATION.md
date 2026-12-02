@@ -386,10 +386,10 @@ save, and each has an admin tab that edits it (§5.9):
   `/webhook/patreon` answers 404 while it is empty),
   `uploader` (the Moxfield, Collectr and TCGplayer collection endpoints;
   with no `tcgplayer` one, a collection is fetched from TCGplayer itself), `handoff_origins`
-  (the sites `/upload/handoff` takes a card list from, each `{"name",
+  (the sites `/upload/handoff` knows by name, each `{"name",
   "seller"}`: the name its results are headed with, and the path segment
-  its URLs name a seller after; a list in a link is known by its referrer
-  alone, so a site listed here also trusts whoever can place a link on it),
+  its URLs name a seller after; any site may hand a list over, and one not
+  listed here is headed like any pasted list),
   `sql_config`, `user_state_config`, `observability_config` and
   `new_newspaper_sql_config`. The config may
   set any of these keys itself, and its value wins (`Over`); code reads the

@@ -415,10 +415,6 @@ type PageVars struct {
 	// GatewayURL is the API gateway's origin, for links to its account and admin pages.
 	GatewayURL string
 
-	// HandoffOrigins are the sites the upload handoff page will take a card
-	// list from, the infrastructure file's handoff_origins.
-	HandoffOrigins []string
-
 	Title          string
 	ErrorMessage   string
 	WarningMessage string
