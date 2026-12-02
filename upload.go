@@ -594,8 +594,8 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A share link reopens stored rows: resolved before the mode, which
-	// the share carries, and before the input, which it fills.
+	// A share link reopens stored rows: resolved before the input, which
+	// it fills. They are priced in the reader's own mode, not the sharer's.
 	var shared *userstate.UploadShare
 	if key := r.FormValue("share"); key != "" {
 		share, found := loadUploadShare(r.Context(), uploadShareSource(), key)
@@ -626,7 +626,6 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		blMode = false
 	}
 	if shared != nil {
-		blMode = sharedMode(shared.Buylist, canBuylist)
 		pageVars.ShareCSV = !canBuylist
 	}
 
@@ -2477,11 +2476,6 @@ func withSharedRows(in uploadInput, rows string) uploadInput {
 	in.hashesNotes = make([]string, len(in.hashes))
 	in.shared = true
 	return in
-}
-
-// sharedMode is the share's mode where the reader may use it, else retail.
-func sharedMode(shareBuylist, canBuylist bool) bool {
-	return shareBuylist && canBuylist
 }
 
 // uploadModes are the exports a request asks for, and the most rows it may
