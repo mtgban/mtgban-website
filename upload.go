@@ -747,15 +747,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Warn when the input was cut at a row cap. Checked before the merge
-	// below (which can shrink the count back under the cap), unlike the old
-	// matched-singles check that missed most real truncations. The hash
-	// paths say when they cut; the loaders all stop at maxRows.
-	if in.rowsCap > 0 {
-		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", in.rowsCap)
-	} else if len(in.hashes) == 0 && len(uploadedData) >= modes.maxRows {
-		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", modes.maxRows)
-	}
+	warnUploadTruncated(&pageVars, in, modes, uploadedData)
 
 	uploadedData = unpackUploadRows(&pageVars, r, b, uploadedData)
 
@@ -879,6 +871,19 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// warnUploadTruncated warns when the input was cut at a row cap.
+func warnUploadTruncated(pageVars *PageVars, in uploadInput, modes uploadModes, uploadedData []UploadEntry) {
+	// Warn when the input was cut at a row cap. Checked before the merge
+	// below (which can shrink the count back under the cap), unlike the old
+	// matched-singles check that missed most real truncations. The hash
+	// paths say when they cut; the loaders all stop at maxRows.
+	if in.rowsCap > 0 {
+		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", in.rowsCap)
+	} else if len(in.hashes) == 0 && len(uploadedData) >= modes.maxRows {
+		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", modes.maxRows)
+	}
 }
 
 // unpackUploadRows opens the list's sealed products when the reader asks.
