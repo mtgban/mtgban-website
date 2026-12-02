@@ -38,13 +38,13 @@ Nov 1, 54.1k on Nov 30.
 | #1683, #1685, #1688-#1693, #1695, #1696 | Root tests in 109 files, from 285: one test file per source file, fix cases folded into table rows. Files matching no source file 197 -> 6, files holding one or two tests 100 -> 9; root coverage 81.8% before and after each PR |
 | #1702, #1703, #1707, #1708, #1710 | The handlers split again: `Search` 287 -> 211 lines, `Upload` 363 -> 270, `scraperCompare` 419 -> 209, `priceAPI` 374 -> 269, `Newspaper` 287 -> 156, as 30 functions. Of those, 18 only moved lines that set page fields, and AGENTS.md now splits a block for what comes out of it, not for length |
 | #1712, #1713, #1714, #1716 | The duplicates in the four big functions left: `signing` checks the HMAC with `signatureMatches`, `checkV2ID` is the one `id` check of the three APIs, the search export reads the hidden stores as the page does, and `uuid2card`'s chips are `printingChips`, tested. None of the four is split for its length |
+| #1717 | The access NOTIFY listener's dispatch and subscriptions are functions of their own, tested with no database: a reconnect reloads every value, a peer's save its own, a poke and this instance's save none. Only the connection itself still needs Postgres |
 
 ## Open
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
-| Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
 | `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
