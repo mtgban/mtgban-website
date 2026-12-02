@@ -58,21 +58,31 @@ func TestPaginateReachesThePartialLastPage(t *testing.T) {
 	}
 }
 
+// The search blocklists are the signature's, then the stores the reader's
+// cookies hide; a response is personalized by a signature or by a cookie
+// that hides a store, and a cookie naming none hides nothing.
 func TestGetSearchBlocklists(t *testing.T) {
-	r := httptest.NewRequest("GET", "/data/prices/", nil)
-	r.Header.Set("Cookie", "SearchSellersList=TCGMarket,SCG,; SearchVendorsList=CK,")
-
 	sig := base64.StdEncoding.EncodeToString([]byte("SearchDisabled=CONFIG_SELLER&SearchBuylistDisabled=CONFIG_VENDOR"))
-	retail, buylist, personalized := getSearchBlocklists(r, sig)
-
-	if got, want := retail, []string{"CONFIG_SELLER", "TCGMarket", "SCG"}; !equalStrings(got, want) {
-		t.Errorf("retail blocklist = %#v, want %#v", got, want)
-	}
-	if got, want := buylist, []string{"CONFIG_VENDOR", "CK"}; !equalStrings(got, want) {
-		t.Errorf("buylist blocklist = %#v, want %#v", got, want)
-	}
-	if !personalized {
-		t.Error("store preferences should mark the response personalized")
+	anonRetail, anonBuylist := getDefaultBlocklists("")
+	for _, tc := range []struct {
+		name, sig, cookie string
+		retail, buylist   []string
+		personalized      bool
+	}{
+		{"signed, stores hidden", sig, "SearchSellersList=TCGMarket,SCG,; SearchVendorsList=CK,", []string{"CONFIG_SELLER", "TCGMarket", "SCG"}, []string{"CONFIG_VENDOR", "CK"}, true},
+		{"signed, nothing hidden", sig, "", []string{"CONFIG_SELLER"}, []string{"CONFIG_VENDOR"}, true},
+		{"stores hidden", "", "SearchVendorsList=CK", anonRetail, append(slices.Clone(anonBuylist), "CK"), true},
+		{"a cookie naming no store", "", "SearchSellersList=,; SearchVendorsList=,", anonRetail, anonBuylist, false},
+		{"nothing", "", "", anonRetail, anonBuylist, false},
+	} {
+		r := httptest.NewRequest("GET", "/data/prices/", nil)
+		if tc.cookie != "" {
+			r.Header.Set("Cookie", tc.cookie)
+		}
+		retail, buylist, personalized := getSearchBlocklists(r, tc.sig)
+		if !equalStrings(retail, tc.retail) || !equalStrings(buylist, tc.buylist) || personalized != tc.personalized {
+			t.Errorf("%s: %#v %#v personalized %v, want %#v %#v %v", tc.name, retail, buylist, personalized, tc.retail, tc.buylist, tc.personalized)
+		}
 	}
 }
 
