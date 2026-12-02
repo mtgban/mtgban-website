@@ -260,8 +260,8 @@ func TestSaveDatasetsWritesThePath(t *testing.T) {
 func TestAdminDatasetsUpdateNeedsAPath(t *testing.T) {
 	pv := PageVars{UserNav: &NavElem{Short: "b"}, AdminVars: AdminVars{ACLText: "{}"}}
 	const update = `data-update-for="datasets"`
-	readOnly := regexp.MustCompile(`formId: "datasetsForm", readOnly:\s*true\s*}`)
-	editable := regexp.MustCompile(`formId: "datasetsForm", readOnly:\s*false\s*}`)
+	readOnly := regexp.MustCompile(`datasetsReadOnly:\s*true\b`)
+	editable := regexp.MustCompile(`datasetsReadOnly:\s*false\b`)
 
 	withDatasetsConfig(t, "")
 	out := renderPage(t, "admin.html", false, pv)
@@ -407,8 +407,8 @@ func TestSaveInfrastructureWritesThePath(t *testing.T) {
 func TestAdminInfrastructureEditor(t *testing.T) {
 	pv := PageVars{UserNav: &NavElem{Short: "b"}, AdminVars: AdminVars{ACLText: "{}"}}
 	const update = `data-update-for="infrastructure"`
-	readOnly := regexp.MustCompile(`formId: "infrastructureForm", readOnly:\s*true\s*}`)
-	editable := regexp.MustCompile(`formId: "infrastructureForm", readOnly:\s*false\s*}`)
+	readOnly := regexp.MustCompile(`infrastructureReadOnly:\s*true\b`)
+	editable := regexp.MustCompile(`infrastructureReadOnly:\s*false\b`)
 
 	withInfrastructureConfig(t, "")
 	out := renderPage(t, "admin.html", false, pv)
