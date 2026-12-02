@@ -757,17 +757,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", modes.maxRows)
 	}
 
-	// Opening the sealed rows is asked for, not assumed: the results say what a
-	// list of products is worth, and this says what the cards inside amount to.
-	// Before the merge, so a card that turns up twice - loose and inside a box
-	// - is added up by the rule that merges any other repeated row.
-	if r.FormValue("unpack") == "true" {
-		var cut bool
-		uploadedData, cut = unpackSealed(b, uploadedData)
-		if cut && pageVars.WarningMessage == "" {
-			pageVars.WarningMessage = fmt.Sprintf("Products opened up to the first %d entries", maxPackedRows)
-		}
-	}
+	uploadedData = unpackUploadRows(&pageVars, r, b, uploadedData)
 
 	uploadedData = docparse.MergeIdenticalEntries(uploadedData)
 
@@ -889,6 +879,22 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// unpackUploadRows opens the list's sealed products when the reader asks.
+func unpackUploadRows(pageVars *PageVars, r *http.Request, b *matcher.Backend, uploadedData []UploadEntry) []UploadEntry {
+	// Opening the sealed rows is asked for, not assumed: the results say what a
+	// list of products is worth, and this says what the cards inside amount to.
+	// Before the merge, so a card that turns up twice - loose and inside a box
+	// - is added up by the rule that merges any other repeated row.
+	if r.FormValue("unpack") == "true" {
+		var cut bool
+		uploadedData, cut = unpackSealed(b, uploadedData)
+		if cut && pageVars.WarningMessage == "" {
+			pageVars.WarningMessage = fmt.Sprintf("Products opened up to the first %d entries", maxPackedRows)
+		}
+	}
+	return uploadedData
 }
 
 // fillUploadTotals fills the results' totals and the tab title they name.
