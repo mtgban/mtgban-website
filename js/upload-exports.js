@@ -142,6 +142,14 @@ function switchUploadMode() {
     form.querySelectorAll('input[name="stores"], input[name="sealed_stores"]').forEach(function(el) {
         el.remove();
     });
+    // The other side opens on the tab open now, not the one a new upload
+    // starts on. Unticked rows stay behind: a store's shorthand is the
+    // same on both sides, and not buying from it is not not selling to it.
+    try {
+        sessionStorage.setItem('uploadReload', '1');
+        sessionStorage.setItem('uploadResView', document.querySelector('.res-panel.active').id.replace('panel-', ''));
+        sessionStorage.removeItem('uploadOptUnticked');
+    } catch (e) {}
     form.target = '';
     if (window.showUploadProcessing) showUploadProcessing();
     form.submit();
