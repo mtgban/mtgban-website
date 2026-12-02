@@ -781,6 +781,23 @@ remembers the toolbar's choice in localStorage (`mtgban_upload_view`); a
 store's own button lasts for the page. With no choice kept, a phone (560px
 and under) starts on it.
 
+**Buylist or retail.** A request's `mode` picks the side and sets the
+`uploadMode` cookie (path `/upload`); a request without one takes the
+cookie, and a reader without `UploadBuylistEnabled` gets retail whatever
+either says. A share reopened with `/upload?share=` is priced in the
+reader's side, not the sharer's; its public page (`/upload/shared`) is
+always retail. Every results page but a share's writes its side to the
+`uploadMode` localStorage copy (`js/upload-exports.js`), which the input
+page's radio also reads and writes, and which the backpack sends from any
+page, since the cookie is not readable outside `/upload`. So the side last
+used, however it was reached (the radio, search's Retail/Buylist buttons,
+the results' Switch, a backpack send, Newspaper, Screener), is the one the
+backpack's next send and the uploader's input page start on. Switch to
+Buylist/Retail re-posts the rows on the page in the other side and opens
+on the tab that was open, Results or Optimizer. It keeps the column sorts
+and drops the optimizer's unticked rows, since a store's shorthand names it
+on both sides and not buying from a store is not not selling to it.
+
 **Phone menus.** A narrow screen keeps an optimizer store's buttons (768px
 and under) and the form's store grid (640px and under) in menus that open
 from the foot of the screen. Each is a popover whose box the CSS lays out in
