@@ -566,37 +566,23 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	// A transfer from the results posts a store's tag: answer with that
 	// store's CSV, or with SCG's mass entry
 	hashTag := r.FormValue("tag")
-	switch hashTag {
-	case "CK", "SCG", "SCGRetail", "TCG":
-		hashes := r.Form[hashTag+"hashes"]
-		hashesQtys := r.Form[hashTag+"hashesQtys"]
-		hashesCond := r.Form[hashTag+"hashesCond"]
-
-		if hashes != nil && hashTag == "SCGRetail" {
-			err := redirectToSCGMassEntry(w, r, b, p, hashes, hashesQtys, hashesCond)
-			if err != nil {
-				UserNotify("upload", err.Error())
-				pageVars.InfoMessage = "Unable to forward your list to SCG right now"
-				render(w, "upload.html", pageVars)
-				return
-			}
-			observeUploadTag(r, hashTag)
-			return
-		}
-
-		if hashes != nil {
-			err := writeTagCSV(w, b, p, hashTag, hashes, hashesQtys, hashesCond)
-			if err != nil {
-				UserNotify("upload", err.Error())
-				pageVars.InfoMessage = "Unable to download CSV right now"
-				render(w, "upload.html", pageVars)
-				return
-			}
-			observeUploadTag(r, hashTag)
-			return
-		}
+	tagged, err := serveUploadTag(w, r, b, p, hashTag)
+	if errors.Is(err, errTagWithoutCards) {
 		pageVars.ErrorMessage = "Invalid tag option: " + hashTag
 		render(w, "upload.html", pageVars)
+		return
+	}
+	if err != nil {
+		UserNotify("upload", err.Error())
+		pageVars.InfoMessage = "Unable to download CSV right now"
+		if hashTag == "SCGRetail" {
+			pageVars.InfoMessage = "Unable to forward your list to SCG right now"
+		}
+		render(w, "upload.html", pageVars)
+		return
+	}
+	if tagged {
+		observeUploadTag(r, hashTag)
 		return
 	}
 
@@ -827,6 +813,31 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// errTagWithoutCards is serveUploadTag's error for a store's tag posted with
+// no cards.
+var errTagWithoutCards = errors.New("tag without cards")
+
+// serveUploadTag answers a transfer from the results, which posts a store's
+// tag, with that store's CSV or with SCG's mass entry. It reports whether
+// hashTag names such a store, and the error the answer failed with.
+func serveUploadTag(w http.ResponseWriter, r *http.Request, b *matcher.Backend, p *prices, hashTag string) (bool, error) {
+	switch hashTag {
+	case "CK", "SCG", "SCGRetail", "TCG":
+	default:
+		return false, nil
+	}
+	hashes := r.Form[hashTag+"hashes"]
+	hashesQtys := r.Form[hashTag+"hashesQtys"]
+	hashesCond := r.Form[hashTag+"hashesCond"]
+	if hashes == nil {
+		return true, errTagWithoutCards
+	}
+	if hashTag == "SCGRetail" {
+		return true, redirectToSCGMassEntry(w, r, b, p, hashes, hashesQtys, hashesCond)
+	}
+	return true, writeTagCSV(w, b, p, hashTag, hashes, hashesQtys, hashesCond)
 }
 
 // fillUploadStoreKeys fills the store lists the page offers and ticks.
