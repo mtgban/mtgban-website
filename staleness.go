@@ -178,6 +178,9 @@ func (s *site) takeStaleStores(now time.Time) []droppedStore {
 	realSeller := false
 	for _, seller := range p.sellers {
 		info := seller.Info()
+		// An auction seller's prices are bids: it is neither the real store left
+		// nor the one kept, and this rule does not drop it. Its own staleness is
+		// the lots job's 12 hours (auctionLotsStaleAfter), which removes it.
 		if auctionSeller(info) {
 			continue
 		}
@@ -253,6 +256,10 @@ func (s *site) lockAskedSnapshots() map[string]bool {
 		sessions := map[string]bool{}
 		for _, seller := range p.sellers {
 			info := seller.Info()
+			// An auction seller is never an uploaded store
+			if auctionSeller(info) {
+				continue
+			}
 			sessions[info.Shorthand+"/"+sessionstore.Retail] = Sessions.Is(sessionstore.Retail, info.Shorthand)
 		}
 		for _, vendor := range p.vendors {
@@ -303,10 +310,12 @@ func freshestStore[S interface{ Info() mtgban.ScraperInfo }](stores []S, kind st
 }
 
 // servedStore reports whether the snapshots serve shorthand on kind's side.
+// An auction seller under the shorthand is not the store: it neither answers
+// for a dropped store nor is one itself.
 func servedStore(p *prices, kind, shorthand string) bool {
 	if kind == sessionstore.Retail {
-		_, found := p.index.sellerExact[shorthand]
-		return found
+		seller, found := p.index.sellerExact[shorthand]
+		return found && !auctionSeller(seller.Info())
 	}
 	_, found := p.index.vendor[shorthand]
 	return found
@@ -348,7 +357,7 @@ func droppedStoresOf(p *prices, kind string) []droppedStore {
 	var out []droppedStore
 	for _, key := range slices.Sorted(maps.Keys(*record)) {
 		store := (*record)[key]
-		if store.kind == kind && !servedStore(p, kind, store.info.Shorthand) {
+		if store.kind == kind && !auctionSeller(store.info) && !servedStore(p, kind, store.info.Shorthand) {
 			out = append(out, store)
 		}
 	}
@@ -370,7 +379,9 @@ func (s *site) checkStaleness() {
 	var changes []staleChange
 	for _, seller := range p.sellers {
 		info := seller.Info()
-		if Sessions.Is(sessionstore.Retail, info.Shorthand) {
+		// An auction seller's age is the lots job's rule (12 hours, then it is
+		// removed), never the store alarm's
+		if auctionSeller(info) || Sessions.Is(sessionstore.Retail, info.Shorthand) {
 			continue
 		}
 		changes = appendStaleChange(changes, p, info.Shorthand+"/"+sessionstore.Retail, sessionstore.Retail, info.Shorthand, info.InventoryTimestamp, now)
@@ -401,7 +412,7 @@ func appendDropChanges(changes []staleChange, p *prices, kind string, now time.T
 	}
 	for _, key := range slices.Sorted(maps.Keys(*record)) {
 		store := (*record)[key]
-		if store.kind != kind {
+		if store.kind != kind || auctionSeller(store.info) {
 			continue
 		}
 		alarmKey := "dropped/" + key

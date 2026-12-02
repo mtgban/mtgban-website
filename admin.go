@@ -861,7 +861,13 @@ func adminScraperTable(p *prices, kind string, now time.Time, pageVars *PageVars
 			session = kind
 		}
 
-		badge := staleBadge(scraper.updated, now)
+		// An auction seller has its own rule (12 hours, auctionlots_job.go) and
+		// is removed by it, so a row shown is never stale by the store rules;
+		// its time is the crawl's last sighting.
+		badge := ""
+		if !auctionSeller(scraper.info) {
+			badge = staleBadge(scraper.updated, now)
+		}
 		if scraper.dropped {
 			badge = "dropped " + staleAge(*scraper.updated, now)
 		}

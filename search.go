@@ -27,6 +27,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
@@ -127,6 +128,13 @@ type SearchEntry struct {
 
 	// Slab is a graded copy's slab, nil for a raw one.
 	Slab *mtgban.Slab
+
+	// Bids, EndsAt and PremiumPct are an auction lot's bid count, end time
+	// and buyer's premium in percent (0 where the house states none), read
+	// from the entry's ExtraValues; zero on every other row.
+	Bids       int
+	EndsAt     time.Time
+	PremiumPct float64
 }
 
 // SlabName is what the row says of its slab, empty on a raw row.
@@ -2501,28 +2509,9 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 
 				conditions := sellerOfferCondition(info, entry)
 
-				icon := Config().ScraperConfig.Icons[info.Shorthand]
-
 				// Prepare all the deets
-				res := SearchEntry{
-					ScraperName: name,
-					Shorthand:   info.Shorthand,
-					Price:       entry.Price,
-					Quantity:    entry.Quantity,
-					URL:         entry.URL,
-					NoQuantity:  info.NoQuantityInventory || info.MetadataOnly,
-					BundleIcon:  icon,
-					PriceUnit:   quantityUnit(info.QuantityPriority),
-					Country:     Country2flag[info.CountryFlag],
-					ExtraValues: entry.ExtraValues,
-					Restricted:  restricted,
-					Selected:    selected,
-					Grade:       entry.Conditions,
-					Slab:        entry.Slab,
-				}
-				if info.CreditMultiplier > 0 {
-					res.Credit = entry.Price / info.CreditMultiplier
-				}
+				res := sellerSearchEntry(info, name, restricted, entry)
+				res.Selected = selected
 				if info.Shorthand == tcgListingsStore {
 					res.Listings, res.ListingsTitle = tcgListingsFor(cardID, conditions)
 					res.Secondary = tcgItemLowFor(itemLow[cardID], entry.InstanceID)
@@ -2539,6 +2528,87 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 	}
 
 	return
+}
+
+// sellerSearchEntry is the one place a seller's inventory entry becomes a
+// search entry: name is the store's display name. An auction seller's entry
+// also gets its bids, end time and buyer's premium from ExtraValues
+// (internal/auctionlots), and no other seller's does.
+func sellerSearchEntry(info mtgban.ScraperInfo, name string, restricted bool, entry mtgban.InventoryEntry) SearchEntry {
+	res := SearchEntry{
+		ScraperName: name,
+		Shorthand:   info.Shorthand,
+		Price:       entry.Price,
+		Quantity:    entry.Quantity,
+		URL:         entry.URL,
+		NoQuantity:  info.NoQuantityInventory || info.MetadataOnly,
+		BundleIcon:  Config().ScraperConfig.Icons[info.Shorthand],
+		PriceUnit:   quantityUnit(info.QuantityPriority),
+		Country:     Country2flag[info.CountryFlag],
+		ExtraValues: entry.ExtraValues,
+		Restricted:  restricted,
+		Grade:       entry.Conditions,
+		Slab:        entry.Slab,
+	}
+	if info.CreditMultiplier > 0 {
+		res.Credit = entry.Price / info.CreditMultiplier
+	}
+	if auctionSeller(info) {
+		res.Bids = auctionBids(entry.ExtraValues[auctionlots.ExtraBids])
+		res.EndsAt = auctionEndsAt(entry.ExtraValues[auctionlots.ExtraEndsAt])
+		res.PremiumPct = auctionPremium(entry.ExtraValues[auctionlots.ExtraPremiumPct])
+	}
+	return res
+}
+
+// An end time outside these bounds is not an end time: the crawl's number is
+// garbage, and a lot that never ends must not be shown as live.
+var (
+	minEndsAt = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	maxEndsAt = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
+// auctionEndsAt is the end time (Unix seconds) an entry carries, in UTC, or
+// the zero time where it is missing, not finite or outside minEndsAt and
+// maxEndsAt.
+func auctionEndsAt(unix float64) time.Time {
+	if math.IsNaN(unix) || math.IsInf(unix, 0) || unix < float64(minEndsAt.Unix()) || unix >= float64(maxEndsAt.Unix()) {
+		return time.Time{}
+	}
+	return time.Unix(int64(unix), 0).UTC()
+}
+
+// auctionBids is a bid count, whole and never negative: 0 for what is not.
+func auctionBids(n float64) int {
+	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > math.MaxInt32 {
+		return 0
+	}
+	return int(n)
+}
+
+// auctionPremium is a buyer's premium in percent, 0 where it is not a
+// finite, non-negative number.
+func auctionPremium(pct float64) float64 {
+	if math.IsNaN(pct) || math.IsInf(pct, 0) || pct < 0 {
+		return 0
+	}
+	return pct
+}
+
+// auctionSearchEntry is an auction seller's inventory entry as a search
+// entry, with Price its current bid (or the opening one with no bids) and its
+// bids, end time and premium filled. It is the one constructor the Graded
+// page's auction group builds its rows with; keep the entries it answers
+// behind auctionLive.
+func auctionSearchEntry(p *prices, info mtgban.ScraperInfo, entry mtgban.InventoryEntry) SearchEntry {
+	return sellerSearchEntry(info, p.scraperName(info.Shorthand), false, entry)
+}
+
+// auctionLive reports whether an auction entry is still open for bids at now:
+// an entry with no end time or one not after now is not, so a lot that ended
+// since the crawl read it, or one the house gave no end, is never shown.
+func auctionLive(e SearchEntry, now time.Time) bool {
+	return !e.EndsAt.IsZero() && e.EndsAt.After(now)
 }
 
 // tcgItemLowStore is TCGplayer's lowest listing per sku without its

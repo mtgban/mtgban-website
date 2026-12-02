@@ -769,6 +769,94 @@ func TestStrayPricesAnnounceOnceUntilClear(t *testing.T) {
 	}
 }
 
+// An auction seller that has not been read for three days, past the store
+// alarm's 48 hours and a week short of its drop, raises nothing.
+func TestCheckStalenessLeavesAnAuctionSellerOut(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-3 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	testSite.checkStaleness()
+	if len(*notices) != 0 {
+		t.Errorf("an old auction seller raised %q", *notices)
+	}
+	for key := range staleAlarmState.stale {
+		if strings.HasPrefix(key, auctionShorthand) || strings.Contains(key, "/"+auctionShorthand+"/") {
+			t.Errorf("the alarm recorded %q for an auction seller", key)
+		}
+	}
+	if len(staleAlarmState.stale) != 0 {
+		t.Errorf("alarm state %v, want none: nothing here is stale", staleAlarmState.stale)
+	}
+}
+
+// ...while a store of the same age still does, beside it.
+func TestCheckStalenessStillAlarmsOnAStoreBesideAnAuctionSeller(t *testing.T) {
+	old := time.Now().Add(-3 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZSTALE", 1, old), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	if len(*notices) != 1 || !strings.Contains((*notices)[0], "(ZZSTALE) has not updated in 3d") || strings.Contains((*notices)[0], auctionShorthand) {
+		t.Fatalf("notices %q, want one for ZZSTALE alone", *notices)
+	}
+	if !staleAlarmState.stale["ZZSTALE/retail"] || len(staleAlarmState.stale) != 1 {
+		t.Errorf("alarm state %v, want ZZSTALE/retail alone", staleAlarmState.stale)
+	}
+}
+
+// An auction seller a week old is not dropped, not remembered as dropped and
+// not listed as dropped; the store beside it goes as before.
+func TestAuctionSellerIsNeverDroppedOrListed(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), inventoryOf("ZZOLD", 1, old), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	gotSellers, _ := servedShorthands()
+	if len(gotSellers) != 2 || gotSellers[1] != auctionShorthand {
+		t.Errorf("served %v, want ZZFRESH and the auction seller, ZZOLD dropped", gotSellers)
+	}
+	record := droppedStoresPtr.Load()
+	if record == nil || len(*record) != 1 || (*record)["ZZOLD/"+sessionstore.Retail].entries != 1 {
+		t.Errorf("dropped record %v, want ZZOLD alone", record)
+	}
+	if got := droppedStoresOf(currentPrices(), sessionstore.Retail); len(got) != 1 || got[0].info.Shorthand != "ZZOLD" {
+		t.Errorf("dropped listing %v, want ZZOLD alone", got)
+	}
+	if len(*notices) != 1 || !strings.Contains((*notices)[0], "(ZZOLD) is no longer served") {
+		t.Errorf("notices %q, want the one drop", *notices)
+	}
+}
+
+// A dropped record that names an auction seller (nothing writes one) is not
+// listed, announced or taken for the store being served again.
+func TestDroppedRecordOfAnAuctionSellerIsIgnored(t *testing.T) {
+	now := time.Now()
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now)}, nil)
+	record := map[string]droppedStore{
+		auctionShorthand + "/" + sessionstore.Retail: {info: auctionInfo(), kind: sessionstore.Retail, updated: now.Add(-9 * 24 * time.Hour), entries: 4},
+	}
+	droppedStoresPtr.Store(&record)
+
+	testSite.checkStaleness()
+	if got := droppedStoresOf(currentPrices(), sessionstore.Retail); len(got) != 0 {
+		t.Errorf("listed %v as dropped", got)
+	}
+	if len(*notices) != 0 {
+		t.Errorf("announced %q", *notices)
+	}
+
+	// Serving the auction seller under that shorthand is not serving a store
+	withPrices(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), auctionSellerOf("uuid-0", now)}, nil)
+	if servedStore(currentPrices(), sessionstore.Retail, auctionShorthand) {
+		t.Error("servedStore took the auction seller for a store")
+	}
+	if !servedStore(currentPrices(), sessionstore.Retail, "ZZFRESH") {
+		t.Error("servedStore lost the store")
+	}
+}
+
 // An outage that makes every real store stale must still keep the freshest
 // one served, whatever an auction seller (always fresh) says: it is neither
 // the real store left nor the one kept nor dropped by this rule.
