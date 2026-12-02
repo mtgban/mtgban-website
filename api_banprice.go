@@ -417,27 +417,7 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	filterByEdition := ""
 	var filterByHash []string
 	if strings.Contains(urlPath, "/") {
-		base := path.Base(urlPath)
-		if strings.HasSuffix(urlPath, ".json") {
-			base = strings.TrimSuffix(base, ".json")
-		} else if strings.HasSuffix(urlPath, ".csv") {
-			base = strings.TrimSuffix(base, ".csv")
-		}
-
-		// Check if the path element is a set name or a hash
-		set, err := b.GetSet(base)
-		if err == nil {
-			filterByEdition = set.Code
-		} else {
-			filterByHash = finishUUIDs(b, base)
-			// Speed up search by keeping only the needed edition
-			if len(filterByHash) > 0 {
-				co, err := b.GetUUID(filterByHash[0])
-				if err == nil {
-					filterByEdition = co.SetCode
-				}
-			}
-		}
+		filterByEdition, filterByHash = apiPathCards(b, urlPath)
 
 		if filterByEdition == "" && filterByHash == nil {
 			out.Error = "Not found"
@@ -562,6 +542,35 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	out.Error = "Internal Server Error"
 	json.NewEncoder(w).Encode(&out)
+}
+
+// apiPathCards is the edition, or the card's finishes, a path's last element
+// names: a set code, or a card id with the edition it is in.
+func apiPathCards(b *matcher.Backend, urlPath string) (string, []string) {
+	filterByEdition := ""
+	var filterByHash []string
+	base := path.Base(urlPath)
+	if strings.HasSuffix(urlPath, ".json") {
+		base = strings.TrimSuffix(base, ".json")
+	} else if strings.HasSuffix(urlPath, ".csv") {
+		base = strings.TrimSuffix(base, ".csv")
+	}
+
+	// Check if the path element is a set name or a hash
+	set, err := b.GetSet(base)
+	if err == nil {
+		filterByEdition = set.Code
+	} else {
+		filterByHash = finishUUIDs(b, base)
+		// Speed up search by keeping only the needed edition
+		if len(filterByHash) > 0 {
+			co, err := b.GetUUID(filterByHash[0])
+			if err == nil {
+				filterByEdition = co.SetCode
+			}
+		}
+	}
+	return filterByEdition, filterByHash
 }
 
 // finishUUIDs is FinishSiblings with the id first when it is one of the matcher's uuids.
