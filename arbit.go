@@ -1040,30 +1040,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			}
 		}
 
-		var sussy map[string]float64
-		if !applied["legit"] && !applied["tradable"] && suspectPrice != nil {
-			sussy = map[string]float64{}
-
-			tcgMarket, _ := p.sellerInventory("TCGMarket")
-			for _, res := range arbit {
-				isSussy := invalidDirectIn(tcgMarket, res.CardID, suspectPrice(res))
-				if isSussy {
-					sussy[res.CardID] = tcgMarketPriceIn(tcgMarket, res.CardID)
-				}
-			}
-		}
-		// What a product sold for owes nothing to its simulated contents
-		simulated := scraper.Info().SealedMode && scraper.Info().Shorthand != salesvelocity.MedianSalesStore
-		if !applied["stable"] && simulated {
-			sussy = map[string]float64{}
-
-			for _, res := range arbit {
-				iqr := getTCGSimulationIQR(p, res.CardID)
-				if iqr > 150 {
-					sussy[res.CardID] = iqr
-				}
-			}
-		}
+		sussy := arbitSussy(p, applied, suspectPrice, scraper, arbit)
 
 		// Sort as requested
 		less := arbitLess(b, arbit, sorting, pageVars.GlobalMode)
@@ -1098,6 +1075,37 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// arbitSussy is the price each row whose price is suspect is flagged with,
+// by card: the TCG Market price beside a doubtful Direct one, or the spread
+// of a sealed product's simulated contents.
+func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.ArbitEntry) float64, scraper mtgban.Scraper, arbit []mtgban.ArbitEntry) map[string]float64 {
+	var sussy map[string]float64
+	if !applied["legit"] && !applied["tradable"] && suspectPrice != nil {
+		sussy = map[string]float64{}
+
+		tcgMarket, _ := p.sellerInventory("TCGMarket")
+		for _, res := range arbit {
+			isSussy := invalidDirectIn(tcgMarket, res.CardID, suspectPrice(res))
+			if isSussy {
+				sussy[res.CardID] = tcgMarketPriceIn(tcgMarket, res.CardID)
+			}
+		}
+	}
+	// What a product sold for owes nothing to its simulated contents
+	simulated := scraper.Info().SealedMode && scraper.Info().Shorthand != salesvelocity.MedianSalesStore
+	if !applied["stable"] && simulated {
+		sussy = map[string]float64{}
+
+		for _, res := range arbit {
+			iqr := getTCGSimulationIQR(p, res.CardID)
+			if iqr > 150 {
+				sussy[res.CardID] = iqr
+			}
+		}
+	}
+	return sussy
 }
 
 // newArbitTable is the table of one scraper's rows against source: its
