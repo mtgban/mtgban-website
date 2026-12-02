@@ -219,3 +219,22 @@ func TestOverPatreonWebhookSecret(t *testing.T) {
 		t.Errorf("secret %q, want none", got)
 	}
 }
+
+// auction_sales_live decodes with the config and is overridden whole.
+func TestAuctionSalesLive(t *testing.T) {
+	var file Config
+	err := json.Unmarshal([]byte(`{"auction_sales_live": {"Pokemon": ["fanatics"]}}`), &file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
+		t.Errorf("decoded %v", file.AuctionSalesLive)
+	}
+	if got := (Config{}).Over(file).AuctionSalesLive; len(got["Pokemon"]) != 1 {
+		t.Errorf("unset key %v, want the file's", got)
+	}
+	own := Config{AuctionSalesLive: map[string][]string{"Pokemon": {}}}
+	if got := own.Over(file).AuctionSalesLive; got["Pokemon"] == nil || len(got["Pokemon"]) != 0 {
+		t.Errorf("set key %v, want the deployment's own", got)
+	}
+}

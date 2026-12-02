@@ -324,11 +324,7 @@ func (s soldSlab) Price() float64 {
 
 // Where is the marketplace the slab sold on, and the day.
 func (s soldSlab) Where() string {
-	market := "eBay"
-	if s.Sale.Fanatics {
-		market = "Fanatics"
-	}
-	return market + " · " + time.Unix(int64(s.Sale.At), 0).UTC().Format("Jan 2")
+	return s.Sale.Source.String() + " · " + time.Unix(int64(s.Sale.At), 0).UTC().Format("Jan 2")
 }
 
 // soldShowcase is the landing's sold slabs, worked out from one load of the

@@ -414,6 +414,16 @@ func loadVars(port, datastorePath, aclPath, grantsPath string) error {
 	if err != nil && !DevMode {
 		return err
 	}
+	// Dev mode drops just the bad key, as it keeps a config that decoded
+	// only in part, rather than the whole file.
+	err = checkAuctionSalesLive(config.AuctionSalesLive)
+	if err != nil {
+		if !DevMode {
+			return err
+		}
+		log.Println(err, "- ignoring auction_sales_live in dev mode")
+		config.AuctionSalesLive = nil
+	}
 	applyOverrides(&config, port, datastorePath, aclPath, grantsPath)
 	finishConfig(config)
 	return nil

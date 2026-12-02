@@ -1,10 +1,9 @@
 package salesvelocity
 
 import (
-	"context"
-	"database/sql"
+	"errors"
 	"fmt"
-	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,39 +20,14 @@ import (
 // The graded sales are pokemonpricetracker's eBay and Fanatics Collect sales
 // of slabs, which the newspaper pulls. Its terms let the site show them on
 // its own pages and nowhere else: never through the API or an export
-// (docs/adr/0012-graded-sales.md).
-
-// GradedQuery is game's graded sales since $2, each one filed under a single
-// product: a listing the source filed under several is some other card's too.
-// A listing the source stopped returning is kept: it aged out of its window.
-const GradedQuery = `
-	SELECT g.tcgplayer_product_id, g.printing, coalesce(g.printing_source, ''), g.grading_company, g.grade,
-	       coalesce(g.grade_label, ''), round(g.price * 100)::bigint, g.sold_at, g.source, g.listing_id,
-	       coalesce(g.best_offer_accepted, false), g.title
-	  FROM pptgradedsalemodel g
-	 WHERE g.sold_at >= $2
-	   AND g.tcgplayer_product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $1)
-	   AND NOT EXISTS (SELECT 1 FROM pptgradedsalemodel o
-	                    WHERE o.source = g.source AND o.listing_id = g.listing_id
-	                      AND o.tcgplayer_product_id <> g.tcgplayer_product_id)`
-
-// GradedAnyQuery says whether game has a graded sale since $2: about a second
-// where it has none, against GradedQuery reading the whole table to say so.
-const GradedAnyQuery = `
-	SELECT EXISTS (SELECT 1 FROM tcgplayerproductinfomodel i
-	                 JOIN pptgradedsalemodel g ON g.tcgplayer_product_id = i.product_id
-	                WHERE i.game_name = $1 AND g.sold_at >= $2)`
-
-// GradedSince is the oldest sale read, where the site's price history starts.
-var GradedSince = time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC)
+// (docs/adr/0012-graded-sales.md). Beside them are the auction houses' sales
+// our own crawl reads, GradedSale.Ours.
 
 const (
 	// A card with this many sales or more, few of whose titles carry its
 	// number, is one the source files unrelated sales under.
 	catchAllSales = 20
 	catchAllShare = 0.2
-
-	fanaticsSource = "fanatics"
 )
 
 // gradedLabels are the source's slab tiers, as the stores' slabs spell them;
@@ -66,13 +40,189 @@ var gradedLabels = map[string]string{
 	"perfect":    "Perfect",
 }
 
+// SaleSource is the marketplace or auction house a slab sold on.
+type SaleSource uint8
+
+// The sources a graded sale can come from.
+const (
+	SourceEBay SaleSource = iota
+	SourceFanatics
+	SourceGoldin
+	SourceAlt
+	SourceHeritage
+	sourceCount
+)
+
+// sourceNames are the sources as the page names them, and sourceKeys as the
+// tables spell them.
+var (
+	sourceNames = [sourceCount]string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage"}
+	sourceKeys  = [sourceCount]string{"ebay", "fanatics", "goldin", "alt", "heritage"}
+)
+
+// String is the source's name on the page.
+func (s SaleSource) String() string {
+	if s >= sourceCount {
+		return ""
+	}
+	return sourceNames[s]
+}
+
+// saleSource is the source a table row spells raw, false for one the site
+// does not know.
+func saleSource(raw string) (SaleSource, bool) {
+	at := slices.Index(sourceKeys[:], raw)
+	if at < 0 {
+		return 0, false
+	}
+	return SaleSource(at), true
+}
+
+// LiveSetting is an infrastructure setting that names, by game, the auction
+// houses a site reads one thing from: auction_sales_live (the sales its
+// Last Sold column shows) and auction_lots_live (the lots it builds into a
+// seller) are checked, filtered and saved by the same rules.
+type LiveSetting struct {
+	// Name is the setting's key, which every message names.
+	Name string
+	// Houses are the houses it may name, as the tables spell them.
+	Houses []string
+	// Read finishes "has no newspaper name to read its ..." ("auction sales"),
+	// and HouseKind "is not ..." ("an auction house our crawl reads").
+	Read, HouseKind string
+}
+
+// salesLive is auction_sales_live: every source but eBay, which our crawl
+// does not read.
+func salesLive() LiveSetting {
+	var houses []string
+	for source, key := range sourceKeys {
+		if SaleSource(source) != SourceEBay {
+			houses = append(houses, key)
+		}
+	}
+	return LiveSetting{Name: "auction_sales_live", Houses: houses, Read: "auction sales", HouseKind: "an auction house our crawl reads"}
+}
+
+// CheckAuctionSalesLive checks the auction_sales_live setting: by game, the
+// auction houses whose sales the site takes from our crawl rather than
+// pokemonpricetracker, {"Pokemon": ["fanatics"]}. A game must be one of games,
+// the site's game names as gameMap spells them, which Load is passed as its
+// game, and have a newspaper name (AuctionGame); a house must be one the
+// tables spell, not eBay, which our crawl does not read, and listed once.
+// Saves refuse what it refuses.
+func CheckAuctionSalesLive(live map[string][]string, games []string) error {
+	return salesLive().Check(live, games)
+}
+
+// CheckAddedAuctionSalesLive is LiveSetting.CheckAdded for auction_sales_live.
+func CheckAddedAuctionSalesLive(live, running map[string][]string, games []string) error {
+	return salesLive().CheckAdded(live, running, games)
+}
+
+// KnownAuctionSalesLive is LiveSetting.Known for auction_sales_live.
+func KnownAuctionSalesLive(live map[string][]string, games []string) (kept map[string][]string, dropped []string) {
+	return salesLive().Known(live, games)
+}
+
+// Check refuses what Known drops, naming the first.
+func (l LiveSetting) Check(live map[string][]string, games []string) error {
+	_, dropped := l.Known(live, games)
+	if len(dropped) > 0 {
+		return errors.New(dropped[0])
+	}
+	return nil
+}
+
+// CheckAdded refuses an entry of live Check refuses unless running, the
+// setting live replaces, already holds it, as often: a save of the shared
+// file keeps a house or game a newer build added, but refuses one it adds,
+// changes or repeats. Under a game not one of games, whose houses this build
+// cannot judge, live's houses must be ones running holds under that game, each
+// as often: reordered or fewer, never added, repeated or moved in from another
+// game.
+func (l LiveSetting) CheckAdded(live, running map[string][]string, games []string) error {
+	known := map[string][]string{}
+	for _, game := range slices.Sorted(maps.Keys(live)) {
+		if slices.Contains(games, game) {
+			known[game] = live[game]
+			continue
+		}
+		stored, found := running[game]
+		if !found {
+			return fmt.Errorf("%s: game %q is not one of the site's games %q", l.Name, game, slices.Sorted(slices.Values(games)))
+		}
+		left := slices.Clone(stored)
+		for _, house := range live[game] {
+			at := slices.Index(left, house)
+			if at < 0 {
+				return fmt.Errorf("%s: %q under %q, a game this build does not know, is not one the file already held there", l.Name, house, game)
+			}
+			left = slices.Delete(left, at, at+1)
+		}
+	}
+	_, had := l.Known(running, games)
+	held := map[string]int{}
+	for _, line := range had {
+		held[line]++
+	}
+	_, refused := l.Known(known, games)
+	for _, line := range refused {
+		if held[line] == 0 {
+			return errors.New(line)
+		}
+		held[line]--
+	}
+	return nil
+}
+
+// Known is the part of live Check accepts, and a line for each entry it
+// drops: a game not one of games or with no newspaper name, a house the site
+// does not know, a house listed again. A game left with no house is dropped
+// too. The shared infrastructure file is loaded through it, so a house or game
+// a newer build knows does not stop an older one; live is not changed.
+func (l LiveSetting) Known(live map[string][]string, games []string) (kept map[string][]string, dropped []string) {
+	for _, game := range slices.Sorted(maps.Keys(live)) {
+		if !slices.Contains(games, game) {
+			dropped = append(dropped, fmt.Sprintf("%s: game %q is not one of the site's games %q", l.Name, game, slices.Sorted(slices.Values(games))))
+			continue
+		}
+		if _, named := AuctionGame(game); !named {
+			dropped = append(dropped, fmt.Sprintf("%s: game %q has no newspaper name to read its %s under", l.Name, game, l.Read))
+			continue
+		}
+		var known []string
+		for i, house := range live[game] {
+			switch {
+			case !slices.Contains(l.Houses, house):
+				dropped = append(dropped, fmt.Sprintf("%s: %q under %q is not %s, one of %q", l.Name, house, game, l.HouseKind, l.Houses))
+			case slices.Contains(live[game][:i], house):
+				dropped = append(dropped, fmt.Sprintf("%s: %q is listed twice under %q", l.Name, house, game))
+			default:
+				known = append(known, house)
+			}
+		}
+		if len(known) > 0 {
+			if kept == nil {
+				kept = map[string][]string{}
+			}
+			kept[game] = known
+		}
+	}
+	return kept, dropped
+}
+
 // GradedSale is one sold slab.
 type GradedSale struct {
 	// Seconds since the epoch, UTC.
-	At    uint32
-	Cents uint32
-	// Fanatics is a Fanatics Collect sale, else an eBay one.
-	Fanatics bool
+	At     uint32
+	Cents  uint32
+	Source SaleSource
+	// Ours is a sale from our own auction crawl, which the API and exports
+	// may carry; pokemonpricetracker's are display only (ADR-0013).
+	Ours bool
+	// Hammer is a price before the buyer's premium.
+	Hammer bool
 	// BestOffer is an eBay sale whose offer was accepted: Cents is then the
 	// asking price, more than the buyer paid.
 	BestOffer bool
@@ -89,9 +239,10 @@ type GradeSales struct {
 // velocity over Window days, every slab together.
 type GradedCard struct {
 	Grades map[mtgban.Slab]*GradeSales
-	// The sales in the window, the days with one, and Fanatics Collect's
-	// share of them; eBay made the rest.
-	Sales, Days, Fanatics int
+	// The sales in the window and the days with one.
+	Sales, Days int
+	// The window's sales by source.
+	BySource [sourceCount]int
 	// The newest sale, of any age and slab, and its slab.
 	Last     GradedSale
 	LastSlab mtgban.Slab
@@ -104,6 +255,8 @@ type GradedSnapshot struct {
 	Day     time.Time
 	Loaded  time.Time
 	Backend weak.Pointer[matcher.Backend]
+	// The houses live it was read with, sorted.
+	Live []string
 }
 
 // For is the card's sales, nil when none were loaded.
@@ -129,118 +282,6 @@ func (s *GradedStore) Snapshot() *GradedSnapshot {
 // Publish makes snap the last load.
 func (s *GradedStore) Publish(snap *GradedSnapshot) {
 	s.current.Store(snap)
-}
-
-// GradedReload is how old a load gets before Load reads again; a load matched
-// against another backend is read again at once.
-const GradedReload = 6 * time.Hour
-
-// Load reads game's graded sales into a new snapshot, unless the last one is
-// on b and younger than GradedReload; a game with none gets an empty one
-// without the full read. A failure keeps the last one for the
-// next run to retry.
-func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, now time.Time) (result, problem string) {
-	if !s.loading.CompareAndSwap(false, true) {
-		return "", ""
-	}
-	defer s.loading.Store(false)
-
-	current := s.current.Load()
-	if current != nil && current.Backend == weak.Make(b) && now.Sub(current.Loaded) < GradedReload {
-		return "", ""
-	}
-
-	found, err := anyGraded(ctx, db, game)
-	if err != nil {
-		return gradedFailure(err)
-	}
-	if !found {
-		s.current.Store(&GradedSnapshot{Cards: map[string]*GradedCard{}, Day: startOfDay(now), Loaded: now, Backend: weak.Make(b)})
-		return "", ""
-	}
-
-	gb := newGradedBuilder(cardMatcher(b), cardFacts(b), now)
-	err = scanGraded(ctx, db, game, gb)
-	if err != nil {
-		return gradedFailure(err)
-	}
-
-	snap := gb.snapshot()
-	if len(snap.Cards) == 0 && gb.st.rows > 0 {
-		return "", fmt.Sprintf("no cards kept of %d graded sales, keeping the previous load", gb.st.rows)
-	}
-	snap.Backend = weak.Make(b)
-	s.current.Store(snap)
-
-	result = gb.st.report(len(snap.Cards))
-	log.Println("graded sales:", result)
-	return result, ""
-}
-
-// gradedFailure is a load's result and problem for err: a note for the table
-// missing or unreadable, a problem for any other error.
-func gradedFailure(err error) (result, problem string) {
-	note := recentUnavailable(err)
-	if note != "" {
-		return strings.Replace(note, "recent sales", "graded sales", 1), ""
-	}
-	log.Println("graded sales:", err)
-	return "", "cannot read graded sales: " + err.Error()
-}
-
-// anyGraded is GradedAnyQuery's answer for game.
-func anyGraded(ctx context.Context, q salesQuerier, game string) (bool, error) {
-	rows, err := q.QueryContext(ctx, GradedAnyQuery, game, GradedSince)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	var found bool
-	if rows.Next() {
-		err = rows.Scan(&found)
-		if err != nil {
-			return false, err
-		}
-	}
-	return found, rows.Err()
-}
-
-// gradedRow is one row of GradedQuery.
-type gradedRow struct {
-	ProductID int64
-	Printing  string
-	// How the source chose Printing: "default" is its guess at the card's
-	// primary one, for a sale that names none.
-	PrintingSource string
-	Company        string
-	Grade          float64
-	Label          string
-	Cents          int64
-	At             time.Time
-	Source         string
-	ListingID      string
-	BestOffer      bool
-	Title          string
-}
-
-// scanGraded reads game's graded sales into gb one row at a time.
-func scanGraded(ctx context.Context, q salesQuerier, game string, gb *gradedBuilder) error {
-	rows, err := q.QueryContext(ctx, GradedQuery, game, GradedSince)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var row gradedRow
-		err := rows.Scan(&row.ProductID, &row.Printing, &row.PrintingSource, &row.Company, &row.Grade,
-			&row.Label, &row.Cents, &row.At, &row.Source, &row.ListingID, &row.BestOffer, &row.Title)
-		if err != nil {
-			return err
-		}
-		gb.add(row)
-	}
-	return rows.Err()
 }
 
 // printedNumber is a card's collector number as a title can spell it, each
@@ -391,7 +432,16 @@ type gradedStats struct {
 	rows, unmatched, ungraded, otherNumber int
 	foreign, lots, guessed                 int
 	catchAllCards, catchAllSales           int
-	kept                                   int
+	kept, unknownSource                    int
+}
+
+// problem is the load's problem: the sales dropped for a source the site does
+// not know, which a new house in the tables would be.
+func (st gradedStats) problem() string {
+	if st.unknownSource == 0 {
+		return ""
+	}
+	return fmt.Sprintf("dropped %d graded sales of an unknown source", st.unknownSource)
 }
 
 // report is the job's line for a load.
@@ -425,18 +475,94 @@ func (st gradedStats) report(cards int) string {
 	return line
 }
 
-// gradedCard is one card's sales while a load reads them.
+// gradedCard is one card's sales while a load reads them, each origin's
+// apart: a card judged a catch-all loses pokemonpricetracker's alone.
 type gradedCard struct {
 	catalog catalogCard
-	// The window's sales, the days with one (days since the epoch), and
-	// Fanatics Collect's.
-	window, fanatics int
-	days             map[uint32]bool
-	last             GradedSale
-	lastSlab         mtgban.Slab
-	// Its sales, and those whose title carries its number.
+	// pokemonpricetracker's sales, and those whose title carries its
+	// number: the catch-all judgement's. Our auction sales were matched one
+	// by one and take no part.
 	sales, named int
-	grades       map[mtgban.Slab]*gradeBuild
+	theirs, ours originBuild
+}
+
+// originBuild is one origin's sales of a card while a load reads them.
+type originBuild struct {
+	// The window's sales, the days with one (days since the epoch), and the
+	// window's sales by source.
+	window   int
+	days     map[uint32]bool
+	bySource [sourceCount]int
+	last     GradedSale
+	lastSlab mtgban.Slab
+	grades   map[mtgban.Slab]*gradeBuild
+}
+
+// add files sale under slab, counting it in the window from since.
+func (o *originBuild) add(sale GradedSale, slab mtgban.Slab, since uint32) {
+	if o.grades == nil {
+		o.grades, o.days = map[mtgban.Slab]*gradeBuild{}, map[uint32]bool{}
+	}
+	grade := o.grades[slab]
+	if grade == nil {
+		grade = &gradeBuild{}
+		o.grades[slab] = grade
+	}
+	grade.count++
+	grade.newest = keepNewest(grade.newest, sale)
+	if sale.At >= since {
+		o.window++
+		o.days[sale.At/86400] = true
+		o.bySource[sale.Source]++
+	}
+	if sale.At > o.last.At {
+		o.last, o.lastSlab = sale, slab
+	}
+}
+
+// merged is o's sales and other's together, o's first where two tie.
+func (o originBuild) merged(other originBuild) originBuild {
+	out := originBuild{
+		window:   o.window + other.window,
+		days:     maps.Clone(o.days),
+		last:     o.last,
+		lastSlab: o.lastSlab,
+		grades:   map[mtgban.Slab]*gradeBuild{},
+	}
+	if out.days == nil {
+		out.days = map[uint32]bool{}
+	}
+	maps.Copy(out.days, other.days)
+	for source := range out.bySource {
+		out.bySource[source] = o.bySource[source] + other.bySource[source]
+	}
+	if other.last.At > out.last.At {
+		out.last, out.lastSlab = other.last, other.lastSlab
+	}
+	for slab, grade := range o.grades {
+		out.grades[slab] = &gradeBuild{newest: slices.Clone(grade.newest), count: grade.count}
+	}
+	for slab, grade := range other.grades {
+		build := out.grades[slab]
+		if build == nil {
+			build = &gradeBuild{}
+			out.grades[slab] = build
+		}
+		build.count += grade.count
+		for _, sale := range grade.newest {
+			build.newest = keepNewest(build.newest, sale)
+		}
+	}
+	return out
+}
+
+// count is o's sales, of every slab.
+func (o originBuild) count() int {
+	n := 0
+	for _, grade := range o.grades {
+		n += grade.count
+	}
+	return n
 }
 
 // gradeBuild is one grade's sales while a load reads them.
@@ -465,11 +591,16 @@ func newGradedBuilder(match func(int64, string) string, catalog func(string) cat
 	}
 }
 
-// add files one sale, unless its title names another language than the
-// card's, a lot, a printing against the source's guess or another card's
-// number.
+// add files one sale, unless its source is unknown or its title names
+// another language than the card's, a lot, a printing against the source's
+// guess or, for pokemonpricetracker's, another card's number.
 func (gb *gradedBuilder) add(row gradedRow) {
 	gb.st.rows++
+	source, known := saleSource(row.Source)
+	if !known {
+		gb.st.unknownSource++
+		return
+	}
 	cardID := gb.match(row.ProductID, row.Printing)
 	if cardID == "" {
 		gb.st.unmatched++
@@ -487,7 +618,7 @@ func (gb *gradedBuilder) add(row gradedRow) {
 
 	card := gb.cards[cardID]
 	if card == nil {
-		card = &gradedCard{catalog: gb.catalog(cardID), grades: map[mtgban.Slab]*gradeBuild{}, days: map[uint32]bool{}}
+		card = &gradedCard{catalog: gb.catalog(cardID)}
 		gb.cards[cardID] = card
 	}
 	title := cleanTitle(row.Title)
@@ -502,11 +633,16 @@ func (gb *gradedBuilder) add(row gradedRow) {
 		gb.st.guessed++
 		return
 	}
-	card.sales++
-	if card.catalog.number != "" && namesNumber(title, card.catalog.number) {
-		card.named++
+	if !row.Ours {
+		card.sales++
+		if card.catalog.number != "" && namesNumber(title, card.catalog.number) {
+			card.named++
+		}
 	}
-	if card.catalog.number != "" {
+	// The number check catches pokemonpricetracker filing a sale under the
+	// wrong card. The matcher filed ours under one card already, and a title
+	// fraction need not be its number: a Magic serial, "045/500".
+	if !row.Ours && card.catalog.number != "" {
 		numbers := titleNumbers(title)
 		if len(numbers) > 0 && !slices.ContainsFunc(numbers, card.catalog.fits) {
 			gb.st.otherNumber++
@@ -514,30 +650,20 @@ func (gb *gradedBuilder) add(row gradedRow) {
 		}
 	}
 
-	grade := card.grades[slab]
-	if grade == nil {
-		grade = &gradeBuild{}
-		card.grades[slab] = grade
-	}
 	sale := GradedSale{
 		At:        uint32(row.At.Unix()),
 		Cents:     uint32(min(row.Cents, int64(^uint32(0)))),
-		Fanatics:  row.Source == fanaticsSource,
+		Source:    source,
+		Ours:      row.Ours,
+		Hammer:    row.Hammer,
 		BestOffer: row.BestOffer,
 		ListingID: row.ListingID,
 	}
-	grade.count++
-	grade.newest = keepNewest(grade.newest, sale)
-	if sale.At >= gb.since {
-		card.window++
-		card.days[sale.At/86400] = true
-		if sale.Fanatics {
-			card.fanatics++
-		}
+	origin := &card.theirs
+	if row.Ours {
+		origin = &card.ours
 	}
-	if sale.At > card.last.At {
-		card.last, card.lastSlab = sale, slab
-	}
+	origin.add(sale, slab, gb.since)
 }
 
 // keepNewest adds sale to newest, newest first, keeping recentDepth.
@@ -562,34 +688,32 @@ func keepNewest(newest []GradedSale, sale GradedSale) []GradedSale {
 	return newest
 }
 
-// snapshot is what gb read, less the cards it judged the source files
-// unrelated sales under.
+// snapshot is what gb read, less pokemonpricetracker's sales of the cards it
+// judged that source files unrelated sales under; our auction sales of those
+// cards stay.
 func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 	snap := &GradedSnapshot{Cards: map[string]*GradedCard{}, Day: startOfDay(gb.now), Loaded: gb.now}
 	for cardID, card := range gb.cards {
-		kept := 0
-		for _, grade := range card.grades {
-			kept += grade.count
-		}
+		kept := card.theirs.merged(card.ours)
 		if card.catalog.number != "" && card.sales >= catchAllSales && float64(card.named) < catchAllShare*float64(card.sales) {
 			gb.st.catchAllCards++
-			gb.st.catchAllSales += kept
-			continue
+			gb.st.catchAllSales += card.theirs.count()
+			kept = originBuild{}.merged(card.ours)
 		}
 		grades := map[mtgban.Slab]*GradeSales{}
-		for slab, grade := range card.grades {
-			grades[slab] = &GradeSales{Sales: slices.Clone(grade.newest)}
+		for slab, grade := range kept.grades {
+			grades[slab] = &GradeSales{Sales: grade.newest}
 		}
 		if len(grades) > 0 {
 			snap.Cards[cardID] = &GradedCard{
 				Grades:   grades,
-				Sales:    card.window,
-				Days:     len(card.days),
-				Fanatics: card.fanatics,
-				Last:     card.last,
-				LastSlab: card.lastSlab,
+				Sales:    kept.window,
+				Days:     len(kept.days),
+				BySource: kept.bySource,
+				Last:     kept.last,
+				LastSlab: kept.lastSlab,
 			}
-			gb.st.kept += kept
+			gb.st.kept += kept.count()
 		}
 	}
 	return snap
@@ -618,21 +742,35 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 	}
 	lines := []string{
 		fmt.Sprintf("|sales|%d|days|%d/%d", c.Sales, c.Days, Window),
-		fmt.Sprintf("|eBay|%d|Fanatics|%d", c.Sales-c.Fanatics, c.Fanatics),
+		sourceCounts(c.BySource),
 		"",
 		last,
 	}
 	return rate, strings.Join(lines, "\n")
 }
 
+// sourceCounts is the drawer's line of sales by source: eBay's and Fanatics's
+// always, as before other houses were read, and another's where it sold.
+func sourceCounts(bySource [sourceCount]int) string {
+	var line strings.Builder
+	for source, count := range bySource {
+		s := SaleSource(source)
+		if count > 0 || s == SourceEBay || s == SourceFanatics {
+			fmt.Fprintf(&line, "|%s|%d", s, count)
+		}
+	}
+	return line.String()
+}
+
 // Group is g's sales as the Sales pane draws a condition's orders, under the
 // slab's grade: their average, best offers left out, the newest RecentShown,
-// then the rest, each linking to its listing.
+// then the rest, each linking to its listing. Hammer prices are left out of
+// the average too: they are before the buyer's premium.
 func (g *GradeSales) Group(grade string, d currency.Display) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	var cents, sales uint64
 	for i, sale := range g.Sales {
-		if !sale.BestOffer {
+		if !sale.BestOffer && !sale.Hammer {
 			cents += uint64(sale.Cents)
 			sales++
 		}
@@ -650,25 +788,33 @@ func (g *GradeSales) Group(grade string, d currency.Display) Group {
 }
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
-// on a best offer, whose price is the ask.
+// on a best offer, whose price is the ask, or on a hammer price, which is
+// before the buyer's premium. Only eBay's and Fanatics's sales link to their
+// listing so far: a Fanatics sale id, ours bare and pokemonpricetracker's
+// after "fanatics:", is the item id of its page on Fanatics's sales history.
 func gradedLine(sale GradedSale, d currency.Display) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
 		Time:   at.Format("2006-01-02 15:04 UTC"),
-		Source: "eBay",
+		Source: sale.Source.String(),
 		Price:  centsText(uint64(sale.Cents), d),
+	}
+	switch sale.Source {
+	case SourceEBay:
 		// nordt keeps eBay on the sold item rather than redirecting an
 		// ended listing to similar live ones.
-		Link: "https://www.ebay.com/itm/" + sale.ListingID + "?nordt=true",
+		line.Link = "https://www.ebay.com/itm/" + sale.ListingID + "?nordt=true"
+	case SourceFanatics:
+		line.Link = "https://sales-history.fanaticscollect.com/items/" + strings.TrimPrefix(sale.ListingID, sourceKeys[SourceFanatics]+":")
 	}
-	if sale.Fanatics {
-		line.Source = "Fanatics"
-		line.Link = "https://sales-history.fanaticscollect.com/items/" + strings.TrimPrefix(sale.ListingID, fanaticsSource+":")
-	}
-	if sale.BestOffer {
+	switch {
+	case sale.BestOffer:
 		line.Qty = "offer"
 		line.Note = "Best offer accepted: this is the asking price, the buyer paid less"
+	case sale.Hammer:
+		line.Qty = "hammer"
+		line.Note = "Hammer price, before buyer's premium: the buyer paid more"
 	}
 	return line
 }

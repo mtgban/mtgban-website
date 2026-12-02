@@ -1,8 +1,9 @@
 // Package infrastructure holds the settings every deployment uses alike,
 // filed once beside the configs rather than copied into each: the bucket
 // keys, the Google and Patreon credentials, the uploader endpoints, the
-// sites allowed to hand the upload a card list, and the databases. A deployment's own config can still set any of them, and its
-// value wins.
+// sites allowed to hand the upload a card list, the databases, and which
+// auction houses' sales come from our crawl. A deployment's own config can
+// still set any of them, and its value wins.
 package infrastructure
 
 import (
@@ -31,6 +32,21 @@ type Config struct {
 	UserStateConfig       *userstate.SQLConfig     `json:"user_state_config,omitempty"`
 	ObservabilityConfig   *timeseries.SQLConfig    `json:"observability_config,omitempty"`
 	NewNewspaperSQLConfig *timeseries.SQLConfig    `json:"new_newspaper_sql_config,omitempty"`
+	// AuctionSalesLive names, by game, the auction houses ("fanatics")
+	// whose graded sales come from our crawl instead of pokemonpricetracker.
+	// A game is the site's game name as gameMap spells it ("Pokemon",
+	// "Magic: The Gathering"); the auction read looks it up under the
+	// newspaper's name (salesvelocity.AuctionGame). Empty takes every
+	// house from pokemonpricetracker. An unknown game or house, or a house
+	// listed twice, fails a deployment's own config
+	// (salesvelocity.CheckAuctionSalesLive). In the shared file it is left
+	// out of the settings in effect, logged and reported, so a newer
+	// build's house or game does not stop an older site from starting; the
+	// file keeps it as written, and a save refuses only such an entry it
+	// adds or changes; under a game this build does not know, a save may
+	// only reorder or remove the houses the file holds there
+	// (salesvelocity.CheckAddedAuctionSalesLive).
+	AuctionSalesLive map[string][]string `json:"auction_sales_live,omitempty"`
 }
 
 // HandoffOrigin is how the results of a list one handoff origin sent are
@@ -135,5 +151,8 @@ func (own Config) Over(base Config) Config {
 	base.UserStateConfig = cmp.Or(own.UserStateConfig, base.UserStateConfig)
 	base.ObservabilityConfig = cmp.Or(own.ObservabilityConfig, base.ObservabilityConfig)
 	base.NewNewspaperSQLConfig = cmp.Or(own.NewNewspaperSQLConfig, base.NewNewspaperSQLConfig)
+	if own.AuctionSalesLive != nil {
+		base.AuctionSalesLive = own.AuctionSalesLive
+	}
 	return base
 }

@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
@@ -71,11 +74,57 @@ func (s *site) loadRecentSales() {
 	}
 }
 
+// checkAuctionSalesLive refuses an auction_sales_live a config or the
+// infrastructure file sets that names a game gameMap does not, or a house
+// the site does not know.
+func checkAuctionSalesLive(live map[string][]string) error {
+	return salesvelocity.CheckAuctionSalesLive(live, slices.Collect(maps.Values(gameMap)))
+}
+
+// knownAuctionSalesLive is the part of live checkAuctionSalesLive accepts,
+// and a line for each entry it drops.
+func knownAuctionSalesLive(live map[string][]string) (map[string][]string, []string) {
+	return salesvelocity.KnownAuctionSalesLive(live, slices.Collect(maps.Values(gameMap)))
+}
+
+// checkAddedAuctionSalesLive refuses what the infrastructure file live would
+// add to running, the file it replaces, that checkAuctionSalesLive refuses.
+func checkAddedAuctionSalesLive(live, running map[string][]string) error {
+	return salesvelocity.CheckAddedAuctionSalesLive(live, running, slices.Collect(maps.Values(gameMap)))
+}
+
+// auctionSalesLiveDropped is what the last load of the infrastructure file
+// dropped from its auction_sales_live as this build does not know it, nil or
+// empty when nothing.
+var auctionSalesLiveDropped atomic.Pointer[string]
+
+// auctionSalesLiveDroppedNote is auctionSalesLiveDropped's note, empty when
+// nothing was dropped.
+func auctionSalesLiveDroppedNote() string {
+	note := auctionSalesLiveDropped.Load()
+	if note == nil {
+		return ""
+	}
+	return *note
+}
+
+// withAuctionSalesLiveDropped is a graded load's problem with the note of
+// what the infrastructure file's auction_sales_live lost after it, so the
+// job reports it while the file holds it.
+func withAuctionSalesLiveDropped(problem string) string {
+	note := auctionSalesLiveDroppedNote()
+	if problem == "" || note == "" {
+		return problem + note
+	}
+	return problem + "; " + note
+}
+
 // gradedSalesStore holds the slabs' sales, for the Graded page's Last Sold
 // column and nothing else (docs/adr/0012-graded-sales.md).
 var gradedSalesStore = &salesvelocity.GradedStore{}
 
-// loadGradedSales reads the slabs' sales the newspaper pulls.
+// loadGradedSales reads the slabs' sales the newspaper pulls, each house's
+// from the one origin auction_sales_live gives it for the game.
 func (s *site) loadGradedSales() {
 	game, found := gameMap[Config().Game]
 	if !found || SkipNewspaper || NewNewspaperDB == nil {
@@ -90,9 +139,10 @@ func (s *site) loadGradedSales() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	result, problem := gradedSalesStore.Load(ctx, NewNewspaperDB, b, game, time.Now())
+	live := Infrastructure().AuctionSalesLive[game]
+	result, problem := gradedSalesStore.Load(ctx, NewNewspaperDB, b, game, live, time.Now())
 	if result != "" || problem != "" {
-		backgroundJobs.Report(jobGradedSales, result, problem)
+		backgroundJobs.Report(jobGradedSales, result, withAuctionSalesLiveDropped(problem))
 	}
 }
 

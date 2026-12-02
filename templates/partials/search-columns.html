@@ -181,8 +181,9 @@
 
 {{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 {{/* No store buys slabs, so the Graded page shows what they last sold for,
-     never the raw copies' sales: each listed grade's eBay and Fanatics sales
-     (docs/adr/0012-graded-sales.md). The slabs' Sales Velocity heads them
+     never the raw copies' sales: each listed grade's sales on eBay and
+     auction houses (docs/adr/0012-graded-sales.md,
+     docs/adr/0013-auction-sales.md). The slabs' Sales Velocity heads them
      where the desktop sidebar is hidden, and sits in that sidebar elsewhere */}}
 {{if $page.IsGraded}}
 <div class="result-col">
