@@ -735,9 +735,6 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	r.ParseForm()
 	b := ds.backend
 
-	var source mtgban.Scraper
-	var message string
-
 	limitedResults := !cmp.AllResults
 
 	offer := newArbitOffer(ds)
@@ -748,43 +745,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		sorting = DefaultSortingOption
 	}
 
-	for k, v := range r.Form {
-		switch k {
-		case "source":
-			// Source can be a Seller or Vendor depending on operation mode
-			if pageVars.ReverseMode {
-				if slices.Contains(blocklistVendors, v[0]) {
-					log.Println("Unauthorized attempt with", v[0])
-					message = "Unknown " + v[0] + " seller"
-					break
-				}
-
-				vendor, found := p.index.vendor[v[0]]
-				if found {
-					source = vendor
-				}
-			} else {
-				if !slices.Contains(allowlistSellers, v[0]) {
-					log.Println("Unauthorized attempt with", v[0])
-					message = "Unknown " + v[0] + " seller"
-					break
-				}
-
-				seller, found := p.index.seller[v[0]]
-				if found {
-					source = seller
-					// Global prices against Direct; its stock caps no
-					// trade there.
-					if !pageVars.GlobalMode {
-						source = withDirectStock(seller)
-					}
-				}
-			}
-			if source == nil {
-				message = "Unknown " + v[0] + " source"
-			}
-		}
-	}
+	source, message := arbitSource(r, p, pageVars.ReverseMode, pageVars.GlobalMode, allowlistSellers, blocklistVendors)
 
 	if message != "" {
 		pageVars.Title = "Errors have been made"
@@ -976,6 +937,52 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// arbitSource is the store the request names as source, or the message
+// saying why there is none.
+func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSellers, blocklistVendors []string) (mtgban.Scraper, string) {
+	var source mtgban.Scraper
+	var message string
+
+	for k, v := range r.Form {
+		switch k {
+		case "source":
+			// Source can be a Seller or Vendor depending on operation mode
+			if reverse {
+				if slices.Contains(blocklistVendors, v[0]) {
+					log.Println("Unauthorized attempt with", v[0])
+					message = "Unknown " + v[0] + " seller"
+					break
+				}
+
+				vendor, found := p.index.vendor[v[0]]
+				if found {
+					source = vendor
+				}
+			} else {
+				if !slices.Contains(allowlistSellers, v[0]) {
+					log.Println("Unauthorized attempt with", v[0])
+					message = "Unknown " + v[0] + " seller"
+					break
+				}
+
+				seller, found := p.index.seller[v[0]]
+				if found {
+					source = seller
+					// Global prices against Direct; its stock caps no
+					// trade there.
+					if !global {
+						source = withDirectStock(seller)
+					}
+				}
+			}
+			if source == nil {
+				message = "Unknown " + v[0] + " source"
+			}
+		}
+	}
+	return source, message
 }
 
 // arbitMenuScrapers is the stores the reader may pick as source, by name.
