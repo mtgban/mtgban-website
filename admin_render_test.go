@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -240,7 +241,11 @@ func TestAdminScraperTablesSort(t *testing.T) {
 	if got := strings.Count(out, `<th data-sort="number">Entries</th>`); got != 2 {
 		t.Errorf("%d Entries headers read as a number, want 2", got)
 	}
-	if !strings.Contains(out, `table.admin-table[data-sortable]`) {
+	sorter, err := os.ReadFile("js/admin.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `<script src="/js/admin.js`) || !strings.Contains(string(sorter), `table.admin-table[data-sortable]`) {
 		t.Error("the page carries no sorter for the tables it marked")
 	}
 }
