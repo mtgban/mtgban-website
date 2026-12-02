@@ -1281,18 +1281,13 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 	}
 	query = stripMarks.Replace(query)
 	rawQuery := query
-	var filters []FilterElem
-	var filterStores []FilterStoreElem
-	var filterPrices []*FilterPriceElem
-	var filterEntries []FilterEntryElem
-	var filterPost []FilterPostElem
 
 	// Apply blocklists as if they were options, need to pass them through
 	// the fixup due to upper/lower casing
 	// This needs to be the first element for performance and for supporting
 	// hashing searches
 	if blocklistRetail != nil {
-		filterStores = append(filterStores, FilterStoreElem{
+		config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 			Name:          "seller",
 			Negate:        true,
 			Values:        fixupStoreCodeNG(p, strings.Join(blocklistRetail, ",")),
@@ -1300,7 +1295,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		})
 	}
 	if blocklistBuylist != nil {
-		filterStores = append(filterStores, FilterStoreElem{
+		config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 			Name:          "vendor",
 			Negate:        true,
 			Values:        fixupStoreCodeNG(p, strings.Join(blocklistBuylist, ",")),
@@ -1339,7 +1334,6 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				config.CleanQuery = ""
 				config.FullQuery = ""
 			}
-			config.StoreFilters = filterStores
 			return
 		}
 	}
@@ -1400,13 +1394,13 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				config.SkipBuylist = true
 			case "empty", "emptyretail", "emptybuylist":
 				code = strings.ToLower(code)
-				filterPost = append(filterPost, FilterPostElem{
+				config.PostFilters = append(config.PostFilters, FilterPostElem{
 					Name:          "empty",
 					OnlyForSeller: code == "emptyretail",
 					OnlyForVendor: code == "emptybuylist",
 				})
 			case "index", "indexretail", "indexbuylist":
-				filterStores = append(filterStores, FilterStoreElem{
+				config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 					Name:          "index",
 					Negate:        negate,
 					OnlyForSeller: code == "indexretail",
@@ -1451,7 +1445,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 
 		// Options that modify the card searches
 		case "name":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "name",
 				Negate: negate,
 				// No fixup because names will be normalized
@@ -1460,14 +1454,14 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		case "namee":
 			pattern := fixupPatternNG(code)
 			re, _ := regexp.Compile(pattern)
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "name_regexp",
 				Negate: negate,
 				Values: []string{pattern},
 				Regexp: re,
 			})
 		case "s", "set", "edition", "e":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "edition",
 				Negate: negate,
 				Values: fixupEditionNG(b, code),
@@ -1475,7 +1469,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		case "se", "ee":
 			pattern := fixupPatternNG(code)
 			re, _ := regexp.Compile(pattern)
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "edition_regexp",
 				Negate: negate,
 				Values: []string{pattern},
@@ -1532,7 +1526,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if opt == "number_total" {
 				values = fixupNumberTotal(b, code)
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:       opt,
 				Negate:     negate,
 				Values:     values,
@@ -1542,7 +1536,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		case "cne":
 			pattern := fixupPatternNG(code)
 			re, _ := regexp.Compile(pattern)
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "number_regexp",
 				Negate: negate,
 				Values: []string{pattern},
@@ -1558,19 +1552,19 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				opt = "rarity_less_than"
 				values = rarityBound(b, values, false)
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   opt,
 				Negate: negate,
 				Values: values,
 			})
 		case "f":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "finish",
 				Negate: negate,
 				Values: fixupFinishNG(code),
 			})
 		case "t":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "type",
 				Negate: negate,
 				Values: fixupTypeNG(code),
@@ -1581,7 +1575,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			}
 			// It reads the slabs' sales, which only some readers may see.
 			if strings.EqualFold(code, "lastsold") {
-				filters = append(filters, FilterElem{Name: lockedLastSold, Negate: negate})
+				config.CardFilters = append(config.CardFilters, FilterElem{Name: lockedLastSold, Negate: negate})
 				continue
 			}
 			values := strings.Split(strings.ToLower(code), ",")
@@ -1600,19 +1594,19 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 					continue
 				}
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "is",
 				Negate: negate,
 				Values: values,
 			})
 		case "on":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "on",
 				Negate: negate,
 				Values: fixupOnNG(code),
 			})
 		case "format", "legal":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "format",
 				Negate: negate,
 				Values: fixupFormatNG(code),
@@ -1631,7 +1625,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 
 				// If a single year is selected, then we enable a range
 				if opt == "date" {
-					filters = append(filters, FilterElem{
+					config.CardFilters = append(config.CardFilters, FilterElem{
 						Name:   "date_greater_than",
 						Negate: negate,
 						Values: []string{fixupDateNG(b, code+"-01-01")},
@@ -1644,7 +1638,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 					code += "-12-31"
 				}
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   opt,
 				Negate: negate,
 				Values: []string{fixupDateNG(b, code)},
@@ -1658,19 +1652,19 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if b.Game != matcher.GameMagic {
 				fixup = fixupColorName
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   opt,
 				Negate: negate,
 				Values: fixup(code),
 			})
 		case "id":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "idlookup",
 				Negate: negate,
 				Values: fixupIDs(b, code),
 			})
 		case "unpack":
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "idlookup",
 				Negate: negate,
 				Values: fixupPicks(b, code),
@@ -1685,7 +1679,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				config.ContentsProduct = uuids[0]
 				config.ContentsMode = ContentsAll
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "contents",
 				Negate: negate,
 				Values: uuids,
@@ -1703,7 +1697,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			// that names no product matches nothing, as contents: has it. A
 			// case that left no filter behind was answered with the whole
 			// datastore.
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "contents",
 				Negate: negate,
 				Values: uuids,
@@ -1734,7 +1728,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				}
 				picks = append(picks, deck...)
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "idlookup",
 				Negate: !negate,
 				Values: picks,
@@ -1749,7 +1743,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			// and sealed products into the candidate pool the filter then
 			// narrows down.
 			config.SearchMode = "mixed"
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "idlookup",
 				Negate: negate,
 				Values: fixupContainer(b, code),
@@ -1769,13 +1763,13 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			// If this option is negated, we assume that users just want to hide a store
 			// ingoring the values-if-present function
 			if negate {
-				filterPost = append(filterPost, FilterPostElem{
+				config.PostFilters = append(config.PostFilters, FilterPostElem{
 					Name:          "empty",
 					OnlyForSeller: option == "seller",
 					OnlyForVendor: option == "vendor",
 				})
 			} else {
-				filterPost = append(filterPost, FilterPostElem{
+				config.PostFilters = append(config.PostFilters, FilterPostElem{
 					Name:          subOpt,
 					Values:        stores,
 					OnlyForSeller: option == "seller",
@@ -1786,7 +1780,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				// We want to leave the index scrapers be with this filter
 				includeIndex := !negate
 
-				filterStores = append(filterStores, FilterStoreElem{
+				config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 					Name:          option,
 					Negate:        negate,
 					Values:        stores,
@@ -1797,13 +1791,13 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			}
 
 		case "region":
-			filterStores = append(filterStores, FilterStoreElem{
+			config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 				Name:   option,
 				Negate: negate,
 				Values: strings.Split(strings.ToLower(code), ","),
 			})
 			// Filter away any empty result
-			filterPost = append(filterPost, FilterPostElem{
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
 				Name: "empty",
 			})
 
@@ -1815,14 +1809,14 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			} else if operation == "<" {
 				optName = "qty_less_than"
 			}
-			filterEntries = append(filterEntries, FilterEntryElem{
+			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
 				Name:   optName,
 				Negate: negate,
 				Values: []string{code},
 			})
 
 			// Remove any empty entry if no results
-			filterPost = append(filterPost, FilterPostElem{
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
 				Name: "empty",
 			})
 
@@ -1833,7 +1827,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			} else if operation == "<" {
 				opt = "condition_less_than"
 			}
-			filterEntries = append(filterEntries, FilterEntryElem{
+			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
 				Name:          opt,
 				Negate:        negate,
 				Values:        strings.Split(strings.ToUpper(code), ","),
@@ -1845,7 +1839,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if operation == "<" {
 				opt = "ratio_less_than"
 			}
-			filterEntries = append(filterEntries, FilterEntryElem{
+			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
 				Name:          opt,
 				Negate:        negate,
 				Values:        strings.Split(strings.ToUpper(code), ","),
@@ -1853,7 +1847,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			})
 
 			// Remove any empty entry if no results
-			filterPost = append(filterPost, FilterPostElem{
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
 				Name:          "empty",
 				OnlyForVendor: true,
 			})
@@ -1866,7 +1860,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if operation == "<" {
 				opt = "locked_velocity_less_than"
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   opt,
 				Negate: negate,
 				Values: []string{code},
@@ -1892,7 +1886,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				price4store = price4seller
 			}
 
-			filterPost = append(filterPost, FilterPostElem{
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
 				Name:          "empty",
 				OnlyForSeller: isSeller,
 				OnlyForVendor: isVendor,
@@ -1921,7 +1915,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			} else {
 				filter.Stores = fixupStoreCodeNG(p, code)
 			}
-			filterPrices = append(filterPrices, filter)
+			config.PriceFilters = append(config.PriceFilters, filter)
 		}
 	}
 
@@ -1929,15 +1923,15 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 	if config.SearchMode == "scryfall" {
 		query = strings.Replace(rawQuery, "sm:scryfall", "", -1)
 		config.FullQuery = rawQuery
-		filters = nil
+		config.CardFilters = nil
 	}
 
 	// Check if we can apply a finish filter through the custom syntax
 	// or restore the original regexp if it's the last element
 	if lastChar != "" {
-		lastElementIsRegexp := len(filters) > 0 && strings.HasSuffix(filters[len(filters)-1].Name, "regexp")
-		if lastElementIsRegexp && len(filters[len(filters)-1].Values) > 0 {
-			filters[len(filters)-1].Values[0] += lastChar
+		lastElementIsRegexp := len(config.CardFilters) > 0 && strings.HasSuffix(config.CardFilters[len(config.CardFilters)-1].Name, "regexp")
+		if lastElementIsRegexp && len(config.CardFilters[len(config.CardFilters)-1].Values) > 0 {
+			config.CardFilters[len(config.CardFilters)-1].Values[0] += lastChar
 		} else {
 			var finish string
 			switch lastChar {
@@ -1954,12 +1948,12 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				finish = "foil"
 				config.FinishSuffix = "altfoil"
 
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "is",
 					Values: []string{"altfoil"},
 				})
 			}
-			filters = append(filters, FilterElem{
+			config.CardFilters = append(config.CardFilters, FilterElem{
 				Name:   "finish",
 				Values: []string{finish},
 			})
@@ -1995,7 +1989,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			}
 		}
 		subConfig := parseSearchOptionsDepth(b, p, numbers, bareIDs, sub, nil, nil, nil, depth+1, budget)
-		filters = append(filters, FilterElem{
+		config.CardFilters = append(config.CardFilters, FilterElem{
 			Name:   "pool",
 			Negate: pool.Negate,
 			Pool:   &subConfig,
@@ -2021,7 +2015,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			extraQuery += " cond:" + strings.TrimSpace(elements[4])
 		}
 		extraConfig := parseSearchOptionsNG(b, p, extraQuery, nil, nil, miscSearchOpts)
-		filters = append(filters, extraConfig.CardFilters...)
+		config.CardFilters = append(config.CardFilters, extraConfig.CardFilters...)
 	}
 
 	// Rewrite bare "<set code> <number>" queries, eg "neo 234" or
@@ -2044,7 +2038,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			// is set and ordinal. Built rather than parsed as cns:, which
 			// reads 1-10 as a range.
 			if printed && setPrintsNumber(b, split[0], tokens[0]) {
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "edition",
 					Values: fixupEditionNG(b, split[0]),
 				}, FilterElem{
@@ -2062,7 +2056,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		if len(tokens) == 1 {
 			numbered := bareNumberFilters(b, alone, tokens[0])
 			if numbered != nil {
-				filters = append(filters, numbered...)
+				config.CardFilters = append(config.CardFilters, numbered...)
 				config.NumberTerms = numberTerm(b, tokens[0])
 				config.Syntax = append(config.Syntax, "bare_number")
 				query = ""
@@ -2083,14 +2077,14 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 					config.NumberTerms = "s:" + set.Code + " " + term
 					config.Syntax = append(config.Syntax, "set_number")
 					extraConfig := parseSearchOptionsNG(b, p, config.NumberTerms, nil, nil, nil)
-					filters = append(filters, extraConfig.CardFilters...)
+					config.CardFilters = append(config.CardFilters, extraConfig.CardFilters...)
 					query = ""
 				}
 			}
 		}
 		named, numbered := trailingNumberFilters(b, numbers, query)
 		if numbered != nil {
-			filters = append(filters, numbered...)
+			config.CardFilters = append(config.CardFilters, numbered...)
 			words := strings.Fields(query)
 			config.NumberTerms = numberTerm(b, words[len(words)-1])
 			config.Syntax = append(config.Syntax, "name_number")
@@ -2109,7 +2103,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				config.NumberTerms = "cn:" + last
 				config.Syntax = append(config.Syntax, "set_total")
 				extraConfig := parseSearchOptionsNG(b, p, "cn:"+last, nil, nil, nil)
-				filters = append(filters, extraConfig.CardFilters...)
+				config.CardFilters = append(config.CardFilters, extraConfig.CardFilters...)
 				query = strings.Join(tokens[:len(tokens)-1], " ")
 			}
 		}
@@ -2121,7 +2115,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		// Skip promotional entries (unless specified)
 		case "hidePromos":
 			var skipOption bool
-			for _, filter := range filters {
+			for _, filter := range config.CardFilters {
 				if (filter.Name == "is" && !filter.Negate) || (filter.Name == "not" && filter.Negate) {
 					for _, value := range filter.Values {
 						if value == "promo" {
@@ -2131,7 +2125,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				}
 			}
 			if !skipOption {
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "is",
 					Negate: true,
 					Values: []string{"promo"},
@@ -2139,7 +2133,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			}
 		case "hidePrelPack":
 			var skipOption bool
-			for _, filter := range filters {
+			for _, filter := range config.CardFilters {
 				if (filter.Name == "is" && !filter.Negate) || (filter.Name == "not" && filter.Negate) {
 					for _, value := range filter.Values {
 						switch value {
@@ -2150,17 +2144,17 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				}
 			}
 			if !skipOption {
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "is",
 					Negate: true,
 					Values: []string{"prerelease"},
 				})
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "is",
 					Negate: true,
 					Values: []string{"promopack"},
 				})
-				filters = append(filters, FilterElem{
+				config.CardFilters = append(config.CardFilters, FilterElem{
 					Name:   "is",
 					Negate: true,
 					Values: []string{"playpromo"},
@@ -2168,19 +2162,19 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			}
 		// Skip non-NM buylist prices
 		case "hideBLconds":
-			filterEntries = append(filterEntries, FilterEntryElem{
+			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
 				Name:          "condition",
 				Values:        []string{"NM"},
 				OnlyForVendor: true,
 			})
 		// Skip results with no prices
 		case "skipEmpty":
-			filterPost = append(filterPost, FilterPostElem{
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
 				Name: "empty",
 			})
 		// Skip results with suspicious prices
 		case "noSussy":
-			filterPrices = append(filterPrices, &FilterPriceElem{
+			config.PriceFilters = append(config.PriceFilters, &FilterPriceElem{
 				Name:        "invalid_direct",
 				Price4Store: price4seller,
 				Stores:      []string{"TCGMarket"},
@@ -2188,12 +2182,12 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			})
 		case "oembed":
 			// Skip any store based outside of the US
-			filterStores = append(filterStores, FilterStoreElem{
+			config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
 				Name:   "region",
 				Values: []string{"us"},
 			})
 			// Skip non-NM buylist prices
-			filterEntries = append(filterEntries, FilterEntryElem{
+			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
 				Name:          "condition",
 				Values:        []string{"NM"},
 				OnlyForVendor: true,
@@ -2220,13 +2214,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 	// An empty in: that leaves no text and no filter is a pool holding
 	// nothing, resolved already, not a search of everything.
 	if emptyPool && config.CleanQuery == "" && len(config.AppliedFilters) == 0 {
-		filters = append(filters, FilterElem{Name: "pool", Members: map[string]bool{}})
+		config.CardFilters = append(config.CardFilters, FilterElem{Name: "pool", Members: map[string]bool{}})
 	}
-	config.CardFilters = filters
-	config.StoreFilters = filterStores
-	config.PriceFilters = filterPrices
-	config.EntryFilters = filterEntries
-	config.PostFilters = filterPost
 
 	return
 }
