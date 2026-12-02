@@ -911,47 +911,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	pageVars.DirectStockNote = tcgDirectStockNote()
 
 	// The pool of scrapers that source will be compared against
-	var scrapers []mtgban.Scraper
-	if pageVars.GlobalMode || pageVars.ReverseMode {
-		for _, seller := range p.sellers {
-			if !comparableSeller(seller.Info()) {
-				continue
-			}
-
-			// Keep categories separate
-			if source.Info().SealedMode != seller.Info().SealedMode {
-				continue
-			}
-
-			// Reverse buys Direct's own stock.
-			if pageVars.ReverseMode {
-				seller = withDirectStock(seller)
-			}
-			scrapers = append(scrapers, seller)
-		}
-	} else {
-		for _, vendor := range p.vendors {
-			if source.Info().SealedMode != vendor.Info().SealedMode {
-				continue
-			}
-
-			scrapers = append(scrapers, vendor)
-		}
-
-		if len(cmp.CustomBuylist) > 0 {
-			custom := newCustomBuylistVendor(b, p, cmp.CustomBuylist, source.(mtgban.Seller))
-			if custom != nil {
-				scrapers = append(scrapers, custom)
-			}
-		}
-
-		if cmp.RecentSales != nil {
-			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
-			if medianSales != nil {
-				scrapers = append(scrapers, medianSales)
-			}
-		}
-	}
+	scrapers := arbitPool(b, p, mode, cmp, source, start)
 
 	// The grades the reader dropped, which TCGDirect's own below must not
 	// carry over to the scrapers after it.
@@ -1075,6 +1035,53 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// arbitPool is the scrapers source is compared against: sellers on Global
+// and Reverse, vendors on Arbit with the custom buylist and median sales.
+func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper, start time.Time) []mtgban.Scraper {
+	var scrapers []mtgban.Scraper
+	if mode.Global || mode.Reverse {
+		for _, seller := range p.sellers {
+			if !comparableSeller(seller.Info()) {
+				continue
+			}
+
+			// Keep categories separate
+			if source.Info().SealedMode != seller.Info().SealedMode {
+				continue
+			}
+
+			// Reverse buys Direct's own stock.
+			if mode.Reverse {
+				seller = withDirectStock(seller)
+			}
+			scrapers = append(scrapers, seller)
+		}
+	} else {
+		for _, vendor := range p.vendors {
+			if source.Info().SealedMode != vendor.Info().SealedMode {
+				continue
+			}
+
+			scrapers = append(scrapers, vendor)
+		}
+
+		if len(cmp.CustomBuylist) > 0 {
+			custom := newCustomBuylistVendor(b, p, cmp.CustomBuylist, source.(mtgban.Seller))
+			if custom != nil {
+				scrapers = append(scrapers, custom)
+			}
+		}
+
+		if cmp.RecentSales != nil {
+			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
+			if medianSales != nil {
+				scrapers = append(scrapers, medianSales)
+			}
+		}
+	}
+	return scrapers
 }
 
 // arbitSussy is the price each row whose price is suspect is flagged with,
