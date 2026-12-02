@@ -41,7 +41,6 @@ Nov 1, 54.1k on Nov 30.
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
-| CDN scripts loaded without SRI | Dep/Sec | 2/4/1 | 30 | S | lucide (`unpkg.com/lucide@1.47.0`) in base.html, base-landing.html and mobile/base-mobile.html, on every page; chart.js, its date adapter and the annotation plugin in search.html, the last with no file in its URL. admin.html's CodeMirror tags already carry `integrity` |
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
 | `parseSearchOptionsDepth` | Code | 3/2/3 | 15 | M | The function this file called `parseSearchOptionsNG`: 816 lines on Sep 30, 956 now, 22 commits to searchfilter.go in November. Past the point the plan below set for splitting it |
