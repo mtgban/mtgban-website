@@ -850,18 +850,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// For open mode (Any), disable history charts and keep each card's
-	// stores in name order, whatever the listing priority cookie says
-	pageVars.DisableChart = sig == "" && SigCheck
-	pageVars.ListingLocked = pageVars.DisableChart
-	// The charts, the alerts and the exports are all of raw copies
-	if pageVars.IsGraded {
-		pageVars.DisableChart = true
-		pageVars.CanAlerts = false
-	}
-	pageVars.SealedContents = sealedContentsPref(readCookie(r, "SearchSealedContents"))
-	fillSearchPrefs(&pageVars.SearchVars, r)
-	pageVars.CanDownloadCSV = pageVars.CanDownloadCSV && !pageVars.IsGraded
+	fillSearchAccess(&pageVars, r, sig)
 
 	if len(query) > MaxSearchQueryLen {
 		pageVars.ErrorMessage = TooLongMessage
@@ -1023,6 +1012,23 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	if DevMode {
 		log.Println("render took", time.Since(start))
 	}
+}
+
+// fillSearchAccess sets what the page lets the reader use, by tier and
+// page, and the preferences their cookies hold.
+func fillSearchAccess(pageVars *PageVars, r *http.Request, sig string) {
+	// For open mode (Any), disable history charts and keep each card's
+	// stores in name order, whatever the listing priority cookie says
+	pageVars.DisableChart = sig == "" && SigCheck
+	pageVars.ListingLocked = pageVars.DisableChart
+	// The charts, the alerts and the exports are all of raw copies
+	if pageVars.IsGraded {
+		pageVars.DisableChart = true
+		pageVars.CanAlerts = false
+	}
+	pageVars.SealedContents = sealedContentsPref(readCookie(r, "SearchSealedContents"))
+	fillSearchPrefs(&pageVars.SearchVars, r)
+	pageVars.CanDownloadCSV = pageVars.CanDownloadCSV && !pageVars.IsGraded
 }
 
 // gateSearchConfig sets what the search reads by the reader's tier and the
