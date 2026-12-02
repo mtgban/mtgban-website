@@ -218,45 +218,7 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	// Endpoint for retrieving the set codes
 	if strings.HasPrefix(urlPath, "sets") {
-		sets := b.GetAllSets()
-		filter := r.FormValue("filter")
-		if filter == "singles" {
-			var filtered []string
-			for _, code := range sets {
-				set, err := b.GetSet(code)
-				if err != nil {
-					continue
-				}
-				if len(set.Cards) > 0 {
-					filtered = append(filtered, code)
-				}
-			}
-			sets = filtered
-		} else if filter == "sealed" {
-			var filtered []string
-			for _, code := range sets {
-				set, err := b.GetSet(code)
-				if err != nil {
-					continue
-				}
-				if len(set.SealedProduct) > 0 {
-					filtered = append(filtered, code)
-				}
-			}
-			sets = filtered
-		}
-
-		if strings.HasSuffix(urlPath, ".json") {
-			json.NewEncoder(w).Encode(&sets)
-		} else if strings.HasSuffix(urlPath, ".csv") {
-			w.Header().Set("Content-Type", "text/csv")
-			csvWriter := csv.NewWriter(w)
-			csvWriter.Write([]string{"Code"})
-			for _, code := range sets {
-				csvWriter.Write([]string{code})
-			}
-			csvWriter.Flush()
-		}
+		writeAPICodes(w, urlPath, apiSetCodes(b, r.FormValue("filter")))
 		return
 	}
 
@@ -495,6 +457,38 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	out.Error = "Internal Server Error"
 	json.NewEncoder(w).Encode(&out)
+}
+
+// apiSetCodes is every set code, or with filter those with singles or with
+// sealed products.
+func apiSetCodes(b *matcher.Backend, filter string) []string {
+	sets := b.GetAllSets()
+	if filter == "singles" {
+		var filtered []string
+		for _, code := range sets {
+			set, err := b.GetSet(code)
+			if err != nil {
+				continue
+			}
+			if len(set.Cards) > 0 {
+				filtered = append(filtered, code)
+			}
+		}
+		sets = filtered
+	} else if filter == "sealed" {
+		var filtered []string
+		for _, code := range sets {
+			set, err := b.GetSet(code)
+			if err != nil {
+				continue
+			}
+			if len(set.SealedProduct) > 0 {
+				filtered = append(filtered, code)
+			}
+		}
+		sets = filtered
+	}
+	return sets
 }
 
 // apiStoreCodes is the stores the key reaches, by shorthand or with
