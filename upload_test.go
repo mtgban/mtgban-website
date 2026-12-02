@@ -3287,13 +3287,42 @@ func TestWithSharedRowsKeepsEveryFieldButNotes(t *testing.T) {
 	}
 }
 
-func TestSharedModeFollowsTheGrant(t *testing.T) {
-	cases := []struct{ shareBuylist, canBuylist, want bool }{
-		{true, true, true}, {true, false, false}, {false, true, false}, {false, false, false},
+// A share opens in the reader's own last mode, whatever the sharer's, and
+// in retail for a reader without the buylist grant.
+func TestShareOpensInTheReadersMode(t *testing.T) {
+	cards := twoCards(t)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
 	}
-	for _, c := range cases {
-		if got := sharedMode(c.shareBuylist, c.canBuylist); got != c.want {
-			t.Errorf("sharedMode(%v, %v) = %v", c.shareBuylist, c.canBuylist, got)
+	savedSrc, savedLog := uploadShareSource, LogPages["Upload"]
+	t.Cleanup(func() { uploadShareSource, LogPages["Upload"] = savedSrc, savedLog })
+	LogPages["Upload"] = log.New(io.Discard, "", 0)
+
+	cases := []struct {
+		name         string
+		grant        bool
+		shareBuylist bool
+		cookie       string
+		want         string
+	}{
+		{"last mode buylist, retail share", true, false, "true", "Buylist mode"},
+		{"last mode retail, buylist share", true, true, "false", "Retail mode"},
+		{"no last mode, buylist share", true, true, "", "Retail mode"},
+		{"no grant", false, true, "true", "Retail mode"},
+	}
+	for _, tc := range cases {
+		// Signature checks on with no signature to read are a reader without the grant
+		withSigMode(t, true, !tc.grant)
+		share := userstate.UploadShare{Key: goodShareKey, Rows: cards[0] + "\t1\t\t\t\t\t", Buylist: tc.shareBuylist, ExpiresAt: time.Now().Add(time.Hour)}
+		uploadShareSource = func() uploadShareReader { return &fakeShareReader{share: share, found: true} }
+		req := httptest.NewRequest(http.MethodGet, "/upload?share="+goodShareKey, nil)
+		if tc.cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "uploadMode", Value: tc.cookie})
+		}
+		rec := httptest.NewRecorder()
+		testSite.Upload(rec, req)
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s: page lacks %q", tc.name, tc.want)
 		}
 	}
 }
