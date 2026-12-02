@@ -40,13 +40,13 @@ Nov 1, 54.1k on Nov 30.
 | #1712, #1713, #1714, #1716 | The duplicates in the four big functions left: `signing` checks the HMAC with `signatureMatches`, `checkV2ID` is the one `id` check of the three APIs, the search export reads the hidden stores as the page does, and `uuid2card`'s chips are `printingChips`, tested. None of the four is split for its length |
 | #1717 | The access NOTIFY listener's dispatch and subscriptions are functions of their own, tested with no database: a reconnect reloads every value, a peer's save its own, a poke and this instance's save none. Only the connection itself still needs Postgres |
 | #1718 | The Sleepers hotlist, reprints and gap rankings tested on fixture stores with no datastore: `getHotlist` and `getReprints` 0% -> 100%, `getGap` 33% -> 98.5% |
+| #1722 | `timeseries`' database tests run in CI on a scratch database loaded with db_migration's base schema, with tests added for the by-id reads, stray rows, lookups and catalog: 27.3% -> 85.9% |
 
 ## Open
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
 | `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
-| `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
 | Deploy workflows are nine copies | Infra | 1/1/1 | 10 | S | 433 lines; the six App Platform ones differ by an app id. Fold into one reusable workflow when a game is added |
 
