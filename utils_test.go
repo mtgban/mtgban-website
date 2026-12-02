@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1391,5 +1392,43 @@ func TestSetSymbolMark(t *testing.T) {
 				t.Errorf("%q missing %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// A printing's chips: its finish from the flags, a game's own finish name in
+// its place, an alternate foiling as the finish of a foil printing and as a
+// treatment of a nonfoil one, and its other promo types, labelled, all but
+// Boosterfun and the ones the datastore does not know.
+func TestPrintingChips(t *testing.T) {
+	skipWithoutDatastore(t)
+	t.Parallel()
+	b := backend()
+	printing := func(foil, etched bool, finish string, promos ...string) *matcher.CardObject {
+		co := &matcher.CardObject{Foil: foil, Etched: etched}
+		co.Finish = finish
+		co.PromoTypes = promos
+		return co
+	}
+	for _, tc := range []struct {
+		name                   string
+		co                     *matcher.CardObject
+		tag, class             string
+		treatments, promoTypes []string
+		labels                 map[string]string
+	}{
+		{"nonfoil", printing(false, false, ""), "", "", nil, nil, nil},
+		{"foil", printing(true, false, ""), "Foil", "foil", nil, nil, nil},
+		{"etched", printing(false, true, ""), "Etched", "etched", nil, nil, nil},
+		{"a game's own finish", printing(true, false, "coldfoil"), "Cold Foil", "foil", nil, nil, nil},
+		{"alternate foiling", printing(true, false, "", "galaxyfoil"), "Galaxy", "altfoil", nil, nil, nil},
+		{"alternate foiling with a short label", printing(true, false, "", "doublerainbow"), "DblRnbw", "altfoil", nil, nil, nil},
+		{"foiling on a nonfoil", printing(false, false, "", "galaxyfoil"), "", "", []string{"galaxyfoil"}, nil, map[string]string{"galaxyfoil": "Galaxy Foil"}},
+		{"promo types", printing(false, false, "", "boosterfun", "showcase", "notapromotype"), "", "", nil, []string{"showcase"}, map[string]string{"showcase": "Showcase"}},
+	} {
+		got := printingChips(b, tc.co)
+		if got.finishTag != tc.tag || got.finishClass != tc.class || !slices.Equal(got.treatments, tc.treatments) ||
+			!slices.Equal(got.promoTypes, tc.promoTypes) || !maps.Equal(got.labels, tc.labels) {
+			t.Errorf("%s: %+v, want %q %q %v %v %v", tc.name, got, tc.tag, tc.class, tc.treatments, tc.promoTypes, tc.labels)
+		}
 	}
 }

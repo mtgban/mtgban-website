@@ -929,74 +929,7 @@ func uuid2card(b *matcher.Backend, p *prices, cardID string, preferFlavorName bo
 		_, newspaper = uuids[cardID]
 	}
 
-	// Build the finish chip: defaults to Foil/Etched, overridden by alt foil type
-	var treatments []string
-	finishTag := ""
-	finishClass := ""
-	if co.Etched {
-		finishTag = "Etched"
-		finishClass = "etched"
-	} else if co.Foil {
-		finishTag = "Foil"
-		finishClass = "foil"
-	}
-	// A game that named its own finish says it better than the flag does. Only
-	// the wording changes: a cold foil is that game's ordinary foil, not an
-	// alternate treatment, so it keeps the plain foil styling.
-	named := finishLabel(co)
-	if named != "" {
-		finishTag = named
-	}
-
-	// Showcase, Extended Art and Borderless are already the printing's own
-	// promo type - co.PromoTypes carries them like any other, confirmed
-	// against the loaded datastore - so the loop below finds them with no
-	// detection of its own, and unconditionally: the pre-refactor code ran
-	// this same loop with no date gate, so a card whose PromoTypes carries
-	// one of these three showed the word even when it predates
-	// PromosForEverybodyYay, the site's mark for "this predates the
-	// marketing language" - confirmed against the loaded datastore, 0 of
-	// 22,412 such printings hid the word.
-
-	// Loop through the supported promo types, skipping Boosterfun already processed above
-	var promoTypes []string
-	for _, promoType := range co.PromoTypes {
-		if !slices.Contains(b.AllPromoTypes, promoType) || promoType == magic.PromoTypeBoosterfun {
-			continue
-		}
-
-		if slices.Contains(altFoilTags, promoType) {
-			if co.Foil || co.Etched {
-				// Foiling variant replaces the generic Foil/Etched chip
-				if short, ok := altFoilChipLabels[promoType]; ok {
-					finishTag = short
-				} else {
-					finishTag = matcher.Title(strings.TrimSuffix(promoType, "foil"))
-				}
-				finishClass = "altfoil"
-			} else {
-				// Non-foil card with a foiling-style treatment — show as chip
-				treatments = append(treatments, promoType)
-			}
-			continue // already shown as a chip or the finish tag
-		}
-
-		promoTypes = append(promoTypes, promoType)
-	}
-
-	// Spelled once here rather than by the template at render time, so a
-	// reload between the handler's snapshot and the draw can't disagree
-	// with the rest of the page about what a token means.
-	var promoLabels map[string]string
-	if len(promoTypes) > 0 || len(treatments) > 0 {
-		promoLabels = make(map[string]string, len(promoTypes)+len(treatments))
-		for _, promoType := range promoTypes {
-			promoLabels[promoType] = promoTypeLabel(b, promoType)
-		}
-		for _, promoType := range treatments {
-			promoLabels[promoType] = promoTypeLabel(b, promoType)
-		}
-	}
+	chips := printingChips(b, co)
 
 	name, flavor := co.Name, co.FlavorName
 	if flavor != "" {
@@ -1084,13 +1017,13 @@ func uuid2card(b *matcher.Backend, p *prices, cardID string, preferFlavorName bo
 		SetCode:        co.Card.SetCode,
 		Number:         co.Card.Number,
 		SetTotal:       co.SetTotal,
-		PromoTypes:     promoTypes,
+		PromoTypes:     chips.promoTypes,
 		Foil:           co.Foil,
 		Etched:         co.Etched,
-		FinishTag:      finishTag,
-		FinishClass:    finishClass,
-		Treatments:     treatments,
-		PromoLabels:    promoLabels,
+		FinishTag:      chips.finishTag,
+		FinishClass:    chips.finishClass,
+		Treatments:     chips.treatments,
+		PromoLabels:    chips.labels,
 		Keyrune:        keyrune,
 		SetSymbol:      setSymbol,
 		ImageURL:       imgURL,
@@ -1134,6 +1067,80 @@ func uuid2card(b *matcher.Backend, p *prices, cardID string, preferFlavorName bo
 		CropURL:           cropURL,
 		FullImageURL:      co.Images["full"],
 	}
+}
+
+// cardChips is what a printing's chips say: its finish, the foiling
+// treatments of a nonfoil printing, its promo types, and each one's label.
+type cardChips struct {
+	finishTag, finishClass string
+	treatments, promoTypes []string
+	labels                 map[string]string
+}
+
+// printingChips reads a printing's chips off its flags, its finish and its
+// promo types: an alternate foiling names the finish of a foil printing.
+func printingChips(b *matcher.Backend, co *matcher.CardObject) cardChips {
+	// Build the finish chip: defaults to Foil/Etched, overridden by alt foil type
+	var treatments []string
+	finishTag := ""
+	finishClass := ""
+	if co.Etched {
+		finishTag = "Etched"
+		finishClass = "etched"
+	} else if co.Foil {
+		finishTag = "Foil"
+		finishClass = "foil"
+	}
+	// A game that named its own finish says it better than the flag does. Only
+	// the wording changes: a cold foil is that game's ordinary foil, not an
+	// alternate treatment, so it keeps the plain foil styling.
+	named := finishLabel(co)
+	if named != "" {
+		finishTag = named
+	}
+
+	// The supported promo types but Boosterfun. Showcase, Extended Art and
+	// Borderless are promo types like the rest, shown wherever carried.
+	var promoTypes []string
+	for _, promoType := range co.PromoTypes {
+		if !slices.Contains(b.AllPromoTypes, promoType) || promoType == magic.PromoTypeBoosterfun {
+			continue
+		}
+
+		if slices.Contains(altFoilTags, promoType) {
+			if co.Foil || co.Etched {
+				// Foiling variant replaces the generic Foil/Etched chip
+				if short, ok := altFoilChipLabels[promoType]; ok {
+					finishTag = short
+				} else {
+					finishTag = matcher.Title(strings.TrimSuffix(promoType, "foil"))
+				}
+				finishClass = "altfoil"
+			} else {
+				// Non-foil card with a foiling-style treatment — show as chip
+				treatments = append(treatments, promoType)
+			}
+			continue // already shown as a chip or the finish tag
+		}
+
+		promoTypes = append(promoTypes, promoType)
+	}
+
+	// Spelled once here rather than by the template at render time, so a
+	// reload between the handler's snapshot and the draw can't disagree
+	// with the rest of the page about what a token means.
+	var promoLabels map[string]string
+	if len(promoTypes) > 0 || len(treatments) > 0 {
+		promoLabels = make(map[string]string, len(promoTypes)+len(treatments))
+		for _, promoType := range promoTypes {
+			promoLabels[promoType] = promoTypeLabel(b, promoType)
+		}
+		for _, promoType := range treatments {
+			promoLabels[promoType] = promoTypeLabel(b, promoType)
+		}
+	}
+
+	return cardChips{finishTag: finishTag, finishClass: finishClass, treatments: treatments, promoTypes: promoTypes, labels: promoLabels}
 }
 
 // productsHTML lists a card's source products as the sidebar's Available In
