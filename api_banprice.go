@@ -312,55 +312,8 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	enabledVendors = onlyGraded(p, enabledVendors, isGraded)
 
 	if strings.HasPrefix(urlPath, "stores") {
-		output := apiStoreUnion(enabledSellers, enabledVendors)
-		filter := r.FormValue("filter")
-		if filter == "singles" || filter == "sealed" {
-			filtered := []string{}
-			for _, seller := range p.sellers {
-				if (seller.Info().SealedMode && filter == "singles") || (!seller.Info().SealedMode && filter == "sealed") {
-					continue
-				}
-				shorthand := seller.Info().Shorthand
-				if slices.Contains(enabledSellers, shorthand) && !slices.Contains(filtered, shorthand) {
-					filtered = append(filtered, shorthand)
-				}
-			}
-			for _, vendor := range p.vendors {
-				if (vendor.Info().SealedMode && filter == "singles") || (!vendor.Info().SealedMode && filter == "sealed") {
-					continue
-				}
-				shorthand := vendor.Info().Shorthand
-				if slices.Contains(enabledVendors, shorthand) && !slices.Contains(filtered, shorthand) {
-					filtered = append(filtered, shorthand)
-				}
-			}
-			output = filtered
-		}
-
-		// Keep sorted
-		sort.Strings(output)
-
-		// See if the user requested names instead (preserving order above)
-		tagName := r.FormValue("tag")
-		if tagName == "names" {
-			var filtered []string
-			for _, tag := range output {
-				filtered = append(filtered, p.scraperName(tag))
-			}
-			output = filtered
-		}
-
-		if strings.HasSuffix(urlPath, ".json") {
-			json.NewEncoder(w).Encode(&output)
-		} else if strings.HasSuffix(urlPath, ".csv") {
-			w.Header().Set("Content-Type", "text/csv")
-			csvWriter := csv.NewWriter(w)
-			csvWriter.Write([]string{"Code"})
-			for _, code := range output {
-				csvWriter.Write([]string{code})
-			}
-			csvWriter.Flush()
-		}
+		output := apiStoreCodes(p, enabledSellers, enabledVendors, r.FormValue("filter"), r.FormValue("tag"))
+		writeAPICodes(w, urlPath, output)
 		return
 	}
 
@@ -542,6 +495,63 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	out.Error = "Internal Server Error"
 	json.NewEncoder(w).Encode(&out)
+}
+
+// apiStoreCodes is the stores the key reaches, by shorthand or with
+// tagName "names" by name, narrowed by filter to singles' or sealed ones.
+func apiStoreCodes(p *prices, enabledSellers, enabledVendors []string, filter, tagName string) []string {
+	output := apiStoreUnion(enabledSellers, enabledVendors)
+	if filter == "singles" || filter == "sealed" {
+		filtered := []string{}
+		for _, seller := range p.sellers {
+			if (seller.Info().SealedMode && filter == "singles") || (!seller.Info().SealedMode && filter == "sealed") {
+				continue
+			}
+			shorthand := seller.Info().Shorthand
+			if slices.Contains(enabledSellers, shorthand) && !slices.Contains(filtered, shorthand) {
+				filtered = append(filtered, shorthand)
+			}
+		}
+		for _, vendor := range p.vendors {
+			if (vendor.Info().SealedMode && filter == "singles") || (!vendor.Info().SealedMode && filter == "sealed") {
+				continue
+			}
+			shorthand := vendor.Info().Shorthand
+			if slices.Contains(enabledVendors, shorthand) && !slices.Contains(filtered, shorthand) {
+				filtered = append(filtered, shorthand)
+			}
+		}
+		output = filtered
+	}
+
+	// Keep sorted
+	sort.Strings(output)
+
+	// See if the user requested names instead (preserving order above)
+	if tagName == "names" {
+		var filtered []string
+		for _, tag := range output {
+			filtered = append(filtered, p.scraperName(tag))
+		}
+		output = filtered
+	}
+	return output
+}
+
+// writeAPICodes writes a list of codes as the path asks: a JSON array, or a
+// CSV with a Code column.
+func writeAPICodes(w http.ResponseWriter, urlPath string, codes []string) {
+	if strings.HasSuffix(urlPath, ".json") {
+		json.NewEncoder(w).Encode(&codes)
+	} else if strings.HasSuffix(urlPath, ".csv") {
+		w.Header().Set("Content-Type", "text/csv")
+		csvWriter := csv.NewWriter(w)
+		csvWriter.Write([]string{"Code"})
+		for _, code := range codes {
+			csvWriter.Write([]string{code})
+		}
+		csvWriter.Flush()
+	}
 }
 
 // apiPathCards is the edition, or the card's finishes, a path's last element
