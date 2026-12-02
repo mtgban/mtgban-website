@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
 
@@ -768,4 +769,66 @@ func gzipSize(body []byte) int {
 	zw.Write(body)
 	zw.Close()
 	return buf.Len()
+}
+
+// The SYP list has a row per card and condition, its buy price and quantity
+// as the row's, and sorts newest edition first by default, by name, by
+// quantity or by price; one card's conditions keep their order.
+func TestSYPOrder(t *testing.T) {
+	skipWithoutDatastore(t)
+	t.Parallel()
+	b := backend()
+	printing := func(set, name string) string {
+		t.Helper()
+		ed, err := b.GetSet(set)
+		if err != nil {
+			t.Fatalf("%s: %v", set, err)
+		}
+		for _, card := range ed.Cards {
+			co, err := b.GetUUID(card.UUID)
+			if err == nil && co.Name == name && !co.Foil && !co.Etched {
+				return co.UUID
+			}
+		}
+		t.Fatalf("no %s in %s", name, set)
+		return ""
+	}
+	bolt := printing("LEA", "Lightning Bolt")
+	counter := printing("TMP", "Counterspell")
+	elves := printing("M19", "Llanowar Elves")
+	syp := mtgban.BuylistRecord{
+		bolt:    {{Conditions: "NM", BuyPrice: 1, Quantity: 2, URL: "bolt"}},
+		counter: {{Conditions: "SP", BuyPrice: 3, Quantity: 5}, {Conditions: "NM", BuyPrice: 4, Quantity: 1}},
+		elves:   {{Conditions: "NM", BuyPrice: 2, Quantity: 3}},
+	}
+
+	type row struct {
+		card string
+		cond mtgban.Condition
+	}
+	for _, tc := range []struct {
+		sorting string
+		want    []row
+	}{
+		{"", []row{{elves, "NM"}, {counter, "NM"}, {counter, "SP"}, {bolt, "NM"}}},
+		{"alpha", []row{{counter, "NM"}, {counter, "SP"}, {bolt, "NM"}, {elves, "NM"}}},
+		{"available", []row{{counter, "SP"}, {elves, "NM"}, {bolt, "NM"}, {counter, "NM"}}},
+		{"sell_price", []row{{counter, "NM"}, {counter, "SP"}, {elves, "NM"}, {bolt, "NM"}}},
+	} {
+		arbit := sypEntries(syp)
+		sortSYP(b, arbit, tc.sorting)
+		var got []row
+		for _, entry := range arbit {
+			got = append(got, row{entry.CardID, entry.InventoryEntry.Conditions})
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("sort %q: got %v, want %v", tc.sorting, got, tc.want)
+		}
+	}
+
+	rows := sypEntries(syp)
+	entry := rows[slices.IndexFunc(rows, func(e mtgban.ArbitEntry) bool { return e.CardID == bolt })]
+	if entry.InventoryEntry.Price != 1 || entry.InventoryEntry.Quantity != 2 || entry.Quantity != 2 || entry.InventoryEntry.URL != "bolt" {
+		t.Errorf("the buylist entry did not carry over: %+v", entry)
+	}
 }
