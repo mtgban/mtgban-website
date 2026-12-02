@@ -930,32 +930,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	pageVars.ScopeOverridden = len(overridden) > 0
 	pageVars.ScopeAllOverridden = pageVars.ScopeOverridden && len(overridden) == len(pinned) && !scopeNarrowsOffers(pinnedConfig)
-	config.Sales = salesVelocityStore.Snapshot()
-	pageVars.HasVelocity = config.Sales != nil
-	if pageVars.CanVelocity {
-		unlockVelocity(config.CardFilters, config.Sales)
-		config.VelocitySort = true
-	} else if lockedVelocity(config.CardFilters) {
-		pageVars.VelocityNotice = VelocityLockedMessage
-		pageVars.Notices = append(pageVars.Notices, VelocityLockedMessage)
-	}
-	if pageVars.IsSealed {
-		config.SearchMode = "sealed"
-	}
-	if pageVars.IsGraded {
-		gradedSearch(&config)
-		if canSeeSales(sig) {
-			config.GradedSales = gradedSalesStore.Snapshot()
-			unlockLastSold(config.CardFilters, config.GradedSales)
-		}
-	}
-	if lockedLastSoldFilter(config.CardFilters) {
-		notice := LastSoldGradedMessage
-		if pageVars.IsGraded {
-			notice = LastSoldLockedMessage
-		}
-		pageVars.Notices = append(pageVars.Notices, notice)
-	}
+	gateSearchConfig(&pageVars, &config, sig)
 	packs := resolveBackpacks(r.Context(), sig, b, &config)
 
 	// Only a reader whose signature was checked gets the custom buylist
@@ -1047,6 +1022,38 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	render(w, "search.html", pageVars)
 	if DevMode {
 		log.Println("render took", time.Since(start))
+	}
+}
+
+// gateSearchConfig sets what the search reads by the reader's tier and the
+// page: sales velocity, the sealed mode, the slabs' sales, and a notice for
+// each filter left locked.
+func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
+	config.Sales = salesVelocityStore.Snapshot()
+	pageVars.HasVelocity = config.Sales != nil
+	if pageVars.CanVelocity {
+		unlockVelocity(config.CardFilters, config.Sales)
+		config.VelocitySort = true
+	} else if lockedVelocity(config.CardFilters) {
+		pageVars.VelocityNotice = VelocityLockedMessage
+		pageVars.Notices = append(pageVars.Notices, VelocityLockedMessage)
+	}
+	if pageVars.IsSealed {
+		config.SearchMode = "sealed"
+	}
+	if pageVars.IsGraded {
+		gradedSearch(config)
+		if canSeeSales(sig) {
+			config.GradedSales = gradedSalesStore.Snapshot()
+			unlockLastSold(config.CardFilters, config.GradedSales)
+		}
+	}
+	if lockedLastSoldFilter(config.CardFilters) {
+		notice := LastSoldGradedMessage
+		if pageVars.IsGraded {
+			notice = LastSoldLockedMessage
+		}
+		pageVars.Notices = append(pageVars.Notices, notice)
 	}
 }
 
