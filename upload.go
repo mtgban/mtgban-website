@@ -870,17 +870,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	pageVars.SortKeys = uploadSortKeys(b, uploadedData)
 
 	rows := priceUploadRows(b, blMode, st, prices, indexes, ds.bulk, uploadedData)
-	pageVars.TotalEntries = rows.totalEntries
-	pageVars.TotalQuantity = rows.totalQuantity
-	pageVars.SinglesQuantity = rows.singlesQuantity
-	pageVars.SealedQuantity = rows.sealedQuantity
-	isFile := in.handler != nil && in.handler.Filename == pageVars.UploadQuery
-	pageVars.Title = uploadTabLabel(pageVars.UploadQuery, isFile, rows.totalQuantity) + " - " + pageVars.Title
-
-	// Avoid printing the credit conversion if the price source is already in store credit
-	if rows.anyCounted {
-		pageVars.CanFilterByPrice = st.priceSource == ""
-	}
+	fillUploadTotals(&pageVars, in, st, rows)
 
 	fillUploadResults(&pageVars.UploadVars, b, p, ds.editions.ReprintParents, st, ids, prices, rows, uploadedData)
 	// Not bought rows and bulk ones may offer the alert link
@@ -899,6 +889,21 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// fillUploadTotals fills the results' totals and the tab title they name.
+func fillUploadTotals(pageVars *PageVars, in uploadInput, st uploadSettings, rows uploadRows) {
+	pageVars.TotalEntries = rows.totalEntries
+	pageVars.TotalQuantity = rows.totalQuantity
+	pageVars.SinglesQuantity = rows.singlesQuantity
+	pageVars.SealedQuantity = rows.sealedQuantity
+	isFile := in.handler != nil && in.handler.Filename == pageVars.UploadQuery
+	pageVars.Title = uploadTabLabel(pageVars.UploadQuery, isFile, rows.totalQuantity) + " - " + pageVars.Title
+
+	// Avoid printing the credit conversion if the price source is already in store credit
+	if rows.anyCounted {
+		pageVars.CanFilterByPrice = st.priceSource == ""
+	}
 }
 
 // logUpload logs the upload and tells the channel of it: who, how many
