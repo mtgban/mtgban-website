@@ -1,8 +1,9 @@
 // The card view: rows drawn as card images, in the Results and in each
 // Optimizer store. The toolbar's button sets both tabs and is kept per
 // browser; a store's own button sets that store alone, for this page. With
-// nothing kept, a phone starts the Optimizer on cards and the Results on
-// their phone rows.
+// nothing kept, a phone starts the Optimizer on cards, and the Results
+// start on rows unless the page names its own start view (a shared list's
+// public page starts on cards).
 var UPLOAD_VIEW_STORE = 'mtgban_upload_view';
 
 (function () {
@@ -43,7 +44,8 @@ var UPLOAD_VIEW_STORE = 'mtgban_upload_view';
     try { saved = localStorage.getItem(UPLOAD_VIEW_STORE) || ''; } catch (e) {}
     // A store's table is wider than a phone; the Results have rows made for one
     var phone = window.matchMedia('(max-width: 560px)').matches;
-    if (results) results.classList.toggle('ures-cards', saved === 'cards');
+    var start = results ? results.getAttribute('data-start-view') : '';
+    if (results) results.classList.toggle('ures-cards', saved ? saved === 'cards' : start === 'cards');
     stores.forEach(function (store) { show(store, saved ? saved === 'cards' : phone); });
     showAll();
 

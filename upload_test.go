@@ -38,7 +38,6 @@ import (
 	"github.com/mtgban/mtgban-website/internal/uploadtie"
 	"github.com/mtgban/mtgban-website/internal/xlsread/xlstest"
 	"github.com/mtgban/mtgban-website/moxfield"
-	"github.com/mtgban/mtgban-website/ratelimit"
 	"github.com/mtgban/mtgban-website/userstate"
 	"github.com/xuri/excelize/v2"
 )
@@ -3271,7 +3270,7 @@ func TestLoadUploadShare(t *testing.T) {
 }
 
 func TestWithSharedRowsKeepsEveryFieldButNotes(t *testing.T) {
-	in := withSharedRows(uploadInput{textArea: "ignored"}, "uuid-1\t2\tNM\t1.50\tnote\tbox-1\t1\nuuid-2\t1\t\t\t\t\t", 100)
+	in := withSharedRows(uploadInput{textArea: "ignored"}, "uuid-1\t2\tNM\t1.50\tnote\tbox-1\t1\nuuid-2\t1\t\t\t\t\t")
 	if !slices.Equal(in.hashes, []string{"uuid-1", "uuid-2"}) {
 		t.Fatalf("hashes %v", in.hashes)
 	}
@@ -3283,31 +3282,8 @@ func TestWithSharedRowsKeepsEveryFieldButNotes(t *testing.T) {
 	if in.textArea != "ignored" {
 		t.Fatal("other input fields changed")
 	}
-}
-
-func TestWithSharedRowsCutsAtTheCap(t *testing.T) {
-	rows := "u1\t1\tNM\t1\tn1\tf1\t1\nu2\t2\tNM\t2\tn2\tf2\t2\nu3\t3\t\t\t\t\t\nu4\t4\t\t\t\t\t\nu5\t5\t\t\t\t\t"
-	in := withSharedRows(uploadInput{}, rows, 2)
-	for name, f := range map[string][]string{"hashes": in.hashes, "qtys": in.hashesQtys, "cond": in.hashesCond,
-		"price": in.hashesPrice, "notes": in.hashesNotes, "from": in.hashesFrom, "fromQtys": in.hashesFromQtys} {
-		if len(f) != 2 {
-			t.Errorf("%s has %d entries, want 2", name, len(f))
-		}
-	}
-	if !slices.Equal(in.hashes, []string{"u1", "u2"}) || !slices.Equal(in.hashesQtys, []string{"1", "2"}) {
-		t.Fatalf("kept %v %v, want the first two rows", in.hashes, in.hashesQtys)
-	}
-	if in.rowsCap != 2 {
-		t.Errorf("rowsCap is %d, want the cap the rows were cut at", in.rowsCap)
-	}
-	for _, cap := range []int{0, -1} {
-		got := withSharedRows(uploadInput{}, rows, cap)
-		if len(got.hashes) != 5 || len(got.hashesFromQtys) != 5 || got.rowsCap != 0 {
-			t.Errorf("cap %d cut the rows to %d (rowsCap %d)", cap, len(got.hashes), got.rowsCap)
-		}
-	}
-	if !in.shared {
-		t.Fatal("shared flag not set")
+	if !in.shared || in.rowsCap != 0 {
+		t.Fatalf("shared %v, rowsCap %d: want a shared list, uncut", in.shared, in.rowsCap)
 	}
 }
 
@@ -3349,9 +3325,10 @@ func shareRows(n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// openShare serves GET /upload?share= as a signed-in Pioneer reader, who
-// has Upload but no buylist grant, and returns the response.
-func openShare(t *testing.T, rd uploadShareReader) *httptest.ResponseRecorder {
+// openShare serves GET /upload?share=, with query after it, as a signed-in
+// Pioneer reader, who has Upload but no buylist grant, and returns the
+// response.
+func openShare(t *testing.T, rd uploadShareReader, query string) *httptest.ResponseRecorder {
 	t.Helper()
 	withSigMode(t, true, true)
 	savedSrc := uploadShareSource
@@ -3361,18 +3338,18 @@ func openShare(t *testing.T, rd uploadShareReader) *httptest.ResponseRecorder {
 	t.Cleanup(func() { LogPages = savedLogs })
 	LogPages = map[string]*log.Logger{"Upload": log.New(io.Discard, "", 0)}
 
-	r := httptest.NewRequest(http.MethodGet, "/upload?share="+goodShareKey, nil)
+	r := httptest.NewRequest(http.MethodGet, "/upload?share="+goodShareKey+query, nil)
 	user := &pledge.User{FullName: "A", Email: nextShareEmail(), EmailVerified: true}
 	r.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sign("Pioneer", user, map[string]map[string]string{"Upload": {}}, time.Hour)})
 	rec := httptest.NewRecorder()
-	newSite().Upload(rec, r)
+	testSite.Upload(rec, r)
 	return rec
 }
 
 // The body is counted for data-hash= rather than exposing the page vars.
 func TestUploadOpensAShare(t *testing.T) {
 	share := userstate.UploadShare{Key: goodShareKey, Rows: shareRows(3), Buylist: true}
-	rec := openShare(t, shareTestReader{share: share, found: true})
+	rec := openShare(t, shareTestReader{share: share, found: true}, "")
 	body := rec.Body.String()
 	for _, want := range []string{"Results from a shared list", "Retail mode", "upload-share-link"} {
 		if !strings.Contains(body, want) {
@@ -3386,19 +3363,38 @@ func TestUploadOpensAShare(t *testing.T) {
 	}
 }
 
-func TestUploadCapsAShareAtTheReadersRows(t *testing.T) {
+// A shared list is read whole, past the reader's own row cap, and a tier
+// without Get CSV is offered the share's own CSV.
+func TestUploadShowsAWholeSharePastTheReadersRows(t *testing.T) {
 	share := userstate.UploadShare{Key: goodShareKey, Rows: shareRows(MaxUploadEntries + 5)}
-	body := openShare(t, shareTestReader{share: share, found: true}).Body.String()
-	if want := fmt.Sprintf("Input truncated to the first %d entries", MaxUploadEntries); !strings.Contains(body, want) {
-		t.Errorf("body lacks %q", want)
+	body := openShare(t, shareTestReader{share: share, found: true}, "").Body.String()
+	if strings.Contains(body, "Input truncated") {
+		t.Error("the share was cut at the reader's rows")
 	}
-	if n := strings.Count(body, "data-hash="); n != MaxUploadEntries {
-		t.Errorf("%d rows rendered, want %d", n, MaxUploadEntries)
+	if n := strings.Count(body, "data-hash="); n != MaxUploadEntries+5 {
+		t.Errorf("%d rows rendered, want %d", n, MaxUploadEntries+5)
+	}
+	if want := `href="/upload?share=` + goodShareKey + `&amp;download=true"`; !strings.Contains(body, want) {
+		t.Errorf("body lacks the share's CSV, %s", want)
+	}
+}
+
+// That CSV comes from the uploader, every row priced as the page prices
+// them, for a reader whose tier has no Get CSV.
+func TestUploadSharedCSVForATierWithoutCSV(t *testing.T) {
+	ids := sharedIDs(t, MaxUploadEntries+5)
+	share := userstate.UploadShare{Key: goodShareKey, Rows: sharedRowsOf(ids)}
+	rec := openShare(t, shareTestReader{share: share, found: true}, "&download=true")
+	if !strings.Contains(rec.Header().Get("Content-Disposition"), "ban_prices.csv") {
+		t.Fatalf("status %d, headers %v; want the CSV", rec.Code, rec.Header())
+	}
+	if lines := strings.Count(strings.TrimSpace(rec.Body.String()), "\n"); lines != len(ids) {
+		t.Errorf("CSV holds %d rows, want %d", lines, len(ids))
 	}
 }
 
 func TestUploadSaysADeadShareIsGone(t *testing.T) {
-	body := openShare(t, shareTestReader{}).Body.String()
+	body := openShare(t, shareTestReader{}, "").Body.String()
 	if !strings.Contains(body, uploadShareMissingMsg) {
 		t.Error("body lacks the dead-link message")
 	}
@@ -3416,7 +3412,7 @@ func TestUploadSaysADeadShareIsGone(t *testing.T) {
 func TestSharedRowsCarryNoNotes(t *testing.T) {
 	rows := "uuid-1\t1\tNM\t12.00\thttps://attacker.example/login?next=1\t\t\n" +
 		"uuid-2\t2\tSP\t3.00\t=HYPERLINK(\"https://attacker.example\",\"open\")\t\t"
-	in := withSharedRows(uploadInput{}, rows, 0)
+	in := withSharedRows(uploadInput{}, rows)
 	entries, err := loadHashes(in.hashes, in.hashesQtys, in.hashesCond, in.hashesPrice,
 		in.hashesNotes, in.hashesFrom, in.hashesFromQtys)
 	if err != nil || len(entries) != 2 {
@@ -3439,7 +3435,7 @@ func TestSharedRowsCarryNoNotes(t *testing.T) {
 func TestSharedRowsKeepOnlyKnownConditions(t *testing.T) {
 	rows := "uuid-1\t1\t=HYPERLINK(\"https://attacker.example\",\"open\")\t\t\t\t\n" +
 		"uuid-2\t1\tNM\t\t\t\t\nuuid-3\t1\tPO\t\t\t\t\nuuid-4\t1\tnm\t\t\t\t\nuuid-5\t1\t\t\t\t\t"
-	in := withSharedRows(uploadInput{}, rows, 0)
+	in := withSharedRows(uploadInput{}, rows)
 	entries, err := loadHashes(in.hashes, in.hashesQtys, in.hashesCond, in.hashesPrice,
 		in.hashesNotes, in.hashesFrom, in.hashesFromQtys)
 	if err != nil || len(entries) != 5 {
@@ -3450,64 +3446,6 @@ func TestSharedRowsKeepOnlyKnownConditions(t *testing.T) {
 		if string(entry.OriginalCondition) != want[i] {
 			t.Errorf("row %d condition %q, want %q", i, entry.OriginalCondition, want[i])
 		}
-	}
-}
-
-// A link unfurler carries no signature: the page refusing it previews the
-// share instead of only saying Unauthorized.
-func TestShareLinkUnfurlsWithoutASignature(t *testing.T) {
-	signingEnabled(t, true)
-	savedLimiter := UserRateLimiter
-	t.Cleanup(func() { UserRateLimiter = savedLimiter })
-	UserRateLimiter = ratelimit.NewLimiter(1000, 1000)
-	savedSrc := uploadShareSource
-	t.Cleanup(func() { uploadShareSource = savedSrc })
-
-	b := matcher.NewBackend()
-	co := &matcher.CardObject{}
-	co.UUID, co.Name, co.SetCode = "uuid-1", "The One Ring", "LTR"
-	b.UUIDs[co.UUID] = co
-	s := newSite()
-	s.ds.Store(&datastore{backend: b})
-	reached := false
-	page := enforceSigning(s, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
-
-	share := userstate.UploadShare{Key: goodShareKey, Rows: "uuid-1\t4\t\t\t\t\t", ExpiresAt: time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)}
-	for _, tc := range []struct {
-		name   string
-		rd     uploadShareReader
-		target string
-		want   bool
-	}{
-		{"live share", shareTestReader{share: share, found: true}, "/upload?share=" + goodShareKey, true},
-		{"dead share", shareTestReader{}, "/upload?share=" + goodShareKey, false},
-		{"another page", shareTestReader{share: share, found: true}, "/arbit?share=" + goodShareKey, false},
-	} {
-		uploadShareSource = func() uploadShareReader { return tc.rd }
-		rec := httptest.NewRecorder()
-		page.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.target, nil))
-		body := rec.Body.String()
-		if reached || !strings.Contains(body, "<title>Unauthorized</title>") {
-			t.Fatalf("%s: reached %v; want the refusal page", tc.name, reached)
-		}
-		for _, meta := range []string{
-			`<meta property="og:title" content="Shared retail list" />`,
-			`<meta property="og:description" content="4 cards. Link expires Nov 18." />`,
-		} {
-			if strings.Contains(body, meta) != tc.want {
-				t.Errorf("%s: carries %q = %v, want %v", tc.name, meta, !tc.want, tc.want)
-			}
-		}
-	}
-
-	// A throttled request is refused before the share is read.
-	UserRateLimiter = ratelimit.NewLimiter(0, 0)
-	rd := &fakeShareReader{share: share, found: true}
-	uploadShareSource = func() uploadShareReader { return rd }
-	rec := httptest.NewRecorder()
-	page.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/upload?share="+goodShareKey, nil))
-	if reached || !strings.Contains(rec.Body.String(), "<title>Too Many Requests</title>") || len(rd.asked) != 0 {
-		t.Errorf("throttled: reached %v, asked %v; want the 429 page and no read", reached, rd.asked)
 	}
 }
 

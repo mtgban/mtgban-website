@@ -201,6 +201,7 @@ output, not a claim written here.
 | `search.go`, `searchfilter.go` | Search execution and the query-language parser/filters |
 | `search_cards.go`, `search_graded.go` | The offer at each edge of a card in the phone Cards view (`docs/adr/0010-mobile-card-view.md`); the Graded page (`/graded`), its slab groups and their order, and its Last Sold column's sales and the Sales Velocity its sidebar shows (`docs/adr/0012-graded-sales.md`) |
 | `favorites_share.go` | The shared favorites page (`/search/shared`), a list read by its share id; the owner's link lives in `userstate` under `/api/userstate/share` |
+| `upload_shared.go` | A shared upload list's public page (`/upload/shared`): the Results, read-only and on the retail side, priced as a reader with no signature sees them, with its CSV; `signing` sends a refused `/upload?share=` there |
 | `invite.go`, `admin_invites.go` | Invite links: the page that accepts one (`/invite/<code>`, a GET that spends nothing and a POST that spends a use), and the admin's Invites tab that mints, lists and revokes them; rules in `internal/invites`, rows in `userstate` (`docs/adr/0011-invite-links.md`) |
 | `upload.go` | Bulk-upload parsing (CSV/XLS/XLSX/Sheets/Moxfield/TCG) + optimizer |
 | `arbit.go`, `sleep.go` | Arbitrage (arbit/global/reverse) and sleeper scoring |

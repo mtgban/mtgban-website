@@ -405,7 +405,7 @@ func TestUploadCountsAnEmptyPost(t *testing.T) {
 func TestUploadCountsShareOpens(t *testing.T) {
 	t.Run("gone", func(t *testing.T) {
 		rows := withFeatureCounter(t)
-		openShare(t, shareTestReader{})
+		openShare(t, shareTestReader{}, "")
 		got := rows.rows()
 		wantRow(t, got, "", "upload_share.open", "gone", 1)
 		wantNoRow(t, got, "upload.mode")
@@ -413,7 +413,7 @@ func TestUploadCountsShareOpens(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		rows := withFeatureCounter(t)
 		share := userstate.UploadShare{Key: goodShareKey, Rows: shareRows(3)}
-		openShare(t, shareTestReader{share: share, found: true})
+		openShare(t, shareTestReader{share: share, found: true}, "")
 		got := rows.rows()
 		wantRow(t, got, "", "upload_share.open", "ok", 1)
 		wantNoRow(t, got, "metrics.rejected")
