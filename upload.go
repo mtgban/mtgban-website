@@ -650,20 +650,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	selected := selectUploadStores(w, r, p, blMode, st)
 
-	// Set the store names for the <select> box, and the ones it ticks
-	pageVars.SellerKeys = selected.singlesSellers
-	pageVars.VendorKeys = selected.singlesVendors
-	pageVars.SealedSellerKeys = selected.sealedSellers
-	pageVars.SealedVendorKeys = selected.sealedVendors
-	pageVars.EnabledSellers = selected.tickedSellers
-	pageVars.EnabledVendors = selected.tickedVendors
-	pageVars.EnabledSealedSellers = selected.tickedSealedSellers
-	pageVars.EnabledSealedVendors = selected.tickedSealedVendors
-	pageVars.IndexAllKeys = UploadIndexKeysPublic
-	pageVars.SealedIndexAllKeys = selected.sealedIndexes
-	pageVars.StoreNames = p.storeNames()
-	pageVars.EnabledIndexes = selected.enabledIndexKeys
-	pageVars.EnabledSealedIndexes = selected.enabledSealedIndexKeys
+	fillUploadStoreKeys(&pageVars, p, selected)
 
 	pageVars.CanShare = GetParamFromSig(sig, "UserEmail") != "" || (DevMode && !SigCheck)
 
@@ -840,6 +827,24 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// fillUploadStoreKeys fills the store lists the page offers and ticks.
+func fillUploadStoreKeys(pageVars *PageVars, p *prices, selected uploadStores) {
+	// Set the store names for the <select> box, and the ones it ticks
+	pageVars.SellerKeys = selected.singlesSellers
+	pageVars.VendorKeys = selected.singlesVendors
+	pageVars.SealedSellerKeys = selected.sealedSellers
+	pageVars.SealedVendorKeys = selected.sealedVendors
+	pageVars.EnabledSellers = selected.tickedSellers
+	pageVars.EnabledVendors = selected.tickedVendors
+	pageVars.EnabledSealedSellers = selected.tickedSealedSellers
+	pageVars.EnabledSealedVendors = selected.tickedSealedVendors
+	pageVars.IndexAllKeys = UploadIndexKeysPublic
+	pageVars.SealedIndexAllKeys = selected.sealedIndexes
+	pageVars.StoreNames = p.storeNames()
+	pageVars.EnabledIndexes = selected.enabledIndexKeys
+	pageVars.EnabledSealedIndexes = selected.enabledSealedIndexKeys
 }
 
 // logUploadInput logs where the list came from and the stores it runs on,
