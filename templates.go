@@ -304,27 +304,13 @@ var funcMap = template.FuncMap{
 	"card_art_placeholder": func() template.URL {
 		return template.URL(cardArtPlaceholder)
 	},
-	// jsonArray writes a list of strings for a script to read out of an
-	// attribute. A list that cannot be written comes out as an empty one:
-	// for the handoff page, whose attribute names who may hand it a card
-	// list, that is a page listening to nobody rather than to everybody.
 	// What a page documenting the upload may say about its size, read off
 	// the handler's own constants rather than written out beside them.
 	"uploadLimit":    func() int { return MaxUploadEntries },
 	"uploadProLimit": func() int { return MaxUploadProEntries },
 	"uploadMaxMB":    func() int { return MaxUploadFileSize >> 20 },
-	"jsonArray": func(values []string) string {
-		if values == nil {
-			values = []string{}
-		}
-		encoded, err := json.Marshal(values)
-		if err != nil {
-			return "[]"
-		}
-		return string(encoded)
-	},
-	"sourceLink": sourceLink,
-	"thousands":  thousands,
+	"sourceLink":     sourceLink,
+	"thousands":      thousands,
 	"inc": func(i, j int) int {
 		return i + j
 	},

@@ -10,7 +10,7 @@ const ROWS = 'mtgban-handoff-rows';
 // loadHandoff runs the script against a stand-in for the page it ships with,
 // and hands back what the test needs to drive it: the opener it talks to, the
 // listener it attached, and the elements it writes to.
-function loadHandoff({origins = [SENDER], opener = {closed: false}, missingRoot = false, missingStatus = false, canUpload = true, hash = '', referrer = ''} = {}) {
+function loadHandoff({opener = {closed: false}, missingRoot = false, missingStatus = false, canUpload = true, hash = '', referrer = ''} = {}) {
     const sent = [];
     if (opener) {
         opener.postMessage = (message, target) => sent.push({message, target});
@@ -19,8 +19,7 @@ function loadHandoff({origins = [SENDER], opener = {closed: false}, missingRoot 
     const submitted = [];
     const elements = {
         handoff: {
-            getAttribute: (name) =>
-                name === 'data-can-upload' ? String(canUpload) : JSON.stringify(origins),
+            getAttribute: (name) => (name === 'data-can-upload' ? String(canUpload) : null),
         },
         'handoff-status': {hidden: true},
         'handoff-status-text': {textContent: ''},
@@ -76,17 +75,11 @@ function rowsMessage(opener, over = {}) {
 }
 
 describe('asking for the rows', () => {
-    test('it announces itself to every allowed origin, and only those', () => {
+    test('it announces itself once to the window that opened it, whatever its site', () => {
         const opener = {closed: false};
-        const {sent} = loadHandoff({opener, origins: [SENDER, 'https://example.test']});
+        const {sent} = loadHandoff({opener});
 
-        expect(sent.map((s) => s.target)).toEqual([SENDER, 'https://example.test']);
-        expect(sent.every((s) => s.message.type === READY)).toBe(true);
-    });
-
-    test('it says nothing when no origin is allowed', () => {
-        const opener = {closed: false};
-        expect(loadHandoff({opener, origins: []}).sent).toEqual([]);
+        expect(sent).toEqual([{message: {type: READY}, target: '*'}]);
     });
 
     test('opened by hand it leaves the guide up instead of waiting', () => {
@@ -145,7 +138,7 @@ describe('asking for the rows', () => {
 });
 
 describe('taking the rows', () => {
-    test('rows from an allowed origin are put in the form and sent', () => {
+    test('rows from the opener are put in the form and sent', () => {
         const opener = {closed: false};
         const {deliver, elements, submitted} = loadHandoff({opener});
 
@@ -181,6 +174,14 @@ describe('taking the rows', () => {
         expect(elements['handoff-status-text'].textContent).toBe('Pricing your list…');
     });
 
+    test('rows from any site are taken', () => {
+        const opener = {closed: false};
+        const {deliver, submitted} = loadHandoff({opener});
+
+        deliver(rowsMessage(opener, {origin: 'https://example.test'}));
+        expect(submitted).toEqual([true]);
+    });
+
     test('a second message is not a second upload', () => {
         const opener = {closed: false};
         const {deliver, submitted} = loadHandoff({opener});
@@ -195,8 +196,7 @@ describe('refusing the rest', () => {
     const opener = {closed: false};
 
     for (const [desc, over] of [
-        ['another origin', {origin: 'https://evil.test'}],
-        ['another window on an allowed origin', {source: {}}],
+        ['another window', {source: {}}],
         ['a message that is not ours', {data: {type: 'something-else', csv: 'a\n1\n'}}],
         ['rows that are not a string', {data: {type: ROWS, csv: ['a', 'b']}}],
         ['no data at all', {data: null}],
@@ -241,8 +241,8 @@ describe('where the rows were read', () => {
     });
 
     test('a page somewhere else is not', () => {
-        // The origin check on the message says who is talking; this says
-        // the page they name is one of their own.
+        // The message's origin says who is talking; this says the page
+        // they name is one of their own.
         const op = opener();
         const {deliver, elements, submitted} = loadHandoff({opener: op});
 
@@ -428,15 +428,26 @@ describe('a list in the fragment', () => {
     });
 
     test('leaves the address at once, taken or not', () => {
-        for (const over of [{}, {referrer: 'https://evil.test/'}, {canUpload: false}, {hash: '#' + ROWS + '=%'}]) {
+        for (const over of [{}, {referrer: 'https://example.test/'}, {canUpload: false}, {hash: '#' + ROWS + '=%'}]) {
             expect(open(over).replaced).toEqual(['/upload/handoff']);
         }
     });
 
+    // Whoever linked here, and whatever the referrer says.
+    for (const [desc, referrer] of [
+        ['no referrer', ''],
+        ['another site\'s referrer', 'https://example.test/'],
+    ]) {
+        test('is taken with ' + desc + ', its source and all', () => {
+            const {elements, submitted} = open({referrer});
+            expect(submitted).toEqual([true]);
+            expect(elements['handoff-rows'].value).toBe('4 Rift Bolt\n');
+            expect(elements['handoff-source'].value).toBe(SENDER + '/lists/42');
+            expect(elements['handoff-guide'].hidden).toBe(true);
+        });
+    }
+
     for (const [desc, over] of [
-        ['another site\'s', {referrer: 'https://evil.test/'}],
-        ['one that only starts like an allowed site', {referrer: SENDER + '.evil.test/'}],
-        ['nobody\'s', {referrer: ''}],
         ['one that does not decode', {hash: '#' + ROWS + '=%'}],
         ['one that is not a list', {hash: '#' + ROWS + '=' + encodeURIComponent('"text"')}],
         ['an empty list', {hash: hash({text: ' \n'})}],
@@ -464,7 +475,7 @@ describe('a list in the fragment', () => {
     });
 
     test('not taken, it brings the guide back with no progress line to hide', () => {
-        const {elements} = open({referrer: 'https://evil.test/', missingStatus: true});
+        const {elements} = open({hash: '#' + ROWS + '=%', missingStatus: true});
         expect(elements['handoff-guide'].hidden).toBe(false);
     });
 

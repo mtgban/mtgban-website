@@ -7,14 +7,12 @@
 // and hand the rows over window to window. This submits them from here, which
 // is why they carry the session.
 //
-// Every message is held against the origins the server named and against the
-// window that opened this one, so another frame on an allowed site cannot
-// answer in its place.
+// Any site may hand a list over. A message is heard only from the window that
+// opened this one, so another frame cannot answer in its place.
 //
 // A sender whose own Cross-Origin-Opener-Policy cuts it off from the windows
 // it opens cannot be heard that way. It puts the list in this page's fragment
-// instead, which no server sees, and is held against the same origins by the
-// referrer, which a page cannot forge for another site.
+// instead, which no server sees.
 
 (function () {
     "use strict";
@@ -75,19 +73,6 @@
     var form = document.getElementById("handoff-form");
     var rows = document.getElementById("handoff-rows");
     var source = document.getElementById("handoff-source");
-
-    // The sites allowed to hand a list over, as the server named them. An
-    // attribute that is missing or unreadable leaves the list empty, which is
-    // a page listening to nobody rather than one listening to everybody.
-    var allowed = [];
-    try {
-        var named = JSON.parse(root.getAttribute("data-handoff-origins") || "[]");
-        if (Object.prototype.toString.call(named) === "[object Array]") {
-            allowed = named;
-        }
-    } catch (err) {
-        allowed = [];
-    }
 
     // say writes the line about what is happening to the list. The spinner
     // beside it is the stylesheet's, and is shown and hidden with the line
@@ -211,10 +196,10 @@
         }
     });
 
-    // take submits the list data holds, when the origin that handed it over
-    // is an allowed one, and answers whether it did.
+    // take submits the list data holds and answers whether it did. origin is
+    // the sending window's, or null for a list carried by the link.
     function take(data, origin) {
-        if (taken || allowed.indexOf(origin) === -1) {
+        if (taken) {
             return false;
         }
         var list = listFrom(data);
@@ -225,13 +210,13 @@
 
         rows.value = list.text;
 
-        // Where the rows were read, for the results heading. Taken only
-        // when it belongs to the origin that handed them over: the page it
-        // names has to be a page on the site that sent it, or it is not
-        // carried at all. What it is called is the server's to decide.
+        // Where the rows were read, for the results heading. A message's has
+        // to be a page on the site that sent it; a link names no sender, so
+        // its own is carried. What it is called is the server's to decide,
+        // and it names only the sites it knows.
         if (source && typeof data.source === "string") {
             try {
-                if (new URL(data.source).origin === origin) {
+                if (origin === null || new URL(data.source).origin === origin) {
                     source.value = data.source;
                 }
             } catch (err) {
@@ -256,13 +241,7 @@
     }
 
     if (linked) {
-        var from = "";
-        try {
-            from = new URL(document.referrer).origin;
-        } catch (err) {
-            // No referrer, so nothing says who sent it.
-        }
-        if (!take(linked, from)) {
+        if (!take(linked, null)) {
             if (status) {
                 status.hidden = true;
             }
@@ -274,8 +253,6 @@
     }
 
     // Said once this is listening, so nothing is sent before there is
-    // anywhere to put it.
-    for (var i = 0; i < allowed.length; i++) {
-        opener.postMessage({ type: READY }, allowed[i]);
-    }
+    // anywhere to put it. It carries nothing, so any opener may hear it.
+    opener.postMessage({ type: READY }, "*");
 })();

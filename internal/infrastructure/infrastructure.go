@@ -24,8 +24,8 @@ type Config struct {
 	// with. The webhook route answers 404 while it is empty.
 	PatreonWebhookSecret string            `json:"patreon_webhook_secret,omitempty"`
 	Uploader             map[string]string `json:"uploader,omitempty"`
-	// HandoffOrigins maps each site allowed to hand /upload/handoff a card
-	// list to how its results are headed.
+	// HandoffOrigins maps each site /upload/handoff knows by name to how its
+	// results are headed.
 	HandoffOrigins        map[string]HandoffOrigin `json:"handoff_origins,omitempty"`
 	SQLConfig             *timeseries.SQLConfig    `json:"sql_config,omitempty"`
 	UserStateConfig       *userstate.SQLConfig     `json:"user_state_config,omitempty"`

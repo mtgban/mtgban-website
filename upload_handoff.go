@@ -2,19 +2,16 @@ package main
 
 import (
 	"cmp"
-	"maps"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
 )
 
-// handoffOrigins returns the sites allowed to hand a card list to the upload
-// page, each with how its results are headed, from the
-// infrastructure file's handoff_origins.
+// handoffOrigins returns the sites the upload handoff knows by name, each with
+// how its results are headed, from the infrastructure file's handoff_origins.
 //
 // A site opening the page cannot post the list to /upload itself: the upload
 // needs the session, this cookie is same-site, and a request made from another
@@ -23,21 +20,13 @@ import (
 // window to window or, where its opener policy forbids that, in the fragment.
 // That keeps the shape of the upload form ours to change.
 //
-// What an origin here is granted is narrow but real: it can cause a card list
-// of its choosing to be priced in the session of whoever opened the page, and
-// the answer is what they are shown. The rows are submitted as soon as they
-// arrive - there is no step where they are looked over first - so an allowed
-// origin decides what gets valued, not what it is worth. Nothing beyond that:
-// the page does not read the session, does not answer with what it holds, and
-// changes nothing that outlasts the request.
-//
-// Through the fragment, the referrer is all that is checked, so this is
-// granted to anyone who can place a link on such a site, not only to the site
-// itself.
+// Any site may do that: the list it hands over is priced in the session of
+// whoever opened the page, and nothing else is read or changed. These entries
+// only name where a list came from, in the results heading and the metrics.
 //
 // An entry that is not a bare https scheme and host is left out: one reached
 // over http could be anyone on the way, and one with a path would never equal
-// what a message reports.
+// the origin of the page a list names.
 func handoffOrigins() map[string]infrastructure.HandoffOrigin {
 	origins := map[string]infrastructure.HandoffOrigin{}
 	for origin, entry := range Infrastructure().HandoffOrigins {
@@ -103,8 +92,12 @@ func handoffOriginHosts() map[string]bool {
 // The name is derived here rather than sent. The heading is rendered and
 // the same string is written to the upload log, and a name chosen by
 // whoever posted the form would be a name in both. What crosses is a URL,
-// and only one whose origin handoffOrigins allows - anything else is a
+// and only one whose origin handoffOrigins knows - anything else is a
 // posted list like any other and says so.
+//
+// That URL is the sender's word. A message's is held to its own origin on
+// the page, but a linked list names no sender, so any site can link a list
+// headed as one of these, and the metrics count it under that site.
 func uploadSourceFrom(raw string) (name string, link string) {
 	parsed, entry, found := handoffOriginOf(raw)
 	if !found {
@@ -126,9 +119,9 @@ func uploadSourceFrom(raw string) (name string, link string) {
 	// Rebuilt rather than echoed back. Host excludes userinfo, so
 	// https://user:pass@www.cardmarket.com/... passes the check above and
 	// parsed.String() would put those credentials straight into the href on
-	// the results page. Nothing that gets this far should carry any - only
-	// an allowed origin's URL is accepted, and a sender passes its own
-	// location.href - but the heading is not the place to find out.
+	// the results page. Only a known origin's URL gets this far, but a
+	// linked list's is whatever its sender wrote, and the heading is not
+	// the place to find out what that carries.
 	clean := url.URL{
 		Scheme:   parsed.Scheme,
 		Host:     parsed.Host,
@@ -196,7 +189,6 @@ func (s *site) UploadHandoff(w http.ResponseWriter, r *http.Request) {
 
 	pageVars := genPageNav(s, r, "Upload", sig)
 	pageVars.Title = "Card list handoff"
-	pageVars.HandoffOrigins = slices.Sorted(maps.Keys(handoffOrigins()))
 
 	canUpload, _ := strconv.ParseBool(GetParamFromSig(sig, "Upload"))
 	if DevMode && !SigCheck {

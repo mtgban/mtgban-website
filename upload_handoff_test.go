@@ -18,27 +18,19 @@ import (
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
 )
 
-// TestHandoffNamesItsOrigins pins that the page carries the origins the server
-// named, in the shape the script reads them from.
-//
-// That list is the whole of the page's security: anything able to open it can
-// talk to it, so the origin is what says whether it is listened to. The script
-// itself is held to using it in tests/upload-handoff.test.js.
-func TestHandoffNamesItsOrigins(t *testing.T) {
+// TestHandoffTakesFromAnySite pins that the page carries no list of senders:
+// any site may hand a list over, and the script is what takes it.
+func TestHandoffTakesFromAnySite(t *testing.T) {
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		Title:          "Card list handoff",
-		HandoffOrigins: []string{"https://www.cardmarket.com"},
+		UserNav: &NavElem{Short: "b"},
+		Title:   "Card list handoff",
 	})
 
-	if !strings.Contains(page, "data-handoff-origins=") {
-		t.Fatal("the page carries no origin list")
-	}
-	if !strings.Contains(page, "https://www.cardmarket.com") {
-		t.Error("the allowed origin is not on the page")
+	if strings.Contains(page, "data-handoff-origins") || strings.Contains(page, "Who can hand a list over") {
+		t.Error("the page still names who may hand a list over")
 	}
 	if !strings.Contains(page, "/js/upload-handoff.js") {
-		t.Error("the page does not load the script that reads it")
+		t.Error("the page does not load the script that takes the list")
 	}
 }
 
@@ -47,8 +39,7 @@ func TestHandoffNamesItsOrigins(t *testing.T) {
 // the sender's own origin would arrive without the cookie.
 func TestHandoffPostsToTheUpload(t *testing.T) {
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		HandoffOrigins: testHandoffOrigins,
+		UserNav: &NavElem{Short: "b"},
 	})
 
 	for _, want := range []string{
@@ -72,8 +63,7 @@ func TestHandoffPostsToTheUpload(t *testing.T) {
 // the moment the line is shown.
 func TestHandoffSpinsWhileItWaits(t *testing.T) {
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		HandoffOrigins: testHandoffOrigins,
+		UserNav: &NavElem{Short: "b"},
 	})
 
 	if !strings.Contains(page, `class="handoff-spinner"`) {
@@ -90,23 +80,6 @@ func TestHandoffSpinsWhileItWaits(t *testing.T) {
 		t.Error("the progress line has nowhere to write the words")
 	}
 }
-
-// TestHandoffWithNoOriginsTakesNothing pins that an empty list renders as an
-// empty list rather than as nothing at all: a page that listens to nobody,
-// not one whose attribute is missing and might be read as anything.
-func TestHandoffWithNoOriginsTakesNothing(t *testing.T) {
-	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav: &NavElem{Short: "b"},
-	})
-
-	if !strings.Contains(page, `data-handoff-origins="[]"`) {
-		t.Error("an empty origin list did not render as an empty array")
-	}
-}
-
-// testHandoffOrigins is what the pages here render with; withHandoffOrigins
-// is what the server is configured with.
-var testHandoffOrigins = []string{"https://www.cardmarket.com"}
 
 // withHandoffOrigins configures the handoff origins for one test, restoring
 // the config after.
@@ -155,9 +128,8 @@ func TestHandoffOriginsAreBareHTTPS(t *testing.T) {
 // refuse it at the far end would spend all of that before saying no.
 func TestHandoffTakesNothingItCannotPrice(t *testing.T) {
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		HandoffOrigins: testHandoffOrigins,
-		InfoMessage:    ErrMsg,
+		UserNav:     &NavElem{Short: "b"},
+		InfoMessage: ErrMsg,
 	})
 
 	for _, gone := range []string{`name="textArea"`, `action="/upload"`, `id="handoff-status"`} {
@@ -490,20 +462,12 @@ func TestHandoffDocumentsItself(t *testing.T) {
 	// turned away. The message is what tells them apart.
 	for _, told := range []string{"", ErrMsg} {
 		page := renderPage(t, "upload_handoff.html", false, PageVars{
-			UserNav:        &NavElem{Short: "b"},
-			HandoffOrigins: testHandoffOrigins,
-			InfoMessage:    told,
+			UserNav:     &NavElem{Short: "b"},
+			InfoMessage: told,
 		})
 
 		if !strings.Contains(page, `id="handoff-guide"`) {
 			t.Fatalf("InfoMessage=%q: the page carries no guide", told)
-		}
-		// Where a list may come from is a fact about this deployment, so it
-		// is printed rather than described.
-		for _, origin := range testHandoffOrigins {
-			if !strings.Contains(page, origin) {
-				t.Errorf("InfoMessage=%q: the guide does not name %s", told, origin)
-			}
 		}
 		// One spelling per field docparse's ParseHeader actually matches.
 		for _, column := range []string{
@@ -531,8 +495,7 @@ func TestHandoffDocumentsItself(t *testing.T) {
 // column comes to be one nothing matches.
 func TestHandoffGuideNamesColumnsTheParserReads(t *testing.T) {
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		HandoffOrigins: testHandoffOrigins,
+		UserNav: &NavElem{Short: "b"},
 	})
 
 	tables := regexp.MustCompile(`(?s)<table class="handoff-cols">(.*?)</table>`).FindAllStringSubmatch(page, -1)
@@ -669,8 +632,7 @@ func TestGuideNamesTheFieldsTheScriptReads(t *testing.T) {
 	}
 
 	page := renderPage(t, "upload_handoff.html", false, PageVars{
-		UserNav:        &NavElem{Short: "b"},
-		HandoffOrigins: testHandoffOrigins,
+		UserNav: &NavElem{Short: "b"},
 	})
 	table := regexp.MustCompile(`(?s)<table class="handoff-fields">(.*?)</table>`).FindStringSubmatch(page)
 	if table == nil {
@@ -761,9 +723,8 @@ func TestHandoffButtonsOutrankTheLegalLinkColour(t *testing.T) {
 func TestHandoffClosesWhatItOpens(t *testing.T) {
 	for _, told := range []string{"", ErrMsg} {
 		page := renderPage(t, "upload_handoff.html", false, PageVars{
-			UserNav:        &NavElem{Short: "b"},
-			HandoffOrigins: testHandoffOrigins,
-			InfoMessage:    told,
+			UserNav:     &NavElem{Short: "b"},
+			InfoMessage: told,
 		})
 
 		start := strings.Index(page, `<main class="page-content">`)
