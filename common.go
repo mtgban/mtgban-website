@@ -80,8 +80,9 @@ func loadAccess(ctx context.Context, sources access.Sources) error {
 
 // infrastructurePtr holds the infrastructure_path file as last read or
 // saved, as written: what the admin editor shows and a save round-trips.
-// infrastructureInEffect holds the same file less the auction_sales_live
-// entries this build does not know, which is what this site runs on.
+// infrastructureInEffect holds the same file less the auction_sales_live and
+// auction_lots_live entries this build does not know, which is what this site
+// runs on.
 // Readers go through the atomics and never block.
 var (
 	infrastructurePtr      atomic.Pointer[infrastructure.Config]
@@ -106,8 +107,8 @@ func publishedInfrastructure(ptr *atomic.Pointer[infrastructure.Config]) infrast
 }
 
 // Infrastructure returns the infrastructure settings this deployment uses:
-// the infrastructure_path file's, less the auction_sales_live entries this
-// build does not know, with every key its own config sets in place of the
+// the infrastructure_path file's, less the auction_sales_live and
+// auction_lots_live entries this build does not know, with every key its own config sets in place of the
 // file's. The result is shared and must not be modified.
 func Infrastructure() infrastructure.Config {
 	return Config().Config.Over(publishedInfrastructure(&infrastructureInEffect))
@@ -125,9 +126,17 @@ func publishInfrastructure(path string, value infrastructure.Config) {
 		note = fmt.Sprintf("infrastructure %s: dropped what this build does not know: %s", path, strings.Join(dropped, "; "))
 		log.Println(note)
 	}
+	var droppedLots []string
+	inEffect.AuctionLotsLive, droppedLots = knownAuctionLotsLive(value.AuctionLotsLive)
+	var lotsNote string
+	if len(droppedLots) > 0 {
+		lotsNote = fmt.Sprintf("infrastructure %s: dropped what this build does not know: %s", path, strings.Join(droppedLots, "; "))
+		log.Println(lotsNote)
+	}
 	infrastructurePtr.Store(&value)
 	infrastructureInEffect.Store(&inEffect)
 	auctionSalesLiveDropped.Store(&note)
+	auctionLotsLiveDropped.Store(&lotsNote)
 }
 
 // loadInfrastructure reads the infrastructure_path file, when the config
@@ -198,7 +207,8 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 // that cannot work: an after_days no signature lives to reach, or a
 // renew_timeout_seconds longer than the lookups may take inside the lease,
 // and an auction_sales_live entry checkAuctionSalesLive refuses that running
-// does not already hold. An entry this build does not know but the file
+// does not already hold, and likewise for auction_lots_live
+// (checkAddedAuctionLotsLive). An entry this build does not know but the file
 // already carries (a house or game a newer build added) is kept as written,
 // so an unrelated edit from an older build does not erase it; one the save
 // adds or changes, or a further copy of one, is refused. Under a game this
@@ -253,6 +263,10 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 		}
 	}
 	err := checkAddedAuctionSalesLive(value.AuctionSalesLive, running.AuctionSalesLive)
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+	err = checkAddedAuctionLotsLive(value.AuctionLotsLive, running.AuctionLotsLive)
 	if err != nil {
 		problems = append(problems, err.Error())
 	}

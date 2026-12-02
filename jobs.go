@@ -22,6 +22,7 @@ const (
 	jobRecentSales     = "Recent sales"
 	jobGradedSales     = "Graded sales"
 	jobAuctionMatch    = "Auction match"
+	jobAuctionLots     = "Auction lots"
 	jobNewspaperSales  = "Newspaper sales"
 	jobOffline         = "Offline refresh"
 	jobCheckpoints     = "Checkpoints"
@@ -146,6 +147,12 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// that holds the write login (auctionmatch_job.go).
 	if job := s.auctionMatch(); job != nil {
 		addJob(auctionMatchSchedule, jobAuctionMatch, job.run)
+	}
+
+	// Build the live lots of the auction houses auction_lots_live names into
+	// sellers, where the newspaper is read (auctionlots_job.go).
+	if job := s.newAuctionLotsJob(); job != nil {
+		addJob(auctionLotsSchedule, jobAuctionLots, job.run)
 	}
 
 	// Alarm on the newspaper's sales pull signing out or stopping. Every site reads

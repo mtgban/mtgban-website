@@ -1427,6 +1427,10 @@ func saveConfig(ctx context.Context, config ConfigType) error {
 	if err != nil {
 		return err
 	}
+	err = checkAuctionLotsLive(config.AuctionLotsLive)
+	if err != nil {
+		return err
+	}
 
 	configMu.Lock()
 	defer configMu.Unlock()

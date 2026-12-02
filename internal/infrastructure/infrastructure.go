@@ -53,6 +53,13 @@ type Config struct {
 	// only reorder or remove the houses the file holds there
 	// (salesvelocity.CheckAddedAuctionSalesLive).
 	AuctionSalesLive map[string][]string `json:"auction_sales_live,omitempty"`
+	// AuctionLotsLive names, by game, the auction houses ("fanatics") whose
+	// live lots the site builds into a seller whose prices are bids, read
+	// from the newspaper's lots table (internal/auctionlots). It is checked
+	// and filtered the way AuctionSalesLive is, by auctionlots.CheckLive,
+	// KnownLive and CheckAddedLive. Empty or absent builds no seller, and
+	// removes any built.
+	AuctionLotsLive map[string][]string `json:"auction_lots_live,omitempty"`
 }
 
 // HandoffOrigin is how the results of a list one handoff origin sent are
@@ -160,6 +167,9 @@ func (own Config) Over(base Config) Config {
 	base.NewAuctionMatchSQLConfig = cmp.Or(own.NewAuctionMatchSQLConfig, base.NewAuctionMatchSQLConfig)
 	if own.AuctionSalesLive != nil {
 		base.AuctionSalesLive = own.AuctionSalesLive
+	}
+	if own.AuctionLotsLive != nil {
+		base.AuctionLotsLive = own.AuctionLotsLive
 	}
 	return base
 }
