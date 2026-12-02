@@ -38,8 +38,9 @@ function resultsPage() {
         els[id] = { value: id === 'res_mode' ? 'false' : '' };
     }
     els.upload_form = { target: '', submit: () => {}, querySelectorAll: () => [], appendChild: () => {}, removeAttribute: () => {} };
+    const listeners = {};
     const document = {
-        addEventListener: () => {},
+        addEventListener: (type, fn) => { listeners[type] = fn; },
         createElement: () => ({}),
         querySelector: () => null,
         querySelectorAll: () => [],
@@ -53,7 +54,7 @@ function resultsPage() {
     };
     const api = new Function('window', 'document', 'with (window) {' + exportsSrc + '}\nreturn { runExport, runUnpack, switchUploadMode };')(window, document);
     window.runExport = api.runExport;
-    return { window, document, api, opened, form: els.upload_form };
+    return { window, document, listeners, api, opened, form: els.upload_form };
 }
 
 test('Reload, Unpack and the mode switch open the overlay', () => {
@@ -77,6 +78,17 @@ test('the mode switch comes back on the tab that was open, without its unticked 
         page.document.querySelector = (sel) => (sel === '.res-panel.active' ? { id: 'panel-' + panel } : null);
         page.api.switchUploadMode();
         expect(stored).toEqual({ uploadReload: '1', uploadResView: panel });
+    }
+});
+
+test('a results page is the side last used, unless it is a share', () => {
+    for (const [value, shared, want] of [['true', false, 'buylist'], ['false', false, 'retail'], ['true', true, 'retail']]) {
+        const page = resultsPage();
+        const local = { uploadMode: 'retail' };
+        page.window.localStorage = { setItem: (k, v) => { local[k] = v; } };
+        Object.assign(page.document.getElementById('res_mode'), { value, dataset: shared ? { shared: '' } : {} });
+        page.listeners.DOMContentLoaded();
+        expect(local.uploadMode).toBe(want);
     }
 });
 
