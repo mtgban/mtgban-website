@@ -834,15 +834,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	// No slab is sealed in a product, so the Graded page lists none.
 	pageVars.HasAvailable = !pageVars.IsGraded && len(b.GetSealedUUIDs()) > 0
 	_, pageVars.OfflineModeAllowed = offlineModeAllowed(r)
-	// Only the mobile page lists the stores in its own settings drawer; the
-	// desktop modal asks /api/settings/modal for them when it opens.
-	if pageVars.IsMobile {
-		pageVars.SellerKeys, pageVars.VendorKeys = searchSettingsKeys(p)
-		pageVars.SealedStores = p.sealedStores()
-		pageVars.GradedSellerKeys = onlyGraded(p, pageVars.SellerKeys, true)
-		pageVars.StoreNames = p.storeNames()
-		pageVars.StoreFactorOptions = storeFactorOptions(p, pageVars.SellerKeys, pageVars.VendorKeys)
-	}
+	fillSearchStoreLists(&pageVars, p)
 
 	page := r.FormValue("page")
 	if page == "options" {
@@ -1011,6 +1003,19 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	render(w, "search.html", pageVars)
 	if DevMode {
 		log.Println("render took", time.Since(start))
+	}
+}
+
+// fillSearchStoreLists fills the store lists of the mobile settings drawer.
+func fillSearchStoreLists(pageVars *PageVars, p *prices) {
+	// Only the mobile page lists the stores in its own settings drawer; the
+	// desktop modal asks /api/settings/modal for them when it opens.
+	if pageVars.IsMobile {
+		pageVars.SellerKeys, pageVars.VendorKeys = searchSettingsKeys(p)
+		pageVars.SealedStores = p.sealedStores()
+		pageVars.GradedSellerKeys = onlyGraded(p, pageVars.SellerKeys, true)
+		pageVars.StoreNames = p.storeNames()
+		pageVars.StoreFactorOptions = storeFactorOptions(p, pageVars.SellerKeys, pageVars.VendorKeys)
 	}
 }
 
