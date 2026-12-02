@@ -1749,173 +1749,9 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				Values: fixupContainer(b, code),
 			})
 
-		// Options that modify the searched scrapers
-		case "store", "seller", "vendor":
-			subCodes := strings.Split(code, ":")
-			subOpt := "any"
-			if len(subCodes) > 1 {
-				code = subCodes[1]
-				subOpt = "empty"
-			}
-
-			stores := fixupStoreCodeNG(p, code)
-
-			// If this option is negated, we assume that users just want to hide a store
-			// ingoring the values-if-present function
-			if negate {
-				config.PostFilters = append(config.PostFilters, FilterPostElem{
-					Name:          "empty",
-					OnlyForSeller: option == "seller",
-					OnlyForVendor: option == "vendor",
-				})
-			} else {
-				config.PostFilters = append(config.PostFilters, FilterPostElem{
-					Name:          subOpt,
-					Values:        stores,
-					OnlyForSeller: option == "seller",
-					OnlyForVendor: option == "vendor",
-				})
-			}
-			if subOpt == "empty" || negate {
-				// We want to leave the index scrapers be with this filter
-				includeIndex := !negate
-
-				config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
-					Name:          option,
-					Negate:        negate,
-					Values:        stores,
-					IncludeIndex:  includeIndex,
-					OnlyForSeller: option == "seller",
-					OnlyForVendor: option == "vendor",
-				})
-			}
-
-		case "region":
-			config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
-				Name:   option,
-				Negate: negate,
-				Values: strings.Split(strings.ToLower(code), ","),
-			})
-			// Filter away any empty result
-			config.PostFilters = append(config.PostFilters, FilterPostElem{
-				Name: "empty",
-			})
-
-		// Pricing Options
-		case "quantity", "qty":
-			var optName string
-			if operation == ">" {
-				optName = "qty_greater_than"
-			} else if operation == "<" {
-				optName = "qty_less_than"
-			}
-			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
-				Name:   optName,
-				Negate: negate,
-				Values: []string{code},
-			})
-
-			// Remove any empty entry if no results
-			config.PostFilters = append(config.PostFilters, FilterPostElem{
-				Name: "empty",
-			})
-
-		case "cond", "condr", "condb":
-			opt := "condition"
-			if operation == ">" {
-				opt = "condition_greater_than"
-			} else if operation == "<" {
-				opt = "condition_less_than"
-			}
-			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
-				Name:          opt,
-				Negate:        negate,
-				Values:        strings.Split(strings.ToUpper(code), ","),
-				OnlyForSeller: option == "condr",
-				OnlyForVendor: option == "condb",
-			})
-		case "ratio":
-			opt := "ratio_greater_than"
-			if operation == "<" {
-				opt = "ratio_less_than"
-			}
-			config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
-				Name:          opt,
-				Negate:        negate,
-				Values:        strings.Split(strings.ToUpper(code), ","),
-				OnlyForVendor: true,
-			})
-
-			// Remove any empty entry if no results
-			config.PostFilters = append(config.PostFilters, FilterPostElem{
-				Name:          "empty",
-				OnlyForVendor: true,
-			})
-		case "v", "velocity":
-			limit, err := strconv.ParseFloat(code, 64)
-			if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
-				continue
-			}
-			opt := "locked_velocity_greater_than"
-			if operation == "<" {
-				opt = "locked_velocity_less_than"
-			}
-			config.CardFilters = append(config.CardFilters, FilterElem{
-				Name:   opt,
-				Negate: negate,
-				Values: []string{code},
-				Value:  limit,
-			})
-		case "price", "buy_price", "arb_price", "rev_price":
-			var isSeller, isVendor bool
-			var price4store func(*prices, string, string) float64
-			// Each of these entries applies to either retail or buylist
-			// and needs different price sources for comparisons
-			switch option {
-			case "price":
-				isSeller = true
-				price4store = price4seller
-			case "buy_price":
-				isVendor = true
-				price4store = price4vendor
-			case "arb_price":
-				isSeller = true
-				price4store = price4vendor
-			case "rev_price":
-				isVendor = true
-				price4store = price4seller
-			}
-
-			config.PostFilters = append(config.PostFilters, FilterPostElem{
-				Name:          "empty",
-				OnlyForSeller: isSeller,
-				OnlyForVendor: isVendor,
-			})
-
-			var optName string
-			switch operation {
-			case ">":
-				optName = option + "_greater_than"
-			case "<":
-				optName = option + "_less_than"
-			}
-			filter := &FilterPriceElem{
-				Name:          optName,
-				Negate:        negate,
-				OnlyForSeller: isSeller,
-				OnlyForVendor: isVendor,
-				Price4Store:   price4store,
-			}
-
-			// If code is a price, just keep it, otherwise parse stores later
-			// (because this needs to know which card to compare against)
-			price, err := strconv.ParseFloat(code, 64)
-			if err == nil {
-				filter.Value = price
-			} else {
-				filter.Stores = fixupStoreCodeNG(p, code)
-			}
-			config.PriceFilters = append(config.PriceFilters, filter)
+		// Options that pick the stores searched, their entries and prices
+		case "store", "seller", "vendor", "region", "quantity", "qty", "cond", "condr", "condb", "ratio", "v", "velocity", "price", "buy_price", "arb_price", "rev_price":
+			parseStoreOption(&config, p, option, operation, code, negate)
 		}
 	}
 
@@ -2218,6 +2054,181 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 	}
 
 	return
+}
+
+// parseStoreOption parses a store option of a query into config: the
+// stores searched, the regions, and the quantity, condition, ratio,
+// velocity and price limits on their entries.
+func parseStoreOption(config *SearchConfig, p *prices, option, operation, code string, negate bool) {
+	switch option {
+	// Options that modify the searched scrapers
+	case "store", "seller", "vendor":
+		subCodes := strings.Split(code, ":")
+		subOpt := "any"
+		if len(subCodes) > 1 {
+			code = subCodes[1]
+			subOpt = "empty"
+		}
+
+		stores := fixupStoreCodeNG(p, code)
+
+		// If this option is negated, we assume that users just want to hide a store
+		// ingoring the values-if-present function
+		if negate {
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
+				Name:          "empty",
+				OnlyForSeller: option == "seller",
+				OnlyForVendor: option == "vendor",
+			})
+		} else {
+			config.PostFilters = append(config.PostFilters, FilterPostElem{
+				Name:          subOpt,
+				Values:        stores,
+				OnlyForSeller: option == "seller",
+				OnlyForVendor: option == "vendor",
+			})
+		}
+		if subOpt == "empty" || negate {
+			// We want to leave the index scrapers be with this filter
+			includeIndex := !negate
+
+			config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
+				Name:          option,
+				Negate:        negate,
+				Values:        stores,
+				IncludeIndex:  includeIndex,
+				OnlyForSeller: option == "seller",
+				OnlyForVendor: option == "vendor",
+			})
+		}
+
+	case "region":
+		config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
+			Name:   option,
+			Negate: negate,
+			Values: strings.Split(strings.ToLower(code), ","),
+		})
+		// Filter away any empty result
+		config.PostFilters = append(config.PostFilters, FilterPostElem{
+			Name: "empty",
+		})
+
+	// Pricing Options
+	case "quantity", "qty":
+		var optName string
+		if operation == ">" {
+			optName = "qty_greater_than"
+		} else if operation == "<" {
+			optName = "qty_less_than"
+		}
+		config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
+			Name:   optName,
+			Negate: negate,
+			Values: []string{code},
+		})
+
+		// Remove any empty entry if no results
+		config.PostFilters = append(config.PostFilters, FilterPostElem{
+			Name: "empty",
+		})
+
+	case "cond", "condr", "condb":
+		opt := "condition"
+		if operation == ">" {
+			opt = "condition_greater_than"
+		} else if operation == "<" {
+			opt = "condition_less_than"
+		}
+		config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
+			Name:          opt,
+			Negate:        negate,
+			Values:        strings.Split(strings.ToUpper(code), ","),
+			OnlyForSeller: option == "condr",
+			OnlyForVendor: option == "condb",
+		})
+	case "ratio":
+		opt := "ratio_greater_than"
+		if operation == "<" {
+			opt = "ratio_less_than"
+		}
+		config.EntryFilters = append(config.EntryFilters, FilterEntryElem{
+			Name:          opt,
+			Negate:        negate,
+			Values:        strings.Split(strings.ToUpper(code), ","),
+			OnlyForVendor: true,
+		})
+
+		// Remove any empty entry if no results
+		config.PostFilters = append(config.PostFilters, FilterPostElem{
+			Name:          "empty",
+			OnlyForVendor: true,
+		})
+	case "v", "velocity":
+		limit, err := strconv.ParseFloat(code, 64)
+		if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
+			return
+		}
+		opt := "locked_velocity_greater_than"
+		if operation == "<" {
+			opt = "locked_velocity_less_than"
+		}
+		config.CardFilters = append(config.CardFilters, FilterElem{
+			Name:   opt,
+			Negate: negate,
+			Values: []string{code},
+			Value:  limit,
+		})
+	case "price", "buy_price", "arb_price", "rev_price":
+		var isSeller, isVendor bool
+		var price4store func(*prices, string, string) float64
+		// Each of these entries applies to either retail or buylist
+		// and needs different price sources for comparisons
+		switch option {
+		case "price":
+			isSeller = true
+			price4store = price4seller
+		case "buy_price":
+			isVendor = true
+			price4store = price4vendor
+		case "arb_price":
+			isSeller = true
+			price4store = price4vendor
+		case "rev_price":
+			isVendor = true
+			price4store = price4seller
+		}
+
+		config.PostFilters = append(config.PostFilters, FilterPostElem{
+			Name:          "empty",
+			OnlyForSeller: isSeller,
+			OnlyForVendor: isVendor,
+		})
+
+		var optName string
+		switch operation {
+		case ">":
+			optName = option + "_greater_than"
+		case "<":
+			optName = option + "_less_than"
+		}
+		filter := &FilterPriceElem{
+			Name:          optName,
+			Negate:        negate,
+			OnlyForSeller: isSeller,
+			OnlyForVendor: isVendor,
+			Price4Store:   price4store,
+		}
+
+		// If code is a price, just keep it, otherwise parse stores later
+		// (because this needs to know which card to compare against)
+		price, err := strconv.ParseFloat(code, 64)
+		if err == nil {
+			filter.Value = price
+		} else {
+			filter.Stores = fixupStoreCodeNG(p, code)
+		}
+		config.PriceFilters = append(config.PriceFilters, filter)
+	}
 }
 
 const LargestIntValue = int(^uint(0) >> 1)
