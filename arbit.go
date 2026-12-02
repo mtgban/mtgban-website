@@ -795,30 +795,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	}
 
 	// Set up menu bar, by selecting which scrapers should be selectable as source
-	var menuScrapers []mtgban.Scraper
-	if pageVars.ReverseMode {
-		for _, vendor := range p.vendors {
-			if slices.Contains(blocklistVendors, vendor.Info().Shorthand) {
-				continue
-			}
-			menuScrapers = append(menuScrapers, vendor)
-		}
-	} else {
-		for _, seller := range p.sellers {
-			if !slices.Contains(allowlistSellers, seller.Info().Shorthand) {
-				continue
-			}
-			menuScrapers = append(menuScrapers, seller)
-		}
-	}
-
-	// Keep the menu in a stable alphabetical order. The scraper snapshots are
-	// kept in load order (updates replace entries in place), so without this the
-	// menu follows config order instead of name order.
-	sort.SliceStable(menuScrapers, func(i, j int) bool {
-		return strings.ToLower(p.listedName(menuScrapers[i].Info().Shorthand)) <
-			strings.ToLower(p.listedName(menuScrapers[j].Info().Shorthand))
-	})
+	menuScrapers := arbitMenuScrapers(p, pageVars.ReverseMode, allowlistSellers, blocklistVendors)
 
 	// Populate the menu bar with the pool selected above
 	fillArbitMenu(&pageVars, r, p, state, source, menuScrapers)
@@ -999,6 +976,35 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// arbitMenuScrapers is the stores the reader may pick as source, by name.
+func arbitMenuScrapers(p *prices, reverse bool, allowlistSellers, blocklistVendors []string) []mtgban.Scraper {
+	var menuScrapers []mtgban.Scraper
+	if reverse {
+		for _, vendor := range p.vendors {
+			if slices.Contains(blocklistVendors, vendor.Info().Shorthand) {
+				continue
+			}
+			menuScrapers = append(menuScrapers, vendor)
+		}
+	} else {
+		for _, seller := range p.sellers {
+			if !slices.Contains(allowlistSellers, seller.Info().Shorthand) {
+				continue
+			}
+			menuScrapers = append(menuScrapers, seller)
+		}
+	}
+
+	// Keep the menu in a stable alphabetical order. The scraper snapshots are
+	// kept in load order (updates replace entries in place), so without this the
+	// menu follows config order instead of name order.
+	sort.SliceStable(menuScrapers, func(i, j int) bool {
+		return strings.ToLower(p.listedName(menuScrapers[i].Info().Shorthand)) <
+			strings.ToLower(p.listedName(menuScrapers[j].Info().Shorthand))
+	})
+	return menuScrapers
 }
 
 // fillArbitMenu fills the menu bar with a link to each store, carrying the
