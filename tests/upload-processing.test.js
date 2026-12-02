@@ -53,7 +53,7 @@ function resultsPage() {
     };
     const api = new Function('window', 'document', 'with (window) {' + exportsSrc + '}\nreturn { runExport, runUnpack, switchUploadMode };')(window, document);
     window.runExport = api.runExport;
-    return { window, api, opened, form: els.upload_form };
+    return { window, document, api, opened, form: els.upload_form };
 }
 
 test('Reload, Unpack and the mode switch open the overlay', () => {
@@ -65,6 +65,18 @@ test('Reload, Unpack and the mode switch open the overlay', () => {
         const page = resultsPage();
         run(page);
         expect(page.opened.length).toBe(1);
+    }
+});
+
+test('the mode switch comes back on the tab that was open, without its unticked rows', () => {
+    for (const panel of ['optimizer', 'results']) {
+        const page = resultsPage();
+        const stored = { uploadOptUnticked: '["id\\tNM\\tCK"]' };
+        page.window.sessionStorage.setItem = (k, v) => { stored[k] = v; };
+        page.window.sessionStorage.removeItem = (k) => { delete stored[k]; };
+        page.document.querySelector = (sel) => (sel === '.res-panel.active' ? { id: 'panel-' + panel } : null);
+        page.api.switchUploadMode();
+        expect(stored).toEqual({ uploadReload: '1', uploadResView: panel });
     }
 });
 
