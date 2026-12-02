@@ -975,3 +975,44 @@ func TestStepTotalsMatchGatewayFormula(t *testing.T) {
 		}
 	}
 }
+
+// The admin key-override builder, the API plans' families and a legacy
+// store link: none lists or resolves the auction house.
+func TestAuctionSellerLeftOutOfAdminAndAPIPlans(t *testing.T) {
+	auctionStores(t)
+	idx := newScraperIndex()
+	idx.add("zzrawfamily", "retail", rawShorthand)
+	idx.add("zzauctionfamily", "retail", auctionShorthand)
+	withScraperIndex(t, idx)
+	p := currentPrices()
+
+	pageVars := &PageVars{}
+	testSite.adminKeyOverrides(httptest.NewRequest(http.MethodGet, "/admin", nil), backend(), p, pageVars)
+	if !slices.Contains(pageVars.OverrideStores, rawShorthand) || slices.Contains(pageVars.OverrideStores, auctionShorthand) {
+		t.Errorf("key override stores = %v, want the raw store and not the auction house", pageVars.OverrideStores)
+	}
+
+	implied, selectable, sealed := storeFamilies(p)
+	var keys []string
+	for _, family := range slices.Concat(implied, selectable, sealed) {
+		keys = append(keys, family.Key)
+		if slices.Contains(family.Shorthands, auctionShorthand) {
+			t.Errorf("family %s offers the auction house", family.Key)
+		}
+	}
+	if !slices.Contains(keys, "zzrawfamily") || slices.Contains(keys, "zzauctionfamily") {
+		t.Errorf("families = %v, want the raw store's and not the auction house's", keys)
+	}
+	rec := httptest.NewRecorder()
+	testSite.APIStores(rec, httptest.NewRequest(http.MethodGet, "/api-plans/stores.json", nil))
+	notAuction(t, "the API plans' stores", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "zzrawfamily") {
+		t.Errorf("the API plans' stores list no family: %.200s", rec.Body.String())
+	}
+
+	// A legacy link naming a served shorthand becomes its family; the auction house is not served
+	got := wantedStores(p, []string{strings.ToLower(rawShorthand), strings.ToLower(auctionShorthand)})
+	if want := []string{"zzrawfamily", strings.ToLower(auctionShorthand)}; !slices.Equal(got, want) {
+		t.Errorf("wantedStores = %v, want %v: the auction house is not resolved to a family", got, want)
+	}
+}

@@ -139,10 +139,11 @@ func withVendors(p *prices, vendors []mtgban.Vendor) *prices {
 	return next
 }
 
-// filterSellers is the shorthand of every loaded seller predicate keeps.
+// filterSellers is the shorthand of every loaded store predicate keeps; an
+// auction house's is never one.
 func (p *prices) filterSellers(predicate func(mtgban.ScraperInfo) bool) []string {
 	var out []string
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if predicate(info) {
 			out = append(out, info.Shorthand)
@@ -163,10 +164,10 @@ func (p *prices) filterVendors(predicate func(mtgban.ScraperInfo) bool) []string
 	return out
 }
 
-// sellerInventory is the inventory of the loaded seller with this
-// shorthand, any case, or an error naming none.
+// sellerInventory is the inventory of the loaded store with this shorthand,
+// any case, or an error naming none; an auction house's is never found.
 func (p *prices) sellerInventory(shorthand string) (mtgban.InventoryRecord, error) {
-	seller, ok := p.index.sellerFold[strings.ToLower(shorthand)]
+	seller, ok := p.storeSellerFold(shorthand)
 	if !ok {
 		return nil, errors.New("seller not found")
 	}
@@ -195,7 +196,7 @@ func (p *prices) credit(shorthand string) float64 {
 // scraperInfo is the loaded store with exactly this shorthand, seller
 // first, as the scans it replaced did.
 func (p *prices) scraperInfo(shorthand string) (mtgban.ScraperInfo, bool) {
-	if seller, ok := p.index.seller[shorthand]; ok {
+	if seller, ok := p.index.sellerExact[shorthand]; ok {
 		return seller.Info(), true
 	}
 	if vendor, ok := p.index.vendor[shorthand]; ok {
@@ -261,16 +262,60 @@ func (p *prices) isSealedScraper(shorthand string) bool {
 	return info.SealedMode
 }
 
-// rawSingles says whether a store trades singles that are not slabs.
+// auctionSeller reports a seller whose prices are bids.
+func auctionSeller(info mtgban.ScraperInfo) bool { return info.AuctionMode }
+
+// storeSellers is the loaded sellers whose prices are asks: every one but an
+// auction house's, whose prices are bids. Every place that compares or serves
+// store prices walks this and not p.sellers, which also holds the auction
+// sellers; load_test.go's walking test keeps it so. The result is
+// read-only: it can share the published snapshot's array, which is clipped so
+// an append to it copies.
+func (p *prices) storeSellers() []mtgban.Seller {
+	isAuction := func(seller mtgban.Seller) bool { return auctionSeller(seller.Info()) }
+	if !slices.ContainsFunc(p.sellers, isAuction) {
+		return slices.Clip(p.sellers)
+	}
+	return slices.DeleteFunc(slices.Clone(p.sellers), isAuction)
+}
+
+// auctionShorthand says whether the loaded seller with this shorthand, in any
+// case, is an auction house's: for a store list a key or a request names.
+func (p *prices) auctionShorthand(shorthand string) bool {
+	seller, ok := p.index.sellerLower[strings.ToLower(shorthand)]
+	return ok && auctionSeller(seller.Info())
+}
+
+// storeSeller is the loaded store with exactly this shorthand, and not an
+// auction house's.
+func (p *prices) storeSeller(shorthand string) (mtgban.Seller, bool) {
+	seller, ok := p.index.sellerExact[shorthand]
+	if !ok || auctionSeller(seller.Info()) {
+		return nil, false
+	}
+	return seller, true
+}
+
+// storeSellerFold is storeSeller for a shorthand in any case.
+func (p *prices) storeSellerFold(shorthand string) (mtgban.Seller, bool) {
+	seller, ok := p.index.sellerLower[strings.ToLower(shorthand)]
+	if !ok || auctionSeller(seller.Info()) {
+		return nil, false
+	}
+	return seller, true
+}
+
+// rawSingles says whether a store trades singles that are not slabs, and not
+// bids: an auction seller is a GradedMode one today, which this does not rely on.
 func rawSingles(info mtgban.ScraperInfo) bool {
-	return !info.SealedMode && !info.GradedMode
+	return !info.SealedMode && !info.GradedMode && !auctionSeller(info)
 }
 
 // sealedStores is isSealedScraper's answer for every loaded shorthand, for
 // a page listing stores.
 func (p *prices) sealedStores() map[string]bool {
-	sealed := make(map[string]bool, len(p.index.seller)+len(p.index.vendor))
-	for shorthand, seller := range p.index.seller {
+	sealed := make(map[string]bool, len(p.index.sellerExact)+len(p.index.vendor))
+	for shorthand, seller := range p.index.sellerExact {
 		sealed[shorthand] = seller.Info().SealedMode
 	}
 	for shorthand, vendor := range p.index.vendor {
@@ -293,31 +338,33 @@ func (p *prices) storeOf(shorthand string) (string, bool) {
 // replaced made. It is built with the snapshot it indexes, so it cannot
 // describe another one.
 type storeIndex struct {
-	// seller and vendor are keyed by the exact shorthand, sellerFold and
-	// vendorFold by its lower case.
-	seller     map[string]mtgban.Seller
-	vendor     map[string]mtgban.Vendor
-	sellerFold map[string]mtgban.Seller
-	vendorFold map[string]mtgban.Vendor
+	// sellerExact and vendor are keyed by the exact shorthand, sellerLower and
+	// vendorFold by its lower case. The seller maps are named so that no other
+	// field is: load_test.go's walking test counts every selector of these
+	// names.
+	sellerExact map[string]mtgban.Seller
+	vendor      map[string]mtgban.Vendor
+	sellerLower map[string]mtgban.Seller
+	vendorFold  map[string]mtgban.Vendor
 }
 
 // buildStoreIndex indexes the stores by shorthand. First wins on a
 // duplicate, as the scans this replaced did.
 func buildStoreIndex(sellers []mtgban.Seller, vendors []mtgban.Vendor) storeIndex {
 	idx := storeIndex{
-		seller:     make(map[string]mtgban.Seller, len(sellers)),
-		vendor:     make(map[string]mtgban.Vendor, len(vendors)),
-		sellerFold: make(map[string]mtgban.Seller, len(sellers)),
-		vendorFold: make(map[string]mtgban.Vendor, len(vendors)),
+		sellerExact: make(map[string]mtgban.Seller, len(sellers)),
+		vendor:      make(map[string]mtgban.Vendor, len(vendors)),
+		sellerLower: make(map[string]mtgban.Seller, len(sellers)),
+		vendorFold:  make(map[string]mtgban.Vendor, len(vendors)),
 	}
 	for _, seller := range sellers {
 		key := seller.Info().Shorthand
-		if _, dup := idx.seller[key]; !dup {
-			idx.seller[key] = seller
+		if _, dup := idx.sellerExact[key]; !dup {
+			idx.sellerExact[key] = seller
 		}
 		key = strings.ToLower(key)
-		if _, dup := idx.sellerFold[key]; !dup {
-			idx.sellerFold[key] = seller
+		if _, dup := idx.sellerLower[key]; !dup {
+			idx.sellerLower[key] = seller
 		}
 	}
 	for _, vendor := range vendors {

@@ -23,11 +23,12 @@ func gradedStores(p *prices) []string {
 	})
 }
 
-// onlyGraded keeps the stores that sell slabs, or the ones that do not.
+// onlyGraded keeps the stores that sell slabs, or the ones that do not; an
+// auction house is neither, and is dropped from either.
 func onlyGraded(p *prices, stores []string, graded bool) []string {
 	slabs := gradedStores(p)
 	return slices.DeleteFunc(slices.Clone(stores), func(shorthand string) bool {
-		return slices.Contains(slabs, shorthand) != graded
+		return p.auctionShorthand(shorthand) || slices.Contains(slabs, shorthand) != graded
 	})
 }
 
@@ -95,7 +96,7 @@ func newGradedStore(info mtgban.ScraperInfo, record map[string][]mtgban.Inventor
 
 // gradedSectionV2 is the retail section of a graded request.
 func gradedSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string) *v2Section {
-	sellers := p.sellers
+	sellers := p.storeSellers()
 	section := newV2Section(b, p, mode, lang, filterByEdition, filterByHash, filterByFinish, false, sellers)
 	for _, seller := range sellers {
 		info := seller.Info()
@@ -108,7 +109,7 @@ func gradedSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 
 // gradedSearchV2 is the retail section of a graded search.
 func gradedSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []string, config SearchConfig) *v2Section {
-	sellers := p.sellers
+	sellers := p.storeSellers()
 	section := searchSectionV2(b, p, mode, lang, cardIDs, false, sellers)
 	for _, seller := range sellers {
 		info := seller.Info()

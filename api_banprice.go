@@ -72,7 +72,7 @@ func apiEnabledStores(p *prices, storesOpt string) (sellers, vendors []string) {
 			blocklistRetail = Config().Stores.SearchRetailBlockList
 			blocklistBuylist = Config().Stores.SearchBuylistBlockList
 		}
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			info := seller.Info()
 			if presetServes(storesOpt, info, blocklistRetail) && !slices.Contains(sellers, info.Shorthand) {
 				sellers = append(sellers, info.Shorthand)
@@ -86,7 +86,9 @@ func apiEnabledStores(p *prices, storesOpt string) (sellers, vendors []string) {
 		}
 		return sellers, vendors
 	}
-	stores := strings.Split(storesOpt, ",")
+	// A key's own list bypasses the blocklists, but a bid is not an ask: an
+	// auction house named in it is left out
+	stores := slices.DeleteFunc(strings.Split(storesOpt, ","), p.auctionShorthand)
 	return stores, stores
 }
 
@@ -250,7 +252,7 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	// Until the stores load the stores list and every price answer would
 	// be empty; a 503 makes clients retry rather than cache a blank one
-	if len(p.sellers) == 0 || len(p.vendors) == 0 {
+	if len(p.storeSellers()) == 0 || len(p.vendors) == 0 {
 		errorResponse(w, http.StatusServiceUnavailable, http.StatusText(http.StatusServiceUnavailable))
 		return
 	}
@@ -508,7 +510,7 @@ func apiStoreCodes(p *prices, enabledSellers, enabledVendors []string, filter, t
 	output := apiStoreUnion(enabledSellers, enabledVendors)
 	if filter == "singles" || filter == "sealed" {
 		filtered := []string{}
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if (seller.Info().SealedMode && filter == "singles") || (!seller.Info().SealedMode && filter == "sealed") {
 				continue
 			}
@@ -829,7 +831,7 @@ func banPricesFromRows(b *matcher.Backend, p *prices, cardIDs []string, found ma
 		}
 	} else {
 		names = map[string]string{}
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			info := seller.Info()
 			names[info.Shorthand] = gradedName(info, info.Name)
 		}
@@ -962,7 +964,7 @@ func getSellerPrices(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 		finishFilter = fixupFinishNG(filterByFinish)
 	}
 
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		// Only keep the right product type
 		if (!sealed && seller.Info().SealedMode) ||
 			(sealed && !seller.Info().SealedMode) {

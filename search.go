@@ -2304,7 +2304,7 @@ func (cache chartTargetCache) series(ctx context.Context, b *matcher.Backend, id
 // scraper family. Sellers only: the rows it gates stand in for a reference
 // price, which is a seller's to give.
 func marketplaceLoaded(p *prices, family string) bool {
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if seller.Info().Family == family {
 			return true
 		}
@@ -2459,8 +2459,8 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 	// the store it comes from has no rows of its own (api_only_stores)
 	itemLow, _ := p.sellerInventory(tcgItemLowStore)
 
-	// Search sellers
-	for _, seller := range p.sellers {
+	// Search sellers; an auction house's bids are not offers
+	for _, seller := range p.storeSellers() {
 		if shouldSkipStoreNG(seller, config.StoreFilters) {
 			continue
 		}
@@ -2839,7 +2839,7 @@ func customBuylistFallback(p *prices, rule customBuylistRule) mtgban.InventoryRe
 		inventory, _ := p.sellerInventory(rule.fallback)
 		return inventory
 	}
-	seller, found := p.index.sellerFold[strings.ToLower(rule.fallback)]
+	seller, found := p.storeSellerFold(rule.fallback)
 	if !found || !seller.Info().SealedMode {
 		return nil
 	}
@@ -3290,7 +3290,7 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 		uuids = append(uuids, cardID)
 	}
 	if !f.OnlyForVendor {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if !slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) {
 				continue
 			}

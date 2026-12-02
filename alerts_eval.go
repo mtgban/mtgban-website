@@ -82,7 +82,7 @@ func (s *site) pokeAlerts(kinds ...string) {
 
 // alertsReady is the datastore in and at least one market side loaded.
 func alertsReady(b *matcher.Backend, p *prices) bool {
-	return alertsReadyFrom(len(b.GetUUIDs()), len(p.sellers), len(p.vendors))
+	return alertsReadyFrom(len(b.GetUUIDs()), len(p.storeSellers()), len(p.vendors))
 }
 
 // alertsReadyFrom is alertsReady on counts, for tests.

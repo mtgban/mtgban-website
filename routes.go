@@ -195,20 +195,24 @@ func (s *site) registerRoutes() {
 
 	http.HandleFunc("/auth", s.Auth)
 
-	// /healthz: returns 200 only if dependencies are OK.
-	http.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		uuids := len(s.backend().GetUUIDs())
-		p := s.prices()
-		sellers, vendors := len(p.sellers), len(p.vendors)
-		if uuids == 0 || sellers == 0 || vendors == 0 {
-			log.Printf("healthz: not ready (uuids=%d, sellers=%d, vendors=%d)", uuids, sellers, vendors)
-			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
-			return
-		}
+	http.HandleFunc("/healthz", s.Healthz)
+}
 
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
-	})
+// Healthz answers 200 only if dependencies are OK: the datastore, a store that
+// asks prices and a buylist. An auction house's bids are not store prices, so
+// a site holding only them is not ready.
+func (s *site) Healthz(w http.ResponseWriter, r *http.Request) {
+	uuids := len(s.backend().GetUUIDs())
+	p := s.prices()
+	sellers, vendors := len(p.storeSellers()), len(p.vendors)
+	if uuids == 0 || sellers == 0 || vendors == 0 {
+		log.Printf("healthz: not ready (uuids=%d, sellers=%d, vendors=%d)", uuids, sellers, vendors)
+		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("ok"))
 }
 
 // dataRoutes serves what the site's own pages fetch with the reader's cookie,

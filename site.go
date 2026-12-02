@@ -87,7 +87,7 @@ func newSite() *site {
 		FinishNames:  finishNames,
 		Snapshot:     func() *palette.Snapshot { return s.datastore().palette },
 
-		Sellers:      func() []mtgban.Seller { return s.prices().sellers },
+		Sellers:      func() []mtgban.Seller { return s.prices().storeSellers() },
 		Vendors:      func() []mtgban.Vendor { return s.prices().vendors },
 		HiddenStores: requestBlocklists,
 		SellerName:   func(info mtgban.ScraperInfo) string { return gradedName(info, info.Name) },
@@ -143,7 +143,7 @@ func newSite() *site {
 		EnabledStores: func() (sellers, vendors []string) {
 			p := s.prices()
 			retailBlock, buylistBlock := Config().siteRetailBlockList(), Config().siteBuylistBlockList()
-			for _, seller := range p.sellers {
+			for _, seller := range p.storeSellers() {
 				shorthand := seller.Info().Shorthand
 				if !slices.Contains(retailBlock, shorthand) && !slices.Contains(sellers, shorthand) {
 					sellers = append(sellers, shorthand)
@@ -158,7 +158,7 @@ func newSite() *site {
 			return sellers, vendors
 		},
 
-		Sellers: func() []mtgban.Seller { return s.prices().sellers },
+		Sellers: func() []mtgban.Seller { return s.prices().storeSellers() },
 		Vendors: func() []mtgban.Vendor { return s.prices().vendors },
 
 		ScraperName:       func(shorthand string) string { return s.prices().listedName(shorthand) },

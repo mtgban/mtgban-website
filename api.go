@@ -649,7 +649,7 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 	b := ds.backend
 	// Until the stores load every API answer would be empty; a 503 makes
 	// clients retry rather than cache blank prices
-	if isAPI && (len(p.sellers) == 0 || len(p.vendors) == 0) {
+	if isAPI && (len(p.storeSellers()) == 0 || len(p.vendors) == 0) {
 		errorResponse(w, http.StatusServiceUnavailable, http.StatusText(http.StatusServiceUnavailable))
 		return
 	}

@@ -228,3 +228,55 @@ func TestOfflineCatalogMarksAGradedStore(t *testing.T) {
 		}
 	}
 }
+
+// The offline payload, catalog and fingerprints are built from the served
+// sellers, and the graded tags from the graded ones.
+func TestAuctionSellerLeftOutOfTheOfflinePayload(t *testing.T) {
+	withSigMode(t, true, false)
+	withConfigCopy(t)
+	now := time.Now()
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}})
+	s := fixtureSite(t, b, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"FIXTUREA-1": {{Conditions: "NM", Price: 500, Quantity: 1, URL: "u"}}},
+			mtgban.ScraperInfo{Name: "Raw Shop", Shorthand: rawShorthand, InventoryTimestamp: &now}),
+		auctionSellerOf("FIXTUREA-1", now),
+	}, nil)
+	s.offline.RefreshManifest()
+
+	read := func(target string) []byte {
+		w := httptest.NewRecorder()
+		s.offline.Handle(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", target, w.Code)
+		}
+		gr, err := gzip.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(gr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	payload, err := offline.Decode(read("/api/offline/prices/FIXTUREA.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.Retail["FIXTUREA-1"][rawShorthand] == nil {
+		t.Errorf("the payload lacks the raw store: %v", payload.Retail)
+	}
+	if payload.Retail["FIXTUREA-1"][auctionShorthand] != nil {
+		t.Errorf("the payload carries the auction house: %v", payload.Retail["FIXTUREA-1"][auctionShorthand])
+	}
+	notAuction(t, "the offline catalog", string(read("/api/offline/catalog.json")))
+
+	// The slab tags: a graded seller named in the request is tagged, an auction one is not
+	retail := map[string]map[string]*offline.PriceEntry{"FIXTUREA-1": {
+		auctionShorthand: {Conditions: map[string]float64{"NM": 5}},
+	}}
+	addSlabTags(b, s.prices(), "FIXTUREA", []string{auctionShorthand}, retail)
+	if got := retail["FIXTUREA-1"][auctionShorthand].Conditions; len(got) != 1 || got["NM"] != 5 {
+		t.Errorf("slab tags rewrote the auction house's prices: %v", got)
+	}
+}

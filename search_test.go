@@ -6110,3 +6110,87 @@ func TestDidYouMeanNearestPromoType(t *testing.T) {
 		}
 	}
 }
+
+// Main search: sellers, the GradedOnly and SkipGraded modes, the store:
+// filter, the post filters, the embed and the store-name lookup.
+func TestAuctionSellerLeftOutOfSearch(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+
+	configs := map[string]SearchConfig{
+		"default":    {},
+		"graded":     {GradedOnly: true},
+		"not graded": {SkipGraded: true},
+	}
+	for name, config := range configs {
+		found := searchSellers(p, []string{cardID}, config)
+		for cond, entries := range found[cardID] {
+			for _, entry := range entries {
+				if entry.Shorthand == auctionShorthand || entry.Price == 5 {
+					t.Errorf("%s search: %s offers %s at %v", name, cond, entry.Shorthand, entry.Price)
+				}
+			}
+		}
+		if len(found[cardID]) == 0 {
+			t.Errorf("%s search found nothing: the fixture is vacuous", name)
+		}
+		for _, entry := range EmbedSellerEntries(p, found, cardID, true) {
+			notAuction(t, name+" embed", entry.ScraperName)
+		}
+	}
+
+	// Naming the house as a store finds nothing of its own
+	if got := fixupStoreCodeNG(p, strings.ToLower(auctionShorthand)); len(got) != 1 || got[0] != strings.ToLower(auctionShorthand) {
+		t.Errorf("store code %q resolves to %v, want it left as typed", auctionShorthand, got)
+	}
+	if got := fixupStoreCodeNG(p, auctionName); got[0] == auctionShorthand || got[0] == strings.ToLower(auctionShorthand) {
+		t.Errorf("the house's name resolves to its shorthand %v", got)
+	}
+	post := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), []string{cardID}, SearchConfig{})
+	if _, found := post.sellers[strings.ToLower(auctionShorthand)]; found {
+		t.Error("the post filters read the auction house")
+	}
+	post = newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), []string{cardID}, SearchConfig{GradedOnly: true})
+	if _, found := post.sellers[strings.ToLower(auctionShorthand)]; found {
+		t.Error("the graded post filters read the auction house")
+	}
+	if inv, err := p.sellerInventory(auctionShorthand); err == nil || inv != nil {
+		t.Error("a lookup by shorthand returns the auction house's inventory")
+	}
+	if got := price4seller(p, cardID, auctionShorthand); got != 0 {
+		t.Errorf("price4seller = %v for the auction house", got)
+	}
+	if name, price := sellerReference(p, cardID, auctionShorthand); name != "" || price != 0 {
+		t.Errorf("sellerReference = %q %v for the auction house", name, price)
+	}
+	if marketplaceLoaded(p, "ZZFAMILY") {
+		t.Error("a family nothing sells is loaded")
+	}
+}
+
+// With the auction seller loaded, searches over store prices answer what they
+// do without it.
+func TestAuctionSellerChangesNoSearchResult(t *testing.T) {
+	cardID := auctionStores(t)
+	with := currentPrices()
+	var without []mtgban.Seller
+	for _, seller := range with.sellers {
+		if !auctionSeller(seller.Info()) {
+			without = append(without, seller)
+		}
+	}
+	if len(without) == len(with.sellers) {
+		t.Fatal("no auction seller to leave out")
+	}
+	bare := newPrices(nil, without, with.vendors, with.scrapers)
+	for name, config := range map[string]SearchConfig{
+		"default": {}, "graded": {GradedOnly: true}, "not:graded": {SkipGraded: true}, "no buylist": {SkipBuylist: true},
+	} {
+		got := searchSellers(with, []string{cardID}, config)
+		want := searchSellers(bare, []string{cardID}, config)
+		// The same offers, down to the slab each points at
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: with the auction house %v, without %v", name, got, want)
+		}
+	}
+}

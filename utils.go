@@ -802,7 +802,7 @@ func errorResponse(w http.ResponseWriter, status int, msg string) {
 // Look up a seller with its name and return its inventory; a seller of slabs
 // can share its store's name, and is found by its shorthand instead
 func findSellerInventoryByName(p *prices, name string, sealed bool) (mtgban.InventoryRecord, error) {
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if info.SealedMode == sealed && !info.GradedMode && strings.EqualFold(info.Name, name) {
 			return seller.Inventory(), nil
@@ -1584,7 +1584,7 @@ func isSecureRequest(r *http.Request) bool {
 // must not let degraded warmup responses into caches: an empty payload with
 // a public max-age poisons every client behind the CDN for its lifetime.
 func dataReady(b *matcher.Backend, p *prices) bool {
-	return len(b.GetUUIDs()) != 0 && len(p.sellers) != 0 && len(p.vendors) != 0
+	return len(b.GetUUIDs()) != 0 && len(p.storeSellers()) != 0 && len(p.vendors) != 0
 }
 
 // storeEligible reports whether a store may appear in a price surface under
@@ -1698,7 +1698,7 @@ func randomUUID(b *matcher.Backend, sealed bool) string {
 func randomGradedUUID(p *prices, blocked []string) string {
 	seen := map[string]bool{}
 	var uuids []string
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if !info.GradedMode || slices.Contains(blocked, info.Shorthand) {
 			continue

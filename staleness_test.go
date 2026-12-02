@@ -768,3 +768,31 @@ func TestStrayPricesAnnounceOnceUntilClear(t *testing.T) {
 		t.Fatalf("notes = %q, want the clear and the new alarm announced", notes)
 	}
 }
+
+// An outage that makes every real store stale must still keep the freshest
+// one served, whatever an auction seller (always fresh) says: it is neither
+// the real store left nor the one kept nor dropped by this rule.
+func TestAuctionSellerDoesNotCountAsARealStoreWhenDroppingStaleStores(t *testing.T) {
+	now := time.Now()
+	old, older := now.Add(-8*24*time.Hour), now.Add(-9*24*time.Hour)
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZOLD", 1, old), inventoryOf("ZZOLDER", 1, older), auctionSellerOf("uuid-0", now),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+
+	testSite.dropStaleStores(now)
+
+	gotSellers, _ := servedShorthands()
+	if want := []string{"ZZOLD", auctionShorthand}; !slices.Equal(gotSellers, want) {
+		t.Errorf("served sellers %v, want %v: the freshest real store kept, the auction house untouched", gotSellers, want)
+	}
+	// An auction seller that is itself old is left to the lots job, which takes
+	// a house down once its crawl goes quiet; it is not dropped here
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZOLD", 1, old), auctionSellerOf("uuid-0", older),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+	testSite.dropStaleStores(now)
+	gotSellers, _ = servedShorthands()
+	if want := []string{"ZZOLD", auctionShorthand}; !slices.Equal(gotSellers, want) {
+		t.Errorf("with an old auction seller served sellers %v, want %v", gotSellers, want)
+	}
+}

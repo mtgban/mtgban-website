@@ -178,6 +178,9 @@ func (s *site) takeStaleStores(now time.Time) []droppedStore {
 	realSeller := false
 	for _, seller := range p.sellers {
 		info := seller.Info()
+		if auctionSeller(info) {
+			continue
+		}
 		session := sessions[info.Shorthand+"/"+sessionstore.Retail]
 		if pastDrop(info.InventoryTimestamp, now) && !session {
 			oldSellers = append(oldSellers, seller)
@@ -302,7 +305,7 @@ func freshestStore[S interface{ Info() mtgban.ScraperInfo }](stores []S, kind st
 // servedStore reports whether the snapshots serve shorthand on kind's side.
 func servedStore(p *prices, kind, shorthand string) bool {
 	if kind == sessionstore.Retail {
-		_, found := p.index.seller[shorthand]
+		_, found := p.index.sellerExact[shorthand]
 		return found
 	}
 	_, found := p.index.vendor[shorthand]

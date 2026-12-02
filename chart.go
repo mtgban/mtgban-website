@@ -606,7 +606,7 @@ type snapshotPriceFunc func(card *matcher.CardObject, config DatasetConfig, date
 func walkSnapshotPrices(b *matcher.Backend, p *prices, start time.Time, visit snapshotPriceFunc) {
 	// Collect retail prices from sellers. A store published from an upload
 	// lives in memory only, whatever dataset its shorthand happens to name.
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if Sessions.Is(sessionstore.Retail, seller.Info().Shorthand) {
 			continue
 		}

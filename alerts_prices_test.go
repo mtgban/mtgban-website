@@ -3,9 +3,9 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
-
 	"github.com/mtgban/mtgban-website/internal/alerts"
 )
 
@@ -88,5 +88,18 @@ func TestAlertStorePricesMarksPickedOnly(t *testing.T) {
 		if s.PickedOnly {
 			t.Fatalf("retail %s PickedOnly, want every seller watched", s.Shorthand)
 		}
+	}
+}
+
+func TestAuctionSellerLeftOutOfAlerts(t *testing.T) {
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"card-1": {{Conditions: "NM", Price: 500, Quantity: 1}}},
+			mtgban.ScraperInfo{Name: "Raw Shop", Shorthand: rawShorthand, InventoryTimestamp: &now}),
+		auctionSellerOf("card-1", now),
+	}, nil)
+	got := alertStorePrices(currentPrices(), "card-1", false, alerts.SideRetail, nil)
+	if len(got) != 1 || got[0].Shorthand != rawShorthand {
+		t.Fatalf("alert stores = %+v, want %s alone", got, rawShorthand)
 	}
 }

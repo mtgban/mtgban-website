@@ -734,3 +734,57 @@ func TestGradedLandingLocked(t *testing.T) {
 		t.Error("an empty carousel does not say the slabs are hidden")
 	}
 }
+
+// Landing, random card and showcase: a slab shown with a price is a store's.
+func TestAuctionSellerLeftOutOfTheGradedLanding(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+	for _, slab := range p.showcase {
+		if slab.shorthand == auctionShorthand {
+			t.Errorf("the showcase carries the auction house's %v", slab.entry.Price)
+		}
+	}
+	if len(p.showcase) == 0 || p.showcase[0].entry.Price != 900 {
+		t.Errorf("showcase = %+v, want the store's 900", p.showcase)
+	}
+	if got := randomGradedUUID(p, []string{slabShorthand}); got != "" {
+		t.Errorf("randomGradedUUID = %q with only the auction house left, want none", got)
+	}
+	if got := randomGradedUUID(p, nil); got != cardID {
+		t.Errorf("randomGradedUUID = %q, want %q", got, cardID)
+	}
+	if _, err := findSellerInventoryByName(p, auctionName, false); err == nil {
+		t.Error("an inventory is found by the auction house's name")
+	}
+	// A game whose only slabs are bids has no graded store
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, nil)
+	if currentPrices().hasGradedStores() {
+		t.Error("an auction house counts as a graded store")
+	}
+}
+
+// Swapping only an auction seller leaves the Graded landing's showcase as it
+// was: it is rebuilt when a store of slabs changes, not at every auction
+// refresh.
+func TestAuctionSellerSwapDoesNotRebuildTheShowcase(t *testing.T) {
+	now := time.Now()
+	slabs := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {{
+		Conditions: "NM", Price: 900, Quantity: 1, Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+	}}}, mtgban.ScraperInfo{Name: "Slabs", Shorthand: "ZZSLABS", GradedMode: true, InventoryTimestamp: &now})
+	first := newPrices(nil, []mtgban.Seller{slabs, auctionSellerOf("uuid-0", now)}, nil, *newScraperIndex())
+	if len(first.showcase) != 1 {
+		t.Fatalf("showcase = %+v, want the store's slab", first.showcase)
+	}
+	swapped := newPrices(first, []mtgban.Seller{slabs, auctionSellerOf("uuid-1", now)}, nil, *newScraperIndex())
+	if &swapped.showcase[0] != &first.showcase[0] {
+		t.Error("swapping the auction seller rebuilt the showcase")
+	}
+	other := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {{
+		Conditions: "NM", Price: 800, Quantity: 1, Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+	}}}, mtgban.ScraperInfo{Name: "Slabs", Shorthand: "ZZSLABS", GradedMode: true, InventoryTimestamp: &now})
+	changed := newPrices(first, []mtgban.Seller{other, auctionSellerOf("uuid-0", now)}, nil, *newScraperIndex())
+	if changed.showcase[0].entry.Price != 800 {
+		t.Errorf("changing a store of slabs left the showcase at %v", changed.showcase[0].entry.Price)
+	}
+}
