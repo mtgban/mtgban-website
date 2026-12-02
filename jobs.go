@@ -21,6 +21,7 @@ const (
 	jobSalesVelocity   = "Sales velocity"
 	jobRecentSales     = "Recent sales"
 	jobGradedSales     = "Graded sales"
+	jobAuctionMatch    = "Auction match"
 	jobNewspaperSales  = "Newspaper sales"
 	jobOffline         = "Offline refresh"
 	jobCheckpoints     = "Checkpoints"
@@ -140,6 +141,12 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// whole table, about 25 seconds, once 6 hours old or on another datastore,
 	// so a datastore load that met one running is read within 15 minutes.
 	addJob("*/15 * * * *", jobGradedSales, s.loadGradedSales)
+
+	// Match the auction rows the newspaper stores to cards, on the instance
+	// that holds the write login (auctionmatch_job.go).
+	if job := s.auctionMatch(); job != nil {
+		addJob(auctionMatchSchedule, jobAuctionMatch, job.run)
+	}
 
 	// Alarm on the newspaper's sales pull signing out or stopping. Every site reads
 	// the same table, so one of them watches it.

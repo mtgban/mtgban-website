@@ -246,6 +246,7 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 		{"user_state_config", running.UserStateConfig, value.UserStateConfig},
 		{"observability_config", running.ObservabilityConfig, value.ObservabilityConfig},
 		{"new_newspaper_sql_config", running.NewNewspaperSQLConfig, value.NewNewspaperSQLConfig},
+		{"new_auction_match_sql_config", running.NewAuctionMatchSQLConfig, value.NewAuctionMatchSQLConfig},
 	} {
 		if !emptySQLConfig(db.running) && emptySQLConfig(db.value) {
 			problems = append(problems, "empties "+db.key)
@@ -279,6 +280,7 @@ func infrastructureRestartKeys(before, after infrastructure.Config) []string {
 		{"user_state_config", before.UserStateConfig, after.UserStateConfig},
 		{"observability_config", before.ObservabilityConfig, after.ObservabilityConfig},
 		{"new_newspaper_sql_config", before.NewNewspaperSQLConfig, after.NewNewspaperSQLConfig},
+		{"new_auction_match_sql_config", before.NewAuctionMatchSQLConfig, after.NewAuctionMatchSQLConfig},
 	} {
 		if !sameSQLConfig(db.before, db.after) {
 			keys = append(keys, db.key)

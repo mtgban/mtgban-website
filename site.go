@@ -44,6 +44,11 @@ type site struct {
 	offline    *offlineapi.Service
 	reloads    dsreload.Tracker
 
+	// matchJob is the auction matching job, built on first use by
+	// auctionMatch so the datastore load and the scheduler share one.
+	matchJobMu sync.Mutex
+	matchJob   *auctionMatchJob
+
 	// alerts is the price alerts service; openDBs attaches its store.
 	alerts *alerts.Service
 	// alertsSend lets dev mode deliver real DMs and mail (-alerts-send).
@@ -273,10 +278,23 @@ func (s *site) loadDatastore(path string) error {
 	if err != nil {
 		return err
 	}
+	modified, known := bucketPathModTime(context.Background(), path)
+	if !known {
+		log.Println("datastore modification time unknown, dating its auction matches by the load:", path)
+	}
+	s.installDatastore(backend, modified)
+	return nil
+}
+
+// installDatastore publishes backend and starts what waits for a datastore.
+// modified is when its object was last modified, zero where unknown.
+func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	// Build every derived snapshot - including the palette lists - before
 	// publishing: one read of the datastore gives the backend and the
 	// snapshots of the same load.
-	s.ds.Store(s.newDatastore(backend, time.Now()))
+	ds := s.newDatastore(backend, time.Now())
+	ds.modified = modified
+	s.ds.Store(ds)
 
 	ServerNotify("init", "Datastore installed")
 
@@ -287,13 +305,16 @@ func (s *site) loadDatastore(path string) error {
 	// So do TCGplayer's recent orders, and the graded sales.
 	go tracked(jobRecentSales, s.loadRecentSales)()
 	go tracked(jobGradedSales, s.loadGradedSales)()
+	// Matching builds its matcher on the new backend at once, which drops the
+	// old one, instead of waiting for the next half hour.
+	if job := s.auctionMatch(); job != nil {
+		go tracked(jobAuctionMatch, job.run)()
+	}
 	// The landing strip's ranking resolves its tiles against the datastore,
 	// only where the observability database holds the votes.
 	if ObservabilityDB != nil {
 		go tracked(jobPopular, s.refreshPopularSearches)()
 	}
-
-	return nil
 }
 
 // startDatastoreReload loads the datastore in the background, reporting

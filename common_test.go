@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -784,5 +785,30 @@ func TestAuctionSalesLiveDroppedInDevMode(t *testing.T) {
 	}
 	if Config().Port != "8099" || Config().AuctionSalesLive != nil {
 		t.Errorf("port %q, auction_sales_live %v; want the file's port and no key", Config().Port, Config().AuctionSalesLive)
+	}
+}
+
+// The matching job's login is a database setting like the others: a save may
+// not empty it where the file it replaces holds one, and one that changes it
+// says it takes effect on restart.
+func TestAuctionMatchConfigIsGuardedLikeTheOtherDatabases(t *testing.T) {
+	running := infrastructure.Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "writer"}}
+
+	err := validateInfrastructure(infrastructure.Config{}, running)
+	if err == nil || !strings.Contains(err.Error(), "empties new_auction_match_sql_config") {
+		t.Errorf("a save that drops the matching login passed: %v", err)
+	}
+	err = validateInfrastructure(running, running)
+	if err != nil && strings.Contains(err.Error(), "new_auction_match_sql_config") {
+		t.Errorf("a save that keeps the login was refused: %v", err)
+	}
+
+	moved := infrastructure.Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "other"}}
+	keys := infrastructureRestartKeys(running, moved)
+	if !slices.Contains(keys, "new_auction_match_sql_config") {
+		t.Errorf("restart keys %v, want the matching login named", keys)
+	}
+	if !slices.Contains(infrastructureRestartKeys(infrastructure.Config{}, moved), "new_auction_match_sql_config") {
+		t.Error("adding the login does not say it takes effect on restart")
 	}
 }

@@ -238,3 +238,24 @@ func TestAuctionSalesLive(t *testing.T) {
 		t.Errorf("set key %v, want the deployment's own", got)
 	}
 }
+
+// The matching job's login comes from the file unless the deployment sets its
+// own, and is never filled from the read-only newspaper login.
+func TestOverMatchingLoginIsItsOwnKey(t *testing.T) {
+	file := Config{
+		NewNewspaperSQLConfig:    &timeseries.SQLConfig{DBName: "newspaper", User: "reader"},
+		NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "writer"},
+	}
+	got := Config{NewNewspaperSQLConfig: &timeseries.SQLConfig{DBName: "own", User: "reader2"}}.Over(file)
+	if got.NewAuctionMatchSQLConfig == nil || got.NewAuctionMatchSQLConfig.User != "writer" {
+		t.Errorf("matching login %+v, want the file's", got.NewAuctionMatchSQLConfig)
+	}
+	got = Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{User: "own"}}.Over(file)
+	if got.NewAuctionMatchSQLConfig.User != "own" || got.NewNewspaperSQLConfig.User != "reader" {
+		t.Errorf("matching %+v, newspaper %+v, want the deployment's own matching login only", got.NewAuctionMatchSQLConfig, got.NewNewspaperSQLConfig)
+	}
+	got = Config{}.Over(Config{NewNewspaperSQLConfig: file.NewNewspaperSQLConfig})
+	if got.NewAuctionMatchSQLConfig != nil {
+		t.Errorf("matching login %+v from a file that sets none: the read login must not stand in", got.NewAuctionMatchSQLConfig)
+	}
+}

@@ -165,6 +165,25 @@ Boot sequence (`main()`):
      load is 6 hours old or matched against another datastore; every
      datastore load also runs it. A game with no slab sales is found out by
      one existence check (`GradedAnyQuery`) instead of the full read
+   - `5,35 * * * *` — `auctionMatchJob.run()` (auctionmatch_job.go), and
+     once after every datastore load: only on an instance with
+     `new_auction_match_sql_config`, outside `-nonews`, never in dev
+     mode (no job, and the login is not opened), in a game with a title
+     matcher. Matches the auction sales and lots the newspaper stores that
+     have no verdict from this build's matcher, through go-mtgban's
+     `auctionmatch.Run` on the datastore the site holds, and writes them to
+     `auctionmatchmodel` through that second login. One run at a time; a run
+     before the datastore loads does nothing; a datastore that reloads mid-run
+     gets one more pass of that run on the new backend, and the old one is let go.
+     Verdicts carry the UTC day of the datastore object's modification time
+     (local file, b2), else of its load. A full Pokemon re-match took 51
+     seconds (36,244 rows, matcher build included); `/search` latency under
+     one was not measured. Keep the key on one instance per game: it is read
+     from the shared infrastructure file, and an instance's own config cannot
+     unset it, so put it in that instance's own config and give the others
+     `-nonews`; two writers on different matcher versions overwrite each
+     other every run. An older build's infrastructure editor rejects or drops
+     the key on save (`docs/adr/0014-auction-match-writer.md`)
    - `20 */12 * * *` — `s.offline.RequestRefresh()` (backstop; normal
      refreshes are event-driven)
    - `15 */6 * * *` — `refreshCheckpoints()` (reads no datastore, so it stays
@@ -390,8 +409,9 @@ save, and each has an admin tab that edits it (§5.9):
   "seller"}`: the name its results are headed with, and the path segment
   its URLs name a seller after; any site may hand a list over, and one not
   listed here is headed like any pasted list),
-  `sql_config`, `user_state_config`, `observability_config` and
-  `new_newspaper_sql_config`. The config may
+  `sql_config`, `user_state_config`, `observability_config`,
+  `new_newspaper_sql_config` and `new_auction_match_sql_config` (the one login
+  that writes auction verdicts, ADR-0014). The config may
   set any of these keys itself, and its value wins (`Over`); code reads the
   result through `Infrastructure()`. A path in the config's own bucket is
   read with the key pair the config was read with (`BAN_CONFIG_KEY`/
@@ -1256,7 +1276,7 @@ The Infrastructure editor's file is read by every peer, so
 a file that drops a bucket key or a Patreon client or secret, by name and
 a blank value included, or empties one of the database settings
 (`sql_config`, `user_state_config`, `observability_config`,
-`new_newspaper_sql_config`) where the file it replaces holds them; the
+`new_newspaper_sql_config`, `new_auction_match_sql_config`) where the file it replaces holds them; the
 editor refuses `null`. Bucket keys, Patreon and the uploader apply as soon as the
 save publishes. The database clients, the NOTIFY listener and the Google
 client are built at startup (main.go), so a save that changes their keys

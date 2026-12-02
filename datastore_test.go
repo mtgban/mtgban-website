@@ -334,3 +334,24 @@ func BenchmarkSearchAndFilter(b *testing.B) {
 		})
 	}
 }
+
+// The datastore's day is its object's, UTC, when the site knows it and the
+// load's otherwise; a reload of the same object leaves it where it was.
+func TestDatastoreMatchDay(t *testing.T) {
+	west := time.FixedZone("west", -5*3600)
+	modified := time.Date(2026, 12, 1, 23, 30, 0, 0, west) // 04:30 UTC on the 2nd
+	loaded := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+	known := &datastore{loadedAt: loaded, modified: modified}
+	if want := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC); !known.matchDay().Equal(want) {
+		t.Errorf("known object: %v, want its UTC day %v", known.matchDay(), want)
+	}
+	reload := &datastore{loadedAt: loaded.Add(72 * time.Hour), modified: modified}
+	if !reload.matchDay().Equal(known.matchDay()) {
+		t.Errorf("a reload of the same object moved the day from %v to %v", known.matchDay(), reload.matchDay())
+	}
+	unknown := &datastore{loadedAt: time.Date(2026, 12, 5, 23, 30, 0, 0, west)}
+	if want := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC); !unknown.matchDay().Equal(want) {
+		t.Errorf("unknown object: %v, want the load's UTC day %v", unknown.matchDay(), want)
+	}
+}
