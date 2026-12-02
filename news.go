@@ -1369,16 +1369,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 	page := r.FormValue("page")
-	sorting := r.FormValue("sort")
-	dir := r.FormValue("dir")
-	filter := r.FormValue("filter")
-	rarity := r.FormValue("rarity")
-	bucket := r.FormValue("bucket")
-	finish := r.FormValue("finish")
-	minPrice := newsPageBound(r.FormValue("min_price"))
-	maxPrice := newsPageBound(r.FormValue("max_price"))
-	minPercChange := newsPageBound(r.FormValue("min_change"))
-	maxPercChange := newsPageBound(r.FormValue("max_change"))
+	query := readNewsQuery(r)
 	pageIndex, _ := strconv.Atoi(r.FormValue("index"))
 
 	preferFlavor := readSearchMiscOpts(r).has("preferFlavor")
@@ -1430,8 +1421,8 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 		arbit := sypEntries(syp)
 
-		sortSYP(b, arbit, sorting)
-		pageVars.SortOption = sorting
+		sortSYP(b, arbit, query.Sort)
+		pageVars.SortOption = query.Sort
 
 		// If results can't fit in one page, chunk response and enable pagination
 		if len(arbit) > MaxSYPResults {
@@ -1455,26 +1446,14 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 		if isPageView(r) {
 			observe(r, "news.report", "syp")
-			observe(r, "news.syp_sort", sypSort(sorting))
+			observe(r, "news.syp_sort", sypSort(query.Sort))
 		}
 		render(w, "syp.html", pageVars)
 
 		return
 	}
 
-	pageVars.SortOption = sorting
-	pageVars.SortDir = dir
-	pageVars.FilterSet = filter
-	pageVars.FilterRarity = rarity
-	pageVars.FilterBucket = bucket
-	pageVars.FilterFinish = finish
-	pageVars.FilterMinPrice = newsBoundValue(minPrice)
-	pageVars.FilterMaxPrice = newsBoundValue(maxPrice)
-	pageVars.FilterMinPercChange = newsBoundValue(minPercChange)
-	pageVars.FilterMaxPercChange = newsBoundValue(maxPercChange)
-	pageVars.Rarities = NewspaperAllRarities
-
-	skipEditionsOpt := readCookie(r, "NewspaperList")
+	fillNewsFilters(&pageVars, query)
 
 	var results []NewspaperResult
 	var report NewspaperPage
@@ -1501,21 +1480,6 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 		break
 	}
 
-	query := newsQuery{
-		Sort:      sorting,
-		Dir:       dir,
-		Set:       filter,
-		Rarity:    rarity,
-		Finish:    finish,
-		Bucket:    bucket,
-		MinPrice:  minPrice,
-		MaxPrice:  maxPrice,
-		MinChange: minPercChange,
-		MaxChange: maxPercChange,
-	}
-	if skipEditionsOpt != "" {
-		query.SkipSets = strings.Split(skipEditionsOpt, ",")
-	}
 	// A new slice: the cached one is shared and never reordered.
 	results = newsFilter(b, report, results, query)
 
@@ -1528,6 +1492,52 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 		observeFacts(r, nil, newsFacts(readNewsRun(report, pageVars, query)))
 	}
 
+	fillNewsCards(&pageVars, b, p, query, preferFlavor)
+
+	noteNewspaperStaleness(&pageVars)
+	render(w, "news.html", pageVars)
+}
+
+// readNewsQuery reads a report's filters and sort off the request, and the
+// editions the reader hides off the NewspaperList cookie.
+func readNewsQuery(r *http.Request) newsQuery {
+	query := newsQuery{
+		Sort:      r.FormValue("sort"),
+		Dir:       r.FormValue("dir"),
+		Set:       r.FormValue("filter"),
+		Rarity:    r.FormValue("rarity"),
+		Finish:    r.FormValue("finish"),
+		Bucket:    r.FormValue("bucket"),
+		MinPrice:  newsPageBound(r.FormValue("min_price")),
+		MaxPrice:  newsPageBound(r.FormValue("max_price")),
+		MinChange: newsPageBound(r.FormValue("min_change")),
+		MaxChange: newsPageBound(r.FormValue("max_change")),
+	}
+	skipEditionsOpt := readCookie(r, "NewspaperList")
+	if skipEditionsOpt != "" {
+		query.SkipSets = strings.Split(skipEditionsOpt, ",")
+	}
+	return query
+}
+
+// fillNewsFilters fills the filter bar with the query it shows.
+func fillNewsFilters(pageVars *PageVars, query newsQuery) {
+	pageVars.SortOption = query.Sort
+	pageVars.SortDir = query.Dir
+	pageVars.FilterSet = query.Set
+	pageVars.FilterRarity = query.Rarity
+	pageVars.FilterBucket = query.Bucket
+	pageVars.FilterFinish = query.Finish
+	pageVars.FilterMinPrice = newsBoundValue(query.MinPrice)
+	pageVars.FilterMaxPrice = newsBoundValue(query.MaxPrice)
+	pageVars.FilterMinPercChange = newsBoundValue(query.MinChange)
+	pageVars.FilterMaxPercChange = newsBoundValue(query.MaxChange)
+	pageVars.Rarities = NewspaperAllRarities
+}
+
+// fillNewsCards fills the cards of the page's rows, or says why there are
+// none: a report with no rows at all, or none the filters keep.
+func fillNewsCards(pageVars *PageVars, b *matcher.Backend, p *prices, query newsQuery, preferFlavor bool) {
 	for _, result := range pageVars.Table {
 		c := uuid2card(b, p, result.UUID, preferFlavor, nil)
 		pageVars.Cards = append(pageVars.Cards, c)
@@ -1535,17 +1545,14 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(pageVars.Cards) == 0 {
-		unfiltered := filter == "" && rarity == "" && bucket == "" && finish == "" &&
-			minPrice == nil && maxPrice == nil && minPercChange == nil && maxPercChange == nil
+		unfiltered := query.Set == "" && query.Rarity == "" && query.Bucket == "" && query.Finish == "" &&
+			query.MinPrice == nil && query.MaxPrice == nil && query.MinChange == nil && query.MaxChange == nil
 		if unfiltered {
 			pageVars.InfoMessage = "Newspaper is on strike (notify devs!)"
 		} else {
 			pageVars.InfoMessage = "No results for the current filter options"
 		}
 	}
-
-	noteNewspaperStaleness(&pageVars)
-	render(w, "news.html", pageVars)
 }
 
 // fillNewsDay sets which day's edition the reader sees, and whether they
