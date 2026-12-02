@@ -713,15 +713,7 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		blocklistRetail = slices.Concat(blocklistRetail, gradedStores(p))
 	}
 
-	// Expand blocklist as needed
-	skipSellersOpt := readCookie(r, "SearchSellersList")
-	if skipSellersOpt != "" {
-		blocklistRetail = append(blocklistRetail, strings.Split(skipSellersOpt, ",")...)
-	}
-	skipVendorsOpt := readCookie(r, "SearchVendorsList")
-	if skipVendorsOpt != "" {
-		blocklistBuylist = append(blocklistBuylist, strings.Split(skipVendorsOpt, ",")...)
-	}
+	blocklistRetail, blocklistBuylist = appendSearchListCookies(r, blocklistRetail, blocklistBuylist)
 
 	isRetail := strings.Contains(r.URL.Path, "/retail/")
 	isBuylist := strings.Contains(r.URL.Path, "/buylist/")

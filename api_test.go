@@ -612,6 +612,13 @@ func TestSearchAPIKeepsToTheKeysStores(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "Star City Games") {
 		t.Errorf("the search page's export lost a store: %s", rec.Body.String())
 	}
+	// It leaves out the stores the reader hides from the page.
+	req.AddCookie(&http.Cookie{Name: "SearchSellersList", Value: "SCG,"})
+	rec = httptest.NewRecorder()
+	testSite.SearchExport(rec, req)
+	if strings.Contains(rec.Body.String(), "Star City Games") || !strings.Contains(rec.Body.String(), "Card Kingdom") {
+		t.Errorf("the export ignores the stores the reader hides: %s", rec.Body.String())
+	}
 }
 
 // A store only the price API serves follows a key's scope on search as on

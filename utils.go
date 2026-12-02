@@ -1642,16 +1642,17 @@ func sigBlocklists(v url.Values) ([]string, []string) {
 // per-browser store preferences used by search and its price surfaces.
 func getSearchBlocklists(r *http.Request, sig string) ([]string, []string, bool) {
 	retail, buylist := getDefaultBlocklists(sig)
-	personalized := sig != ""
-	if stores := readCookie(r, "SearchSellersList"); stores != "" {
-		retail = appendNonEmptyCSV(retail, stores)
-		personalized = true
-	}
-	if stores := readCookie(r, "SearchVendorsList"); stores != "" {
-		buylist = appendNonEmptyCSV(buylist, stores)
-		personalized = true
-	}
-	return retail, buylist, personalized
+	defaults := len(retail) + len(buylist)
+	retail, buylist = appendSearchListCookies(r, retail, buylist)
+	return retail, buylist, sig != "" || len(retail)+len(buylist) > defaults
+}
+
+// appendSearchListCookies adds the stores the reader hides from search, in
+// SearchSellersList and SearchVendorsList, to each side's blocklist.
+func appendSearchListCookies(r *http.Request, retail, buylist []string) ([]string, []string) {
+	retail = appendNonEmptyCSV(retail, readCookie(r, "SearchSellersList"))
+	buylist = appendNonEmptyCSV(buylist, readCookie(r, "SearchVendorsList"))
+	return retail, buylist
 }
 
 // gradedBlocklists is the Graded page's: the signature/config policy with
