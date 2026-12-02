@@ -901,12 +901,10 @@ func saveUploadStores(w http.ResponseWriter, r *http.Request, pageVars *PageVars
 	}
 }
 
-// warnUploadTruncated warns when the input was cut at a row cap.
+// warnUploadTruncated warns when the input was cut at a row cap. It runs
+// before the rows are merged, which can shrink the count back under the
+// cap. The hash paths say when they cut; the loaders all stop at maxRows.
 func warnUploadTruncated(pageVars *PageVars, in uploadInput, modes uploadModes, uploadedData []UploadEntry) {
-	// Warn when the input was cut at a row cap. Checked before the merge
-	// below (which can shrink the count back under the cap), unlike the old
-	// matched-singles check that missed most real truncations. The hash
-	// paths say when they cut; the loaders all stop at maxRows.
 	if in.rowsCap > 0 {
 		pageVars.WarningMessage = fmt.Sprintf("Input truncated to the first %d entries", in.rowsCap)
 	} else if len(in.hashes) == 0 && len(uploadedData) >= modes.maxRows {
@@ -914,12 +912,11 @@ func warnUploadTruncated(pageVars *PageVars, in uploadInput, modes uploadModes, 
 	}
 }
 
-// unpackUploadRows opens the list's sealed products when the reader asks.
+// unpackUploadRows opens the list's sealed products when the reader asks:
+// the results say what a list of products is worth, and this what the cards
+// inside amount to. It runs before the rows are merged, so a card that turns
+// up twice, loose and inside a box, adds up like any other repeated row.
 func unpackUploadRows(pageVars *PageVars, r *http.Request, b *matcher.Backend, uploadedData []UploadEntry) []UploadEntry {
-	// Opening the sealed rows is asked for, not assumed: the results say what a
-	// list of products is worth, and this says what the cards inside amount to.
-	// Before the merge, so a card that turns up twice - loose and inside a box
-	// - is added up by the rule that merges any other repeated row.
 	if r.FormValue("unpack") == "true" {
 		var cut bool
 		uploadedData, cut = unpackSealed(b, uploadedData)
