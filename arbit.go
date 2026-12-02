@@ -821,43 +821,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	})
 
 	// Populate the menu bar with the pool selected above
-	pageVars.GradedStores = gradedStores(p)
-	for _, scraper := range menuScrapers {
-		var link string
-		if pageVars.GlobalMode {
-			link = "/global"
-		} else {
-			link = "/arbit"
-			if pageVars.ReverseMode {
-				link = "/reverse"
-			}
-		}
-
-		nav := NavElem{
-			Name:  p.listedName(scraper.Info().Shorthand),
-			Short: scraper.Info().Shorthand,
-			Link:  link,
-		}
-
-		if scraper.Info().SealedMode && !strings.Contains(nav.Name, "Sealed") {
-			nav.Name += " Sealed"
-		}
-
-		// A store link carries the filters it was asked for, and none where
-		// it was asked for none, so the page's defaults still apply there
-		v := url.Values{}
-		if r.Form.Has(arbitMarker) || !state.isZero() {
-			v = state.values()
-		}
-		v.Set("source", scraper.Info().Shorthand)
-
-		nav.Link += "?" + v.Encode()
-
-		if source != nil && source.Info().Shorthand == scraper.Info().Shorthand {
-			nav.Active = true
-		}
-		pageVars.ExtraNav = append(pageVars.ExtraNav, nav)
-	}
+	fillArbitMenu(&pageVars, r, p, state, source, menuScrapers)
 
 	if source == nil {
 		if limitedResults {
@@ -1035,6 +999,48 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
 	}
 	render(w, "arbit.html", pageVars)
+}
+
+// fillArbitMenu fills the menu bar with a link to each store, carrying the
+// filters asked for.
+func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitState, source mtgban.Scraper, menuScrapers []mtgban.Scraper) {
+	pageVars.GradedStores = gradedStores(p)
+	for _, scraper := range menuScrapers {
+		var link string
+		if pageVars.GlobalMode {
+			link = "/global"
+		} else {
+			link = "/arbit"
+			if pageVars.ReverseMode {
+				link = "/reverse"
+			}
+		}
+
+		nav := NavElem{
+			Name:  p.listedName(scraper.Info().Shorthand),
+			Short: scraper.Info().Shorthand,
+			Link:  link,
+		}
+
+		if scraper.Info().SealedMode && !strings.Contains(nav.Name, "Sealed") {
+			nav.Name += " Sealed"
+		}
+
+		// A store link carries the filters it was asked for, and none where
+		// it was asked for none, so the page's defaults still apply there
+		v := url.Values{}
+		if r.Form.Has(arbitMarker) || !state.isZero() {
+			v = state.values()
+		}
+		v.Set("source", scraper.Info().Shorthand)
+
+		nav.Link += "?" + v.Encode()
+
+		if source != nil && source.Info().Shorthand == scraper.Info().Shorthand {
+			nav.Active = true
+		}
+		pageVars.ExtraNav = append(pageVars.ExtraNav, nav)
+	}
 }
 
 // arbitPool is the scrapers source is compared against: sellers on Global
