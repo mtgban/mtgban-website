@@ -797,22 +797,8 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 			return
 		}
 
-		q := url.Values{}
-		for _, optional := range SignedFields {
-			val := v.Get(optional)
-			if val != "" {
-				q.Set(optional, val)
-			}
-		}
-
-		expectedSig := v.Get("Signature")
-		exp := v.Get("Expires")
-
-		link := signatureLink()
-		data := fmt.Sprintf("GET%s%s%s", exp, link, q.Encode())
-		valid := signHMACSHA1Base64([]byte(os.Getenv("BAN_SECRET")), []byte(data))
-		signed := hmac.Equal([]byte(valid), []byte(expectedSig))
-		expires, err := strconv.ParseInt(exp, 10, 64)
+		signed := signatureMatches(v)
+		expires, err := strconv.ParseInt(v.Get("Expires"), 10, 64)
 		if SigCheck && (err != nil || !signed || expires < time.Now().Unix()) {
 			if r.Method != "GET" {
 				http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
