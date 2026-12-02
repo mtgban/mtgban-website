@@ -63,13 +63,16 @@
         return;
     }
 
-    // The page link percent-encodes the separators
-    var list;
-    try {
-        list = decodeURIComponent(match[1]);
-    } catch (err) {
-        alert("The list from BAN could not be read: " + again);
-        return;
+    // A link that percent-encodes the separators has every pair's colon
+    // encoded, and its ids encoded twice
+    var list = match[1];
+    if (list.indexOf(":") < 0) {
+        try {
+            list = decodeURIComponent(list);
+        } catch (err) {
+            alert("The list from BAN could not be read: " + again);
+            return;
+        }
     }
     var ids = [];
     var quantities = {};
@@ -77,15 +80,20 @@
     list.split(",").forEach(function (pair) {
         var parts = pair.split(":");
         var qty = parseInt(parts[1], 10);
-        if (!/^[\w-]+$/.test(parts[0]) || !(qty > 0)) {
+        var id;
+        try {
+            id = decodeURIComponent(parts[0]);
+        } catch (err) {}
+        // A store sending ids unescaped takes only these
+        if (!id || !(store.anyID || /^[\w-]+$/.test(id)) || !(qty > 0)) {
             unread += pair ? 1 : 0;
             return;
         }
-        if (!(parts[0] in quantities)) {
-            ids.push(parts[0]);
-            quantities[parts[0]] = 0;
+        if (!(id in quantities)) {
+            ids.push(id);
+            quantities[id] = 0;
         }
-        quantities[parts[0]] += qty;
+        quantities[id] += qty;
     });
 
     var banner = document.createElement("div");
@@ -883,6 +891,8 @@
         return {
             name: "Game Nerdz",
             lock: "ban-to-cart-gn-shop",
+            // Every SKU goes out escaped, and some hold a ★, / or comma
+            anyID: true,
             loggedIn: function () {
                 return true;
             },

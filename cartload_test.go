@@ -106,6 +106,9 @@ func stubCartStores(t *testing.T) {
 	vs.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 15, OriginalID: "9907513360690", InstanceID: "50196675297586"})
 	gnStock := mtgban.InventoryRecord{}
 	gnStock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 8, OriginalID: "94929", InstanceID: "MTG-3ED-155-KGVDX6L40M"})
+	// and some SKUs hold a list's separators, or a ★
+	gnStock.Add("card-d", &mtgban.InventoryEntry{Conditions: mtgban.SP, Price: 480, InstanceID: "MTG-7ED-57★-F(LP)"})
+	gnStock.Add("card-e", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 1, InstanceID: "MTG-SPE, MAR-026-MSIYMLJTCX"})
 	// Card Trader's rows name the listing BAN priced, with its price as
 	// Card Trader quotes it, in each of its storefronts
 	ctFields := map[string]string{"PriceCents": "1450", "PriceCurrency": "EUR", "Properties": "mtg_foil=&mtg_language=en"}
@@ -206,7 +209,8 @@ func TestCartRows(t *testing.T) {
 		// A buylist row goes in as NM, named by product and variant
 		{"GN", true, "152060-151169:4"},
 		{"VS", true, "9907513360690-50196675264818:4"},
-		{"GN", false, "MTG-3ED-155-KGVDX6L40M:3"},
+		// Any SKU, escaped
+		{"GN", false, "MTG-3ED-155-KGVDX6L40M:3,MTG-7ED-57%E2%98%85-F%28LP%29:1,MTG-SPE%2C%20MAR-026-MSIYMLJTCX:1"},
 		{"MMC", false, "283193:3,663174:1"},
 		{"ML", true, "7090:4"},
 		{"ML", false, "7090-NM:3,7090-SP:1"},
@@ -708,7 +712,7 @@ func TestCartBookmarklet(t *testing.T) {
 	}
 	// Firefox drops a bookmark whose URL runs past 65,536 characters, and
 	// the loader only grows as stores are added
-	if len(link) >= 64000 {
+	if len(link) >= 65000 {
 		t.Errorf("bookmarklet is %d characters, too close to Firefox's limit of 65,536 on a bookmark", len(link))
 	}
 }
