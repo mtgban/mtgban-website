@@ -1035,20 +1035,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	fillEmbed(&pageVars.SearchVars, pageVars.Metadata, b, p, preview, shown.keys)
 
 	if pageVars.IsGraded {
-		// No index quotes a slab, so there are no index rows to rebuild
-		if pageVars.ListingLocked {
-			for _, cardID := range shown.keys {
-				gateNonAffiliates(result.sellers[cardID], Affiliates().List, Config().SearchHideNonAffiliates)
-			}
-		}
-		pageVars.CondKeys = groupBySlab(result.sellers, byPrice)
-		pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
-		// Filled for every reader: the template shows a locked reader the
-		// upsell only where there are sales to unlock.
-		pageVars.CanSales = canSeeSales(sig)
-		graded := gradedSalesStore.Snapshot()
-		pageVars.GradedSales = gradedSales(graded, result.sellers, shown.keys, pageVars.CondKeys, pageVars.Currency)
-		gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
+		fillGradedResults(&pageVars, result, shown, byPrice, sig)
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
@@ -1072,6 +1059,25 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	if DevMode {
 		log.Println("render took", time.Since(start))
 	}
+}
+
+// fillGradedResults fills the Graded page's results: its offers grouped by
+// slab, and their sales and velocity.
+func fillGradedResults(pageVars *PageVars, result searchResults, shown searchPage, byPrice bool, sig string) {
+	// No index quotes a slab, so there are no index rows to rebuild
+	if pageVars.ListingLocked {
+		for _, cardID := range shown.keys {
+			gateNonAffiliates(result.sellers[cardID], Affiliates().List, Config().SearchHideNonAffiliates)
+		}
+	}
+	pageVars.CondKeys = groupBySlab(result.sellers, byPrice)
+	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
+	// Filled for every reader: the template shows a locked reader the
+	// upsell only where there are sales to unlock.
+	pageVars.CanSales = canSeeSales(sig)
+	graded := gradedSalesStore.Snapshot()
+	pageVars.GradedSales = gradedSales(graded, result.sellers, shown.keys, pageVars.CondKeys, pageVars.Currency)
+	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 
 // searchTitle names the page for what it shows: a chart, the sealed products,
