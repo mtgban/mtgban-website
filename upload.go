@@ -890,14 +890,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Logs
-	user := GetParamFromSig(sig, "UserEmail")
-	msgMode := "retail"
-	if blMode {
-		msgMode = "buylist"
-	}
-	msg := fmt.Sprintf("%s uploaded %d %s entries from %s, took %v", user, len(ids.cardIDs), msgMode, pageVars.UploadQuery, time.Since(start))
-	UserNotify("upload", msg)
-	LogPages["Upload"].Println(msg)
+	logUpload(sig, pageVars.UploadQuery, blMode, ids, start)
 
 	if FeatureCounter != nil && isPageView(r) {
 		run := readUploadRun(r, in, blMode, st, selected, len(uploadedData), ids, prices, time.Since(start))
@@ -906,6 +899,19 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// logUpload logs the upload and tells the channel of it: who, how many
+// cards, on which side, and how long it took.
+func logUpload(sig, query string, blMode bool, ids uploadIDs, start time.Time) {
+	user := GetParamFromSig(sig, "UserEmail")
+	msgMode := "retail"
+	if blMode {
+		msgMode = "buylist"
+	}
+	msg := fmt.Sprintf("%s uploaded %d %s entries from %s, took %v", user, len(ids.cardIDs), msgMode, query, time.Since(start))
+	UserNotify("upload", msg)
+	LogPages["Upload"].Println(msg)
 }
 
 // fillUploadKeys sets the stores and indexes the results have columns for,
