@@ -36,7 +36,8 @@ Nov 1, 54.1k on Nov 30.
 | several | `priceAPI` 25% -> 85% covered, `BatchPricesAPI` 0% -> 91%, news.go 5% -> 78%, `userstate` and alert store tests on CI's Postgres |
 | #1682, #1700 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process. product.go 40% -> 86% covered: set values, reprints and the run are tested, all but `buylistMetrics`, which reads the price archive |
 | #1683, #1685, #1688-#1693, #1695, #1696 | Root tests in 109 files, from 285: one test file per source file, fix cases folded into table rows. Files matching no source file 197 -> 6, files holding one or two tests 100 -> 9; root coverage 81.8% before and after each PR |
-| #1702, #1703, #1707, #1708, #1710 | The handlers split again: `Search` 287 -> 211 lines, `Upload` 363 -> 270, `scraperCompare` 419 -> 209, `priceAPI` 374 -> 269, `Newspaper` 287 -> 156, each phase a function below its handler. AGENTS.md now has new work go into those functions |
+| #1702, #1703, #1707, #1708, #1710 | The handlers split again: `Search` 287 -> 211 lines, `Upload` 363 -> 270, `scraperCompare` 419 -> 209, `priceAPI` 374 -> 269, `Newspaper` 287 -> 156, as 30 functions. Of those, 18 only moved lines that set page fields, and AGENTS.md now splits a block for what comes out of it, not for length |
+| #1712, #1713, #1714, #1716 | The duplicates in the four big functions left: `signing` checks the HMAC with `signatureMatches`, `checkV2ID` is the one `id` check of the three APIs, the search export reads the hidden stores as the page does, and `uuid2card`'s chips are `printingChips`, tested. None of the four is split for its length |
 
 ## Open
 
@@ -44,8 +45,7 @@ Nov 1, 54.1k on Nov 30.
 |---|---|---|---|---|---|
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
-| Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `searchPrices` 267 lines, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
-| `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again and AGENTS.md keeps new phases out of them; the files' size is what is left |
+| `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
 | Sleepers hotlist and reprints untested | Test | 1/2/2 | 12 | S | `getHotlist`, `getReprints` 0%, `getGap` 33% |
@@ -64,36 +64,26 @@ rename until the new tag is out, and it needs a deploy window. The
 `db_migration/` scripts and `timeseries/schema_variants_mtgban_id.sql` move
 with it.
 
-## Plan for the giant functions
+## Splitting functions
 
-`Upload`, `Search` and `Admin` are split by moving each phase into a
-function below its handler, in three streams. Every PR branches from master,
-and a stream's next PR is cut once the one before it has merged.
+A block leaves a function when what comes out is worth having on its own: a
+function that returns a value a test pins, one copy in place of two, or a
+handler with less state to carry. A block that only moves page fields into
+a `fill*` function called once shortens the handler and nothing else, and
+reading it then takes a jump; it stays inline. Of the 30 functions the
+handler splits above made, 18 were such moves. The parser stays whole for
+the same reason (see "Not worth doing").
 
-- **Admin:** the tools switch (`?tool=`) and the `refresh`, `reload`,
-  `removestore` and `logs` actions; the config, checkpoints, access-table,
-  affiliates and key-override editors; the dashboard tables and the grant
-  forms.
-- **Search:** the chart page; INDEX rows, ordering, per-card offer sorts,
-  the embed and the notify line; the chart roster and the cookie
-  preferences; the empty-query landing and the search execution.
-- **Upload:** the settings struct and store selection; the exports; input
-  and loading; the fetches and the CSV download; the row loop; the results
-  and page scaffolding.
-
-A split is a move: the phase's lines go unchanged into a function below its
-handler, one extraction per commit, using the handler's own names so the
-moved lines are byte-identical. A move that writes cookies, files or shared
-state, ends the request or changes a slice other phases hold is named as
-such in its commit and keeps its order. The author proves each PR inert
-before opening it, and says how: every template render in the package and a
-handler-level probe compared between master and the branch, the effect of
-each admin save asserted, and a focused case for each boundary that is not a
-plain move.
+A split that is a move keeps the block's lines as they were, one extraction
+per commit, and names a move that writes cookies, files or shared state,
+ends the request or changes a slice others hold. The author proves each PR
+inert before opening it and says how: a handler-level probe of the
+responses compared between master and the branch, the effect of each save
+asserted, and a test for each function that comes out returning a value.
 
 Sizes are reported in each PR (lines and statements before and after), not
-enforced, and nothing stops a handler from growing again. The largest
-functions are listed by the command under "Re-measuring".
+enforced. The largest functions are listed by the command under
+"Re-measuring".
 
 ## Test files
 
