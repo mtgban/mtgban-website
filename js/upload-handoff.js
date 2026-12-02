@@ -13,8 +13,9 @@
 //
 // A sender whose own Cross-Origin-Opener-Policy cuts it off from the windows
 // it opens cannot be heard that way. It puts the list in this page's fragment
-// instead, which no server sees, and is held against the same origins by the
-// referrer, which a page cannot forge for another site.
+// instead, which no server sees. That list is taken whoever linked here: a
+// browser or an add-on that reopens the tab drops the referrer, so nothing
+// reliable says which site it was.
 
 (function () {
     "use strict";
@@ -211,10 +212,11 @@
         }
     });
 
-    // take submits the list data holds, when the origin that handed it over
-    // is an allowed one, and answers whether it did.
+    // take submits the list data holds and answers whether it did. origin is
+    // the window's that handed it over, which must be an allowed one, or null
+    // for a list carried by the link, which is taken from anyone.
     function take(data, origin) {
-        if (taken || allowed.indexOf(origin) === -1) {
+        if (taken || (origin !== null && allowed.indexOf(origin) === -1)) {
             return false;
         }
         var list = listFrom(data);
@@ -225,13 +227,14 @@
 
         rows.value = list.text;
 
-        // Where the rows were read, for the results heading. Taken only
-        // when it belongs to the origin that handed them over: the page it
-        // names has to be a page on the site that sent it, or it is not
-        // carried at all. What it is called is the server's to decide.
+        // Where the rows were read, for the results heading: a page on the
+        // site that sent them, or for a linked list a page on an allowed
+        // site, or it is not carried at all. What it is called is the
+        // server's to decide.
         if (source && typeof data.source === "string") {
             try {
-                if (new URL(data.source).origin === origin) {
+                var named = new URL(data.source).origin;
+                if (origin === null ? allowed.indexOf(named) !== -1 : named === origin) {
                     source.value = data.source;
                 }
             } catch (err) {
@@ -256,13 +259,7 @@
     }
 
     if (linked) {
-        var from = "";
-        try {
-            from = new URL(document.referrer).origin;
-        } catch (err) {
-            // No referrer, so nothing says who sent it.
-        }
-        if (!take(linked, from)) {
+        if (!take(linked, null)) {
             if (status) {
                 status.hidden = true;
             }

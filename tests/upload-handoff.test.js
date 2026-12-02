@@ -433,10 +433,31 @@ describe('a list in the fragment', () => {
         }
     });
 
+    // A tab reopened by the browser or an add-on arrives with no referrer,
+    // so the referrer decides nothing.
+    for (const [desc, referrer] of [
+        ['no referrer', ''],
+        ['another site\'s referrer', 'https://evil.test/'],
+        ['a referrer that only starts like an allowed site', SENDER + '.evil.test/'],
+    ]) {
+        test('is taken with ' + desc, () => {
+            const {elements, submitted} = open({referrer});
+            expect(submitted).toEqual([true]);
+            expect(elements['handoff-rows'].value).toBe('4 Rift Bolt\n');
+            expect(elements['handoff-source'].value).toBe(SENDER + '/lists/42');
+            expect(elements['handoff-guide'].hidden).toBe(true);
+        });
+    }
+
+    test('carries its source only when that page is on an allowed site', () => {
+        for (const page of ['https://evil.test/lists/42', SENDER + '.evil.test/lists/42', 'not a url']) {
+            const {elements, submitted} = open({hash: hash(Object.assign({}, list, {source: page})), referrer: ''});
+            expect(submitted).toEqual([true]);
+            expect(elements['handoff-source'].value).toBe('');
+        }
+    });
+
     for (const [desc, over] of [
-        ['another site\'s', {referrer: 'https://evil.test/'}],
-        ['one that only starts like an allowed site', {referrer: SENDER + '.evil.test/'}],
-        ['nobody\'s', {referrer: ''}],
         ['one that does not decode', {hash: '#' + ROWS + '=%'}],
         ['one that is not a list', {hash: '#' + ROWS + '=' + encodeURIComponent('"text"')}],
         ['an empty list', {hash: hash({text: ' \n'})}],
@@ -464,7 +485,7 @@ describe('a list in the fragment', () => {
     });
 
     test('not taken, it brings the guide back with no progress line to hide', () => {
-        const {elements} = open({referrer: 'https://evil.test/', missingStatus: true});
+        const {elements} = open({hash: '#' + ROWS + '=%', missingStatus: true});
         expect(elements['handoff-guide'].hidden).toBe(false);
     });
 

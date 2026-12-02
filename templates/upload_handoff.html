@@ -105,10 +105,11 @@
 
         <h2>Who can hand a list over</h2>
         <p>
-            {{if .HandoffOrigins}}A list is taken from {{range $i, $origin := .HandoffOrigins}}{{if $i}}, {{end}}<code>{{$origin}}</code>{{end}}, and from nowhere else.{{else}}No site is currently allowed to hand a list over.{{end}}
+            {{if .HandoffOrigins}}A window that opens this page is heard from {{range $i, $origin := .HandoffOrigins}}{{if $i}}, {{end}}<code>{{$origin}}</code>{{end}}, and from nowhere else.{{else}}No site is currently allowed to send a list from a window it opens.{{end}}
             A sender is allowed by its origin, since a list is priced the
-            moment it arrives. To hand lists over from your own site, ask
-            on <a href="/discord">Discord</a> to have its origin added.
+            moment it arrives. A list in a link, below, is taken from
+            anywhere. To hand lists over from your own site, ask on
+            <a href="/discord">Discord</a> to have its origin added.
         </p>
         <p>
             The reader needs a BAN account whose tier includes the
@@ -160,11 +161,10 @@ window.addEventListener("message", (event) =&gt; {
             <code>Cross-Origin-Opener-Policy: same-origin</code> is cut off
             from the windows it opens, and cannot send a message here. It
             can link here with the list in the fragment, which is taken
-            when the referrer is an allowed origin. The link has to send at
-            least its origin as the referrer: with
-            <code>rel="noreferrer"</code>, or a <code>no-referrer</code> or
-            <code>same-origin</code> policy, it sends none, and the list is
-            not taken.
+            whoever linked here: a browser or an add-on that reopens the tab
+            drops the referrer, so it decides nothing. The results are headed
+            with the list's <code>source</code> when that page is on an
+            allowed site.
         </p>
 <pre class="handoff-example">// a link the reader follows, opened in a new tab or not
 "https://mtgban.com/upload/handoff#mtgban-handoff-rows="
