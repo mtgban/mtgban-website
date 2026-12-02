@@ -21,7 +21,7 @@ var scripts = []string{
 	"cart-prompt.js", "chart-range.js", "chart.umd.min.js", "chartopts.js", "command-palette.js", "confirm-dialog.js", "cookies.js",
 	"copy2clip.js", "currency.js", "custom-rules.js", "edition-combobox.js", "editions-picker.js", "favorites-shared.js", "favorites.js",
 	"fetchnames.js", "fflate.min.js", "filtering.js", "followmouse.js", "guide-data.js", "guide.js", "icons.js",
-	"list-storage.js", "load-lists.js", "metrics.js", "mobile-chart.js", "navbar.js", "news-filters.js",
+	"list-storage.js", "load-lists.js", "metrics.js", "mobile-chart.js", "mobile-search.js", "navbar.js", "news-filters.js",
 	"nightmode.js", "offline-age.js", "offline-banner.js", "offline-db.js", "offline-format.js",
 	"offline-images-ui.js", "offline-images.js", "offline-live.js", "offline-mode.js", "offline-page-desktop.js",
 	"offline-page-mobile.js", "offline-page.js", "offline-prefer.js", "offline-query.js",

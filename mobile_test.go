@@ -110,8 +110,8 @@ func TestMobileChartRangeFollowsTheTier(t *testing.T) {
 // the mobile drawer as on the desktop settings panel; the drawer has its own
 // markup and its own cookie wiring.
 func TestMobileSettingsOfferSealedContents(t *testing.T) {
-	// The drawer's markup sits in the results block, its cookie wiring in the
-	// page around it, so each is read from where it lives.
+	// The drawer's markup sits in the results block, its cookie wiring in
+	// js/mobile-search.js, which the page loads, so each is read from where it lives.
 	drawer := renderMobileSearch(t, sealedPageVars("abc"))
 	for _, want := range []string{
 		`id="m-set-sealed-contents"`,
@@ -125,11 +125,18 @@ func TestMobileSettingsOfferSealedContents(t *testing.T) {
 	}
 
 	page := renderPage(t, "search.html", true, PageVars{UserNav: &NavElem{Short: "b"}, IsMobile: true})
+	if !strings.Contains(page, `src="/js/mobile-search.js`) {
+		t.Error("the mobile search page does not load its settings script")
+	}
+	script, err := os.ReadFile("js/mobile-search.js")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
 		`getCookie('SearchSealedContents')`,
 		`set('SearchSealedContents'`, // writeDrawer hands it to the save's setCookie
 	} {
-		if !strings.Contains(page, want) {
+		if !strings.Contains(string(script), want) {
 			t.Errorf("mobile settings script lacks %s", want)
 		}
 	}

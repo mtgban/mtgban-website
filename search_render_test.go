@@ -558,9 +558,9 @@ func TestSearchBarsTrack(t *testing.T) {
 	}
 }
 
-// applyFilters is an inline function no render test runs.
+// applyFilters is a page function no render test runs.
 func TestMobileFilterApplyIsCounted(t *testing.T) {
-	src, err := os.ReadFile("templates/mobile/search.html")
+	src, err := os.ReadFile("js/mobile-search.js")
 	if err != nil {
 		t.Fatal(err)
 	}
