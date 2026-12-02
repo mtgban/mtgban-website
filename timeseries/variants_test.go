@@ -306,3 +306,60 @@ func TestProviderConstantsMatchTheFile(t *testing.T) {
 		}
 	}
 }
+
+// A bare mtgjson uuid resolves to its base printing, whatever order the
+// finishes were filed in, and a TCGplayer product to its Normal sub-type, or
+// else its first; an id with no variant resolves to nothing.
+func TestLookupBanIDsLive(t *testing.T) {
+	c := scratchClient(t)
+	ctx := context.Background()
+	const uuid, product, noNormal = "ffffffff-0000-4000-8000-0000000000aa", 990002, 990003
+	t.Cleanup(func() {
+		_, _ = c.db.ExecContext(ctx, `DELETE FROM variants WHERE mtgjson_uuid=$1 OR tcgp_product_id IN ($2,$3)`, uuid, product, noNormal)
+	})
+	insert := func(q string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := c.db.QueryRowContext(ctx, q, args...).Scan(&id); err != nil {
+			t.Fatalf("insert variant: %v", err)
+		}
+		return id
+	}
+	magic := `INSERT INTO variants (mtgjson_uuid, is_foil) VALUES ($1,$2) RETURNING ban_id`
+	tcg := `INSERT INTO variants (tcgp_category_id, tcgp_product_id, tcgp_sub_type) VALUES (71,$1,$2) RETURNING ban_id`
+	insert(magic, uuid, true)
+	base := insert(magic, uuid, false)
+	insert(tcg, product, "Foil")
+	normal := insert(tcg, product, "Normal")
+	holo := insert(tcg, noNormal, "Holofoil")
+	insert(tcg, noNormal, "Reverse Holofoil")
+
+	for _, tc := range []struct {
+		id   string
+		want int64
+		ok   bool
+	}{
+		{uuid, base, true},
+		{uuid + "_f", base, true},
+		{"ffffffff-0000-4000-8000-0000000000ab", 0, false},
+	} {
+		got, ok, err := c.LookupMagicBanIDByUUID(ctx, tc.id)
+		if err != nil || got != tc.want || ok != tc.ok {
+			t.Errorf("LookupMagicBanIDByUUID(%s) = %d %v %v; want %d %v", tc.id, got, ok, err, tc.want, tc.ok)
+		}
+	}
+	for _, tc := range []struct {
+		product int
+		want    VariantInfo
+		ok      bool
+	}{
+		{product, VariantInfo{BanID: normal, TCGCategoryID: 71, TCGProductID: product, TCGSubType: "Normal"}, true},
+		{noNormal, VariantInfo{BanID: holo, TCGCategoryID: 71, TCGProductID: noNormal, TCGSubType: "Holofoil"}, true},
+		{990004, VariantInfo{}, false},
+	} {
+		got, ok, err := c.LookupTCGBanID(ctx, tc.product)
+		if err != nil || got != tc.want || ok != tc.ok {
+			t.Errorf("LookupTCGBanID(%d) = %+v %v %v; want %+v %v", tc.product, got, ok, err, tc.want, tc.ok)
+		}
+	}
+}

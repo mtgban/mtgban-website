@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -796,4 +797,100 @@ func TestEnsureTCGVariantsLive(t *testing.T) {
 	}, 0); err != nil || n != 1 {
 		t.Fatalf("UpsertLongPrices on the derived id = %d, %v", n, err)
 	}
+}
+
+// A variant's own history reads back by ban_id, alone or several at once,
+// pivoted to date and provider, from the lookback on: a day before it, and an
+// id with no rows, read nothing; an empty list asks nothing. Prepared or not,
+// the reads answer the same.
+func TestByBanIDReadsLive(t *testing.T) {
+	c := scratchClient(t)
+	ctx := context.Background()
+	if err := c.EnsurePriceDatesSchema(ctx); err != nil {
+		t.Fatalf("EnsurePriceDatesSchema: %v", err)
+	}
+	const category = 990001
+	var a, b int64
+	for _, row := range []struct {
+		id      *int64
+		product int
+	}{{&a, 1}, {&b, 2}} {
+		err := c.db.QueryRowContext(ctx, `INSERT INTO variants (tcgp_category_id, tcgp_product_id, tcgp_sub_type) VALUES ($1,$2,'Normal') RETURNING ban_id`,
+			category, row.product).Scan(row.id)
+		if err != nil {
+			t.Fatalf("insert variant: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE ban_id IN ($1,$2)`, a, b)
+		_, _ = c.db.ExecContext(ctx, `DELETE FROM price_dates WHERE category=$1`, category)
+		_, _ = c.db.ExecContext(ctx, `DELETE FROM variants WHERE tcgp_category_id=$1`, category)
+	})
+
+	day := func(ago int) string { return time.Now().UTC().AddDate(0, 0, -ago).Format("2006-01-02") }
+	_, err := c.UpsertLongPrices(ctx, []LongPrice{
+		{a, day(2), ProviderTCGLow, 1.5}, {a, day(2), ProviderTCGMarket, 2},
+		{a, day(1), ProviderTCGLow, 1.75}, {a, day(40), ProviderTCGLow, 9},
+		{b, day(2), ProviderTCGLow, 4},
+	}, 2)
+	if err != nil {
+		t.Fatalf("UpsertLongPrices: %v", err)
+	}
+	wantA := map[string]ProviderPrices{
+		day(2): {ProviderTCGLow: 1.5, ProviderTCGMarket: 2},
+		day(1): {ProviderTCGLow: 1.75},
+	}
+	wantAll := map[int64]map[string]ProviderPrices{a: wantA, b: {day(2): {ProviderTCGLow: 4}}}
+	samePrices := func(x, y map[string]ProviderPrices) bool { return maps.EqualFunc(x, y, maps.Equal) }
+
+	prepared := &Client{db: c.db}
+	if err := prepared.PrepareStatements(ctx); err != nil {
+		t.Fatalf("PrepareStatements: %v", err)
+	}
+	for name, client := range map[string]*Client{"unprepared": {db: c.db}, "prepared": prepared} {
+		got, err := client.HGetAllByBanID(ctx, a, Lookback(30))
+		if err != nil || !samePrices(got, wantA) {
+			t.Errorf("%s: HGetAllByBanID = %v, %v; want %v", name, got, err, wantA)
+		}
+		all, err := client.HGetAllByBanIDs(ctx, []int64{a, b, b + 1000}, Lookback(30).Since())
+		if err != nil || !maps.EqualFunc(all, wantAll, samePrices) {
+			t.Errorf("%s: HGetAllByBanIDs = %v, %v; want %v", name, all, err, wantAll)
+		}
+	}
+	none, err := (&Client{}).HGetAllByBanIDs(ctx, nil, time.Now())
+	if err != nil || len(none) != 0 {
+		t.Errorf("an empty list read %v, %v; want nothing, without asking", none, err)
+	}
+}
+
+// The stray-row count reads the rows that fell into prices' default
+// partition, up to StrayRowLimit; the ban_id layout has none, so nothing.
+func TestStrayPriceRowsLive(t *testing.T) {
+	c := scratchClient(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS prices_default`) })
+
+	count := func(want int64) {
+		t.Helper()
+		got, err := c.StrayPriceRows(ctx)
+		if err != nil || got != want {
+			t.Errorf("StrayPriceRows = %d, %v; want %d", got, err, want)
+		}
+	}
+	count(0)
+	if _, err := c.db.ExecContext(ctx, `CREATE TABLE prices_default PARTITION OF prices DEFAULT`); err != nil {
+		t.Fatalf("create default partition: %v", err)
+	}
+	count(0)
+	// Ids past every partition's block land in the default.
+	if _, err := c.db.ExecContext(ctx, `INSERT INTO prices (ban_id, date, provider, price)
+		SELECT (1::bigint << 50) + n, current_date, $1, 1 FROM generate_series(1, 3) n`, ProviderTCGLow); err != nil {
+		t.Fatalf("insert stray rows: %v", err)
+	}
+	count(3)
+	if _, err := c.db.ExecContext(ctx, `INSERT INTO prices (ban_id, date, provider, price)
+		SELECT (1::bigint << 50) + n, current_date, $1, 1 FROM generate_series(4, $2) n`, ProviderTCGLow, StrayRowLimit+10); err != nil {
+		t.Fatalf("insert stray rows: %v", err)
+	}
+	count(StrayRowLimit)
 }

@@ -201,6 +201,22 @@ func sqlStatements(script string) []string {
 	return out
 }
 
+// scratchClient is a client on a scratch database, for a test that writes
+// rows or changes the schema; it skips on a live archive.
+func scratchClient(t *testing.T) *Client {
+	t.Helper()
+	cfg := liveConfig(t)
+	if !liveScratch() {
+		t.Skip("writes a scratch database's schema and rows; run with TIMESERIES_TEST=1")
+	}
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
 func TestMain(m *testing.M) {
 	code := m.Run()
 	dropScratchDatabase()
