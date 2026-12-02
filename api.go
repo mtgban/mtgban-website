@@ -740,9 +740,10 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		enabledModes[0] = "all"
 	}
 	idOpt := r.FormValue("id")
-	if isV2JSON && idOpt != "" && !slices.Contains(v2IDModes, idOpt) {
+	err := checkV2ID(idOpt)
+	if isV2JSON && err != nil {
 		out.Meta.Version = APIVersionV2
-		out.Error = fmt.Sprintf("unknown id %q, use one of %s", idOpt, strings.Join(v2IDModes, ", "))
+		out.Error = err.Error()
 		json.NewEncoder(w).Encode(&out)
 		return
 	}

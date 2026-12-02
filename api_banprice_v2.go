@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -31,6 +32,15 @@ func v2Finish(co *matcher.CardObject) string {
 // reads any other value as the default, MTGBAN ids; v2 refuses it, so a
 // misspelt one is not mistaken for a request for them.
 var v2IDModes = []string{"ban", "tcg", "scryfall", "mtgjson", "mkm", "ck", "name"}
+
+// checkV2ID refuses an id mode v2 does not know, naming the ones it does; no
+// mode asks for the endpoint's default.
+func checkV2ID(id string) error {
+	if id == "" || slices.Contains(v2IDModes, id) {
+		return nil
+	}
+	return fmt.Errorf("unknown id %q, use one of %s", id, strings.Join(v2IDModes, ", "))
+}
 
 // v2CardmarketShelves are the Cardmarket shelves v2 reads a card's product
 // off, in the order they answer. Low and Trend name the same product for a

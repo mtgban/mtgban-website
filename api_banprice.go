@@ -287,8 +287,9 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	enabledModes := strings.Split(GetParamFromSig(sig, "APImode"), ",")
 	idOpt := r.FormValue("id")
-	if version == APIVersionV2 && idOpt != "" && !slices.Contains(v2IDModes, idOpt) {
-		out.Error = fmt.Sprintf("unknown id %q, use one of %s", idOpt, strings.Join(v2IDModes, ", "))
+	err := checkV2ID(idOpt)
+	if version == APIVersionV2 && err != nil {
+		out.Error = err.Error()
 		json.NewEncoder(w).Encode(&out)
 		return
 	}
