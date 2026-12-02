@@ -1206,6 +1206,7 @@
     text-align: left;
     white-space: nowrap;
 }
+.ures-table th.ures-card-th { width: 380px; }
 .ures-table th.r { text-align: right; }
 .ures-table th.c { text-align: center; }
 /* Every column sorts on a click of its header; the arrow says which way. */
@@ -1335,8 +1336,7 @@
     .ures-table.phone-cards .ures-pick-btn { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; }
     .ures-table.phone-cards .ures-pick-btn { padding: 2px 10px; font-size: var(--text-xs); }
     .ures-table.phone-cards .ures-card-cell { min-width: 0; }
-    /* The Card header's width is set inline for the desktop table */
-    .ures-table.phone-cards > thead > tr > th { width: auto !important; }
+    .ures-table.phone-cards > thead > tr > th { width: auto; }
     .ures-table.phone-cards .ures-index { flex-direction: row; flex-wrap: wrap; gap: 0 12px; }
     .ures-table.phone-cards .ures-index > span { gap: 4px; }
     .ures-table.phone-cards th .ures-index-note { display: none; }
@@ -1593,7 +1593,7 @@ body:has(.opt-move-menu:popover-open) .hoverWrap { display: none !important; }
 /* The toolbar's, which sorts every optimizer store, shows on that tab only */
 .res-sort-btn { padding: 8px 12px; }
 .res-sort-btn.on { color: var(--ainfo); }
-body:not(:has(#panel-optimizer.active)) :is(.res-sort-btn, .res-sort-sep) { display: none; }
+body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 .sort-ties-menu { position: fixed; inset: auto; margin: 0; padding: 4px; width: 240px; max-width: calc(100vw - 16px); background: var(--surface-1); color: var(--normal); border: 1px solid var(--border-moderate); border-radius: var(--radius-sm); box-shadow: 0 6px 20px rgba(0,0,0,0.18); font-size: var(--text-sm); }
 .sort-ties-row { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: var(--radius-sm); }
 .sort-ties-row:hover { background: var(--row-hover); }
@@ -2123,6 +2123,52 @@ tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
     .opt-cards .opt-table td.opt-offer { grid-column: 1 / -1; }
     .opt-cards .opt-table td.opt-loaded { grid-column: 1; }
     .opt-cards .opt-table tbody td:last-child { grid-row: 3; }
+}
+
+/* ── Results card view (upload-view.js sets .ures-cards on the panel) ──
+   Each row drawn as its card: the image and name, the condition and copies,
+   then one price, named: yours where the row has one, else the top store's.
+   The header stays as a line of sort chips and the totals as a strip below. */
+#panel-results.ures-cards .ures-table,
+#panel-results.ures-cards .ures-table > thead { display: block; }
+#panel-results.ures-cards .ures-table > thead > tr { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px; background: var(--surface-2); }
+#panel-results.ures-cards .ures-table > thead > tr > th { flex: none; width: auto; padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-1); }
+#panel-results.ures-cards .ures-table > tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 14px 12px; padding: 12px; }
+#panel-results.ures-cards .ures-table > tbody > tr { display: flex; flex-wrap: wrap; align-items: baseline; align-content: start; gap: 2px 8px; padding: 0; border: 0; background: none; }
+#panel-results.ures-cards .ures-table > tbody > tr::before,
+#panel-results.ures-cards .ures-table > tbody > tr::after { content: none; }
+#panel-results.ures-cards .ures-table > tbody > tr > td { display: none; order: 3; flex: 0 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: left; font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#panel-results.ures-cards .ures-table > tbody > tr > td.pc-card { display: block; order: 0; flex: 1 1 100%; white-space: normal; overflow: visible; }
+#panel-results.ures-cards .ures-table > tbody > tr > td[data-label="Cond"] { display: block; order: 1; }
+#panel-results.ures-cards .ures-table > tbody > tr > td[data-label="Qty"] { display: block; order: 2; }
+#panel-results.ures-cards .ures-table > tbody > tr:not(.ures-totals-row) > td[data-label="Qty"]::before { content: "\00d7"; }
+#panel-results.ures-cards .ures-table > tbody > tr > td[data-label="Cond"]::before { content: none; }
+/* A key price is named by its store, whose name gives way before the price */
+#panel-results.ures-cards .ures-table > tbody > tr > td.pc-key:not([data-sort=""]) { display: flex; align-items: baseline; gap: 4px; flex-basis: 100%; }
+/* Your price, where the row has one, stands in for the store's */
+#panel-results.ures-cards .ures-table > tbody > tr:has(> td.ures-yours:not([data-sort=""])) > td.pc-key:not(.ures-yours) { display: none; }
+#panel-results.ures-cards .ures-table > tbody > tr > td.pc-key::before,
+#panel-results.ures-cards .ures-totals-row > td.ures-price::before { content: attr(data-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-body, inherit); font-size: var(--text-xs); font-weight: 500; color: var(--text-dim); }
+#panel-results.ures-cards .ures-totals-row > td.ures-price::before { margin-right: 4px; }
+#panel-results.ures-cards .ures-card-cell { display: block; min-width: 0; }
+#panel-results.ures-cards .ures-card-cell .foil-wrap { display: block; margin-bottom: 4px; }
+#panel-results.ures-cards .ures-card-cell img { display: block; width: 100%; height: auto; aspect-ratio: 146 / 204; border-radius: var(--card-radius, 4.75% / 3.5%); }
+#panel-results.ures-cards .ures-card-cell .foil-wrap::after { border-radius: var(--card-radius, 4.75% / 3.5%); }
+#panel-results.ures-cards .ures-card-name { font-size: var(--text-sm); }
+#panel-results.ures-cards .ures-card-set { overflow: hidden; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-xs); }
+#panel-results.ures-cards .ures-remove-btn { position: absolute; top: 4px; right: 4px; background: var(--surface-1); }
+#panel-results.ures-cards .ures-table tr:hover .ures-remove-btn { opacity: 1; }
+#panel-results.ures-cards .ures-table > tbody > tr:is(.ures-removed-row, .ures-alias-row) { border-left: 0; padding: 6px; border-radius: var(--radius-md); }
+#panel-results.ures-cards .ures-removed-row img { opacity: 0.35; filter: grayscale(1); }
+#panel-results.ures-cards .ures-table > tbody > tr.ures-totals-row { grid-column: 1 / -1; gap: 4px 16px; padding: 10px 12px; border-top: 2px solid var(--border-moderate); background: var(--surface-2); }
+#panel-results.ures-cards .ures-totals-row > td:not(:empty):not(.none) { display: block; flex: none; font-size: var(--text-sm); }
+#panel-results.ures-cards .ures-table > tbody > tr.ures-totals-row > td:is(.pc-card, :not([data-label])) { flex-basis: 100%; }
+#panel-results.ures-cards .ures-totals-row .ures-index { flex-direction: row; flex-wrap: wrap; gap: 0 16px; }
+/* The label already counts the cards */
+#panel-results.ures-cards .ures-table > tbody > tr.ures-totals-row > td[data-label="Qty"] { display: none; }
+@media (max-width: 640px) {
+    #panel-results.ures-cards .ures-table > tbody { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px 8px; padding: 8px; }
+    #panel-results.ures-cards .ures-table > tbody > tr > td { font-size: var(--text-xs); }
 }
 
 /* A folded store keeps its header and hides the column labels and cards */

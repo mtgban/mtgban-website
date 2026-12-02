@@ -17,24 +17,39 @@ test('an optimizer card is named by its link, not its covered image', () => {
     }
 });
 
-// startView runs upload-view.js over one store and answers whether it opened
-// on cards.
-function startView(saved, phone) {
+// startView runs upload-view.js over the Results and one Optimizer store,
+// with the Optimizer tab open when optOpen, and hands back the page.
+function startView(saved, phone, optOpen = false) {
     const classes = (set = new Set()) => ({
         toggle: (name, on) => { if (on) set.add(name); else set.delete(name); },
         contains: (name) => set.has(name),
     });
-    const button = () => ({ classList: classes(), setAttribute() {}, addEventListener() {} });
+    const listeners = (node) => {
+        node.clicks = [];
+        node.addEventListener = (type, fn) => { if (type === 'click') node.clicks.push(fn); };
+        return node;
+    };
+    const button = () => {
+        const attrs = {};
+        return listeners({ classList: classes(), attrs, setAttribute: (k, v) => { attrs[k] = v; } });
+    };
     const store = { classList: classes(), querySelector: button };
-    const panel = {
+    const results = { classList: classes() };
+    const panel = listeners({
+        classList: classes(new Set(optOpen ? ['active'] : [])),
         querySelectorAll: () => [store],
         querySelector: () => (store.classList.contains('opt-cards') ? null : store),
-        addEventListener() {},
-    };
-    const document = { getElementById: () => panel, querySelector: button };
+    });
+    const all = button();
+    const document = listeners({
+        getElementById: (id) => ({ 'panel-results': results, 'panel-optimizer': panel })[id],
+        querySelector: (sel) => (sel === '.res-view-btn' ? all : null),
+    });
     const window = { matchMedia: (query) => ({ matches: query === '(max-width: 560px)' && phone }) };
-    new Function('document', 'window', 'localStorage', read('js/upload-view.js'))(document, window, { getItem: () => saved });
-    return store.classList.contains('opt-cards');
+    const stored = {};
+    const localStorage = { getItem: () => saved, setItem: (k, v) => { stored[k] = v; } };
+    new Function('document', 'window', 'localStorage', read('js/upload-view.js'))(document, window, localStorage);
+    return { store, results, panel, all, document, stored };
 }
 
 test.each([
@@ -43,6 +58,50 @@ test.each([
     ['rows', true, false],
     ['cards', true, true],
     ['cards', false, true],
-])('saved %p on a phone %p opens on cards: %p', (saved, phone, want) => {
-    expect(startView(saved, phone)).toBe(want);
+])('saved %p on a phone %p opens the optimizer on cards: %p', (saved, phone, want) => {
+    expect(startView(saved, phone).store.classList.contains('opt-cards')).toBe(want);
+});
+
+// The Results have rows made for a phone, so only a kept choice opens them
+// on cards.
+test.each([
+    [null, true, false],
+    [null, false, false],
+    ['rows', false, false],
+    ['cards', true, true],
+    ['cards', false, true],
+])('saved %p on a phone %p opens the results on cards: %p', (saved, phone, want) => {
+    expect(startView(saved, phone).results.classList.contains('ures-cards')).toBe(want);
+});
+
+test('the toolbar button sets both tabs and keeps the choice', () => {
+    const page = startView(null, false);
+    expect(page.all.attrs['aria-pressed']).toBe('false');
+    page.all.clicks.forEach((fn) => fn());
+    expect(page.results.classList.contains('ures-cards')).toBe(true);
+    expect(page.store.classList.contains('opt-cards')).toBe(true);
+    expect(page.all.attrs['aria-pressed']).toBe('true');
+    expect(page.stored.mtgban_upload_view).toBe('cards');
+});
+
+// One button serves both tabs: it reads, and is counted as, the open one.
+test('the toolbar button follows the open tab', () => {
+    const page = startView(null, true);
+    expect(page.all.attrs['aria-pressed']).toBe('false');
+    expect(page.all.attrs['data-track']).toBe('ui.upload.result');
+    page.panel.classList.toggle('active', true);
+    const tab = { closest: (sel) => (sel === '.res-tab' ? {} : null) };
+    page.document.clicks.forEach((fn) => fn({ target: tab }));
+    expect(page.all.attrs['aria-pressed']).toBe('true');
+    expect(page.all.attrs['data-track']).toBe('ui.optimizer');
+});
+
+// A store's own button sets that store alone.
+test('a store button leaves the results alone', () => {
+    const page = startView(null, false, true);
+    const btn = { closest: (sel) => (sel === '.opt-view-btn' ? btn : sel === '.opt-store' ? page.store : null) };
+    page.panel.clicks.forEach((fn) => fn({ target: btn }));
+    expect(page.store.classList.contains('opt-cards')).toBe(true);
+    expect(page.results.classList.contains('ures-cards')).toBe(false);
+    expect(page.all.attrs['aria-pressed']).toBe('true');
 });

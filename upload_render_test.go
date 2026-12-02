@@ -489,8 +489,8 @@ func TestUploadYourPriceSortsUnpricedLast(t *testing.T) {
 			loaded float64
 			want   string
 		}{
-			{0, `<td class="ures-price pc-key" data-label="Your Price" data-sort="">`},
-			{7.5, `<td class="ures-price pc-key" data-label="Your Price" data-sort="7.50">`},
+			{0, `<td class="ures-price pc-key ures-yours" data-label="Your Price" data-sort="">`},
+			{7.5, `<td class="ures-price pc-key ures-yours" data-label="Your Price" data-sort="7.50">`},
 		} {
 			var b bytes.Buffer
 			err = tmpl.ExecuteTemplate(&b, table, map[string]any{
@@ -929,6 +929,31 @@ func TestModeSwitchUpsellsWithoutTheGrant(t *testing.T) {
 	}
 	if !strings.Contains(out, "patreon.com/MTGBAN") {
 		t.Error("the upsell does not say where to get it")
+	}
+}
+
+// The card view's button and script serve the Results as well as the
+// Optimizer, so a list with no Optimizer tab still has them.
+func TestResultsCardViewWithoutTheOptimizer(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		optimized map[string][]OptimizedUploadEntry
+	}{
+		{"results only", nil},
+		{"with the optimizer", map[string][]OptimizedUploadEntry{"CK": {{CardID: "card-1"}}}},
+	} {
+		out := renderUpload(t, PageVars{
+			UploadVars: UploadVars{
+				UploadEntries: []UploadEntry{{CardID: "card-1"}},
+				Optimized:     tc.optimized,
+			},
+		})
+		if n := strings.Count(out, "res-view-btn"); n != 1 {
+			t.Errorf("%s: %d view buttons, want 1", tc.name, n)
+		}
+		if n := strings.Count(out, "/js/upload-view.js"); n != 1 {
+			t.Errorf("%s: upload-view.js loaded %d times, want 1", tc.name, n)
+		}
 	}
 }
 
