@@ -140,6 +140,13 @@
         var t = list.filter(function (x) { return x.pack === p; })[0];
         return t ? t.name : "the backpack";
     }
+    // shownName is the active backpack's name wherever the panel's strip
+    // shows one, which the buttons that act on it say; none without a strip.
+    function shownName() {
+        var list = tabs(), p = active();
+        if (TABS < 2 && list.length < 2) return "";
+        return list.filter(function (t) { return t.pack === p; })[0].name;
+    }
     function inPack(p) { return live().filter(function (e) { return e.pack === p; }); }
     // ordered is backpack p's own order, the active one's by default,
     // newest first and a card's grades best first, which Clear, a send and
@@ -731,18 +738,18 @@
 
     // markRows marks each card's buttons, which add and take NM copies in the
     // active backpack: the count is those NM copies, and a card held there
-    // only in other grades shows no minus and words the add for NM. With
-    // several backpacks the words name the active one.
+    // only in other grades shows no minus and words the add for NM. Where
+    // backpacks have names the words end in the active one's.
     function markRows() {
         var nm = {}, other = {};
         inPack(active()).forEach(function (e) { if (e.cond === "NM") nm[e.id] = e.qty; else other[e.id] = true; });
-        var name = tabs().length > 1 ? packName(active()) : "";
-        var to = name ? " to " + name : "", from = name ? " from " + name : "";
+        var name = shownName();
+        var suffix = name ? ": " + name : "";
         document.querySelectorAll(".pack-btn").forEach(function (b) {
             var id = b.getAttribute("data-card-id");
             var qty = nm[id], grade = other[id] ? " NM" : "";
             b.classList.toggle("active", !!(qty || other[id]));
-            describe(b, qty ? "Add another" + grade + to : other[id] ? "Add NM" + to : "Add to " + (name || "backpack"));
+            describe(b, (qty ? "Add another" + grade : other[id] ? "Add NM" : "Add to backpack") + suffix);
             var span = b.querySelector(".pack-btn-count");
             if (span) { span.textContent = qty ? String(qty) : ""; span.hidden = !qty; }
         });
@@ -750,7 +757,7 @@
             var id = b.getAttribute("data-card-id");
             var qty = nm[id];
             b.hidden = !qty;
-            describe(b, qty > 1 ? "Remove one" + (other[id] ? " NM" : "") + from : other[id] ? "Remove NM" + from : "Remove from " + (name || "backpack"));
+            describe(b, (qty > 1 ? "Remove one" + (other[id] ? " NM" : "") : other[id] ? "Remove NM" : "Remove from backpack") + suffix);
         });
         var held = {};
         inPack(active()).forEach(function (e) { held[e.id + "|" + e.cond] = e.qty; });
@@ -769,8 +776,8 @@
                 row.classList.toggle("held", !!qty);
                 var less = row.children[0], n = row.children[1].children[0], more = row.children[2];
                 less.hidden = !qty;
-                describe(less, "Remove one " + cond + from);
-                describe(more, "Add one " + cond + to);
+                describe(less, "Remove one " + cond + suffix);
+                describe(more, "Add one " + cond + suffix);
                 n.textContent = qty ? String(qty) : "";
                 n.hidden = !qty;
             });
@@ -997,19 +1004,23 @@
     // markSections shows an add and take pair's take button while one of
     // its rows is a card in the backpack, and its add button while it has a
     // row; an optimizer store's move button as its take button, while there
-    // is another backpack.
+    // is another backpack. Each add and take names the active backpack after
+    // the words the page gave it.
     function markSections() {
         var by = {};
         live().forEach(function (e) { by[key(e)] = true; });
         // An empty backpack has nothing to take, which spares reading every row
         var empty = !inPack(active()).length;
+        var name = shownName();
         document.querySelectorAll(".pack-take-btn").forEach(function (b) {
             var rows = empty ? null : rowsFor(b);
             b.hidden = !rows || !Object.keys(picked(rows, active())).some(function (k) { return by[k]; });
+            nameSection(b, name);
         });
         document.querySelectorAll(".pack-add-btn").forEach(function (b) {
             var rows = rowsFor(b);
             b.hidden = !rows || !rows.length;
+            nameSection(b, name);
         });
         // The move button wants another backpack too
         var several = tabs().length > 1;
@@ -1017,6 +1028,19 @@
             var rows = several && !empty ? rowsFor(b) : null;
             b.hidden = !rows || !Object.keys(picked(rows, active())).some(function (k) { return by[k]; });
         });
+    }
+
+    // nameSection words an add or take button as its title first did, then
+    // the backpack's name, keeping that first title in data-pack-title.
+    function nameSection(b, name) {
+        var base = b.getAttribute("data-pack-title");
+        if (base === null) {
+            base = b.getAttribute("title") || "";
+            b.setAttribute("data-pack-title", base);
+        }
+        var s = name ? base + ": " + name : base;
+        b.setAttribute("title", s);
+        b.setAttribute("aria-label", s);
     }
 
     // heldIds is the cards in any backpack at the last draw on Upload.
