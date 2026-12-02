@@ -720,20 +720,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 		pageVars.RemoteLinkURL = in.remoteURL
 	}
 
-	// Save user preferred stores in cookies and make sure the page is updated with those.
-	// A list comes out empty either because the reader cleared it, which the
-	// page saved already, or because every store its cookie named has gone.
-	if blMode {
-		setForeverCookie(w, r, "enabledVendors", storeListCookie(selected.enabledStores, readCookie(r, "enabledVendors") == noStores))
-		setForeverCookie(w, r, "enabledSealedVendors", storeListCookie(selected.enabledSealedStores, readCookie(r, "enabledSealedVendors") == noStores))
-		pageVars.EnabledVendors = selected.enabledStores
-		pageVars.EnabledSealedVendors = selected.enabledSealedStores
-	} else {
-		setForeverCookie(w, r, "enabledSellers", storeListCookie(selected.enabledStores, readCookie(r, "enabledSellers") == noStores))
-		setForeverCookie(w, r, "enabledSealedSellers", storeListCookie(selected.enabledSealedStores, readCookie(r, "enabledSealedSellers") == noStores))
-		pageVars.EnabledSellers = selected.enabledStores
-		pageVars.EnabledSealedSellers = selected.enabledSealedStores
-	}
+	saveUploadStores(w, r, &pageVars, blMode, selected)
 
 	start := time.Now()
 
@@ -871,6 +858,25 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// saveUploadStores saves the stores the upload ran with to the reader's
+// cookies, and ticks them on the page.
+func saveUploadStores(w http.ResponseWriter, r *http.Request, pageVars *PageVars, blMode bool, selected uploadStores) {
+	// Save user preferred stores in cookies and make sure the page is updated with those.
+	// A list comes out empty either because the reader cleared it, which the
+	// page saved already, or because every store its cookie named has gone.
+	if blMode {
+		setForeverCookie(w, r, "enabledVendors", storeListCookie(selected.enabledStores, readCookie(r, "enabledVendors") == noStores))
+		setForeverCookie(w, r, "enabledSealedVendors", storeListCookie(selected.enabledSealedStores, readCookie(r, "enabledSealedVendors") == noStores))
+		pageVars.EnabledVendors = selected.enabledStores
+		pageVars.EnabledSealedVendors = selected.enabledSealedStores
+	} else {
+		setForeverCookie(w, r, "enabledSellers", storeListCookie(selected.enabledStores, readCookie(r, "enabledSellers") == noStores))
+		setForeverCookie(w, r, "enabledSealedSellers", storeListCookie(selected.enabledSealedStores, readCookie(r, "enabledSealedSellers") == noStores))
+		pageVars.EnabledSellers = selected.enabledStores
+		pageVars.EnabledSealedSellers = selected.enabledSealedStores
+	}
 }
 
 // warnUploadTruncated warns when the input was cut at a row cap.
