@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/hashicorp/go-cleanhttp"
 	"github.com/mtgban/simplecloud"
@@ -106,4 +108,53 @@ func writableBucket(ctx context.Context, path string) (simplecloud.ReadWriter, e
 	default:
 		return nil, fmt.Errorf("cannot write to %q: unsupported scheme %q", path, u.Scheme)
 	}
+}
+
+// bucketModTimeTimeout bounds the lookup of a datastore's modification time,
+// so a bucket that hangs cannot stall the datastore load that asked.
+const bucketModTimeTimeout = 15 * time.Second
+
+// bucketPathModTime is when the object path names was last modified, false
+// where that cannot be known: a local file answers its mtime and a b2 object
+// the time its bucket lists it with (the uploader's, else the upload's),
+// resolved by bucketResolver as openBucketPath does. An s3, gs or https path,
+// or any failure, answers false, and the caller falls back to the load time.
+func bucketPathModTime(ctx context.Context, path string) (time.Time, bool) {
+	return bucketPathModTimeWith(ctx, bucketModTimeTimeout, bucketResolver, path)
+}
+
+// bucketPathModTimeWith is bucketPathModTime with its timeout and its bucket
+// resolver handed in, so a test can stand in for a bucket that hangs.
+func bucketPathModTimeWith(ctx context.Context, timeout time.Duration, resolve simplecloud.BucketResolver,
+	path string) (time.Time, bool) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	u, err := url.Parse(path)
+	if err != nil || u.Host == "" {
+		// The local file simplecloud.Open reads.
+		local, _, _ := strings.Cut(path, "?")
+		info, err := os.Stat(local)
+		if err != nil {
+			return time.Time{}, false
+		}
+		return info.ModTime(), true
+	}
+	bucket, err := resolve(ctx, u.Scheme, u.Host)
+	if err != nil || bucket == nil {
+		return time.Time{}, false
+	}
+	lister, ok := bucket.(simplecloud.Lister)
+	if !ok {
+		return time.Time{}, false
+	}
+	key := strings.TrimLeft(u.Path, "/")
+	for object, err := range lister.List(ctx, key) {
+		if err != nil {
+			return time.Time{}, false
+		}
+		if object.Key == key {
+			return object.LastModified, !object.LastModified.IsZero()
+		}
+	}
+	return time.Time{}, false
 }
