@@ -1440,27 +1440,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		var cardIDs []string
-		for cardID := range syp {
-			cardIDs = append(cardIDs, cardID)
-		}
-
-		var arbit []mtgban.ArbitEntry
-		for _, cardID := range cardIDs {
-			for _, entry := range syp[cardID] {
-				converted := mtgban.InventoryEntry{
-					Price:      entry.BuyPrice,
-					Quantity:   entry.Quantity,
-					Conditions: entry.Conditions,
-					URL:        entry.URL,
-				}
-				arbit = append(arbit, mtgban.ArbitEntry{
-					CardID:         cardID,
-					InventoryEntry: converted,
-					Quantity:       entry.Quantity,
-				})
-			}
-		}
+		arbit := sypEntries(syp)
 
 		sortSYP(b, arbit, sorting)
 		pageVars.SortOption = sorting
@@ -1578,6 +1558,33 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	noteNewspaperStaleness(&pageVars)
 	render(w, "news.html", pageVars)
+}
+
+// sypEntries is the SYP buylist as rows of the list's table, one per card
+// and condition.
+func sypEntries(syp mtgban.BuylistRecord) []mtgban.ArbitEntry {
+	var cardIDs []string
+	for cardID := range syp {
+		cardIDs = append(cardIDs, cardID)
+	}
+
+	var arbit []mtgban.ArbitEntry
+	for _, cardID := range cardIDs {
+		for _, entry := range syp[cardID] {
+			converted := mtgban.InventoryEntry{
+				Price:      entry.BuyPrice,
+				Quantity:   entry.Quantity,
+				Conditions: entry.Conditions,
+				URL:        entry.URL,
+			}
+			arbit = append(arbit, mtgban.ArbitEntry{
+				CardID:         cardID,
+				InventoryEntry: converted,
+				Quantity:       entry.Quantity,
+			})
+		}
+	}
+	return arbit
 }
 
 // sortSYP orders the SYP list as asked: by edition, by name, by quantity or
