@@ -1131,6 +1131,16 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		pageVars.InfoMessage = "No arbitrage available!"
 	}
 
+	fillArbitTitle(&pageVars, p, source)
+
+	if countArbit(r) {
+		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
+	}
+	render(w, "arbit.html", pageVars)
+}
+
+// fillArbitTitle names the page after its mode and source.
+func fillArbitTitle(pageVars *PageVars, p *prices, source mtgban.Scraper) {
 	if pageVars.GlobalMode {
 		pageVars.Title = "Market Imbalance in " + p.listedName(source.Info().Shorthand)
 	} else {
@@ -1142,9 +1152,4 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		}
 		pageVars.Title += p.listedName(source.Info().Shorthand)
 	}
-
-	if countArbit(r) {
-		observeFacts(r, p, arbitFacts(readArbitRun(r, pageVars, cmp, state, mode, source, sorting, start)))
-	}
-	render(w, "arbit.html", pageVars)
 }
