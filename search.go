@@ -886,15 +886,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	miscSearchOpts := readSearchMiscOpts(r)
 	preferFlavor := miscSearchOpts.has("preferFlavor")
 
-	// Keep track of what was searched
-	pageVars.SearchQuery = query
-	pageVars.Embed.PageURL = absoluteURL(r, r.URL.String())
-	// Point the consumer at the very page it is unfurling: a fixed /search?q=
-	// names a different url than og:url on /sealed, or under any parameter
-	// the reader arrived with.
-	pageVars.Embed.OEmbedURL = absoluteURL(r, "/search/oembed?format=json&url="+url.QueryEscape(pageVars.Embed.PageURL))
-	pageVars.CondKeys = AllConditions
-	pageVars.ShowUpsell = !miscSearchOpts.has("noUpsell")
+	fillSearchQuery(&pageVars, r, query, miscSearchOpts)
 
 	config := parseSearchPage(ds, p, query, pageVars.IsSealed, false, blocklistRetail, blocklistBuylist, miscSearchOpts)
 	// A typed not:graded asks for the search page without the graded stores.
@@ -1004,6 +996,20 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	if DevMode {
 		log.Println("render took", time.Since(start))
 	}
+}
+
+// fillSearchQuery fills what a result page says about its search: the
+// query, the urls an unfurler reads, the conditions and the upsell.
+func fillSearchQuery(pageVars *PageVars, r *http.Request, query string, miscSearchOpts searchMiscOpts) {
+	// Keep track of what was searched
+	pageVars.SearchQuery = query
+	pageVars.Embed.PageURL = absoluteURL(r, r.URL.String())
+	// Point the consumer at the very page it is unfurling: a fixed /search?q=
+	// names a different url than og:url on /sealed, or under any parameter
+	// the reader arrived with.
+	pageVars.Embed.OEmbedURL = absoluteURL(r, "/search/oembed?format=json&url="+url.QueryEscape(pageVars.Embed.PageURL))
+	pageVars.CondKeys = AllConditions
+	pageVars.ShowUpsell = !miscSearchOpts.has("noUpsell")
 }
 
 // fillSearchStoreLists fills the store lists of the mobile settings drawer.
