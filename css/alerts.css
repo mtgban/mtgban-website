@@ -253,6 +253,13 @@ body.mobile .alerts-sort .alert-input { flex: 1; }
 }
 .alert-chip-more { cursor: help; }
 .alerts-table td.alert-stores { white-space: nowrap; }
+/* Wide enough for the table, the page scrolls it and the header holds under
+   the navbar; narrower, the wrap scrolls it sideways and the header can't. */
+@container (min-width: 69em) {
+    .alerts-table-wrap { overflow-x: visible; }
+    .alerts-table thead { position: sticky; top: var(--nav-height); z-index: 1; }
+    .alerts-table td.alert-stores { white-space: normal; }
+}
 
 /* Status: one pill per state, same size everywhere so the column lines up. */
 .alert-status {
