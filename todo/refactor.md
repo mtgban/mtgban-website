@@ -36,6 +36,7 @@ Nov 1, 54.1k on Nov 30.
 | several | `priceAPI` 25% -> 85% covered, `BatchPricesAPI` 0% -> 91%, news.go 5% -> 78%, `userstate` and alert store tests on CI's Postgres |
 | #1682, #1700 | The boot run of the set analysis recovers a panic: it costs the sealed pages, reprints and TCG catalog until the next run, not the process. product.go 40% -> 86% covered: set values, reprints and the run are tested, all but `buylistMetrics`, which reads the price archive |
 | #1683, #1685, #1688-#1693, #1695, #1696 | Root tests in 109 files, from 285: one test file per source file, fix cases folded into table rows. Files matching no source file 197 -> 6, files holding one or two tests 100 -> 9; root coverage 81.8% before and after each PR |
+| #1702, #1703, #1707 | The handlers split again: `Search` 287 -> 211 lines, `Upload` 363 -> 270, `scraperCompare` 419 -> 209, each phase a function below its handler. AGENTS.md now has new work go into those functions |
 
 ## Open
 
@@ -43,8 +44,8 @@ Nov 1, 54.1k on Nov 30.
 |---|---|---|---|---|---|
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
-| Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `scraperCompare` 419 lines, `priceAPI` 374, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
-| `search.go` and `upload.go` regrowing | Arch | 4/3/4 | 14 | L | ~4k lines each, +700-800 in November; `Upload` 292 -> 363 lines since its split, `Search` 157 -> 287 |
+| Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `priceAPI` 374 lines, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
+| `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again and AGENTS.md keeps new phases out of them; the files' size is what is left |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
 | Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
 | Sleepers hotlist and reprints untested | Test | 1/2/2 | 12 | S | `getHotlist`, `getReprints` 0%, `getGap` 33% |
