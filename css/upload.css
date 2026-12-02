@@ -1169,8 +1169,11 @@
     background: var(--surface-1);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    overflow-y: auto;
-    max-height: 80vh;
+    /* Rounds the header's corners without the scroller auto would make */
+    overflow: clip;
+    /* A list priced at more stores than fit grows the box with it, and the
+       page scrolls sideways, as an inner scroller would unstick the labels */
+    min-width: min-content;
     margin-bottom: 6em;
     scrollbar-width: thin;
     scrollbar-color: var(--surface-4) transparent;
@@ -1179,10 +1182,18 @@
 .ures-wrap::-webkit-scrollbar-track { background: transparent; }
 .ures-wrap::-webkit-scrollbar-thumb { background: var(--surface-4); border-radius: 3px; }
 .ures-wrap::-webkit-scrollbar-thumb:hover { background: var(--activetext); }
+/* The page scrolls the table: it rises until the column labels reach the
+   navbar, and they stick there while the rows go by */
 .ures-table thead {
     position: sticky;
-    top: 0;
+    top: var(--nav-height);
     z-index: 10;
+}
+/* Narrower, the table outgrows the screen, and the box that scrolls it
+   sideways scrolls it down as well, the labels stuck to its own top */
+@media (max-width: 900px) {
+    .ures-wrap { overflow: auto; max-height: 80vh; min-width: 0; }
+    .ures-table thead { top: 0; }
 }
 .ures-totals-row td {
     padding: 10px 10px;
@@ -1878,7 +1889,6 @@ body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 
 /* ── Upload results responsive ── */
 @media (max-width: 900px) {
-    .ures-wrap { overflow-x: auto; }
     .res-header { gap: 12px; }
     .res-summary { gap: 12px; }
     .res-summary-stat { padding-right: 12px; }
