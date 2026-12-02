@@ -43,7 +43,6 @@ Nov 1, 54.1k on Nov 30.
 |---|---|---|---|---|---|
 | Monitoring gaps | Infra | 2/3/2 | 20 | S-M | `/healthz` checks no database; `staleAlarmState` is in memory, so a restart re-announces every stale store |
 | Access NOTIFY reconnect untested | Test | 2/2/2 | 16 | S | `startAccessReloadListener` 0%, everything it dispatches to 100%; if its reconnect branch stops re-listening, an ACL or grant edit reaches one site only |
-| `parseSearchOptionsDepth` | Code | 3/2/3 | 15 | M | The function this file called `parseSearchOptionsNG`: 816 lines on Sep 30, 956 now, 22 commits to searchfilter.go in November. Past the point the plan below set for splitting it |
 | Second-tier giant handlers | Code | 3/2/3 | 15 | M each | `scraperCompare` 419 lines, `priceAPI` 374, `Newspaper` 287, `searchPrices` 267, `uuid2card` 239, `HistoryAPI` 211, `signing` 205 |
 | `search.go` and `upload.go` regrowing | Arch | 4/3/4 | 14 | L | ~4k lines each, +700-800 in November; `Upload` 292 -> 363 lines since its split, `Search` 157 -> 287 |
 | `timeseries` thinly tested | Test | 2/4/4 | 12 | M-L | 27% even with Postgres: its DB tests need a live archive, and the package holds no base schema (db_migration/01_schema.sql does). The gateway and tcgcsv import it |
@@ -95,12 +94,6 @@ Sizes are reported in each PR (lines and statements before and after), not
 enforced, and nothing stops a handler from growing again. The largest
 functions are listed by the command under "Re-measuring".
 
-`parseSearchOptionsDepth` (then `parseSearchOptionsNG`) was left whole: a
-flat switch of independent cases is long, not complex, and it was to be
-split by filter family once it grew unmanageable. At 956 lines it has: one
-PR per family (store, price, card property, set and date), each a
-byte-identical move proven by the parser's tests and a query-corpus diff.
-
 ## Test files
 
 A fix tends to bring a file of its own that tests the one case it fixed,
@@ -133,6 +126,11 @@ before and after; neither is enforced.
   unreleased since 2020, and the five-field specs parse the same in both.
 - Pinning keyrune so its CSS can take SRI: it stays on `@latest` so a new
   set's glyphs arrive without a bump.
+- Splitting `parseSearchOptionsDepth`, at any length: it is one flat
+  switch of short, independent cases, one per option, each read in place.
+  Moving a family into a function of its own (#1705, closed) listed its
+  options twice and put each case a jump away, for a smaller line count
+  and nothing clearer. A new option is a new case in the switch.
 - Pinning GitHub Actions to commit SHAs: a changed action should fail the
   workflow where it can be seen, so actions stay on version tags.
 
