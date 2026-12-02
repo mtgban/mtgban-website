@@ -1365,19 +1365,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 		render(w, "news.html", pageVars)
 		return
 	}
-	switch GetParamFromSig(sig, "NewsEnabled") {
-	case "1day":
-		pageVars.IsOneDay = true
-	case "3day":
-		// the default newspaper view needs no flag
-	default:
-		// 0day, or dev mode with signing off
-		force3day := readSetFlag(w, r, "force3day", "BanNewspaperPref")
-		if !force3day {
-			pageVars.IsOneDay = true
-		}
-		pageVars.CanSwitchDay = true
-	}
+	fillNewsDay(w, r, &pageVars, sig)
 
 	r.ParseForm()
 	page := r.FormValue("page")
@@ -1558,6 +1546,24 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	noteNewspaperStaleness(&pageVars)
 	render(w, "news.html", pageVars)
+}
+
+// fillNewsDay sets which day's edition the reader sees, and whether they
+// may switch: the tier picks one, and a reader without one keeps a cookie.
+func fillNewsDay(w http.ResponseWriter, r *http.Request, pageVars *PageVars, sig string) {
+	switch GetParamFromSig(sig, "NewsEnabled") {
+	case "1day":
+		pageVars.IsOneDay = true
+	case "3day":
+		// the default newspaper view needs no flag
+	default:
+		// 0day, or dev mode with signing off
+		force3day := readSetFlag(w, r, "force3day", "BanNewspaperPref")
+		if !force3day {
+			pageVars.IsOneDay = true
+		}
+		pageVars.CanSwitchDay = true
+	}
 }
 
 // sypEntries is the SYP buylist as rows of the list's table, one per card
