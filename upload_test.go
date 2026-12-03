@@ -28,6 +28,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/banprice"
 	"github.com/mtgban/mtgban-website/internal/bulkrates"
 	"github.com/mtgban/mtgban-website/internal/docparse"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
@@ -2044,6 +2045,45 @@ func TestTotalsCapOpenedCopies(t *testing.T) {
 		if rows.tallies[deck].Totals["CK"] != 2 || rows.tallies[deck].Totals["TCGLow"] != 1 {
 			t.Errorf("%s's section totals %v, want its own copy's", deck, rows.tallies[deck].Totals)
 		}
+	}
+}
+
+// TestMissingCountsBlankCells counts a row missing at a store whose cell is
+// blank: no listing, or none in the row's condition. A line capped to no
+// copies keeps its price and is not missing.
+func TestMissingCountsBlankCells(t *testing.T) {
+	rows := uploadRows{
+		resultPrices:  map[string]map[string]float64{},
+		totalEntries:  map[string]float64{},
+		missingCounts: map[string]int{},
+		missingPrices: map[string]float64{},
+		openedCounted: map[optimizedKey]int{},
+		tallies:       map[string]*unpackedTally{},
+	}
+	nm := &banprice.Conditions{}
+	nm.Set("NM", 5)
+	sp := &banprice.Conditions{}
+	sp.Set("SP", 3)
+	prices := uploadPrices{
+		results: map[string]map[string]*BanPrice{"card": {
+			"CK":  {Cond: "NM", Conditions: nm},
+			"SCG": {Cond: "SP", Conditions: sp},
+		}},
+		enabledStores: []string{"CK", "SCG", "ABU"},
+	}
+	indexes := uploadIndexes{results: map[string]map[string]*BanPrice{"card": {"TCGLow": {Regular: 2}}}}
+	for _, qty := range []int{1, 0} {
+		row := uploadRow{UploadEntry: &UploadEntry{CardID: "card"}, conds: "SP", priceKey: "cardSP", qty: qty, counts: true}
+		rows.tallyOffers(row, false, uploadSettings{}, prices, indexes)
+		rows.tallyMissing(row, prices, indexes)
+	}
+
+	want := map[string]int{"CK": 2, "ABU": 2}
+	if !maps.Equal(rows.missingCounts, want) {
+		t.Errorf("missing %v, want %v", rows.missingCounts, want)
+	}
+	if rows.missingPrices["CK"] != 4 || rows.missingPrices["ABU"] != 4 {
+		t.Errorf("missing value %v, want 4 at CK and ABU", rows.missingPrices)
 	}
 }
 

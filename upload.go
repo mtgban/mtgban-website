@@ -1257,13 +1257,13 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 		if row.counts && row.UnpackedFrom == "" {
 			row.qty = capShared(capped, row.priceKey, row.qty, st.maxQty)
 		}
-		rows.tallyMissing(row, prices, indexes)
 		rows.tallyIndexes(row, st, indexes)
 		if row.counts {
 			rows.tallyQuantity(row)
 		}
 
 		offers := rows.tallyOffers(row, blMode, st, prices, indexes)
+		rows.tallyMissing(row, prices, indexes)
 		priced = append(priced, pricedRow{row, offers})
 		// A row moved to Not bought goes to no store, so it tips no tie
 		if row.counts && !(blMode && optMove(st.moves, row) == notBoughtMove) {
@@ -1672,7 +1672,9 @@ func (rows *uploadRows) tallyIndexes(row uploadRow, st uploadSettings, indexes u
 }
 
 // tallyMissing counts, at each store the row could be priced at, whether the
-// store lacks it, adding up the row's TCG Low price where it does.
+// store has no price for it in the row's condition, as its blank cell shows,
+// adding up the row's TCG Low price where it does. It runs after tallyOffers,
+// which files those prices.
 func (rows *uploadRows) tallyMissing(row uploadRow, prices uploadPrices, indexes uploadIndexes) {
 	// Pick the right store list for this entry
 	entryStores := prices.enabledStores
@@ -1680,15 +1682,13 @@ func (rows *uploadRows) tallyMissing(row uploadRow, prices uploadPrices, indexes
 		entryStores = prices.enabledSealedStores
 	}
 
-	// Search for any missing entries (ie cards not sold or bought by a vendor)
 	// An opened product is not being traded as itself, so a store not
 	// carrying it is not a gap in this list.
 	for _, shorthand := range entryStores {
 		if row.Unpacked {
 			break
 		}
-		_, found := prices.results[row.CardID][shorthand]
-		if found {
+		if rows.resultPrices[row.priceKey][shorthand] != 0 {
 			continue
 		}
 		reference := getPrice(indexes.results[row.CardID]["TCGLow"], "")
