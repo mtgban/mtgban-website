@@ -1575,6 +1575,8 @@
 .opt-table td:nth-child(7) { white-space: nowrap; }
 .opt-table td:nth-child(7) input, .opt-table thead th:nth-child(7) input { width: var(--opt-box); height: var(--opt-box); margin: 0; vertical-align: middle; }
 .opt-move-btn { padding: 2px; margin-right: 6px; border: none; background: none; color: var(--text-dim); cursor: pointer; vertical-align: middle; line-height: 0; border-radius: var(--radius-sm); }
+/* Another store pays as much or more, or asks as little or less */
+.opt-move-btn.opt-move-no-loss { color: var(--asuccess); }
 .opt-move-btn:hover, .opt-move-btn:focus-visible { color: var(--activetext); background: var(--surface-3); }
 .opt-move-btn svg { width: 15px; height: 15px; }
 /* A bell with an alert behind it fills in, as on Search */

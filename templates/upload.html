@@ -1299,7 +1299,7 @@
                                         {{if and $.CanFilterByPrice (gt .Profitability 15.0)}}&#10071;{{end}}
                                     {{end}}
                                 </td>
-                                <td class="c">{{if or $row.MoveTo $row.Moved $.IsBuylist}}<button type="button" class="opt-move-btn" popovertarget="opt-move-{{$scraperKey}}-{{$n}}" title="{{if $row.Moved}}Moved here by you{{else}}Move to another store{{end}}" aria-label="Move to another store" data-track="ui.optimizer" data-track-value="move_menu"><svg aria-hidden="true"><use href="#opt-move-icon"/></svg></button><div class="opt-move-menu" id="opt-move-{{$scraperKey}}-{{$n}}" popover></div>{{end}}<input type="checkbox" checked autocomplete="off" class="opt-row-check" onchange="window.toggleOptRow && toggleOptRow(this)"></td>
+                                <td class="c">{{if or $row.MoveTo $row.Moved $.IsBuylist}}<button type="button" class="opt-move-btn{{if $row.MoveNoLoss}} opt-move-no-loss{{end}}" popovertarget="opt-move-{{$scraperKey}}-{{$n}}" title="{{if $row.Moved}}Moved here by you{{else}}Move to another store{{end}}{{if $row.MoveNoLoss}}&#10;{{if $.IsBuylist}}Another store pays as much or more{{else}}Another store asks as little or less{{end}}{{end}}" aria-label="Move to another store" data-track="ui.optimizer" data-track-value="move_menu"><svg aria-hidden="true"><use href="#opt-move-icon"/></svg></button><div class="opt-move-menu" id="opt-move-{{$scraperKey}}-{{$n}}" popover></div>{{end}}<input type="checkbox" checked autocomplete="off" class="opt-row-check" onchange="window.toggleOptRow && toggleOptRow(this)"></td>
                             </tr>
                         {{end}}
                         </tbody>

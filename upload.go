@@ -296,6 +296,9 @@ type OptimizedUploadEntry struct {
 	// MoveTo is the page's other stores that offer for the row, best offer
 	// first, as "store:offer" pairs joined by commas
 	MoveTo string
+	// MoveNoLoss is whether one of them pays as much as this store or
+	// more, or at retail asks as little or less, to the cent
+	MoveNoLoss bool
 
 	// Condition as found in the source data
 	Condition mtgban.Condition
@@ -1092,6 +1095,7 @@ func (v *UploadVars) fillCarts(p *prices, stores []string) {
 		for i := range entries {
 			offerKey := entries[i].CardID + string(entries[i].Condition)
 			entries[i].MoveTo = moveOptions(stores, key, v.ResultPrices[offerKey], v.IsBuylist)
+			entries[i].MoveNoLoss = moveNoLoss(stores, key, v.ResultPrices[offerKey], v.IsBuylist)
 		}
 	}
 	for _, leftovers := range [][]LeftoverEntry{v.FilteredOut, v.NotBought} {
@@ -1100,6 +1104,22 @@ func (v *UploadVars) fillCarts(p *prices, stores []string) {
 			leftovers[i].MoveTo = moveOptions(stores, "", v.ResultPrices[offerKey], v.IsBuylist)
 		}
 	}
+}
+
+// moveNoLoss reports whether a store other than from offers in prices at
+// least what from does, in cents, in the page's direction.
+func moveNoLoss(stores []string, from string, prices map[string]float64, blMode bool) bool {
+	own := math.Round(prices[from] * 100)
+	for _, store := range stores {
+		offer := math.Round(prices[store] * 100)
+		if store == from || offer <= 0 {
+			continue
+		}
+		if blMode && offer >= own || !blMode && offer <= own {
+			return true
+		}
+	}
+	return false
 }
 
 // moveOptions lists the stores other than from that offer in prices, best
