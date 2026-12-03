@@ -65,8 +65,9 @@
 {{/* The optimizer's leftover rows after the stores' sections, in the
      stores' table: each card, what it is compared against and, when a store
      buys it, its best offer and the stores it can be moved to, and with
-     Alert, the price alert bell, which notes the row's copies on the alert. Without data-load-idx, no total, cart or
-     send counts these rows. */}}
+     Alert, the price alert bell, which notes the row's copies on the alert.
+     The ticked rows are what the section's share and backpack buttons take,
+     as in a store; without data-load-idx, no total, cart or send counts them. */}}
 {{define "upload-leftovers"}}
 {{$root := .Root}}{{$id := .ID}}{{$alert := .Alert}}
 <div class="opt-store opt-leftovers" id="{{$id}}" data-fold>
@@ -75,8 +76,20 @@
     <thead><tr><td class="opt-store-head" colspan="7">
     <div class="opt-store-header">
         <h3 title="{{.Tip}}">{{.Title}}</h3>
-        <div class="opt-header-actions"></div>
+        {{/* On a phone, the menu the header's menu button opens */}}
+        <div class="opt-header-actions" id="{{$id}}-acts" data-store-name="{{.Title}}" popover>
+        {{if $root.CanShare}}
+            {{/* Shown while the section has a ticked row */}}
+            <button type="button" class="opt-btn opt-share-btn" title="Copy a link to these ticked cards, kept for 7 days" aria-label="Share these ticked cards" onclick="window.copySectionShareLink && copySectionShareLink(this)">{{template "upload-icon" "share-2"}}<span class="opt-btn-label"> Share ticked cards</span></button>
+        {{end}}
+        {{/* Shown by backpack.js as in a store's header */}}
+        <button type="button" class="opt-btn pack-add-btn" hidden title="Add to backpack" aria-label="Add to backpack" onclick="window.addRowsToBackpack && addRowsToBackpack(this)">{{template "upload-icon" "backpack"}}<span class="opt-btn-label"> Add to backpack</span></button>
+        <button type="button" class="opt-btn remove pack-take-btn" hidden title="Remove from backpack" aria-label="Remove from backpack" onclick="window.takeRowsFromBackpack && takeRowsFromBackpack(this)">{{template "upload-icon" "backpack"}}<span class="opt-btn-label"> Remove from backpack</span></button>
+        <button type="button" class="opt-btn pack-move-btn" hidden popovertarget="{{$id}}-pack" title="Move to another backpack" aria-label="Move to another backpack" data-track="ui.optimizer" data-track-value="pack_menu">{{template "upload-icon" "backpack"}}<svg aria-hidden="true"><use href="#opt-move-icon"/></svg><span class="opt-btn-label"> Move to another backpack</span></button>
+        <div class="opt-move-menu pack-move-menu" id="{{$id}}-pack" popover></div>
+        </div>
         <span class="opt-count">{{plural (len .Rows) "card"}}</span>
+        <button type="button" class="opt-menu-btn" popovertarget="{{$id}}-acts" title="Actions for {{.Title}}" aria-label="Actions for {{.Title}}" data-track="ui.optimizer" data-track-value="store_menu">{{template "upload-icon" "menu"}}</button>
         <button type="button" class="opt-view-btn" aria-pressed="false" title="Show these cards instead of the rows" aria-label="Show these cards instead of the rows" data-track="ui.optimizer" data-track-value="store_view">{{template "upload-icon" "layout-grid"}}</button>
                         <button type="button" class="section-fold" aria-expanded="true" title="Hide these cards" data-track="ui.optimizer" data-track-value="fold"><i data-lucide="chevron-up"></i></button>
     </div>
@@ -88,12 +101,12 @@
             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="true">Offer</th>
             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="true">Loaded</th>
             <th role="columnheader" data-sort-method="number" data-sort-descending="true">Spread</th>
-            <th class="c" data-sort-method="none"></th>
+            <th class="c" data-sort-method="none"><input type="checkbox" checked autocomplete="off" title="Toggle all" onchange="window.toggleAllOptRows && toggleAllOptRows(this)"></th>
         </tr></thead>
         <tbody>
         {{range $n, $row := .Rows}}
             {{$card := index $root.Metadata .CardID}}
-            <tr data-opt-id="{{.CardID}}" data-opt-cond="{{.Condition}}"{{if .Moved}} class="opt-moved" data-opt-moved="-"{{end}}{{with .MoveTo}} data-move="{{.}}"{{end}}{{with index $root.SortKeys .CardID}} data-k-name="{{.Name}}" data-k-set="{{.Set}}" data-k-release="{{.Release}}" data-k-number="{{.Number}}" data-k-finish="{{.Finish}}" data-k-color="{{.Color}}" data-k-rarity="{{.Rarity}}"{{end}} data-k-cond="{{cond_rank .Condition}}" data-share-price="{{.LoadedPrice}}{{if .LoadedIsMarket}}m{{end}}" onmouseover="window.setCardArtSource(document.getElementById('hoverImage'),{{$card.ImageURL}});var hw=document.getElementById('hoverWrap');hw.setAttribute('data-foil','{{$card.Foil}}');hw.setAttribute('data-etched','{{$card.Etched}}');hw.setAttribute('data-set','{{$card.SetCode}}');hw.setAttribute('data-date','{{$card.Date}}');hw.setAttribute('data-name','{{$card.Name}}');hw.classList.toggle('content-warning',{{$card.HasContentWarning}});hw.toggleAttribute('data-sealed',{{$card.Sealed}});">
+            <tr data-opt-id="{{.CardID}}" data-opt-cond="{{.Condition}}"{{if .Moved}} class="opt-moved" data-opt-moved="-"{{end}}{{with .MoveTo}} data-move="{{.}}"{{end}}{{with index $root.SortKeys .CardID}} data-k-name="{{.Name}}" data-k-set="{{.Set}}" data-k-release="{{.Release}}" data-k-number="{{.Number}}" data-k-finish="{{.Finish}}" data-k-color="{{.Color}}" data-k-rarity="{{.Rarity}}"{{end}} data-k-cond="{{cond_rank .Condition}}" data-share-price="{{.LoadedPrice}}{{if .LoadedIsMarket}}m{{end}}" data-share-cond="{{.LoadedCondition}}" data-load-qty="{{.Quantity}}" data-load-name="{{$card.Name}}" data-load-set="{{$card.SetCode}}" data-load-number="{{$card.Number}}" data-opt-edition="{{$card.Edition}}" data-opt-img="{{$card.ImageURL}}" data-opt-finish-tag="{{$card.FinishTag}}" data-opt-finish-class="{{$card.FinishClass}}" data-opt-cw="{{$card.HasContentWarning}}" onmouseover="window.setCardArtSource(document.getElementById('hoverImage'),{{$card.ImageURL}});var hw=document.getElementById('hoverWrap');hw.setAttribute('data-foil','{{$card.Foil}}');hw.setAttribute('data-etched','{{$card.Etched}}');hw.setAttribute('data-set','{{$card.SetCode}}');hw.setAttribute('data-date','{{$card.Date}}');hw.setAttribute('data-name','{{$card.Name}}');hw.classList.toggle('content-warning',{{$card.HasContentWarning}});hw.toggleAttribute('data-sealed',{{$card.Sealed}});">
                 <td class="opt-name"><div class="foil-wrap opt-art{{if $card.HasContentWarning}} content-warning{{end}}" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}"{{if $card.Sealed}} data-sealed{{end}}><img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width="146" height="204" alt=""></div>
                     <div class="opt-name-cell">
                     <span class="emoji opt-copy" style="cursor: pointer;" onclick="window.copyAndBlink && copyAndBlink(this, '{{$card.Name}}')" title="Copy to clipboard">&#128221;</span>
@@ -108,7 +121,7 @@
                 {{else}}<td class="opt-offer" data-sort="{{if .Store}}{{printf "%.2f" .Price}}{{end}}">{{if .Store}}<span class="offer">{{cur $root.Currency}} <a href="/go/b/{{.Store}}/{{.CardID}}" target="_blank">{{amt $root.Currency .Price}}</a></span>{{end}}</td>{{end}}
                 <td class="opt-loaded" data-sort="{{if .Loaded}}{{printf "%.2f" .Loaded}}{{end}}"><span class="loaded-wrap"><span class="loaded">{{if .Loaded}}{{if $root.IgnorePrices}}{{cur $root.Currency}} <a href="/go/{{.CompareSource}}/{{.CardID}}" target="_blank">{{amt $root.Currency .Loaded}}</a>{{else}}$ {{printf "%.2f" .Loaded}}{{end}}{{end}}</span>{{if not $card.Sealed}}<span class="opt-cond-note">{{or .Condition "NM"}}</span>{{end}}<span class="loaded-qty">&times;{{.Quantity}}</span><span class="opt-icons">{{if and .Loaded (not $root.IgnorePrices)}}<a class="opt-altlink" href="/go/{{.CompareSource}}/{{.CardID}}" target="_blank" title="Open the {{.CompareSource}} page">&#128279;</a>{{end}}{{template "offer-link" dict "Notes" .Notes "Opt" true}}</span></span></td>
                 <td class="opt-spread {{if gt .Spread 80.0}}hot{{else}}ok{{end}}" data-sort="{{if .Spread}}{{printf "%.2f" .Spread}}{{end}}">{{if .Spread}}{{printf "%.2f" .Spread}}%{{end}}</td>
-                <td class="c">{{if and $alert (not .Store)}}<button type="button" class="opt-move-btn opt-alert-btn alert-link" data-card-id="{{.CardID}}" data-side="buylist" data-cond="{{.Condition}}" data-qty="{{.Quantity}}" onclick="window.openAlertModal && openAlertModal({cardId: this.getAttribute('data-card-id'), side: this.getAttribute('data-side'), condition: this.getAttribute('data-cond'), quantity: this.getAttribute('data-qty'), from: 'upload'})" title="Set a price alert" aria-label="Set a price alert" data-track="ui.optimizer" data-track-value="alert">{{template "upload-icon" "bell"}}</button>{{end}}{{if or .MoveTo .Moved .Bulk.Link}}<button type="button" class="opt-move-btn" popovertarget="{{$id}}-move-{{$n}}" title="{{if .Moved}}Moved here by you{{else}}Move to a store{{end}}" aria-label="Move to a store" data-track="ui.optimizer" data-track-value="move_menu"><svg aria-hidden="true"><use href="#opt-move-icon"/></svg></button><div class="opt-move-menu" id="{{$id}}-move-{{$n}}" popover></div>{{end}}</td>
+                <td class="c">{{if and $alert (not .Store)}}<button type="button" class="opt-move-btn opt-alert-btn alert-link" data-card-id="{{.CardID}}" data-side="buylist" data-cond="{{.Condition}}" data-qty="{{.Quantity}}" onclick="window.openAlertModal && openAlertModal({cardId: this.getAttribute('data-card-id'), side: this.getAttribute('data-side'), condition: this.getAttribute('data-cond'), quantity: this.getAttribute('data-qty'), from: 'upload'})" title="Set a price alert" aria-label="Set a price alert" data-track="ui.optimizer" data-track-value="alert">{{template "upload-icon" "bell"}}</button>{{end}}{{if or .MoveTo .Moved .Bulk.Link}}<button type="button" class="opt-move-btn" popovertarget="{{$id}}-move-{{$n}}" title="{{if .Moved}}Moved here by you{{else}}Move to a store{{end}}" aria-label="Move to a store" data-track="ui.optimizer" data-track-value="move_menu"><svg aria-hidden="true"><use href="#opt-move-icon"/></svg></button><div class="opt-move-menu" id="{{$id}}-move-{{$n}}" popover></div>{{end}}<input type="checkbox" checked autocomplete="off" class="opt-row-check" onchange="window.toggleOptRow && toggleOptRow(this)"></td>
             </tr>
         {{end}}
         </tbody>

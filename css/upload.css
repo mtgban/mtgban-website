@@ -1570,11 +1570,10 @@
 .opt-table td { padding: 7px 12px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-base); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
 .opt-table td:nth-child(3) { text-align: left; }
 /* The box and the Move to button keep fixed slots from the right, so rows
-   missing either, the filtered out's among them, still line up */
+   with no Move to button still line up */
 .opt-table td:nth-child(7), .opt-table thead th:nth-child(7) { text-align: right; }
 .opt-table td:nth-child(7) { white-space: nowrap; }
 .opt-table td:nth-child(7) input, .opt-table thead th:nth-child(7) input { width: var(--opt-box); height: var(--opt-box); margin: 0; vertical-align: middle; }
-.opt-leftovers td:nth-child(7) { padding-right: calc(12px + var(--opt-box)); }
 .opt-move-btn { padding: 2px; margin-right: 6px; border: none; background: none; color: var(--text-dim); cursor: pointer; vertical-align: middle; line-height: 0; border-radius: var(--radius-sm); }
 .opt-move-btn:hover, .opt-move-btn:focus-visible { color: var(--activetext); background: var(--surface-3); }
 .opt-move-btn svg { width: 15px; height: 15px; }
@@ -2099,9 +2098,8 @@ tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
 .opt-cards .opt-table td.opt-store-head { display: block; }
 .opt-cards .opt-table colgroup,
 .opt-cards .opt-table thead tr + tr > th:not(:last-child) { display: none; }
-/* Of the column labels a store keeps its Toggle all box; the leftovers have none */
+/* Of the column labels each section keeps its Toggle all box */
 .opt-cards .opt-table thead tr + tr { display: flex; justify-content: flex-end; }
-.opt-cards.opt-leftovers .opt-table thead tr + tr { display: none; }
 .opt-cards.opt-store:not(.folded) tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 14px 12px; padding: 12px; }
 .opt-cards .opt-table tbody tr { display: grid; grid-template-columns: 1fr auto; align-items: baseline; position: relative; background: none; }
 .opt-cards .opt-table tbody tr:hover { background: none; }

@@ -249,22 +249,45 @@ func TestResultsRowMarksAMarketPrice(t *testing.T) {
 	}
 }
 
-// TestOptimizerShareButton draws a store's share button for a reader who may
-// share, and its rows carry what the button sends.
+// TestOptimizerShareButton draws the share button of a store, Not bought
+// and Filtered out for a reader who may share, and their rows carry what
+// the button sends, each with the box that picks it; the backpack's buttons
+// are drawn for every reader, for backpack.js to show.
 func TestOptimizerShareButton(t *testing.T) {
 	for _, canShare := range []bool{true, false} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			CanShare:            canShare,
+			UploadEntries:       []UploadEntry{{CardID: "a"}, {CardID: "b"}, {CardID: "c"}},
 			Optimized:           map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Quantity: 2, LoadedPrice: 3.5, LoadedCondition: mtgban.SP}}},
 			OptimizedKeys:       []string{"CK"},
 			OptimizedTotals:     map[string]float64{"CK": 1},
 			OptimizedQuantities: map[string]int{"CK": 2},
+			NotBought:           []LeftoverEntry{{CardID: "b", Quantity: 1, LoadedPrice: 1.5, LoadedCondition: mtgban.MP}},
+			FilteredOut:         []LeftoverEntry{{CardID: "c", Quantity: 3, Store: "CK", Price: 1, LoadedPrice: 2}},
 		}})
-		if got := strings.Contains(out, "opt-share-btn"); got != canShare {
-			t.Errorf("CanShare %v: button drawn %v", canShare, got)
+		want := 0
+		if canShare {
+			want = 3
 		}
-		if !strings.Contains(out, `data-share-price="3.5" data-share-cond="SP"`) {
-			t.Errorf("CanShare %v: the row carries no loaded price and grade", canShare)
+		if got := strings.Count(out, `class="opt-btn opt-share-btn"`); got != want {
+			t.Errorf("CanShare %v: %d buttons drawn, want %d", canShare, got, want)
+		}
+		if got := strings.Count(out, `class="opt-btn pack-add-btn"`); got != 3 {
+			t.Errorf("CanShare %v: %d backpack buttons drawn, want 3", canShare, got)
+		}
+		for _, w := range []string{
+			`data-share-price="3.5" data-share-cond="SP"`,
+			`data-share-price="1.5" data-share-cond="MP" data-load-qty="1"`,
+			`data-share-price="2" data-share-cond="" data-load-qty="3"`,
+		} {
+			if !strings.Contains(out, w) {
+				t.Errorf("CanShare %v: no row carries %s", canShare, w)
+			}
+		}
+		for _, id := range []string{"opt-not-bought", "opt-filtered-out"} {
+			if !strings.Contains(leftoverRows(out, id), `class="opt-row-check"`) {
+				t.Errorf("CanShare %v: %s rows have no box", canShare, id)
+			}
 		}
 	}
 }

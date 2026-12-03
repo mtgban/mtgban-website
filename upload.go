@@ -1310,7 +1310,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 
 		listed := rows.optimizeRow(row, offers, bestStores, st, indexes)
 		if blMode && !listed {
-			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, Notes: row.Notes}
+			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition), Notes: row.Notes}
 			if len(bestStores) == 0 && !bulkTakes {
 				rows.notBought.add(row, e)
 			} else {
@@ -1416,9 +1416,10 @@ type LeftoverEntry struct {
 	// Moved is whether the reader moved the row to Not bought
 	Moved bool
 	// LoadedPrice is the row's own price, which names its line in a move,
-	// as OptimizedUploadEntry's
-	LoadedPrice    float64
-	LoadedIsMarket bool
+	// and with LoadedCondition what a share sends, as OptimizedUploadEntry's
+	LoadedPrice     float64
+	LoadedIsMarket  bool
+	LoadedCondition mtgban.Condition
 	// Bulk is the bulk shelf's row that takes it, when it pays more than
 	// every store
 	Bulk bulkrates.Tier

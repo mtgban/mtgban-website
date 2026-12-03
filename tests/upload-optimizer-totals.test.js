@@ -9,8 +9,8 @@ function text() {
 
 // A store's optimizer section as templates/upload.html lays it out: its rows
 // with their offer and quantity, the count and total in its header, and its
-// entry in the list above the stores.
-function load(rows) {
+// entry in the list above the stores. A leftover section is Not bought's.
+function load(rows, leftovers = false) {
     const trs = rows.map(([price, qty]) => ({
         dataset: { optPrice: String(price), loadQty: String(qty) },
         classList: {
@@ -22,7 +22,8 @@ function load(rows) {
     const total = text();
     const share = { hidden: false };
     const section = {
-        id: 'opt-CK',
+        id: leftovers ? 'opt-not-bought' : 'opt-CK',
+        classList: { contains: (c) => leftovers && c === 'opt-leftovers' },
         querySelectorAll: () => trs,
         querySelector: (sel) => ({ '.opt-count': count, '.opt-total': total, '.opt-share-btn': share })[sel],
     };
@@ -88,4 +89,18 @@ test('a tick change in a store recounts it, and one elsewhere does not', () => {
     t.change(true);
     expect([t.count.textContent, t.total.textContent]).toEqual(['1 card (4 total)', '$ 10.00']);
     expect([t.tocStats.textContent, t.tocTotal.textContent]).toEqual(['1 card (4 total)', '$ 10.00']);
+});
+
+// Not bought counts its ticked cards with no copies, as the page draws it,
+// and keeps its share button while one is ticked.
+test('a leftover section counts its ticked cards alone', () => {
+    const t = load([[0, 4], [0, 1]], true);
+    t.update();
+    expect(t.count.textContent).toBe('2 cards');
+    t.untick(0);
+    t.update();
+    expect([t.count.textContent, t.share.hidden]).toEqual(['1 card', false]);
+    t.untick(1);
+    t.update();
+    expect([t.count.textContent, t.share.hidden]).toEqual(['0 cards', true]);
 });
