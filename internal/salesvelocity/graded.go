@@ -79,9 +79,8 @@ func saleSource(raw string) (SaleSource, bool) {
 }
 
 // LiveSetting is an infrastructure setting that names, by game, the auction
-// houses a site reads one thing from: auction_sales_live (the sales its
-// Last Sold column shows) and auction_lots_live (the lots it builds into a
-// seller) are checked, filtered and saved by the same rules.
+// houses a site reads from: auction_sales_live and auction_lots_live share
+// its rules.
 type LiveSetting struct {
 	// Name is the setting's key, which every message names.
 	Name string
@@ -92,9 +91,10 @@ type LiveSetting struct {
 	Read, HouseKind string
 }
 
-// salesLive is auction_sales_live: every source but eBay, which our crawl
-// does not read.
-func salesLive() LiveSetting {
+// SalesLive is auction_sales_live: by game, the houses whose sales come from
+// our crawl rather than pokemonpricetracker, any the tables spell but eBay,
+// which our crawl does not read.
+func SalesLive() LiveSetting {
 	var houses []string
 	for source, key := range sourceKeys {
 		if SaleSource(source) != SourceEBay {
@@ -102,27 +102,6 @@ func salesLive() LiveSetting {
 		}
 	}
 	return LiveSetting{Name: "auction_sales_live", Houses: houses, Read: "auction sales", HouseKind: "an auction house our crawl reads"}
-}
-
-// CheckAuctionSalesLive checks the auction_sales_live setting: by game, the
-// auction houses whose sales the site takes from our crawl rather than
-// pokemonpricetracker, {"Pokemon": ["fanatics"]}. A game must be one of games,
-// the site's game names as gameMap spells them, which Load is passed as its
-// game, and have a newspaper name (AuctionGame); a house must be one the
-// tables spell, not eBay, which our crawl does not read, and listed once.
-// Saves refuse what it refuses.
-func CheckAuctionSalesLive(live map[string][]string, games []string) error {
-	return salesLive().Check(live, games)
-}
-
-// CheckAddedAuctionSalesLive is LiveSetting.CheckAdded for auction_sales_live.
-func CheckAddedAuctionSalesLive(live, running map[string][]string, games []string) error {
-	return salesLive().CheckAdded(live, running, games)
-}
-
-// KnownAuctionSalesLive is LiveSetting.Known for auction_sales_live.
-func KnownAuctionSalesLive(live map[string][]string, games []string) (kept map[string][]string, dropped []string) {
-	return salesLive().Known(live, games)
 }
 
 // Check refuses what Known drops, naming the first.
@@ -134,13 +113,9 @@ func (l LiveSetting) Check(live map[string][]string, games []string) error {
 	return nil
 }
 
-// CheckAdded refuses an entry of live Check refuses unless running, the
-// setting live replaces, already holds it, as often: a save of the shared
-// file keeps a house or game a newer build added, but refuses one it adds,
-// changes or repeats. Under a game not one of games, whose houses this build
-// cannot judge, live's houses must be ones running holds under that game, each
-// as often: reordered or fewer, never added, repeated or moved in from another
-// game.
+// CheckAdded refuses what Check refuses in live unless running, the setting
+// live replaces, holds it as often. Under a game not one of games, live may
+// only reorder or drop the houses running holds there.
 func (l LiveSetting) CheckAdded(live, running map[string][]string, games []string) error {
 	known := map[string][]string{}
 	for _, game := range slices.Sorted(maps.Keys(live)) {
@@ -176,11 +151,9 @@ func (l LiveSetting) CheckAdded(live, running map[string][]string, games []strin
 	return nil
 }
 
-// Known is the part of live Check accepts, and a line for each entry it
-// drops: a game not one of games or with no newspaper name, a house the site
-// does not know, a house listed again. A game left with no house is dropped
-// too. The shared infrastructure file is loaded through it, so a house or game
-// a newer build knows does not stop an older one; live is not changed.
+// Known is the part of live Check accepts, and a line for each entry it drops:
+// an unknown game or one with no newspaper name, an unknown house, a repeat.
+// A game left with no house is dropped too; live is not changed.
 func (l LiveSetting) Known(live map[string][]string, games []string) (kept map[string][]string, dropped []string) {
 	for _, game := range slices.Sorted(maps.Keys(live)) {
 		if !slices.Contains(games, game) {
@@ -807,10 +780,8 @@ func (g *GradeSales) Group(grade string, d currency.Display) Group {
 }
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
-// on a best offer, whose price is the ask, or on a hammer price, which is
-// before the buyer's premium. Only eBay's and Fanatics's sales link to their
-// listing so far: a Fanatics sale id, ours bare and pokemonpricetracker's
-// after "fanatics:", is the item id of its page on Fanatics's sales history.
+// on a best offer, whose price is the ask, or a hammer price, before the
+// buyer's premium. Only eBay and Fanatics sales link to their listing.
 func gradedLine(sale GradedSale, d currency.Display) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{

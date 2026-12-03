@@ -912,9 +912,6 @@ func TestArbitSectionsNameTheirStore(t *testing.T) {
 // Arbit: the comparison pool, the source menu, the landing and the pages.
 func TestAuctionSellerLeftOutOfArbit(t *testing.T) {
 	withSigMode(t, true, false)
-	if comparableSeller(mtgban.ScraperInfo{AuctionMode: true, GradedMode: true}) {
-		t.Error("comparableSeller compares against a bid")
-	}
 	now := time.Now()
 	store := func(name, shorthand string, price float64, info mtgban.ScraperInfo) mtgban.Seller {
 		info.Name, info.Shorthand, info.InventoryTimestamp = name, shorthand, &now
@@ -925,7 +922,8 @@ func TestAuctionSellerLeftOutOfArbit(t *testing.T) {
 	s := fixtureSite(t, fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}}), []mtgban.Seller{
 		store("Raw Shop", "ZZRAW", 500, mtgban.ScraperInfo{}),
 		store("Other Raw", "ZZOTHER", 600, mtgban.ScraperInfo{}),
-		store(auctionName, auctionShorthand, 5, mtgban.ScraperInfo{GradedMode: true, AuctionMode: true}),
+		// Only an auction, not GradedMode, so no rule for slabs can leave it out
+		store(auctionName, auctionShorthand, 5, mtgban.ScraperInfo{AuctionMode: true}),
 	}, nil)
 	allow := []string{"ZZRAW", "ZZOTHER", auctionShorthand}
 	render := func(path string, pageVars PageVars) string {

@@ -16,7 +16,7 @@ import (
 
 var testNow = time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 
-// fakeSource hands Load the rows a test chooses.
+// fakeSource hands LoadFrom the rows a test chooses.
 type fakeSource struct {
 	lots     []Lot
 	seen     time.Time
@@ -147,7 +147,7 @@ func TestLoadSkipsALotWithBidsAndNoCurrentBid(t *testing.T) {
 	bidZero.CurrentBid = sql.NullFloat64{Float64: 0, Valid: true}
 	bidZero.Bids = 1
 	seller, _, skipped := load(t, &fakeSource{seen: testNow, lots: []Lot{bidOnly, bidZero}})
-	if entries(seller) != 0 || skipped[SkipPrice] != 2 {
+	if entries(seller) != 0 || skipped[skipPrice] != 2 {
 		t.Errorf("entries %d, skipped %v, want both under price", entries(seller), skipped)
 	}
 }
@@ -192,7 +192,7 @@ func TestLoadDropsALotThatIsNotOpenForBids(t *testing.T) {
 	if entries(seller) != 1 || len(seller.Inventory()["card-e"]) != 1 {
 		t.Errorf("inventory %+v, want the started lot alone", seller.Inventory())
 	}
-	if skipped[SkipEnds] != 3 || skipped[SkipNotStart] != 1 {
+	if skipped[skipEnds] != 3 || skipped[skipNotStart] != 1 {
 		t.Errorf("skipped %v, want 3 ended or endless and 1 not started", skipped)
 	}
 }
@@ -258,7 +258,7 @@ func TestLoadTranslatesEachLabel(t *testing.T) {
 func TestLoadCountsALabelItDoesNotKnow(t *testing.T) {
 	src := &fakeSource{seen: testNow, lots: []Lot{lot("L1", 1000, "BGS", 10, "Black Label", 90), lot("L2", 1001, "BGS", 10, "gold", 90)}}
 	seller, _, skipped := load(t, src)
-	if entries(seller) != 0 || skipped[SkipLabel] != 2 {
+	if entries(seller) != 0 || skipped[skipLabel] != 2 {
 		t.Errorf("entries %d, skipped %v: a label outside the vocabulary is counted, not passed through", entries(seller), skipped)
 	}
 }
@@ -273,7 +273,7 @@ func TestLoadSkipsAGraderTheStoresDoNotList(t *testing.T) {
 	lots = append(lots, lot("ok", 1010, "cgc", 9, "", 50))
 	src := &fakeSource{seen: testNow, lots: lots}
 	seller, _, skipped := load(t, src)
-	if skipped[SkipGrader] != 5 {
+	if skipped[skipGrader] != 5 {
 		t.Errorf("skipped %v, want 5 under the grader", skipped)
 	}
 	if entries(seller) != 1 {
@@ -300,7 +300,7 @@ func TestLoadCountsWhatItCannotPublish(t *testing.T) {
 	oddGrade := lot("L5", 1003, "PSA", 8.7, "", 10)
 	src := &fakeSource{seen: testNow, lots: []Lot{noGrade, noPrice, euros, noCard, oddGrade}}
 	seller, _, skipped := load(t, src)
-	want := map[string]int{SkipGrade: 1, SkipPrice: 1, SkipCurrency: 1, SkipCard: 1, SkipEntry: 1}
+	want := map[string]int{skipGrade: 1, skipPrice: 1, skipCurrency: 1, skipCard: 1, skipEntry: 1}
 	if entries(seller) != 0 || len(skipped) != len(want) {
 		t.Fatalf("entries %d, skipped %v", entries(seller), skipped)
 	}
@@ -308,6 +308,25 @@ func TestLoadCountsWhatItCannotPublish(t *testing.T) {
 		if skipped[reason] != n {
 			t.Errorf("skipped %v, want %d under %s", skipped, n, reason)
 		}
+	}
+}
+
+// A negative bid count or buyer's premium from the crawl is refused here, the
+// one place an entry is made, so the page reads the values as written.
+func TestLoadSkipsANegativeBidCountOrPremium(t *testing.T) {
+	negBids := lot("L1", 1000, "PSA", 10, "", 10)
+	negBids.Bids = -1
+	negPremium := lot("L2", 1001, "PSA", 10, "", 10)
+	negPremium.PremiumPct = sql.NullFloat64{Float64: -5, Valid: true}
+	noPremium := lot("L3", 1002, "PSA", 10, "", 10)
+	noPremium.PremiumPct = sql.NullFloat64{}
+	src := &fakeSource{seen: testNow, lots: []Lot{negBids, negPremium, noPremium}}
+	seller, _, skipped := load(t, src)
+	if entries(seller) != 1 || len(seller.Inventory()["card-c"]) != 1 {
+		t.Errorf("inventory %+v, want the lot with no premium stated alone", seller.Inventory())
+	}
+	if len(skipped) != 1 || skipped[skipNegative] != 2 {
+		t.Errorf("skipped %v, want 2 under %s", skipped, skipNegative)
 	}
 }
 
@@ -341,8 +360,8 @@ func TestLotsQueryHoldsEachGuard(t *testing.T) {
 		"l.ends_at > $3", "l.starts_at <= $3", "l.source = $1", "l.game = $2",
 		"m.tcgplayer_product_id IS NOT NULL", "m.printing IS NOT NULL",
 	} {
-		if !strings.Contains(LotsQuery, clause) {
-			t.Errorf("LotsQuery lacks %q", clause)
+		if !strings.Contains(lotsQuery, clause) {
+			t.Errorf("lotsQuery lacks %q", clause)
 		}
 	}
 }
@@ -372,10 +391,10 @@ func (c queryConn) QueryContext(_ context.Context, query string, named []driver.
 		c.d.args = map[string][]driver.Value{}
 	}
 	switch query {
-	case LotsQuery:
+	case lotsQuery:
 		c.d.args["lots"] = args
 		return &queryRows{cols: len(c.d.lots[0]), vals: c.d.lots}, nil
-	case SeenQuery:
+	case seenQuery:
 		c.d.args["seen"] = args
 		return &queryRows{cols: 1, vals: [][]driver.Value{{c.d.seen}}}, nil
 	}
@@ -427,7 +446,7 @@ func selectList(query string) []string {
 	return append(exprs, strings.Join(strings.Fields(body[start:]), " "))
 }
 
-// Each SELECT expression of LotsQuery is handed its own value, found by the
+// Each SELECT expression of lotsQuery is handed its own value, found by the
 // expression's text, and must land in the Lot field of that name: swapping two
 // columns in the query, or two destinations in the scan, fails here, and a new
 // column must be given a value.
@@ -450,7 +469,7 @@ func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 		"m.printing":               "PRINTING",
 		"l.currency":               "CURRENCY",
 	}
-	exprs := selectList(LotsQuery)
+	exprs := selectList(lotsQuery)
 	row := make([]driver.Value, len(exprs))
 	for i, expr := range exprs {
 		value, known := byExpr[expr]
@@ -516,7 +535,7 @@ func TestLoadHoldsBackAGoldinPreviewLot(t *testing.T) {
 	open.PremiumPct = sql.NullFloat64{Float64: 22, Valid: true}
 	src := &fakeSource{seen: testNow, lots: []Lot{preview, open}}
 	seller, skipped := loadHouse(t, src, "goldin")
-	if src.gotHouse != "goldin" || entries(seller) != 1 || skipped[SkipNotStart] != 1 {
+	if src.gotHouse != "goldin" || entries(seller) != 1 || skipped[skipNotStart] != 1 {
 		t.Errorf("read %q, entries %d, skipped %v: want the open lot only and the preview under notstart", src.gotHouse, entries(seller), skipped)
 	}
 	if info := seller.Info(); info.Name != "Goldin" || info.Shorthand != "GDAuction" {
@@ -563,7 +582,7 @@ func TestLoadSkipsAnAltLotWithNoPrice(t *testing.T) {
 	priced.PremiumPct = sql.NullFloat64{}
 	src := &fakeSource{seen: testNow, lots: []Lot{noPrice, priced}}
 	seller, skipped := loadHouse(t, src, "alt")
-	if skipped[SkipPrice] != 1 || entries(seller) != 1 {
+	if skipped[skipPrice] != 1 || entries(seller) != 1 {
 		t.Errorf("entries %d, skipped %v, want one priced lot and one under price", entries(seller), skipped)
 	}
 	if got := seller.Inventory()["card-b"]; len(got) != 1 || got[0].Price != 30 {
@@ -582,7 +601,7 @@ func TestLoadMapsTheLabelsAltHolds(t *testing.T) {
 		lot("A5", 1004, "BGS", 10, "Black Label", 50),
 	}}
 	seller, skipped := loadHouse(t, src, "alt")
-	if skipped[SkipLabel] != 1 || entries(seller) != 4 {
+	if skipped[skipLabel] != 1 || entries(seller) != 4 {
 		t.Errorf("entries %d, skipped %v", entries(seller), skipped)
 	}
 	if got := seller.Inventory()["card-a"][0].Slab; got.Label != "Pristine" {

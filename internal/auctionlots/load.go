@@ -20,32 +20,24 @@ const (
 	ExtraPremiumPct = "premiumPct"
 )
 
-// The reasons a lot is left out of the seller, as Load's skipped map keys.
+// The reasons a lot is left out of the seller, as LoadFrom's skipped map keys.
 const (
-	SkipGrader   = "grader"   // a grader outside mtgban.Graders, PSA/DNA among them
-	SkipLabel    = "label"    // a grade label the site does not know
-	SkipGrade    = "grade"    // no grade
-	SkipCard     = "card"     // the verdict's product and printing resolve to no card
-	SkipPrice    = "price"    // no bid and no starting bid
-	SkipEnds     = "ends"     // ended already, or no end time
-	SkipNotStart = "notstart" // not open for bids yet
-	SkipCurrency = "currency" // not priced in dollars
-	SkipEntry    = "entry"    // refused by the inventory
+	skipGrader   = "grader"   // a grader outside mtgban.Graders, PSA/DNA among them
+	skipLabel    = "label"    // a grade label the site does not know
+	skipGrade    = "grade"    // no grade
+	skipCard     = "card"     // the verdict's product and printing resolve to no card
+	skipPrice    = "price"    // no bid and no starting bid
+	skipNegative = "negative" // a negative bid count or buyer's premium
+	skipEnds     = "ends"     // ended already
+	skipNotStart = "notstart" // not open for bids yet
+	skipCurrency = "currency" // not priced in dollars
+	skipEntry    = "entry"    // refused by the inventory
 )
 
-// LotsQuery is the lots of house $1 in game $2 (the newspaper's name for it)
-// that are open for bids at $3 and have a verdict that is current: a lot
-// retitled after its verdict waits for the next matching run, instead of being
-// shown under its old match. The grader is the matcher's, which already folds
-// in the house's where that names a grader (Fanatics writes "Other Approved"
-// on some slabs); the label is the house's where it states one, the verdict's
-// otherwise. Both grades come along, the verdict's first: where the title and
-// the house's grade field disagree (a CGC label on the old scale, "9.5 Gem
-// Mint", that the house's field converted to 10) the matcher settles it in the
-// verdict, which stores the title's grade on grade_mismatch, so the verdict is
-// the slab's grade and the house's field only a fallback (see addLot). A lot
-// with no end time is not live. Columns are Lot's, in order.
-const LotsQuery = `
+// lotsQuery is house $1's lots in game $2 (the newspaper's name) open for
+// bids at $3, with a verdict newer than the lot's last change. Grader and
+// grade are the verdict's first, the label the house's (ADR-0015, 4).
+const lotsQuery = `
 	SELECT l.lot_id, coalesce(l.url, ''), coalesce(nullif(m.grader, ''), nullif(l.grader, ''), ''),
 	       m.grade, l.grade, coalesce(nullif(l.grade_label, ''), m.grade_label, ''),
 	       l.current_bid, l.starting_bid, coalesce(l.bid_count, 0), l.ends_at, l.starts_at,
@@ -57,11 +49,11 @@ const LotsQuery = `
 	   AND m.status = 'matched' AND m.matched_at >= l.updated_at
 	   AND m.tcgplayer_product_id IS NOT NULL AND m.printing IS NOT NULL`
 
-// SeenQuery is the newest time the lots crawl saw house $1 in game $2, of any
+// seenQuery is the newest time the lots crawl saw house $1 in game $2, of any
 // lot, live or ended: a house between auctions still has a crawl running.
-const SeenQuery = `SELECT max(last_seen_at) FROM auctionlotmodel WHERE source = $1 AND game = $2`
+const seenQuery = `SELECT max(last_seen_at) FROM auctionlotmodel WHERE source = $1 AND game = $2`
 
-// Lot is one row of LotsQuery.
+// Lot is one row of lotsQuery.
 type Lot struct {
 	ID  string
 	URL string
@@ -85,19 +77,19 @@ type Lot struct {
 
 // Source answers the two reads a seller is built from; tests stand in for it.
 type Source interface {
-	// Lots is LotsQuery's rows, for the newspaper's name of a game and a
+	// Lots is lotsQuery's rows, for the newspaper's name of a game and a
 	// house's source.
 	Lots(ctx context.Context, source, newspaperGame string, now time.Time) ([]Lot, error)
-	// LastSeen is SeenQuery's answer, the zero time for a house never seen.
+	// LastSeen is seenQuery's answer, the zero time for a house never seen.
 	LastSeen(ctx context.Context, source, newspaperGame string) (time.Time, error)
 }
 
 // Database is a Source read from the newspaper database.
 type Database struct{ DB *sql.DB }
 
-// Lots reads LotsQuery.
+// Lots reads lotsQuery.
 func (d Database) Lots(ctx context.Context, source, newspaperGame string, now time.Time) ([]Lot, error) {
-	rows, err := d.DB.QueryContext(ctx, LotsQuery, source, newspaperGame, now)
+	rows, err := d.DB.QueryContext(ctx, lotsQuery, source, newspaperGame, now)
 	if err != nil {
 		return nil, err
 	}
@@ -115,23 +107,16 @@ func (d Database) Lots(ctx context.Context, source, newspaperGame string, now ti
 	return lots, rows.Err()
 }
 
-// LastSeen reads SeenQuery.
+// LastSeen reads seenQuery.
 func (d Database) LastSeen(ctx context.Context, source, newspaperGame string) (time.Time, error) {
 	var seen sql.NullTime
-	err := d.DB.QueryRowContext(ctx, SeenQuery, source, newspaperGame).Scan(&seen)
+	err := d.DB.QueryRowContext(ctx, seenQuery, source, newspaperGame).Scan(&seen)
 	return seen.Time, err
 }
 
-// Load reads the game's live, freshly matched lots of one house from db and
-// answers them as a seller. game is the site's game and gameName its name as
-// gameMap spells it, from which the newspaper's name for the game is looked
-// up. read is the newest time the lots crawl saw the house, zero for a house
-// it never saw; skipped counts the lots left out, by reason.
-func Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game matcher.Game, gameName string, house House, now time.Time) (seller mtgban.Seller, read time.Time, skipped map[string]int, err error) {
-	return LoadFrom(ctx, Database{db}, b, game, gameName, house, now)
-}
-
-// LoadFrom is Load reading from src.
+// LoadFrom builds one house's live, matched lots of the game, gameName as
+// gameMap spells it, into a seller. read is when the lots crawl last saw the
+// house, zero for never; skipped counts the lots left out, by reason.
 func LoadFrom(ctx context.Context, src Source, b *matcher.Backend, game matcher.Game, gameName string, house House, now time.Time) (seller mtgban.Seller, read time.Time, skipped map[string]int, err error) {
 	return loadWith(ctx, src, salesvelocity.CardMatcher(b), game, gameName, house, now)
 }
@@ -176,23 +161,26 @@ func loadWith(ctx context.Context, src Source, match func(int64, string) string,
 // slabs of the same card and grade stay two.
 func addLot(inventory mtgban.InventoryRecord, match func(int64, string) string, lot Lot, now time.Time) string {
 	switch {
-	case lot.EndsAt.IsZero() || !lot.EndsAt.After(now):
-		// A lot with no end time is not live: shown, it would end in 0s or never.
-		return SkipEnds
+	case !lot.EndsAt.After(now):
+		return skipEnds
 	case lot.StartsAt.Valid && lot.StartsAt.Time.After(now):
-		return SkipNotStart
+		return skipNotStart
 	case lot.Currency != "USD":
-		return SkipCurrency
+		return skipCurrency
+	case lot.Bids < 0 || (lot.PremiumPct.Valid && lot.PremiumPct.Float64 < 0):
+		// Refused here, the entry's one producer, so its readers take the
+		// values as written
+		return skipNegative
 	}
 	// PSA/DNA is a signed item's authentication, not a card grade: SlabGrader
 	// does not list it, so it is skipped and never published as PSA.
 	grader, listed := salesvelocity.SlabGrader(lot.Grader)
 	if !listed {
-		return SkipGrader
+		return skipGrader
 	}
 	label, known := salesvelocity.SlabLabel(lot.Label)
 	if !known {
-		return SkipLabel
+		return skipLabel
 	}
 	// The verdict's grade first, the house's field where the verdict has none:
 	// on a grade_mismatch the verdict holds the title's grade, which is what
@@ -202,7 +190,7 @@ func addLot(inventory mtgban.InventoryRecord, match func(int64, string) string, 
 		grade = lot.HouseGrade
 	}
 	if !grade.Valid || grade.Float64 <= 0 {
-		return SkipGrade
+		return skipGrade
 	}
 	// The price is the current bid, or the opening one with no bids. A lot
 	// that has bids but states no current bid would be shown at a price below
@@ -212,11 +200,11 @@ func addLot(inventory mtgban.InventoryRecord, match func(int64, string) string, 
 		price = lot.StartingBid.Float64
 	}
 	if price <= 0 {
-		return SkipPrice
+		return skipPrice
 	}
 	cardID := match(lot.ProductID, lot.Printing)
 	if cardID == "" {
-		return SkipCard
+		return skipCard
 	}
 
 	slab := mtgban.Slab{Grader: grader, Score: grade.Float64, Label: label}
@@ -242,7 +230,7 @@ func addLot(inventory mtgban.InventoryRecord, match func(int64, string) string, 
 		Slab:        &slab,
 	})
 	if err != nil {
-		return SkipEntry
+		return skipEntry
 	}
 	return ""
 }

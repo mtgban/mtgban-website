@@ -30,12 +30,13 @@ neither. The site's newspaper login only reads (ADR-0009, ADR-0012).
 3. The matching job (`auctionmatch_job.go`, "Auction match") runs at minutes
    5 and 35, and once after every datastore load, through the same tracked
    wrapper as the other loads, so the matcher is built on the new backend at
-   once and the old backend is let go. It exists only on an instance that has
-   the login, does not skip the newspaper (`-nonews`), is not in dev mode,
-   and serves a game with a title matcher. With no login there is no job and
-   no log line. Dev mode never matches: a developer's instance reads the
-   shared infrastructure file, which carries the login, so the job does not
-   exist there and the login is not even opened (`openAuctionMatchDB`).
+   once and the old backend is let go. It is built once per process, on
+   first use, after the connections are opened, and exists only on an
+   instance that has the login, does not skip the newspaper (`-nonews`), and
+   serves a game with a title matcher. With no login there is no job and no
+   log line. Dev mode never matches: a developer's instance reads the shared
+   infrastructure file, which carries the login, so the login is not even
+   opened there (`openAuctionMatchDB`), and without it there is no job.
 4. Opening the connection does not connect. A login that fails to open (a bad
    configuration) is logged once and leaves the job out. A wrong host or
    password, a role without the right to write, or a table the newspaper has

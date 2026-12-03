@@ -237,10 +237,9 @@ var ServerContext, stopServerContext = context.WithCancel(context.Background())
 
 var NewNewspaperDB *sql.DB
 
-// AuctionMatchDB is the second newspaper connection, the one login allowed to
-// write auction verdicts, nil where new_auction_match_sql_config is not set.
-// Only the matching job (auctionmatch_job.go) uses it, and the job never falls
-// back to NewNewspaperDB, which only reads.
+// AuctionMatchDB is the one login allowed to write auction verdicts, nil
+// without new_auction_match_sql_config. Only the matching job uses it, and it
+// never falls back to NewNewspaperDB.
 var AuctionMatchDB *sql.DB
 
 var PricesArchiveDB *timeseries.Client
@@ -420,17 +419,7 @@ func loadVars(port, datastorePath, aclPath, grantsPath string) error {
 	if err != nil && !DevMode {
 		return err
 	}
-	// Dev mode drops just the bad key, as it keeps a config that decoded
-	// only in part, rather than the whole file.
-	err = checkAuctionSalesLive(config.AuctionSalesLive)
-	if err != nil {
-		if !DevMode {
-			return err
-		}
-		log.Println(err, "- ignoring auction_sales_live in dev mode")
-		config.AuctionSalesLive = nil
-	}
-	err = checkAuctionLotsLiveSetting(&config)
+	err = checkLiveSettings(&config)
 	if err != nil {
 		return err
 	}
@@ -622,10 +611,9 @@ func (s *site) openDBs() (err error) {
 	return nil
 }
 
-// openAuctionMatchDB opens the matching job's login, nil where there is none,
-// where it fails to open (logged once, and the job is left out), and always in
-// dev mode: a developer's instance reads the shared infrastructure file and
-// must never write its newspaper.
+// openAuctionMatchDB opens the matching job's login: nil without one, on a
+// failure (logged once), and always in dev mode, where a developer's instance
+// reads the shared infrastructure file and must never write its newspaper.
 func openAuctionMatchDB(config *timeseries.SQLConfig) *sql.DB {
 	if config == nil {
 		return nil

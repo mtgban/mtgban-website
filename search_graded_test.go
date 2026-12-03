@@ -1053,10 +1053,10 @@ func TestGradedMenuNeverWalksTheLots(t *testing.T) {
 	if reads != 0 {
 		t.Errorf("the menu read the inventory %d times", reads)
 	}
-	if !p.gradedAt(ends.Add(-time.Second)) || p.gradedAt(ends) || p.gradedAt(ends.Add(time.Minute)) {
-		t.Error("the menu does not turn with the latest end")
+	if want := ends.Truncate(time.Second); !p.lotsEnd.Equal(want) {
+		t.Errorf("the menu turns at %v, want the latest end %v", p.lotsEnd, want)
 	}
-	if !withVendors(p, nil).gradedAt(now) {
+	if !withVendors(p, nil).lotsEnd.Equal(p.lotsEnd) {
 		t.Error("a buylist publish forgets the lots' end")
 	}
 	if reads != 0 {

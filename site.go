@@ -44,14 +44,11 @@ type site struct {
 	offline    *offlineapi.Service
 	reloads    dsreload.Tracker
 
-	// matchJob is the auction matching job, built on first use by
-	// auctionMatch so the datastore load and the scheduler share one.
-	matchJobMu sync.Mutex
-	matchJob   *auctionMatchJob
-
-	// lotsMu is held for a whole run of the auction lots job, which the
-	// scheduler and a datastore load both start.
-	lotsMu sync.Mutex
+	// auctionMatch and auctionLots are the auction jobs, each built once, on
+	// first use, so the datastore load and the scheduler share it; nil where
+	// the site has none. The first use follows openDBs (main).
+	auctionMatch func() *auctionMatchJob
+	auctionLots  func() *auctionLotsJob
 
 	// alerts is the price alerts service; openDBs attaches its store.
 	alerts *alerts.Service
@@ -81,6 +78,8 @@ type site struct {
 // site's current datastore at call time rather than now.
 func newSite() *site {
 	s := &site{fetchLastSold: getLastSold}
+	s.auctionMatch = sync.OnceValue(s.newAuctionMatchJob)
+	s.auctionLots = sync.OnceValue(s.newAuctionLotsJob)
 
 	// Pre-stored before the first load, so s.ds is never nil: nil numbers,
 	// names and palette keep the pre-load answers scan, 204 and no-store.
@@ -316,7 +315,7 @@ func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	}
 	// Live lots resolve their cards against the new backend too; a dev site,
 	// where nothing is scheduled, builds them here once.
-	if job := s.newAuctionLotsJob(); job != nil {
+	if job := s.auctionLots(); job != nil {
 		go tracked(jobAuctionLots, job.run)()
 	}
 	// The landing strip's ranking resolves its tiles against the datastore,

@@ -6123,7 +6123,8 @@ func TestAuctionLive(t *testing.T) {
 		"ends exactly now":       {now, false},
 		"ended a second ago":     {now.Add(-time.Second), false},
 		"ended yesterday":        {now.Add(-24 * time.Hour), false},
-		"no end time":            {time.Time{}, false},
+		// A seller flagged auction loaded from a bucket dump may carry no end
+		"no end in the dump": {time.Time{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := auctionLive(SearchEntry{EndsAt: tc.endsAt}, now); got != tc.want {
@@ -6138,7 +6139,7 @@ func auctionInfo() mtgban.ScraperInfo {
 	return mtgban.ScraperInfo{Name: auctionName, Shorthand: auctionShorthand, GradedMode: true, AuctionMode: true}
 }
 
-func TestAuctionSearchEntryReadsTheLotFromExtraValues(t *testing.T) {
+func TestSellerSearchEntryReadsALotFromExtraValues(t *testing.T) {
 	ends := time.Now().Add(3 * time.Hour).Truncate(time.Second)
 	entry := mtgban.InventoryEntry{
 		Conditions: "NM", Price: 5, Quantity: 1, URL: "https://auction.example/lot/9",
@@ -6147,10 +6148,7 @@ func TestAuctionSearchEntryReadsTheLotFromExtraValues(t *testing.T) {
 			auctionlots.ExtraBids: 7, auctionlots.ExtraEndsAt: float64(ends.Unix()), auctionlots.ExtraPremiumPct: 20,
 		},
 	}
-	info := auctionInfo()
-	withPrices(t, []mtgban.Seller{mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {entry}}, info)}, nil)
-
-	got := auctionSearchEntry(currentPrices(), info, entry)
+	got := sellerSearchEntry(auctionInfo(), auctionName, false, entry)
 	if got.Bids != 7 || !got.EndsAt.Equal(ends) || got.PremiumPct != 20 {
 		t.Errorf("bids %d, ends %v, premium %v; want 7, %v, 20", got.Bids, got.EndsAt, got.PremiumPct, ends)
 	}
@@ -6163,26 +6161,25 @@ func TestAuctionSearchEntryReadsTheLotFromExtraValues(t *testing.T) {
 	}
 }
 
-func TestAuctionSearchEntryWithNoPremiumOrNoEnd(t *testing.T) {
-	info := auctionInfo()
-	withPrices(t, []mtgban.Seller{mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, info)}, nil)
-
-	noPremium := auctionSearchEntry(currentPrices(), info, mtgban.InventoryEntry{
+func TestSellerSearchEntryWithNoPremium(t *testing.T) {
+	noPremium := sellerSearchEntry(auctionInfo(), auctionName, false, mtgban.InventoryEntry{
 		Price: 5, ExtraValues: map[string]float64{auctionlots.ExtraBids: 0, auctionlots.ExtraEndsAt: float64(time.Now().Add(time.Hour).Unix())},
 	})
 	if noPremium.PremiumPct != 0 || noPremium.Bids != 0 {
 		t.Errorf("no premium stated read as %v with %d bids, want 0 and 0", noPremium.PremiumPct, noPremium.Bids)
 	}
+}
 
-	// An entry with no end time, or a zero one, is never live: not "ends in 0s", not forever
+// An auction seller's entry with no end, as a dump loaded from a bucket may
+// carry, reads without a panic and is never live.
+func TestSellerSearchEntryWithNoEndIsNotLive(t *testing.T) {
 	for name, extra := range map[string]map[string]float64{
-		"no extra values": nil,
-		"no endsAt":       {auctionlots.ExtraBids: 3},
-		"a zero endsAt":   {auctionlots.ExtraEndsAt: 0},
+		"nil ExtraValues": nil,
+		"no endsAt key":   {auctionlots.ExtraBids: 3},
 	} {
-		got := auctionSearchEntry(currentPrices(), info, mtgban.InventoryEntry{Price: 5, ExtraValues: extra})
-		if !got.EndsAt.IsZero() || auctionLive(got, time.Now()) {
-			t.Errorf("%s: ends %v, live %v; want no end and not live", name, got.EndsAt, auctionLive(got, time.Now()))
+		got := sellerSearchEntry(auctionInfo(), auctionName, false, mtgban.InventoryEntry{Price: 5, ExtraValues: extra})
+		if auctionLive(got, time.Now()) {
+			t.Errorf("%s: an entry with no end is live, ends %v", name, got.EndsAt)
 		}
 	}
 }
@@ -6208,66 +6205,6 @@ func TestSellerSearchEntryEndsAtIsUTC(t *testing.T) {
 	})
 	if got.EndsAt.Location() != time.UTC || !got.EndsAt.Equal(ends) {
 		t.Errorf("EndsAt %v in %v, want %v in UTC", got.EndsAt, got.EndsAt.Location(), ends)
-	}
-}
-
-// What a lot's numbers read as when the crawl stored something absurd: no
-// end time (never live), no bids, no premium.
-func TestSellerSearchEntryRefusesAbsurdNumbers(t *testing.T) {
-	nan, inf := math.NaN(), math.Inf(1)
-	ends := time.Now().Add(time.Hour).Truncate(time.Second)
-	read := func(key string, v float64) SearchEntry {
-		return sellerSearchEntry(auctionInfo(), "Auction", false, mtgban.InventoryEntry{
-			Price: 5, ExtraValues: map[string]float64{key: v},
-		})
-	}
-
-	for name, tc := range map[string]struct {
-		v    float64
-		want time.Time // zero: no end time
-	}{
-		"NaN":            {nan, time.Time{}},
-		"+Inf":           {inf, time.Time{}},
-		"-Inf":           {-inf, time.Time{}},
-		"1e30":           {1e30, time.Time{}},
-		"negative":       {-5, time.Time{}},
-		"before 2000":    {float64(minEndsAt.Unix() - 1), time.Time{}},
-		"from 2200":      {float64(maxEndsAt.Unix()), time.Time{}},
-		"a normal value": {float64(ends.Unix()), ends},
-	} {
-		t.Run("endsAt "+name, func(t *testing.T) {
-			got := read(auctionlots.ExtraEndsAt, tc.v)
-			if !got.EndsAt.Equal(tc.want) {
-				t.Errorf("EndsAt %v, want %v", got.EndsAt, tc.want)
-			}
-			if tc.want.IsZero() && auctionLive(got, time.Now()) {
-				t.Error("an entry with no usable end time is live")
-			}
-		})
-	}
-	for name, tc := range map[string]struct {
-		v    float64
-		want int
-	}{
-		"NaN": {nan, 0}, "+Inf": {inf, 0}, "-Inf": {-inf, 0}, "1e30": {1e30, 0}, "negative": {-3, 0},
-		"a fraction": {2.9, 2}, "a normal value": {7, 7},
-	} {
-		t.Run("bids "+name, func(t *testing.T) {
-			if got := read(auctionlots.ExtraBids, tc.v).Bids; got != tc.want {
-				t.Errorf("Bids %d, want %d", got, tc.want)
-			}
-		})
-	}
-	for name, tc := range map[string]struct {
-		v, want float64
-	}{
-		"NaN": {nan, 0}, "+Inf": {inf, 0}, "-Inf": {-inf, 0}, "negative": {-20, 0}, "a normal value": {20, 20},
-	} {
-		t.Run("premiumPct "+name, func(t *testing.T) {
-			if got := read(auctionlots.ExtraPremiumPct, tc.v).PremiumPct; got != tc.want {
-				t.Errorf("PremiumPct %v, want %v", got, tc.want)
-			}
-		})
 	}
 }
 

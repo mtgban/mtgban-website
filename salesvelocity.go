@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
@@ -74,49 +77,80 @@ func (s *site) loadRecentSales() {
 	}
 }
 
-// checkAuctionSalesLive refuses an auction_sales_live a config or the
-// infrastructure file sets that names a game gameMap does not, or a house
+// liveSetting is an infrastructure key that switches auction houses on by
+// game, checked against the site's games, and the note of what the last load
+// of the file dropped from it as this build does not know it.
+type liveSetting struct {
+	rules   salesvelocity.LiveSetting
+	dropped atomic.Pointer[string]
+}
+
+// auctionSalesLive and auctionLotsLive are the two such keys: the houses
+// whose sales come from our crawl, and those built into a seller of bids.
+var (
+	auctionSalesLive = &liveSetting{rules: salesvelocity.SalesLive()}
+	auctionLotsLive  = &liveSetting{rules: auctionlots.Live()}
+)
+
+// check refuses a setting that names a game gameMap does not, or a house
 // the site does not know.
-func checkAuctionSalesLive(live map[string][]string) error {
-	return salesvelocity.CheckAuctionSalesLive(live, slices.Collect(maps.Values(gameMap)))
+func (l *liveSetting) check(live map[string][]string) error {
+	return l.rules.Check(live, slices.Collect(maps.Values(gameMap)))
 }
 
-// knownAuctionSalesLive is the part of live checkAuctionSalesLive accepts,
-// and a line for each entry it drops.
-func knownAuctionSalesLive(live map[string][]string) (map[string][]string, []string) {
-	return salesvelocity.KnownAuctionSalesLive(live, slices.Collect(maps.Values(gameMap)))
+// checkAdded refuses what the infrastructure file live would add to running,
+// the file it replaces, that check refuses.
+func (l *liveSetting) checkAdded(live, running map[string][]string) error {
+	return l.rules.CheckAdded(live, running, slices.Collect(maps.Values(gameMap)))
 }
 
-// checkAddedAuctionSalesLive refuses what the infrastructure file live would
-// add to running, the file it replaces, that checkAuctionSalesLive refuses.
-func checkAddedAuctionSalesLive(live, running map[string][]string) error {
-	return salesvelocity.CheckAddedAuctionSalesLive(live, running, slices.Collect(maps.Values(gameMap)))
-}
-
-// auctionSalesLiveDropped is what the last load of the infrastructure file
-// dropped from its auction_sales_live as this build does not know it, nil or
-// empty when nothing.
-var auctionSalesLiveDropped atomic.Pointer[string]
-
-// auctionSalesLiveDroppedNote is auctionSalesLiveDropped's note, empty when
-// nothing was dropped.
-func auctionSalesLiveDroppedNote() string {
-	note := auctionSalesLiveDropped.Load()
-	if note == nil {
-		return ""
+// known is the part of live, read from path, that check accepts; the rest is
+// logged and noted for withDropped, not refused, so a newer build's house or
+// game never stops an older site from starting (ADR-0013, decision 6).
+func (l *liveSetting) known(path string, live map[string][]string) map[string][]string {
+	kept, dropped := l.rules.Known(live, slices.Collect(maps.Values(gameMap)))
+	var note string
+	if len(dropped) > 0 {
+		note = fmt.Sprintf("infrastructure %s: dropped what this build does not know: %s", path, strings.Join(dropped, "; "))
+		log.Println(note)
 	}
-	return *note
+	l.dropped.Store(&note)
+	return kept
 }
 
-// withAuctionSalesLiveDropped is a graded load's problem with the note of
-// what the infrastructure file's auction_sales_live lost after it, so the
-// job reports it while the file holds it.
-func withAuctionSalesLiveDropped(problem string) string {
-	note := auctionSalesLiveDroppedNote()
+// withDropped is a job's problem with the note of what the infrastructure
+// file lost from the key after it, so the job reports it while the file
+// holds it.
+func (l *liveSetting) withDropped(problem string) string {
+	note := ""
+	if p := l.dropped.Load(); p != nil {
+		note = *p
+	}
 	if problem == "" || note == "" {
 		return problem + note
 	}
 	return problem + "; " + note
+}
+
+// checkLiveSettings is loadVars' check of the config's own two keys: a bad one
+// stops the load naming it, but in dev mode only that key is dropped, as dev
+// mode keeps a config that decoded only in part.
+func checkLiveSettings(config *ConfigType) error {
+	for _, key := range []struct {
+		setting *liveSetting
+		value   *map[string][]string
+	}{{auctionSalesLive, &config.AuctionSalesLive}, {auctionLotsLive, &config.AuctionLotsLive}} {
+		err := key.setting.check(*key.value)
+		if err == nil {
+			continue
+		}
+		if !DevMode {
+			return err
+		}
+		log.Println(err, "- ignoring", key.setting.rules.Name, "in dev mode")
+		*key.value = nil
+	}
+	return nil
 }
 
 // gradedSalesStore holds the slabs' sales, for the Graded page's Last Sold
@@ -142,7 +176,7 @@ func (s *site) loadGradedSales() {
 	live := Infrastructure().AuctionSalesLive[game]
 	result, problem := gradedSalesStore.Load(ctx, NewNewspaperDB, b, game, live, time.Now())
 	if result != "" || problem != "" {
-		backgroundJobs.Report(jobGradedSales, result, withAuctionSalesLiveDropped(problem))
+		backgroundJobs.Report(jobGradedSales, result, auctionSalesLive.withDropped(problem))
 	}
 }
 

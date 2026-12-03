@@ -41,34 +41,23 @@ func slabLabelRank(label string) int {
 	return rank
 }
 
-// hasGradedStores says whether the Graded page has slabs to list: a loaded
-// seller of slabs, or an auction house with a lot still open, which the page
-// shows in its Live Auctions column. The menu asks it on every page, so it
-// never walks an inventory. It cannot see the reader: where the config hides
-// the stores that are no affiliates, a signed-out reader in a game with only
-// lots sees the menu entry and empty searches (ADR-0015 decision 7).
+// hasGradedStores says whether the Graded page has slabs to list: a seller of
+// slabs, or a house with a lot still open. The menu asks it on every page, so
+// it never walks an inventory, and cannot see the reader (ADR-0015, 7).
 func (p *prices) hasGradedStores() bool {
-	return p.gradedAt(time.Now())
-}
-
-// gradedAt is hasGradedStores at now.
-func (p *prices) gradedAt(now time.Time) bool {
-	return p.lotsEnd.After(now) || slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
+	return p.lotsEnd.After(time.Now()) || slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
 		return seller.Info().GradedMode
 	})
 }
 
-// lastLotEnd is the latest end among the auction houses' lots in sellers, the
-// zero time where none has one: worked out once per published snapshot.
-func lastLotEnd(sellers []mtgban.Seller) time.Time {
+// lastLotEnd is the latest end among the auction houses' lots, the zero time
+// where there is none: worked out once per published snapshot.
+func lastLotEnd(auctions []mtgban.Seller) time.Time {
 	var last time.Time
-	for _, seller := range sellers {
-		if !auctionSeller(seller.Info()) {
-			continue
-		}
+	for _, seller := range auctions {
 		for _, entries := range seller.Inventory() {
 			for _, entry := range entries {
-				if end := auctionEndsAt(entry.ExtraValues[auctionlots.ExtraEndsAt]); end.After(last) {
+				if end := time.Unix(int64(entry.ExtraValues[auctionlots.ExtraEndsAt]), 0); end.After(last) {
 					last = end
 				}
 			}
@@ -77,32 +66,16 @@ func lastLotEnd(sellers []mtgban.Seller) time.Time {
 	return last
 }
 
-// auctionSellers is the loaded auction houses, whose prices are bids. Only
-// the Graded page's Live Auctions column reads them.
-func (p *prices) auctionSellers() []mtgban.Seller {
-	var out []mtgban.Seller
-	for _, seller := range p.sellers {
-		if auctionSeller(seller.Info()) {
-			out = append(out, seller)
-		}
-	}
-	return out
-}
-
-// liveLots is the auction houses' lots of cardIDs still open at now, by card
-// and the condition each folds to, as searchSellers files the stores' offers.
-// Each card is looked up in each house's inventory, so a call costs one map
-// lookup per card and house. The store and condition filters apply as they do
-// to the stores; the price filters do not, a bid being no price. nil where
-// there is none.
+// liveLots is the auction houses' lots of cardIDs open at now, by card and
+// condition, as searchSellers files the stores' offers: the store and
+// condition filters apply, the price filters do not. nil where there is none.
 func liveLots(p *prices, cardIDs []string, config SearchConfig, now time.Time) map[string]map[mtgban.Condition][]SearchEntry {
-	houses := p.auctionSellers()
-	if len(houses) == 0 {
+	if len(p.auctions) == 0 {
 		return nil
 	}
 	cardIDs = dedupeKeys(cardIDs)
 	var lots map[string]map[mtgban.Condition][]SearchEntry
-	for _, seller := range houses {
+	for _, seller := range p.auctions {
 		if shouldSkipStoreNG(seller, config.StoreFilters) {
 			continue
 		}
@@ -113,7 +86,7 @@ func liveLots(p *prices, cardIDs []string, config SearchConfig, now time.Time) m
 				if shouldSkipEntryNG(entry, config.EntryFilters) {
 					continue
 				}
-				res := auctionSearchEntry(p, info, entry)
+				res := sellerSearchEntry(info, p.scraperName(info.Shorthand), false, entry)
 				if !auctionLive(res, now) {
 					continue
 				}
@@ -263,10 +236,8 @@ func slabOrder(x, y mtgban.Slab) int {
 }
 
 // gradedKeys is the cards the Graded page lists of keys: those a graded store
-// offers, those a slab of sold, where sold is not nil, and those lots holds an
-// open auction lot of, in the order found. Where there are more than limit,
-// the search's cap, the cards listed for a lot alone go after the others, so
-// the cut never drops a store's card for one.
+// offers, a slab of sold (where not nil) or a lot of lots, in order; past
+// limit, the cards with a lot alone go last, so the cut drops them first.
 func gradedKeys(stores *postStores, keys []string, sold *salesvelocity.GradedSnapshot, lots map[string]map[mtgban.Condition][]SearchEntry, limit int) []string {
 	offered := stores.offered(keys)
 	if sold == nil && len(lots) == 0 {
@@ -327,10 +298,9 @@ func offerOrder(byPrice bool) func(a, b SearchEntry) int {
 	}
 }
 
-// gradedGroups is groupBySlab over the stores' offers and the auction lots,
-// each kept in its own map, and returns the grades of both in the page's
-// order: a slab with lots and no offer has its place too. A grade's lots end
-// soonest first.
+// gradedGroups is groupBySlab over the stores' offers and the lots, each kept
+// in its own map, and returns the grades of both in the page's order; a
+// grade's lots end soonest first.
 func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool) []mtgban.Condition {
 	set := regroupBySlab(sellers, offerOrder(byPrice))
 	if len(lots) == 0 {
@@ -414,7 +384,7 @@ func slabShowcase(sellers []mtgban.Seller) []showcaseSlab {
 	var out []showcaseSlab
 	for _, seller := range sellers {
 		info := seller.Info()
-		if !info.GradedMode || auctionSeller(info) {
+		if !info.GradedMode {
 			continue
 		}
 		var dearest []showcaseSlab
@@ -445,19 +415,15 @@ func compareShowcase(a, b showcaseSlab) int {
 	)
 }
 
-// slabShowcaseFor is the showcase over sellers, carried across from prev, as
-// mkmIDsFor carries its map, where the graded stores are the same ones.
-func slabShowcaseFor(prev *prices, sellers []mtgban.Seller) []showcaseSlab {
-	// An auction seller never reaches the showcase, so its refresh, every few
-	// minutes, does not rebuild it
-	raw := func(seller mtgban.Seller) bool {
-		info := seller.Info()
-		return !info.GradedMode || auctionSeller(info)
-	}
-	if prev != nil && slices.Equal(slices.DeleteFunc(slices.Clone(prev.sellers), raw), slices.DeleteFunc(slices.Clone(sellers), raw)) {
+// slabShowcaseFor is the showcase over stores, carried across from prev, as
+// mkmIDsFor carries its map, where the graded stores are the same ones. It
+// reads the stores alone, so an auction seller's refresh does not rebuild it.
+func slabShowcaseFor(prev *prices, stores []mtgban.Seller) []showcaseSlab {
+	raw := func(seller mtgban.Seller) bool { return !seller.Info().GradedMode }
+	if prev != nil && slices.Equal(slices.DeleteFunc(slices.Clone(prev.stores), raw), slices.DeleteFunc(slices.Clone(stores), raw)) {
 		return prev.showcase
 	}
-	return slabShowcase(sellers)
+	return slabShowcase(stores)
 }
 
 // fillSlabShowcase puts the Graded page's landing carousel on the page the

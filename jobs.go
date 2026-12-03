@@ -151,7 +151,7 @@ func (s *site) scheduleCrons() *cron.Cron {
 
 	// Build the live lots of the auction houses auction_lots_live names into
 	// sellers, where the newspaper is read (auctionlots_job.go).
-	if job := s.newAuctionLotsJob(); job != nil {
+	if job := s.auctionLots(); job != nil {
 		addJob(auctionLotsSchedule, jobAuctionLots, job.run)
 	}
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -78,12 +77,9 @@ func loadAccess(ctx context.Context, sources access.Sources) error {
 	return nil
 }
 
-// infrastructurePtr holds the infrastructure_path file as last read or
-// saved, as written: what the admin editor shows and a save round-trips.
-// infrastructureInEffect holds the same file less the auction_sales_live and
-// auction_lots_live entries this build does not know, which is what this site
-// runs on.
-// Readers go through the atomics and never block.
+// infrastructurePtr holds the infrastructure_path file as last read or saved,
+// as written: what the admin editor shows. infrastructureInEffect holds it less
+// the live settings' entries this build does not know: what the site runs on.
 var (
 	infrastructurePtr      atomic.Pointer[infrastructure.Config]
 	infrastructureInEffect atomic.Pointer[infrastructure.Config]
@@ -106,48 +102,27 @@ func publishedInfrastructure(ptr *atomic.Pointer[infrastructure.Config]) infrast
 	return *value
 }
 
-// Infrastructure returns the infrastructure settings this deployment uses:
-// the infrastructure_path file's, less the auction_sales_live and
-// auction_lots_live entries this build does not know, with every key its own config sets in place of the
-// file's. The result is shared and must not be modified.
+// Infrastructure returns the settings this deployment uses: the file in
+// effect, with every key its own config sets in place of the file's. The
+// result is shared and must not be modified.
 func Infrastructure() infrastructure.Config {
 	return Config().Config.Over(publishedInfrastructure(&infrastructureInEffect))
 }
 
 // publishInfrastructure makes value, read from or saved to path, the file as
-// written, and the part of it this build knows the one in effect. The note
-// of what that leaves out is recomputed and logged, and empty when nothing.
+// written, and the part of it this build knows the one in effect; each live
+// setting logs and notes what it leaves out (liveSetting.known).
 func publishInfrastructure(path string, value infrastructure.Config) {
 	inEffect := value
-	var dropped []string
-	inEffect.AuctionSalesLive, dropped = knownAuctionSalesLive(value.AuctionSalesLive)
-	var note string
-	if len(dropped) > 0 {
-		note = fmt.Sprintf("infrastructure %s: dropped what this build does not know: %s", path, strings.Join(dropped, "; "))
-		log.Println(note)
-	}
-	var droppedLots []string
-	inEffect.AuctionLotsLive, droppedLots = knownAuctionLotsLive(value.AuctionLotsLive)
-	var lotsNote string
-	if len(droppedLots) > 0 {
-		lotsNote = fmt.Sprintf("infrastructure %s: dropped what this build does not know: %s", path, strings.Join(droppedLots, "; "))
-		log.Println(lotsNote)
-	}
+	inEffect.AuctionSalesLive = auctionSalesLive.known(path, value.AuctionSalesLive)
+	inEffect.AuctionLotsLive = auctionLotsLive.known(path, value.AuctionLotsLive)
 	infrastructurePtr.Store(&value)
 	infrastructureInEffect.Store(&inEffect)
-	auctionSalesLiveDropped.Store(&note)
-	auctionLotsLiveDropped.Store(&lotsNote)
 }
 
 // loadInfrastructure reads the infrastructure_path file, when the config
 // names one. A path that cannot be read is an error, and the previous value
-// stays published. The file is every deployment's, so an auction_sales_live
-// entry this build does not know (a house or game a newer build added) is
-// left out of the settings in effect, logged and reported on the graded
-// sales job, not refused: those houses come from pokemonpricetracker, the
-// safe state, and the rest of the file still loads. The file as written
-// keeps the entry, so a save from this site's editor does not erase it
-// (validateInfrastructure).
+// stays published.
 func loadInfrastructure(ctx context.Context) error {
 	path := Config().InfrastructurePath
 	if path == "" {
@@ -206,15 +181,8 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 // whose seller segment no single path segment can equal, and a renewal block
 // that cannot work: an after_days no signature lives to reach, or a
 // renew_timeout_seconds longer than the lookups may take inside the lease,
-// and an auction_sales_live entry checkAuctionSalesLive refuses that running
-// does not already hold, and likewise for auction_lots_live
-// (checkAddedAuctionLotsLive). An entry this build does not know but the file
-// already carries (a house or game a newer build added) is kept as written,
-// so an unrelated edit from an older build does not erase it; one the save
-// adds or changes, or a further copy of one, is refused. Under a game this
-// build does not know, the save may only reorder or remove the houses the
-// file holds there, each at most as often; any house it adds there, a known
-// one included, is refused (checkAddedAuctionSalesLive).
+// and a live setting's entry this build does not know that the save adds
+// (liveSetting.checkAdded); one the file already carries is kept.
 func validateInfrastructure(value, running infrastructure.Config) error {
 	var problems []string
 	renewal := value.PatreonRenewal
@@ -262,11 +230,11 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 			problems = append(problems, "empties "+db.key)
 		}
 	}
-	err := checkAddedAuctionSalesLive(value.AuctionSalesLive, running.AuctionSalesLive)
+	err := auctionSalesLive.checkAdded(value.AuctionSalesLive, running.AuctionSalesLive)
 	if err != nil {
 		problems = append(problems, err.Error())
 	}
-	err = checkAddedAuctionLotsLive(value.AuctionLotsLive, running.AuctionLotsLive)
+	err = auctionLotsLive.checkAdded(value.AuctionLotsLive, running.AuctionLotsLive)
 	if err != nil {
 		problems = append(problems, err.Error())
 	}

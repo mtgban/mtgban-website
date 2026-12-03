@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 )
 
@@ -829,25 +830,9 @@ func TestAuctionSellerIsNeverDroppedOrListed(t *testing.T) {
 	}
 }
 
-// A dropped record that names an auction seller (nothing writes one) is not
-// listed, announced or taken for the store being served again.
-func TestDroppedRecordOfAnAuctionSellerIsIgnored(t *testing.T) {
+// Serving an auction seller under a shorthand is not serving a store of it.
+func TestServedStoreIsNotAnAuctionSeller(t *testing.T) {
 	now := time.Now()
-	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now)}, nil)
-	record := map[string]droppedStore{
-		auctionShorthand + "/" + sessionstore.Retail: {info: auctionInfo(), kind: sessionstore.Retail, updated: now.Add(-9 * 24 * time.Hour), entries: 4},
-	}
-	droppedStoresPtr.Store(&record)
-
-	testSite.checkStaleness()
-	if got := droppedStoresOf(currentPrices(), sessionstore.Retail); len(got) != 0 {
-		t.Errorf("listed %v as dropped", got)
-	}
-	if len(*notices) != 0 {
-		t.Errorf("announced %q", *notices)
-	}
-
-	// Serving the auction seller under that shorthand is not serving a store
 	withPrices(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), auctionSellerOf("uuid-0", now)}, nil)
 	if servedStore(currentPrices(), sessionstore.Retail, auctionShorthand) {
 		t.Error("servedStore took the auction seller for a store")
@@ -882,5 +867,40 @@ func TestAuctionSellerDoesNotCountAsARealStoreWhenDroppingStaleStores(t *testing
 	gotSellers, _ = servedShorthands()
 	if want := []string{"ZZOLD", auctionShorthand}; !slices.Equal(gotSellers, want) {
 		t.Errorf("with an old auction seller served sellers %v, want %v", gotSellers, want)
+	}
+}
+
+// A drop among several houses takes exactly the stale stores, keeps both houses
+// and the fresh stores in the order they were served, and the new snapshot's
+// split matches it.
+func TestStaleDropKeepsEveryAuctionSellerInOrder(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+	houses := auctionlots.Houses()
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZA", 1, now), lotsSellerOf(houses["fanatics"], 1, now), inventoryOf("ZZB", 1, old),
+		inventoryOf("ZZC", 1, now), lotsSellerOf(houses["goldin"], 1, now), inventoryOf("ZZD", 1, old),
+		inventoryOf("ZZE", 1, now),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+
+	testSite.dropStaleStores(now)
+
+	fc, gd := houses["fanatics"].Shorthand, houses["goldin"].Shorthand
+	if got, _ := servedShorthands(); !slices.Equal(got, []string{"ZZA", fc, "ZZC", gd, "ZZE"}) {
+		t.Errorf("served sellers %v, want the fresh stores and both houses in order", got)
+	}
+	shorthands := func(sellers []mtgban.Seller) []string {
+		var out []string
+		for _, seller := range sellers {
+			out = append(out, seller.Info().Shorthand)
+		}
+		return out
+	}
+	p := currentPrices()
+	if got := shorthands(p.stores); !slices.Equal(got, []string{"ZZA", "ZZC", "ZZE"}) {
+		t.Errorf("stores %v, want the fresh stores", got)
+	}
+	if got := shorthands(p.auctions); !slices.Equal(got, []string{fc, gd}) {
+		t.Errorf("auctions %v, want both houses", got)
 	}
 }

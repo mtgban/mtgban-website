@@ -22,7 +22,7 @@ import (
 // grade_mismatch the verdict holds the title's grade (the slab's), the house's
 // field the converted one.
 func TestAuctionGradedQueryTakesTheVerdictsGradeFirst(t *testing.T) {
-	for name, query := range map[string]string{"column": AuctionGradedQuery, "filter": AuctionGradedAnyQuery} {
+	for name, query := range map[string]string{"column": auctionGradedQuery, "filter": auctionGradedAnyQuery} {
 		if !strings.Contains(query, "coalesce(m.grade, s.grade)") || strings.Contains(query, "coalesce(s.grade, m.grade)") {
 			t.Errorf("%s: the grade is not the verdict's first", name)
 		}
@@ -97,8 +97,8 @@ func TestGradedQueries(t *testing.T) {
 	}{
 		"any":         {GradedAnyQuery, []string{"SELECT EXISTS", "i.game_name = $1", "g.sold_at >= $2", "g.source <> ALL($3)"}},
 		"full":        {GradedQuery, []string{"WHERE game_name = $1", "g.sold_at >= $2", "g.source <> ALL($3)"}},
-		"auction any": {AuctionGradedAnyQuery, append([]string{"SELECT EXISTS"}, auctionParts...)},
-		"auction":     {AuctionGradedQuery, auctionParts},
+		"auction any": {auctionGradedAnyQuery, append([]string{"SELECT EXISTS"}, auctionParts...)},
+		"auction":     {auctionGradedQuery, auctionParts},
 	} {
 		for _, part := range c.parts {
 			if !strings.Contains(c.query, part) {
@@ -115,13 +115,13 @@ func TestGradedQueries(t *testing.T) {
 	}
 	at := 0
 	for _, column := range columns {
-		next := strings.Index(AuctionGradedQuery[at:], column)
+		next := strings.Index(auctionGradedQuery[at:], column)
 		if next < 0 {
 			t.Fatalf("auction: column %q missing or out of order", column)
 		}
 		at += next + len(column)
 	}
-	if strings.Contains(AuctionGradedQuery, "'default'") {
+	if strings.Contains(auctionGradedQuery, "'default'") {
 		t.Error("auction: a printing source of default, which the builder reads as a guess")
 	}
 }
@@ -213,11 +213,11 @@ func TestReadGradedBothOrigins(t *testing.T) {
 			switch query {
 			case GradedAnyQuery:
 				return exists(c.ppt), nil
-			case AuctionGradedAnyQuery:
+			case auctionGradedAnyQuery:
 				return exists(c.ours), nil
 			case GradedQuery:
 				return &gradedRows{cols: 13, vals: [][]driver.Value{rowValues(ppt, "")}}, nil
-			case AuctionGradedQuery:
+			case auctionGradedQuery:
 				return &gradedRows{cols: 13, vals: [][]driver.Value{rowValues(ours, "with_premium"), rowValues(hammer, "hammer")}}, nil
 			}
 			return nil, fmt.Errorf("unexpected query %q", query)
@@ -280,12 +280,12 @@ func TestReadGradedAuctionFailure(t *testing.T) {
 		db.answer = func(query string) (driver.Rows, error) {
 			args := db.args[len(db.args)-1]
 			switch query {
-			case AuctionGradedAnyQuery:
+			case auctionGradedAnyQuery:
 				if c.any != nil {
 					return nil, c.any
 				}
 				return exists(true), nil
-			case AuctionGradedQuery:
+			case auctionGradedQuery:
 				return &gradedRows{cols: 13, vals: c.full}, nil
 			case GradedAnyQuery:
 				return exists(true), nil
@@ -333,7 +333,7 @@ func TestReadGradedCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	db := &gradedDB{answer: func(query string) (driver.Rows, error) {
-		if query == AuctionGradedAnyQuery {
+		if query == auctionGradedAnyQuery {
 			cancel()
 			return nil, context.Canceled
 		}
@@ -346,7 +346,7 @@ func TestReadGradedCancelled(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err %v, want the cancellation", err)
 	}
-	if !slices.Equal(db.seen, []string{AuctionGradedAnyQuery}) {
+	if !slices.Equal(db.seen, []string{auctionGradedAnyQuery}) {
 		t.Errorf("ran %q after the cancellation", db.seen)
 	}
 }
@@ -412,21 +412,21 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		{name: "empty list", live: []string{}, ppt: everyPPT, wantArg: "{}", wantReads: []string{GradedAnyQuery, GradedQuery},
 			wantSales: []string{"ebay", "fanatics"}},
 		{name: "fanatics live", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(crawled, "with_premium")},
-			wantArg: `{"fanatics"}`, wantReads: []string{AuctionGradedAnyQuery, AuctionGradedQuery, GradedAnyQuery, GradedQuery},
+			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
 			wantSales: []string{"ebay", "fanatics ours"}},
 		{name: "fanatics live, none crawled", live: fanaticsLive, ppt: ebayOnly,
-			wantArg: `{"fanatics"}`, wantReads: []string{AuctionGradedAnyQuery, GradedAnyQuery, GradedQuery},
+			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, GradedAnyQuery, GradedQuery},
 			wantSales: []string{"ebay"}},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
 			case GradedAnyQuery:
 				return exists(len(c.ppt) > 0), nil
-			case AuctionGradedAnyQuery:
+			case auctionGradedAnyQuery:
 				return exists(len(c.ours) > 0), nil
 			case GradedQuery:
 				return &gradedRows{cols: 13, vals: c.ppt}, nil
-			case AuctionGradedQuery:
+			case auctionGradedQuery:
 				return &gradedRows{cols: 13, vals: c.ours}, nil
 			}
 			return nil, fmt.Errorf("unexpected query %q", query)
@@ -481,7 +481,7 @@ func TestReadGradedAuctionGameName(t *testing.T) {
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
-			case GradedAnyQuery, AuctionGradedAnyQuery:
+			case GradedAnyQuery, auctionGradedAnyQuery:
 				return exists(false), nil
 			}
 			return nil, fmt.Errorf("unexpected query %q", query)
@@ -502,7 +502,7 @@ func TestReadGradedAuctionGameName(t *testing.T) {
 			}
 			continue
 		}
-		if problem != "" || !slices.Equal(db.seen, []string{AuctionGradedAnyQuery, GradedAnyQuery}) {
+		if problem != "" || !slices.Equal(db.seen, []string{auctionGradedAnyQuery, GradedAnyQuery}) {
 			t.Fatalf("%s: problem %q, ran %q", c.game, problem, db.seen)
 		}
 		if db.args[0][0] != c.auction || db.args[1][0] != c.game {

@@ -54,7 +54,7 @@ func liveGraded(t *testing.T, b *matcher.Backend, db *sql.DB, live []string) {
 	}
 	before := heap()
 	start := time.Now()
-	gb := newGradedBuilder(cardMatcher(b), cardFacts(b), time.Now())
+	gb := newGradedBuilder(CardMatcher(b), cardFacts(b), time.Now())
 	_, unavailable, err := readGraded(ctx, db, "Pokemon", live, gb)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func liveGraded(t *testing.T, b *matcher.Backend, db *sql.DB, live []string) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	match := cardMatcher(b)
+	match := CardMatcher(b)
 	var totalOnly, otherDigits, foreign, lots, guessed []string
 	var totalOnlyCount, otherDigitsCount int
 	for rows.Next() {
@@ -179,7 +179,7 @@ func liveAuctionSources(ctx context.Context, t *testing.T, b *matcher.Backend, d
 	}
 	now := time.Now()
 	for _, source := range slices.Sorted(maps.Keys(bySource)) {
-		gb := newGradedBuilder(cardMatcher(b), cardFacts(b), now)
+		gb := newGradedBuilder(CardMatcher(b), cardFacts(b), now)
 		for _, row := range bySource[source] {
 			gb.add(row)
 		}

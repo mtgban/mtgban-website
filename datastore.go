@@ -37,10 +37,9 @@ type datastore struct {
 	modified time.Time
 }
 
-// matchDay is the datastore's day, UTC, as the auction matcher stamps its
-// verdicts with it: the day of the object it was read from, so a restart or a
-// reload of the same object leaves it alone, and the day it loaded where the
-// object's time is not known.
+// matchDay is the datastore's UTC day, which the auction matcher stamps its
+// verdicts with: its object's modification day, so a reload of the same
+// object keeps it, else the day it loaded.
 func (d *datastore) matchDay() time.Time {
 	at := d.modified
 	if at.IsZero() {
