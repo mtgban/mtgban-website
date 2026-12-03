@@ -341,6 +341,36 @@ func TestOptimizerCardCount(t *testing.T) {
 	}
 }
 
+// TestOptimizerIntroCountsFilteredOut names the cards the filters dropped
+// beside the maximum, linked to their section, and nothing when none were.
+func TestOptimizerIntroCountsFilteredOut(t *testing.T) {
+	link := `<a href="#opt-filtered-out" data-track="ui.optimizer" data-track-value="toc_jump">`
+	for _, tc := range []struct {
+		filtered []LeftoverEntry
+		want     string
+	}{
+		{nil, ""},
+		{[]LeftoverEntry{{CardID: "b", Quantity: 1}}, link + "1 card filtered out</a>"},
+		{[]LeftoverEntry{{CardID: "b", Quantity: 1}, {CardID: "c", Quantity: 3}}, link + "2 cards filtered out</a>"},
+	} {
+		out := renderUpload(t, PageVars{UploadVars: UploadVars{
+			Optimized:           map[string][]OptimizedUploadEntry{"CK": {{CardID: "a", Quantity: 1}}},
+			OptimizedKeys:       []string{"CK"},
+			OptimizedTotals:     map[string]float64{"CK": 1},
+			OptimizedQuantities: map[string]int{"CK": 1},
+			FilteredOut:         tc.filtered,
+		}})
+		_, intro, _ := strings.Cut(out, `<p class="opt-intro">`)
+		intro, _, _ = strings.Cut(intro, "</p>")
+		if tc.want == "" && strings.Contains(intro, "filtered out") {
+			t.Errorf("no cards filtered out, yet the intro reads %q", intro)
+		}
+		if tc.want != "" && !strings.Contains(intro, tc.want) {
+			t.Errorf("%d filtered out: the intro reads %q, want %s", len(tc.filtered), intro, tc.want)
+		}
+	}
+}
+
 // TestOptimizerSortsSetsByEdition sorts the Set column on the edition's
 // name and then the card's, not on the set code the cell shows first.
 func TestOptimizerSortsSetsByEdition(t *testing.T) {
