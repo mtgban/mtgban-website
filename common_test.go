@@ -294,11 +294,11 @@ func TestAdminDatasetsUpdateNeedsAPath(t *testing.T) {
 func withInfrastructureConfig(t *testing.T, path string) {
 	t.Helper()
 	withConfigCopy(t)
-	savedValue, savedInEffect, savedNote := infrastructurePtr.Load(), infrastructureInEffect.Load(), auctionSalesLiveDropped.Load()
+	savedValue, savedInEffect, savedNote := infrastructurePtr.Load(), infrastructureInEffect.Load(), auctionSalesLive.dropped.Load()
 	t.Cleanup(func() {
 		infrastructurePtr.Store(savedValue)
 		infrastructureInEffect.Store(savedInEffect)
-		auctionSalesLiveDropped.Store(savedNote)
+		auctionSalesLive.dropped.Store(savedNote)
 	})
 	infrastructurePtr.Store(nil)
 	infrastructureInEffect.Store(nil)
@@ -651,7 +651,7 @@ func TestAuctionSalesLiveFilteredFromInfrastructure(t *testing.T) {
 		"auction_sales_live": {"Pokemon": ["fanatics", "sothebys"], "Some Future Game": ["goldin"]}
 	}`)
 	withInfrastructureConfig(t, path)
-	t.Cleanup(func() { auctionSalesLiveDropped.Store(nil) })
+	t.Cleanup(func() { auctionSalesLive.dropped.Store(nil) })
 
 	err := loadInfrastructure(context.Background())
 	if err != nil {
@@ -666,16 +666,16 @@ func TestAuctionSalesLiveFilteredFromInfrastructure(t *testing.T) {
 		infra.NewNewspaperSQLConfig == nil || infra.NewNewspaperSQLConfig.DBName != "newspaper" {
 		t.Errorf("lost the rest of the file: %+v", infra)
 	}
-	note := auctionSalesLiveDroppedNote()
+	note := auctionSalesLive.withDropped("")
 	for _, want := range []string{`"sothebys"`, `"Some Future Game"`, path} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note %q does not name %s", note, want)
 		}
 	}
-	if problem := withAuctionSalesLiveDropped(""); problem != note {
+	if problem := auctionSalesLive.withDropped(""); problem != note {
 		t.Errorf("graded problem %q, want the note", problem)
 	}
-	if problem := withAuctionSalesLiveDropped("boom"); problem != "boom; "+note {
+	if problem := auctionSalesLive.withDropped("boom"); problem != "boom; "+note {
 		t.Errorf("graded problem %q, want boom then the note", problem)
 	}
 
@@ -685,7 +685,7 @@ func TestAuctionSalesLiveFilteredFromInfrastructure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if note := auctionSalesLiveDroppedNote(); note != "" {
+	if note := auctionSalesLive.withDropped(""); note != "" {
 		t.Errorf("note %q after a clean file, want none", note)
 	}
 }
@@ -698,7 +698,7 @@ func TestAuctionSalesLiveFilteredFromInfrastructure(t *testing.T) {
 func TestInfrastructureSaveKeepsUnknownAuctionSales(t *testing.T) {
 	path := writeInfrastructureFile(t, `{"google_credentials": "file.json", "auction_sales_live": {"Pokemon": ["fanatics", "sothebys"]}}`)
 	withInfrastructureConfig(t, path)
-	t.Cleanup(func() { auctionSalesLiveDropped.Store(nil) })
+	t.Cleanup(func() { auctionSalesLive.dropped.Store(nil) })
 	err := loadInfrastructure(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -722,7 +722,7 @@ func TestInfrastructureSaveKeepsUnknownAuctionSales(t *testing.T) {
 	if got := Infrastructure().AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
 		t.Errorf("effective auction_sales_live %v, want fanatics alone", Infrastructure().AuctionSalesLive)
 	}
-	if note := auctionSalesLiveDroppedNote(); !strings.Contains(note, `"sothebys"`) {
+	if note := auctionSalesLive.withDropped(""); !strings.Contains(note, `"sothebys"`) {
 		t.Errorf("note %q after the save, want it to name sothebys", note)
 	}
 
@@ -762,7 +762,7 @@ func TestInfrastructureSaveKeepsUnknownAuctionSales(t *testing.T) {
 	if pv.WarningMessage != "" {
 		t.Fatalf("removing the unknown house was refused: %q", pv.WarningMessage)
 	}
-	if note := auctionSalesLiveDroppedNote(); note != "" {
+	if note := auctionSalesLive.withDropped(""); note != "" {
 		t.Errorf("note %q after saving a file this build knows all of, want none", note)
 	}
 	// And saving one back in (from a clean file) is an addition: refused.
@@ -859,11 +859,11 @@ func TestAuctionLotsLiveRefusedAtSave(t *testing.T) {
 	if Config().AuctionLotsLive != nil {
 		t.Errorf("live config %v, want none", Config().AuctionLotsLive)
 	}
-	err = checkAuctionLotsLive(map[string][]string{"Pokemon": {"sothebys"}})
+	err = auctionLotsLive.check(map[string][]string{"Pokemon": {"sothebys"}})
 	if err == nil || !strings.Contains(err.Error(), `"sothebys"`) {
 		t.Errorf("config check err %v, want one naming sothebys", err)
 	}
-	err = checkAuctionLotsLive(map[string][]string{"Pokemon": {"fanatics"}})
+	err = auctionLotsLive.check(map[string][]string{"Pokemon": {"fanatics"}})
 	if err != nil {
 		t.Errorf("config check refused a good setting: %v", err)
 	}
@@ -875,7 +875,7 @@ func TestAuctionLotsLiveRefusedAtSave(t *testing.T) {
 // sales setting is unaffected.
 func TestAuctionLotsLiveFilteredFromInfrastructure(t *testing.T) {
 	withInfrastructureConfig(t, "infrastructure.json")
-	t.Cleanup(func() { auctionLotsLiveDropped.Store(nil) })
+	t.Cleanup(func() { auctionLotsLive.dropped.Store(nil) })
 
 	publishInfrastructure("infrastructure.json", infrastructure.Config{
 		GoogleCredentials: "file.json",
@@ -892,25 +892,25 @@ func TestAuctionLotsLiveFilteredFromInfrastructure(t *testing.T) {
 	if written := infrastructureFile().AuctionLotsLive; len(written["Pokemon"]) != 2 || written["Some Future Game"] == nil {
 		t.Errorf("the file as written lost entries: %v", written)
 	}
-	note := auctionLotsLiveDroppedNote()
+	note := auctionLotsLive.withDropped("")
 	for _, want := range []string{`"sothebys"`, `"Some Future Game"`, "infrastructure.json"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note %q does not name %s", note, want)
 		}
 	}
-	if auctionSalesLiveDroppedNote() != "" {
-		t.Errorf("the sales note %q took the lots lines", auctionSalesLiveDroppedNote())
+	if auctionSalesLive.withDropped("") != "" {
+		t.Errorf("the sales note %q took the lots lines", auctionSalesLive.withDropped(""))
 	}
-	if problem := withAuctionLotsLiveDropped(""); problem != note {
+	if problem := auctionLotsLive.withDropped(""); problem != note {
 		t.Errorf("problem %q, want the note", problem)
 	}
-	if problem := withAuctionLotsLiveDropped("boom"); problem != "boom; "+note {
+	if problem := auctionLotsLive.withDropped("boom"); problem != "boom; "+note {
 		t.Errorf("problem %q, want boom then the note", problem)
 	}
 
 	// A clean file clears the note.
 	publishInfrastructure("infrastructure.json", infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics"}}})
-	if note := auctionLotsLiveDroppedNote(); note != "" {
+	if note := auctionLotsLive.withDropped(""); note != "" {
 		t.Errorf("note %q after a clean file, want none", note)
 	}
 }

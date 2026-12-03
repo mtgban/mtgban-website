@@ -660,8 +660,8 @@ func TestGradedBuilderMatcherGrader(t *testing.T) {
 	if card == nil || len(card.Grades[psa10].Sales) != 1 || card.Grades[psa10].Sales[0].Cents != 61000 {
 		t.Fatalf("card %+v, want the sale under the matcher's grader", card)
 	}
-	at := strings.Index(AuctionGradedQuery, "m.grader")
-	if at < 0 || at > strings.Index(AuctionGradedQuery, "s.grader") {
+	at := strings.Index(auctionGradedQuery, "m.grader")
+	if at < 0 || at > strings.Index(auctionGradedQuery, "s.grader") {
 		t.Error("auction: the house's grader read before the matcher's")
 	}
 }
@@ -708,7 +708,7 @@ func TestGradedBuilderCatchAllTheirsOnly(t *testing.T) {
 	}
 }
 
-// TestKnownAuctionSalesLive keeps what CheckAuctionSalesLive accepts of a
+// TestKnownAuctionSalesLive keeps what SalesLive().Check accepts of a
 // setting and drops the rest, naming each entry dropped as the check would.
 func TestKnownAuctionSalesLive(t *testing.T) {
 	live := map[string][]string{
@@ -716,7 +716,7 @@ func TestKnownAuctionSalesLive(t *testing.T) {
 		"Disney Lorcana": {"ebay"},
 		"Star Wars":      {"fanatics"},
 	}
-	kept, dropped := KnownAuctionSalesLive(live, pokemonGames)
+	kept, dropped := SalesLive().Known(live, pokemonGames)
 	want := map[string][]string{"Pokemon": {"fanatics", "goldin"}}
 	if len(kept) != len(want) || !slices.Equal(kept["Pokemon"], want["Pokemon"]) {
 		t.Errorf("kept %v, want %v", kept, want)
@@ -732,7 +732,7 @@ func TestKnownAuctionSalesLive(t *testing.T) {
 	if live["Pokemon"][1] != "sothebys" {
 		t.Error("changed the setting it was passed")
 	}
-	kept, dropped = KnownAuctionSalesLive(nil, pokemonGames)
+	kept, dropped = SalesLive().Known(nil, pokemonGames)
 	if kept != nil || dropped != nil {
 		t.Errorf("nothing set: kept %v, dropped %q", kept, dropped)
 	}
@@ -748,7 +748,7 @@ func TestCheckAddedAuctionSalesLive(t *testing.T) {
 		{"Pokemon": {"fanatics"}},
 		nil,
 	} {
-		err := CheckAddedAuctionSalesLive(ok, running, pokemonGames)
+		err := SalesLive().CheckAdded(ok, running, pokemonGames)
 		if err != nil {
 			t.Errorf("%v: %v", ok, err)
 		}
@@ -763,7 +763,7 @@ func TestCheckAddedAuctionSalesLive(t *testing.T) {
 		{map[string][]string{"Pokemon": {"fanatics"}, "Star Trek": {"goldin"}}, `"Star Trek"`},
 		{map[string][]string{"Pokemon": {"ebay"}}, `"ebay"`},
 	} {
-		err := CheckAddedAuctionSalesLive(c.live, running, pokemonGames)
+		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: err %v, want one naming %s", c.live, err, c.want)
 		}
@@ -781,7 +781,7 @@ func TestCheckAddedAuctionSalesLive(t *testing.T) {
 		{map[string][]string{"Star Wars": {"goldin", "goldin"}}, `"goldin"`},
 		{map[string][]string{"Pokemon": {"fanatics"}, "Star Wars": {"sothebys"}}, `"sothebys"`},
 	} {
-		err := CheckAddedAuctionSalesLive(c.live, running, pokemonGames)
+		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), `"Star Wars"`) {
 			t.Errorf("%v: err %v, want one naming %s under Star Wars", c.live, err, c.want)
 		}
@@ -790,7 +790,7 @@ func TestCheckAddedAuctionSalesLive(t *testing.T) {
 	for _, ok := range []map[string][]string{
 		{"Star Wars": {"alt", "goldin"}}, {"Star Wars": {"alt"}}, {"Star Wars": {}}, {},
 	} {
-		err := CheckAddedAuctionSalesLive(ok, two, pokemonGames)
+		err := SalesLive().CheckAdded(ok, two, pokemonGames)
 		if err != nil {
 			t.Errorf("%v over %v: %v", ok, two, err)
 		}
@@ -807,7 +807,7 @@ func TestCheckAuctionSalesLive(t *testing.T) {
 	for _, ok := range []map[string][]string{
 		nil, {}, {"Pokemon": {"fanatics", "goldin"}, "Disney Lorcana": {}},
 	} {
-		err := CheckAuctionSalesLive(ok, pokemonGames)
+		err := SalesLive().Check(ok, pokemonGames)
 		if err != nil {
 			t.Errorf("%v: %v", ok, err)
 		}
@@ -823,7 +823,7 @@ func TestCheckAuctionSalesLive(t *testing.T) {
 		{map[string][]string{"Pokemon": {"fanatics", "fanatics"}}, []string{`"fanatics"`, `"Pokemon"`, "twice"}},
 		{map[string][]string{"pokemon": {"fanatics"}}, []string{`"pokemon"`, `["Disney Lorcana" "Pokemon"]`}},
 	} {
-		err := CheckAuctionSalesLive(c.live, pokemonGames)
+		err := SalesLive().Check(c.live, pokemonGames)
 		if err == nil {
 			t.Errorf("%v: accepted", c.live)
 			continue
@@ -838,7 +838,7 @@ func TestCheckAuctionSalesLive(t *testing.T) {
 	// A site game the newspaper has no name for, whose auction sales the
 	// load could not read, is refused rather than reading nothing.
 	unnamed := map[string][]string{"Star Wars": {"fanatics"}}
-	err := CheckAuctionSalesLive(unnamed, append([]string{"Star Wars"}, pokemonGames...))
+	err := SalesLive().Check(unnamed, append([]string{"Star Wars"}, pokemonGames...))
 	if err == nil || !strings.Contains(err.Error(), `"Star Wars"`) || !strings.Contains(err.Error(), "no newspaper name") {
 		t.Errorf("%v: err %v, want one naming the game and the missing newspaper name", unnamed, err)
 	}

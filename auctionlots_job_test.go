@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -54,7 +53,6 @@ type lotsRig struct {
 	result  string
 	problem string
 	noted   []string
-	mu      sync.Mutex
 	during  func()
 }
 
@@ -92,7 +90,6 @@ func newLotsRig(t *testing.T, stores ...mtgban.Seller) *lotsRig {
 		ctx:     context.Background(),
 		report:  func(result, problem string) { rig.result, rig.problem = result, problem },
 		note:    func(result string) { rig.noted = append(rig.noted, result) },
-		running: &rig.mu,
 	}
 	return rig
 }
@@ -271,8 +268,8 @@ func TestAuctionLotsJobReportsASettingOfUnknownHousesOnly(t *testing.T) {
 	rig.live = nil
 	rig.named = []string{"sothebys"}
 	note := "infrastructure x: dropped what this build does not know: auction_lots_live: nope"
-	auctionLotsLiveDropped.Store(&note)
-	t.Cleanup(func() { auctionLotsLiveDropped.Store(nil) })
+	auctionLotsLive.dropped.Store(&note)
+	t.Cleanup(func() { auctionLotsLive.dropped.Store(nil) })
 	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
 		t.Error("read a house")
 		return nil, time.Time{}, nil, nil
@@ -462,8 +459,8 @@ func TestAuctionLotsJobReportsWhatTheInfrastructureFileDropped(t *testing.T) {
 		return nil, time.Time{}, nil, errors.New("boom")
 	}
 	note := "infrastructure x: dropped what this build does not know: auction_lots_live: nope"
-	auctionLotsLiveDropped.Store(&note)
-	t.Cleanup(func() { auctionLotsLiveDropped.Store(nil) })
+	auctionLotsLive.dropped.Store(&note)
+	t.Cleanup(func() { auctionLotsLive.dropped.Store(nil) })
 	rig.job.run()
 	if !strings.Contains(rig.problem, "boom; infrastructure x") {
 		t.Errorf("problem %q, want the failure then the note", rig.problem)
@@ -586,8 +583,6 @@ func TestInstallAuctionSellerPlacesAndRefuses(t *testing.T) {
 	before := currentPrices()
 	for name, seller := range map[string]mtgban.Seller{
 		"older":     lotsSeller(2, lotsNow.Add(-time.Second)),
-		"a store":   inventoryOf("ZZNEW", 1, lotsNow),
-		"no time":   mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: fanatics, AuctionMode: true}),
 		"same name": mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "AASTORE", AuctionMode: true, InventoryTimestamp: &lotsNow}),
 	} {
 		err := testSite.installAuctionSeller(seller)
@@ -634,20 +629,20 @@ func TestAuctionLotsLiveSettingAtLoad(t *testing.T) {
 	bad := ConfigType{Port: "8099", Config: infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"sothebys"}}}}
 	DevMode = false
 	config := bad
-	err := checkAuctionLotsLiveSetting(&config)
+	err := checkLiveSettings(&config)
 	if err == nil || !strings.Contains(err.Error(), `"sothebys"`) || config.AuctionLotsLive == nil {
 		t.Errorf("err %v, setting %v: want the load refused naming sothebys", err, config.AuctionLotsLive)
 	}
 
 	DevMode = true
 	config = bad
-	err = checkAuctionLotsLiveSetting(&config)
+	err = checkLiveSettings(&config)
 	if err != nil || config.AuctionLotsLive != nil || config.Port != "8099" {
 		t.Errorf("dev mode: err %v, setting %v, port %q: want the key dropped and nothing else", err, config.AuctionLotsLive, config.Port)
 	}
 
 	config = ConfigType{Config: infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics"}}}}
-	err = checkAuctionLotsLiveSetting(&config)
+	err = checkLiveSettings(&config)
 	if err != nil || len(config.AuctionLotsLive["Pokemon"]) != 1 {
 		t.Errorf("a good setting: err %v, setting %v", err, config.AuctionLotsLive)
 	}

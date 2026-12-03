@@ -984,24 +984,9 @@ func notAuction(t *testing.T, where, body string) {
 	}
 }
 
-func TestAuctionSellerPredicate(t *testing.T) {
-	if !auctionSeller(mtgban.ScraperInfo{AuctionMode: true, GradedMode: true}) {
-		t.Error("an auction seller is not one")
-	}
-	if auctionSeller(mtgban.ScraperInfo{GradedMode: true}) || auctionSeller(mtgban.ScraperInfo{}) {
-		t.Error("a store is one")
-	}
-	// Auction sellers are GradedMode today; rawSingles does not rely on it
-	if rawSingles(mtgban.ScraperInfo{AuctionMode: true}) {
-		t.Error("rawSingles keeps a seller whose prices are bids")
-	}
-	if !rawSingles(mtgban.ScraperInfo{}) {
-		t.Error("rawSingles drops a store")
-	}
-}
-
-// Sleepers, the upload store lists, the settings modal and the v2 singles
-// filter all go by rawSingles.
+// Sleepers, the upload store lists, the settings modal's grids and the v2
+// store list leave an auction seller out: they walk the stores alone, and
+// rawSingles and comparableSeller are only ever asked of a store.
 func TestAuctionSellerLeftOutOfRawSinglesConsumers(t *testing.T) {
 	cardID := auctionStores(t)
 	p := currentPrices()
@@ -1021,10 +1006,13 @@ func TestAuctionSellerLeftOutOfRawSinglesConsumers(t *testing.T) {
 	}
 	keys, _ := sleepModalKeys(p, nil, nil)
 	singles, _, _, _ := uploadStoreLists(p, "")
-	if !slices.Equal(keys, []string{rawShorthand}) || !slices.Equal(singles, []string{rawShorthand}) {
-		t.Errorf("sleepers modal %v, upload stores %v, want the raw store alone", keys, singles)
+	global := globalVendorKeys(p, nil)
+	for where, list := range map[string][]string{"sleepers modal": keys, "upload stores": singles, "global vendors": global} {
+		if !slices.Equal(list, []string{rawShorthand}) {
+			t.Errorf("%s %v, want the raw store alone", where, list)
+		}
 	}
-	for where, list := range map[string][]string{"sleepers modal": keys, "upload stores": singles} {
+	for where, list := range map[string][]string{"sleepers modal": keys, "upload stores": singles, "global vendors": global} {
 		for _, shorthand := range list {
 			if shorthand == auctionShorthand || shorthand == "ZZALONE" {
 				t.Errorf("%s lists %s", where, shorthand)
@@ -1273,9 +1261,10 @@ func TestAuctionSellerChangesNoSearchFilterResult(t *testing.T) {
 //
 // A read of the whole seller list, or of the by-shorthand index, goes through
 // prices.storeSellers, storeSeller or storeSellerFold, which leave the auction
-// sellers out. Every other selector named sellers, sellerExact or
-// sellerLower (the store index's two seller maps, named so that no other field
-// is), on any receiver and over any number of lines, is
+// sellers out. Every other selector named sellers, auctions (the snapshot's
+// auction houses), sellerExact or sellerLower (the store index's two seller
+// maps, named so that no other field is), on any receiver and over any number
+// of lines, is
 // listed here by the function that holds it, with how many it holds and why
 // each may see an auction seller. A read in a new function, a further read in
 // a listed one and a listed read that is gone each fail the test.
@@ -1289,7 +1278,6 @@ type sellerRead struct {
 const (
 	searchResultsField = "result.sellers is the search's own offers by card, not the snapshot's sellers"
 	bookkeeping        = "snapshot bookkeeping or a name by shorthand, no price"
-	staleness          = "the staleness alarm's reads, each leaving an auction seller out (its age is the lots job's 12 hours)"
 	postStoresMap      = "the post filters' own map of the stores storeSellers handed them"
 )
 
@@ -1307,15 +1295,15 @@ var sellerReads = map[string]sellerRead{
 	"load.go|prices.storeNames":                           {2, "a display name by shorthand for the pages that name stores, no price"},
 	"load.go|prices.storeSeller":                          {1, "storeSeller itself"},
 	"load.go|prices.storeSellerFold":                      {1, "storeSellerFold itself"},
-	"load.go|prices.storeSellers":                         {3, "storeSellers itself"},
 	"load.go|prices.auctionShorthand":                     {1, "tells an auction house from a store, no price"},
 	"load.go|buildStoreIndex":                             {4, "builds the index over every seller"},
 	"load.go|site.auctionSellerTime":                      {1, "the age of an auction seller by shorthand, no price"},
 	"load.go|site.installAuctionSeller":                   {4, "installs an auction seller over its slot or beside the others; it reads the list only to place it"},
 	"load.go|site.removeAuctionSeller":                    {2, "takes an auction seller off the list; it reads the list only to find it"},
 	"load.go|site.updateSellers":                          {1, "installs a seller over its slot"},
-	"load.go|withVendors":                                 {2, "carries the sellers and their index across"},
+	"load.go|withVendors":                                 {3, "carries the sellers, the auction houses and their index across"},
 	"metrics.go|metricValidators":                         {1, bookkeeping},
+	"search_graded.go|liveLots":                           {2, "the auction houses alone, for the Live Auctions column: bids in a column of their own, never among the stores' asks"},
 	"search.go|fillSearchResults":                         {1, searchResultsField},
 	"search.go|rebuildIndexRows":                          {5, searchResultsField},
 	"search.go|searchPreview":                             {1, searchResultsField},
@@ -1323,18 +1311,13 @@ var sellerReads = map[string]sellerRead{
 	"search.go|site.Search":                               {1, searchResultsField},
 	"search.go|site.SearchOEmbed":                         {1, searchResultsField},
 	"search.go|sortOfferRows":                             {4, searchResultsField},
-	"search_graded.go|slabShowcaseFor":                    {1, "whether the showcase carries across; the showcase leaves auction sellers out"},
-	"search_graded.go|prices.auctionSellers":              {1, "the auction sellers alone, for the Graded page's Live Auctions column (liveLots): bids in a column of their own, never among the stores' asks"},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
 	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},
 	"session_store.go|sessionHooks":                       {1, "which shorthand an uploaded store is served under, no price"},
 	"session_store.go|site.dropSessionScraper":            {1, "dropping an uploaded store from the snapshot"},
 	"sleep.go|sleeperPairs":                               {1, "a fixed TCGplayer shorthand"},
 	"sleep_metrics.go|sleepersFacts":                      {1, "a count the Sleepers run reports"},
-	"staleness.go|servedStore":                            {1, staleness},
-	"staleness.go|site.checkStaleness":                    {1, staleness},
-	"staleness.go|site.lockAskedSnapshots":                {1, staleness},
-	"staleness.go|site.takeStaleStores":                   {2, staleness + "; an auction seller is skipped in its guard"},
+	"staleness.go|site.takeStaleStores":                   {1, "rebuilds the list less the dropped stores, which keeps every auction seller"},
 	"store_factors.go|applyStoreFactors":                  {1, searchResultsField},
 	"store_factors.go|metadataOnly":                       {1, "whether a store is a reference index, no price"},
 }
@@ -1409,15 +1392,15 @@ func countByFunc(t *testing.T, dir string, count func(path string, n ast.Node) b
 }
 
 // isSellerRead says whether n reads the snapshot's sellers: a selector named
-// sellers, or one of the store index's two seller maps, on any receiver (an
-// alias of the index, a method of storeIndex or a parameter of its type
-// included), or a call of a hook's Sellers() outside the packages the site
-// hands hooks to.
+// sellers or auctions, or one of the store index's two seller maps, on any
+// receiver (an alias of the index, a method of storeIndex or a parameter of
+// its type included), or a call of a hook's Sellers() outside the packages the
+// site hands hooks to.
 func isSellerRead(path string, n ast.Node) bool {
 	switch x := n.(type) {
 	case *ast.SelectorExpr:
 		switch x.Sel.Name {
-		case "sellers", "sellerExact", "sellerLower":
+		case "sellers", "sellerExact", "sellerLower", "auctions":
 			return true
 		}
 		return false
@@ -1556,9 +1539,9 @@ func sellersNotOnTheResult(t *testing.T, dir string) []string {
 var gradedModeReaders = map[string]string{
 	"api_banprice_v2.go": "stores.json's graded flag and filter, over the store list, which leaves auction sellers out",
 	"api_graded.go":      "the graded endpoints, over p.storeSellers()",
-	"load.go":            "gradedName marks a name; rawSingles leaves auction sellers out",
+	"load.go":            "gradedName marks a name; rawSingles is only asked of the stores (storeSellers, filterSellers)",
 	"search.go":          "searchSellers' GradedOnly and SkipGraded, over p.storeSellers()",
-	"search_graded.go":   "hasGradedStores over p.storeSellers(), and the lots' latest end (lastLotEnd, once per snapshot) for the menu alone; slabShowcase skips auction sellers",
+	"search_graded.go":   "hasGradedStores over p.storeSellers(), and the lots' latest end (lastLotEnd, once per snapshot) for the menu alone; slabShowcase reads the stores alone",
 	"search_presence.go": "the post filters, over p.storeSellers()",
 	"utils.go":           "findSellerInventoryByName and randomGradedUUID, over p.storeSellers()",
 }

@@ -9,21 +9,21 @@ var pokemonGames = []string{"Pokemon", "Magic: The Gathering"}
 
 func TestCheckLive(t *testing.T) {
 	ok := map[string][]string{"Pokemon": {"fanatics"}, "Magic: The Gathering": {}}
-	err := CheckLive(ok, pokemonGames)
+	err := Live().Check(ok, pokemonGames)
 	if err != nil {
 		t.Errorf("refused %v: %v", ok, err)
 	}
 	for _, house := range []string{"fanatics", "goldin", "alt"} {
 		single := map[string][]string{"Pokemon": {house}}
-		if err := CheckLive(single, pokemonGames); err != nil {
+		if err := Live().Check(single, pokemonGames); err != nil {
 			t.Errorf("refused %v: %v", single, err)
 		}
 	}
 	all := map[string][]string{"Pokemon": {"fanatics", "goldin", "alt"}}
-	if err := CheckLive(all, pokemonGames); err != nil {
+	if err := Live().Check(all, pokemonGames); err != nil {
 		t.Errorf("refused all three houses: %v", err)
 	}
-	if err := CheckLive(nil, pokemonGames); err != nil {
+	if err := Live().Check(nil, pokemonGames); err != nil {
 		t.Errorf("refused no setting: %v", err)
 	}
 	cases := []struct {
@@ -41,7 +41,7 @@ func TestCheckLive(t *testing.T) {
 	}
 	for _, c := range cases {
 		games := append([]string{"Star Wars"}, pokemonGames...)
-		err := CheckLive(c.live, games)
+		err := Live().Check(c.live, games)
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), Setting) {
 			t.Errorf("%s: err %v, want one naming %s", c.name, err, c.want)
 		}
@@ -54,7 +54,7 @@ func TestKnownLiveKeepsWhatItKnows(t *testing.T) {
 		"Some Future Game":     {"fanatics"},
 		"Magic: The Gathering": {"sothebys"},
 	}
-	kept, dropped := KnownLive(live, pokemonGames)
+	kept, dropped := Live().Known(live, pokemonGames)
 	if len(kept) != 1 || len(kept["Pokemon"]) != 1 || kept["Pokemon"][0] != "fanatics" {
 		t.Errorf("kept %v, want Pokemon's fanatics alone", kept)
 	}
@@ -64,7 +64,7 @@ func TestKnownLiveKeepsWhatItKnows(t *testing.T) {
 	if len(live["Pokemon"]) != 3 {
 		t.Error("the setting was changed")
 	}
-	kept, dropped = KnownLive(nil, pokemonGames)
+	kept, dropped = Live().Known(nil, pokemonGames)
 	if kept != nil || dropped != nil {
 		t.Errorf("no setting gave %v, %v", kept, dropped)
 	}
@@ -79,7 +79,7 @@ func TestCheckAddedLiveKeepsAnEntryTheFileAlreadyHeld(t *testing.T) {
 		{"Pokemon": {"fanatics", "sothebys"}, "Some Future Game": {"goldin", "fanatics"}},
 	}
 	for _, live := range ok {
-		err := CheckAddedLive(live, running, pokemonGames)
+		err := Live().CheckAdded(live, running, pokemonGames)
 		if err != nil {
 			t.Errorf("refused %v: %v", live, err)
 		}
@@ -92,7 +92,7 @@ func TestCheckAddedLiveKeepsAnEntryTheFileAlreadyHeld(t *testing.T) {
 		{"Pokemon": {"fanatics", "sothebys"}, "Other Future Game": {"fanatics"}},
 	}
 	for _, live := range bad {
-		err := CheckAddedLive(live, running, pokemonGames)
+		err := Live().CheckAdded(live, running, pokemonGames)
 		if err == nil {
 			t.Errorf("passed %v", live)
 		}

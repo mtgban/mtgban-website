@@ -633,10 +633,9 @@ func gradedLast(arb []Arbitrage, graded []string) {
 }
 
 // comparableSeller reports whether Global and Reverse compare against a
-// seller: a sealed index prices nothing anyone can buy, so it is left out,
-// and an auction house's bids are not asks.
+// seller: a sealed index prices nothing anyone can buy, so it is left out.
 func comparableSeller(info mtgban.ScraperInfo) bool {
-	return !auctionSeller(info) && (!info.SealedMode || !info.MetadataOnly)
+	return !info.SealedMode || !info.MetadataOnly
 }
 
 // customBuylistVendor is the reader's custom buylist as a vendor: each

@@ -69,7 +69,7 @@ func TestSalesVelocityLive(t *testing.T) {
 	}
 	ordersTook := time.Since(start)
 
-	match := cardMatcher(b)
+	match := CardMatcher(b)
 	start = time.Now()
 	cards, unmatched := build(rows, last, orders, match)
 	bands := grade(cards)

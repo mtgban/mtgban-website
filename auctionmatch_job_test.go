@@ -17,6 +17,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/slabtitle"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
+	"github.com/mtgban/mtgban-website/timeseries"
 	"gopkg.in/robfig/cron.v2"
 )
 
@@ -365,7 +366,7 @@ func TestAuctionMatchJobIsScheduledOnlyWithItsConnection(t *testing.T) {
 	}{{"with the write connection", new(sql.DB), true}, {"without it", nil, false}} {
 		setTestJobs(t)
 		AuctionMatchDB = tc.db
-		testSite.scheduleCrons()
+		newSite().scheduleCrons()
 		scheduled := false
 		for _, row := range backgroundJobs.Rows() {
 			scheduled = scheduled || row.Name == jobAuctionMatch
@@ -635,16 +636,17 @@ func TestAuctionMatchJobWiring(t *testing.T) {
 }
 
 // Dev mode has no scheduler and must not write the shared newspaper: no job,
-// and a datastore load starts no run.
+// and a datastore load starts no run. The rule is the open's: dev mode never
+// opens the login, and a site without it has no job.
 func TestAuctionMatchNeverExistsInDevMode(t *testing.T) {
 	setTestJobs(t)
-	withMatchGlobals(t, new(sql.DB))
 	savedDev := DevMode
 	t.Cleanup(func() { DevMode = savedDev })
 	DevMode = true
+	withMatchGlobals(t, openAuctionMatchDB(&timeseries.SQLConfig{Host: "127.0.0.1", DBName: "newspaper", User: "writer"}))
 	s := newSite()
 
-	if s.newAuctionMatchJob() != nil || s.auctionMatch() != nil {
+	if AuctionMatchDB != nil || s.auctionMatch() != nil {
 		t.Fatal("a job exists in dev mode")
 	}
 	s.installDatastore(loadedBackend(), time.Time{})
@@ -654,7 +656,7 @@ func TestAuctionMatchNeverExistsInDevMode(t *testing.T) {
 			t.Errorf("a datastore load ran the job in dev mode: %+v", row)
 		}
 	}
-	testSite.scheduleCrons()
+	s.scheduleCrons()
 	for _, row := range backgroundJobs.Rows() {
 		if row.Name == jobAuctionMatch {
 			t.Error("the scheduler registered the job in dev mode")

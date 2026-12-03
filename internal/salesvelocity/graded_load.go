@@ -15,11 +15,9 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 )
 
-// GradedQuery is game's graded sales since $2, but for the houses $3 our crawl
-// reads instead, each one filed under a single product: a listing the source
-// filed under several is some other card's too. A listing the source stopped
-// returning is kept: it aged out of its window. The source gives no price
-// basis.
+// GradedQuery is game's graded sales since $2, less the houses $3 our crawl
+// reads, each under one product: a listing filed under several is some other
+// card's too. A listing that aged out is kept; the source states no basis.
 const GradedQuery = `
 	SELECT g.tcgplayer_product_id, g.printing, coalesce(g.printing_source, ''), g.grading_company, g.grade,
 	       coalesce(g.grade_label, ''), round(g.price * 100)::bigint, g.sold_at, g.source, g.listing_id,
@@ -39,44 +37,30 @@ const GradedAnyQuery = `
 	                 JOIN pptgradedsalemodel g ON g.tcgplayer_product_id = i.product_id
 	                WHERE i.game_name = $1 AND g.sold_at >= $2 AND g.source <> ALL($3))`
 
-// auctionGradedSales are our auction crawl's sales of game $1, the newspaper's
-// name for it (AuctionGame), since $2, of the houses $3 it reads for game,
-// that the matcher filed under one product and printing: paid or not known to
-// be unpaid, still listed by their house, graded by the sale or the match, and
-// priced in the dollars the page prints.
-// A verdict older than the sale's last change is skipped: the matcher
-// matches that sale again on its next run.
+// auctionGradedSales is our crawl's sales of game $1 since $2 of the houses $3,
+// filed by a verdict newer than the sale under one product and printing, not
+// unpaid nor removed, graded and in dollars.
 const auctionGradedSales = `
 	  FROM auctionsalemodel s JOIN auctionmatchmodel m ON m.kind = 'sale' AND m.source = s.source AND m.item_id = s.sale_id
 	 WHERE s.game = $1 AND s.sold_at >= $2 AND s.source = ANY($3) AND m.status = 'matched' AND s.removed_at IS NULL
 	   AND m.tcgplayer_product_id IS NOT NULL AND m.printing IS NOT NULL AND m.matched_at >= s.updated_at
 	   AND s.payment_status IS DISTINCT FROM 'unpaid' AND coalesce(m.grade, s.grade) IS NOT NULL AND s.currency = 'USD'`
 
-// AuctionGradedQuery is our auction crawl's graded sales of game since $2, in
-// GradedQuery's columns. The matcher read the printing off the sale, so it is
-// no guess. The grade is the verdict's, the house's field only where the
-// verdict has none: where the title and the house's field disagree (a CGC
-// label on the old scale, "9.5", that the house's field converted to 10) the
-// matcher settles it in the verdict, which stores the title's grade. The label
-// is the sale's where its house gives one. The grader is the matcher's, which
-// already folds in the house's where that names a grader: Fanatics writes
-// "Other Approved" on some slabs, and the matcher reads those off the title.
-const AuctionGradedQuery = `
+// auctionGradedQuery is auctionGradedSales in GradedQuery's columns: grader
+// and grade the verdict's first, the house's as fallback, the label the
+// sale's first (docs/adr/0013-auction-sales.md).
+const auctionGradedQuery = `
 	SELECT m.tcgplayer_product_id, m.printing, 'matched', coalesce(m.grader, nullif(s.grader,''), ''),
 	       coalesce(m.grade, s.grade), coalesce(s.grade_label, m.grade_label, ''), round(s.price*100)::bigint,
 	       s.sold_at, s.source, s.sale_id, false, coalesce(s.title, ''), coalesce(s.price_basis, '')` + auctionGradedSales
 
-// AuctionGradedAnyQuery says whether AuctionGradedQuery has a row.
-const AuctionGradedAnyQuery = `
+// auctionGradedAnyQuery says whether auctionGradedQuery has a row.
+const auctionGradedAnyQuery = `
 	SELECT EXISTS (SELECT 1` + auctionGradedSales + `)`
 
-// auctionGames is the newspaper's name for each site game, as
-// auctionsalemodel.game stores it: the cli_name in the newspaper's
-// mtgban_newspaper/games.py. The site's name, gameMap's, is TCGplayer's
-// product line, which tcgplayerproductinfomodel.game_name stores instead.
-// No test reads across the two repos: a game added to gameMap needs its
-// cli_name checked in games.py by hand, and a missing one is refused at
-// config load and admin save.
+// auctionGames is the newspaper's name for each site game: the cli_name in
+// mtgban_newspaper/games.py, which no test here reads, so a game added to
+// gameMap needs it checked there by hand.
 var auctionGames = map[string]string{
 	"Magic: The Gathering": "Magic",
 	"Pokemon":              "Pokemon",
@@ -104,13 +88,9 @@ var GradedSince = time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC)
 // once.
 const GradedReload = 6 * time.Hour
 
-// Load reads game's graded sales, pokemonpricetracker's and our auction
-// crawl's of the houses live, its auction_sales_live, into a new snapshot,
-// unless the last one is on b, read with the same houses live and younger
-// than GradedReload; a game with none gets an empty one without the full
-// reads. A failure keeps the last one for the next run to retry. A load whose
-// auction read failed is filed under the houses asked for, and retried with
-// the rest at GradedReload.
+// Load reads game's graded sales, pokemonpricetracker's and our crawl's of the
+// houses live, into a new snapshot, unless the last one is on b with the same
+// houses and younger than GradedReload. A failure keeps the last one.
 func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, live []string, now time.Time) (result, problem string) {
 	if !s.loading.CompareAndSwap(false, true) {
 		return "", ""
@@ -123,7 +103,7 @@ func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 		return "", ""
 	}
 
-	gb := newGradedBuilder(cardMatcher(b), cardFacts(b), now)
+	gb := newGradedBuilder(CardMatcher(b), cardFacts(b), now)
 	found, unavailable, err := readGraded(ctx, db, game, live, gb)
 	if err != nil {
 		return gradedFailure(err)
@@ -166,14 +146,9 @@ func gradedProblem(st gradedStats, cards int, unavailable string) string {
 	return problem + "; " + unavailable
 }
 
-// readGraded reads game's graded sales into gb from each origin whose check
-// finds one, found false where neither does: the houses live from our auction
-// crawl alone, the rest from pokemonpricetracker alone, and our tables not at
-// all with none live. Our auction read goes first, into a slice: if it fails
-// for any reason (the tables missing or not granted, a timeout, a row that
-// does not scan) none of its rows are kept, every house is read from
-// pokemonpricetracker, so each still comes from one origin, and unavailable
-// says so. The load's context ending fails the load instead.
+// readGraded reads game's graded sales into gb: the houses live from our
+// crawl, the rest from pokemonpricetracker. Where our read fails, every house
+// comes from pokemonpricetracker and unavailable says why.
 func readGraded(ctx context.Context, q salesQuerier, game string, live []string, gb *gradedBuilder) (found bool, unavailable string, err error) {
 	var ours []gradedRow
 	if len(live) > 0 {
@@ -212,12 +187,12 @@ func readAuctionGraded(ctx context.Context, q salesQuerier, game string, live pq
 	if !named {
 		return nil, fmt.Errorf("no newspaper name for %q", game)
 	}
-	found, err := anyGraded(ctx, q, AuctionGradedAnyQuery, name, live)
+	found, err := anyGraded(ctx, q, auctionGradedAnyQuery, name, live)
 	if err != nil || !found {
 		return nil, err
 	}
 	var rows []gradedRow
-	err = scanGraded(ctx, q, AuctionGradedQuery, true, name, live, func(row gradedRow) {
+	err = scanGraded(ctx, q, auctionGradedQuery, true, name, live, func(row gradedRow) {
 		rows = append(rows, row)
 	})
 	if err != nil {
@@ -266,7 +241,7 @@ func anyGraded(ctx context.Context, q salesQuerier, query, game string, live pq.
 	return found, rows.Err()
 }
 
-// gradedRow is one row of GradedQuery or AuctionGradedQuery.
+// gradedRow is one row of GradedQuery or auctionGradedQuery.
 type gradedRow struct {
 	ProductID int64
 	Printing  string
@@ -305,7 +280,7 @@ func (row *gradedRow) setOrigin(ours bool) {
 }
 
 // scanGraded reads game's graded sales from query, GradedQuery or
-// AuctionGradedQuery as ours says, for the houses live, handing add one row
+// auctionGradedQuery as ours says, for the houses live, handing add one row
 // at a time.
 func scanGraded(ctx context.Context, q salesQuerier, query string, ours bool, game string, live pq.StringArray, add func(gradedRow)) error {
 	rows, err := q.QueryContext(ctx, query, game, GradedSince, live)

@@ -58,8 +58,12 @@ var DataBucket simplecloud.Reader
 // Nothing in a published value is changed in place: its slices and
 // maps are shared and read-only.
 type prices struct {
-	sellers  []mtgban.Seller
-	vendors  []mtgban.Vendor
+	sellers []mtgban.Seller
+	vendors []mtgban.Vendor
+	// sellers apart: the stores, whose prices are asks (storeSellers), and
+	// the auction houses, whose prices are bids (splitSellers)
+	stores   []mtgban.Seller
+	auctions []mtgban.Seller
 	index    storeIndex
 	mkmIDs   mkmidparser.Index
 	tcgSKUs  tcgskuparser.Index
@@ -90,15 +94,18 @@ var emptyPrices = newPrices(nil, nil, nil, *newScraperIndex())
 // arbitrage comparisons carry across where their stores do; prev is the
 // snapshot being replaced, nil before the first publish.
 func newPrices(prev *prices, sellers []mtgban.Seller, vendors []mtgban.Vendor, scrapers scraperIndex) *prices {
+	stores, auctions := splitSellers(sellers)
 	p := &prices{
 		sellers:  sellers,
 		vendors:  vendors,
+		stores:   stores,
+		auctions: auctions,
 		index:    buildStoreIndex(sellers, vendors),
 		mkmIDs:   mkmIDsFor(prev, sellers),
 		tcgSKUs:  tcgSKUsFor(prev, sellers),
 		scrapers: scrapers,
-		showcase: slabShowcaseFor(prev, sellers),
-		lotsEnd:  lastLotEnd(sellers),
+		showcase: slabShowcaseFor(prev, stores),
+		lotsEnd:  lastLotEnd(auctions),
 	}
 	p.sleepers = sleeperTiersFor(prev, p)
 	p.arbit = arbitHeldFor(prev, p)
@@ -133,6 +140,8 @@ func withVendors(p *prices, vendors []mtgban.Vendor) *prices {
 	next := &prices{
 		sellers:  p.sellers,
 		vendors:  vendors,
+		stores:   p.stores,
+		auctions: p.auctions,
 		index:    buildStoreIndex(p.sellers, vendors),
 		mkmIDs:   p.mkmIDs,
 		tcgSKUs:  p.tcgSKUs,
@@ -271,18 +280,29 @@ func (p *prices) isSealedScraper(shorthand string) bool {
 // auctionSeller reports a seller whose prices are bids.
 func auctionSeller(info mtgban.ScraperInfo) bool { return info.AuctionMode }
 
-// storeSellers is the loaded sellers whose prices are asks: every one but an
-// auction house's, whose prices are bids. Every place that compares or serves
-// store prices walks this and not p.sellers, which also holds the auction
-// sellers; load_test.go's walking test keeps it so. The result is
-// read-only: it can share the published snapshot's array, which is clipped so
-// an append to it copies.
-func (p *prices) storeSellers() []mtgban.Seller {
+// splitSellers is sellers apart: the stores and the auction houses. stores
+// shares sellers' array where there is no house, and is clipped, so an
+// append to it copies rather than write into the snapshot.
+func splitSellers(sellers []mtgban.Seller) (stores, auctions []mtgban.Seller) {
 	isAuction := func(seller mtgban.Seller) bool { return auctionSeller(seller.Info()) }
-	if !slices.ContainsFunc(p.sellers, isAuction) {
-		return slices.Clip(p.sellers)
+	if !slices.ContainsFunc(sellers, isAuction) {
+		return slices.Clip(sellers), nil
 	}
-	return slices.DeleteFunc(slices.Clone(p.sellers), isAuction)
+	for _, seller := range sellers {
+		if isAuction(seller) {
+			auctions = append(auctions, seller)
+		} else {
+			stores = append(stores, seller)
+		}
+	}
+	return slices.Clip(stores), auctions
+}
+
+// storeSellers is the loaded sellers whose prices are asks: all but the
+// auction houses'. Whatever compares or serves store prices walks this, not
+// p.sellers (load_test.go's walking test). The result is read-only.
+func (p *prices) storeSellers() []mtgban.Seller {
+	return p.stores
 }
 
 // auctionShorthand says whether the loaded seller with this shorthand, in any
@@ -311,10 +331,9 @@ func (p *prices) storeSellerFold(shorthand string) (mtgban.Seller, bool) {
 	return seller, true
 }
 
-// rawSingles says whether a store trades singles that are not slabs, and not
-// bids: an auction seller is a GradedMode one today, which this does not rely on.
+// rawSingles says whether a store trades singles that are not slabs.
 func rawSingles(info mtgban.ScraperInfo) bool {
-	return !info.SealedMode && !info.GradedMode && !auctionSeller(info)
+	return !info.SealedMode && !info.GradedMode
 }
 
 // sealedStores is isSealedScraper's answer for every loaded shorthand, for
@@ -345,9 +364,8 @@ func (p *prices) storeOf(shorthand string) (string, bool) {
 // describe another one.
 type storeIndex struct {
 	// sellerExact and vendor are keyed by the exact shorthand, sellerLower and
-	// vendorFold by its lower case. The seller maps are named so that no other
-	// field is: load_test.go's walking test counts every selector of these
-	// names.
+	// vendorFold by its lower case. No other field has the seller maps' names,
+	// which load_test.go's walking test counts.
 	sellerExact map[string]mtgban.Seller
 	vendor      map[string]mtgban.Vendor
 	sellerLower map[string]mtgban.Seller
@@ -368,12 +386,9 @@ func buildStoreIndex(sellers []mtgban.Seller, vendors []mtgban.Vendor) storeInde
 		if _, dup := idx.sellerExact[key]; !dup {
 			idx.sellerExact[key] = seller
 		}
-		// The lowercase index keeps the first of two sellers whose shorthands
-		// differ only in case, as the exact one does for equal ones. That would
-		// let a store shadow an auction seller, or the other way round, were
-		// one ever named like the other; installAuctionSeller and updateSellers
-		// refuse an equal shorthand, and none of the houses' differs from a
-		// store's by case alone.
+		// The first of two shorthands equal in any case wins here too. None of
+		// the houses' differs from a store's by case alone, and an equal one
+		// is refused by installAuctionSeller and updateSellers.
 		key = strings.ToLower(key)
 		if _, dup := idx.sellerLower[key]; !dup {
 			idx.sellerLower[key] = seller
@@ -875,18 +890,11 @@ func sellersWith(current []mtgban.Seller, seller mtgban.Seller) []mtgban.Seller 
 	return next
 }
 
-// installAuctionSeller is updateSellers for an auction house's lots: over the
-// seller held under its shorthand or beside the others, never over a store,
+// installAuctionSeller is updateSellers for a seller auctionlots built: over
+// the one held under its shorthand or beside the others, never over a store,
 // without buildNextSellers' size refusals (ADR-0015, 2).
 func (s *site) installAuctionSeller(seller mtgban.Seller) error {
 	info := seller.Info()
-	switch {
-	case !auctionSeller(info):
-		return fmt.Errorf("%s is not an auction seller", info.Shorthand)
-	case info.InventoryTimestamp == nil:
-		return errors.New("new inventory names no time")
-	}
-
 	s.scrapersMu.Lock()
 	defer s.scrapersMu.Unlock()
 
@@ -902,7 +910,7 @@ func (s *site) installAuctionSeller(seller mtgban.Seller) error {
 		switch {
 		case !auctionSeller(held):
 			return fmt.Errorf("%s is a store's shorthand", info.Shorthand)
-		case held.InventoryTimestamp != nil && info.InventoryTimestamp.Before(*held.InventoryTimestamp):
+		case info.InventoryTimestamp.Before(*held.InventoryTimestamp):
 			return errors.New("new inventory is older than current one")
 		}
 		next = slices.Clone(p.sellers)
@@ -916,18 +924,15 @@ func (s *site) installAuctionSeller(seller mtgban.Seller) error {
 // shorthand were read, false where there is none.
 func (s *site) auctionSellerTime(shorthand string) (time.Time, bool) {
 	seller, found := s.prices().index.sellerExact[shorthand]
-	if !found || !auctionSeller(seller.Info()) || seller.Info().InventoryTimestamp == nil {
+	if !found || !auctionSeller(seller.Info()) {
 		return time.Time{}, false
 	}
 	return *seller.Info().InventoryTimestamp, true
 }
 
 // removeAuctionSeller takes the auction seller under shorthand off the served
-// snapshot, answering whether there was one. A store of that shorthand stays.
-// Removing is what a house with no live lots, one switched off and one whose
-// crawl has gone quiet get: nothing reads a seller that is not there, where an
-// empty one would still be listed, aged and compared by the places that walk
-// every seller.
+// snapshot, answering whether there was one; a store of that shorthand stays.
+// An empty seller would still be listed, aged and compared, so none is kept.
 func (s *site) removeAuctionSeller(shorthand string) bool {
 	s.scrapersMu.Lock()
 	defer s.scrapersMu.Unlock()

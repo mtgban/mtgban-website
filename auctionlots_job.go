@@ -3,12 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
@@ -30,76 +28,13 @@ const (
 	auctionLotsStaleAfter = 12 * time.Hour
 )
 
-// checkAuctionLotsLive checks the auction_lots_live setting: the houses whose
-// live lots the site builds into a seller, by game.
-func checkAuctionLotsLive(live map[string][]string) error {
-	return auctionlots.CheckLive(live, slices.Collect(maps.Values(gameMap)))
-}
-
-// checkAuctionLotsLiveSetting is loadVars' check of the config's own
-// auction_lots_live: a bad one stops the load naming it, but in dev mode only
-// the key is dropped, as auction_sales_live's is, and no seller is built.
-func checkAuctionLotsLiveSetting(config *ConfigType) error {
-	err := checkAuctionLotsLive(config.AuctionLotsLive)
-	if err == nil {
-		return nil
-	}
-	if !DevMode {
-		return err
-	}
-	log.Println(err, "- ignoring auction_lots_live in dev mode")
-	config.AuctionLotsLive = nil
-	return nil
-}
-
-// knownAuctionLotsLive is the part of live checkAuctionLotsLive accepts, and a
-// line for each entry it drops.
-func knownAuctionLotsLive(live map[string][]string) (map[string][]string, []string) {
-	return auctionlots.KnownLive(live, slices.Collect(maps.Values(gameMap)))
-}
-
-// checkAddedAuctionLotsLive refuses what the infrastructure file live would
-// add to running, the file it replaces, that checkAuctionLotsLive refuses.
-func checkAddedAuctionLotsLive(live, running map[string][]string) error {
-	return auctionlots.CheckAddedLive(live, running, slices.Collect(maps.Values(gameMap)))
-}
-
-// auctionLotsLiveDropped is what the last load of the infrastructure file
-// dropped from its auction_lots_live as this build does not know it, nil or
-// empty when nothing.
-var auctionLotsLiveDropped atomic.Pointer[string]
-
-// auctionLotsLiveDroppedNote is auctionLotsLiveDropped's note, empty when
-// nothing was dropped.
-func auctionLotsLiveDroppedNote() string {
-	note := auctionLotsLiveDropped.Load()
-	if note == nil {
-		return ""
-	}
-	return *note
-}
-
-// withAuctionLotsLiveDropped is a run's problem with the note of what the
-// infrastructure file's auction_lots_live lost after it, so the job reports it
-// while the file holds it.
-func withAuctionLotsLiveDropped(problem string) string {
-	note := auctionLotsLiveDroppedNote()
-	if problem == "" || note == "" {
-		return problem + note
-	}
-	return problem + "; " + note
-}
-
 // auctionLotsLoad is auctionlots.LoadFrom, so a test can stand in for it.
 type auctionLotsLoad func(ctx context.Context, src auctionlots.Source, b *matcher.Backend, game matcher.Game,
 	gameName string, house auctionlots.House, now time.Time) (mtgban.Seller, time.Time, map[string]int, error)
 
-// auctionLotsJob builds each auction house's live lots into a seller, for the
-// houses auction_lots_live names for the site's game, and takes down the seller
-// of any other house. It only reads the newspaper database, through
-// NewNewspaperDB, and so runs wherever that connection is: dev mode included,
-// where the scheduler does not run and a datastore load starts it once, as it
-// does the graded sales (docs/adr/0015-auction-lots-seller.md).
+// auctionLotsJob builds the live lots of each house auction_lots_live names
+// for the site's game into a seller, and takes down any other house's. It only
+// reads the newspaper, so it runs in dev mode too (ADR-0015).
 type auctionLotsJob struct {
 	src      auctionlots.Source
 	game     matcher.Game
@@ -120,14 +55,13 @@ type auctionLotsJob struct {
 	ctx    context.Context
 	report func(result, problem string)
 	note   func(result string)
-	// running is held for a whole run: one at a time, the site's.
-	running *sync.Mutex
+	// running is held for a whole run: one at a time.
+	running sync.Mutex
 }
 
-// newAuctionLotsJob is the site's lots job, nil where it does not exist: no
-// newspaper connection, a site that skips the newspaper, or a game with no
-// newspaper name to read lots under. A site without the job logs nothing
-// about it.
+// newAuctionLotsJob is the site's lots job, nil, and logging nothing, where
+// there is no newspaper connection, the site skips the newspaper, or the game
+// has no newspaper name.
 func (s *site) newAuctionLotsJob() *auctionLotsJob {
 	game := datastoreGame()
 	gameName, found := gameMap[game]
@@ -155,15 +89,12 @@ func (s *site) newAuctionLotsJob() *auctionLotsJob {
 		ctx:     ServerContext,
 		report:  func(result, problem string) { backgroundJobs.Report(jobAuctionLots, result, problem) },
 		note:    func(result string) { backgroundJobs.Note(jobAuctionLots, result) },
-		running: &s.lotsMu,
 	}
 }
 
-// run is one scheduled run. A datastore that reloads during a pass is gone
-// round once more on the new backend, before the guard is released, as the
-// matching job does: the entries of the first pass were resolved against the
-// old datastore, and the load that replaced it found the guard held. Never more
-// than two passes, and none once the server is stopping.
+// run is one scheduled run, one at a time. A datastore that reloads during a
+// pass gets one more pass on the new backend, as the matching job's does, and
+// none once the server is stopping.
 func (j *auctionLotsJob) run() {
 	if !j.running.TryLock() {
 		j.note("still running")
@@ -217,7 +148,7 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 	if len(results) == 0 && len(problems) == 0 {
 		return replaced
 	}
-	j.report(strings.Join(results, "; "), withAuctionLotsLiveDropped(strings.Join(problems, "; ")))
+	j.report(strings.Join(results, "; "), auctionLotsLive.withDropped(strings.Join(problems, "; ")))
 	return replaced
 }
 

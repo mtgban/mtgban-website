@@ -61,7 +61,8 @@ places that compare or serve store prices must never see one, and
    grade, so the lot is shown at 9.5, not left out. Last Sold takes the same
    rule for the sales it reads. A lot with bids but no current
    bid stated is skipped under `price`, not shown at its starting bid, which
-   would be below what it has reached.
+   would be below what it has reached; a negative bid count or buyer's
+   premium is skipped under `negative`.
 5. The job needs no write right, so it runs in dev mode too, where the
    scheduler does not: a datastore load starts it once, as it does the graded
    sales.
@@ -86,8 +87,9 @@ places that compare or serve store prices must never see one, and
    lots soonest end first; never among the stores' asks (layout A of the
    mockups, chosen 2026-12-01). `liveLots` (`search_graded.go`) looks each
    card up in each house's inventory, one map lookup per card and house, and
-   builds each row with `auctionSearchEntry`; the only read of the auction
-   sellers is `prices.auctionSellers`. A row is the house's name linking to
+   builds each row with `sellerSearchEntry`; the only read of the auction
+   sellers is the snapshot's `auctions`, split from the stores once per
+   publish. A row is the house's name linking to
    the lot's own page (`ui.graded.lot`, by shorthand), the bid ("opening bid"
    with none; in the reader's display currency, as the Sellers' asks are),
    the bid count, the end and the buyer's premium where the house states one.

@@ -27,10 +27,9 @@ const (
 type auctionMatchRun func(ctx context.Context, db *sql.DB, game matcher.Game, m slabtitle.Matcher,
 	datastoreDate time.Time, opts auctionmatch.Options) (auctionmatch.Result, error)
 
-// auctionMatchJob matches the auction rows of one game that have no verdict
-// from the matcher the site holds, and saves the verdicts through db, the
-// write login (docs/adr/0014-auction-match-writer.md). It never touches
-// NewNewspaperDB, which only reads.
+// auctionMatchJob matches one game's auction rows that have no verdict and
+// saves the verdicts through db, the write login, never NewNewspaperDB
+// (docs/adr/0014-auction-match-writer.md).
 type auctionMatchJob struct {
 	db   *sql.DB
 	game matcher.Game
@@ -50,15 +49,12 @@ type auctionMatchJob struct {
 	matcher slabtitle.Matcher // built from built, kept until the backend changes
 }
 
-// newAuctionMatchJob is the site's matching job, nil where it does not exist:
-// no write connection, a site that skips the newspaper, or a game with no
-// title matcher. A site without the job logs nothing about it.
+// newAuctionMatchJob is the site's matching job, nil, and logging nothing,
+// without the write login (never opened in dev mode), on a site that skips
+// the newspaper, or for a game with no title matcher.
 func (s *site) newAuctionMatchJob() *auctionMatchJob {
 	game := datastoreGame()
-	// Dev mode runs no scheduler and must never write the shared newspaper:
-	// without a job there is nothing for the scheduler or a datastore load
-	// to start. The scheduler's only other gate is DevMode itself.
-	if DevMode || AuctionMatchDB == nil || SkipNewspaper || !slices.Contains(slabtitle.Games(), game) {
+	if AuctionMatchDB == nil || SkipNewspaper || !slices.Contains(slabtitle.Games(), game) {
 		return nil
 	}
 	return &auctionMatchJob{
@@ -74,20 +70,6 @@ func (s *site) newAuctionMatchJob() *auctionMatchJob {
 		report: func(result, problem string) { backgroundJobs.Report(jobAuctionMatch, result, problem) },
 		note:   func(result string) { backgroundJobs.Note(jobAuctionMatch, result) },
 	}
-}
-
-// auctionMatch is the site's one matching job, built on first use so the
-// datastore load and the scheduler share its mutex and its matcher; nil where
-// newAuctionMatchJob answers nil. A job built for another connection or game
-// (a test's) is replaced.
-func (s *site) auctionMatch() *auctionMatchJob {
-	s.matchJobMu.Lock()
-	defer s.matchJobMu.Unlock()
-	if s.matchJob != nil && s.matchJob.db == AuctionMatchDB && s.matchJob.game == datastoreGame() {
-		return s.matchJob
-	}
-	s.matchJob = s.newAuctionMatchJob()
-	return s.matchJob
 }
 
 // run is one scheduled run. It reports once, with the counts and the failure

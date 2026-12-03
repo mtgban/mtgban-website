@@ -114,11 +114,9 @@ func writableBucket(ctx context.Context, path string) (simplecloud.ReadWriter, e
 // so a bucket that hangs cannot stall the datastore load that asked.
 const bucketModTimeTimeout = 15 * time.Second
 
-// bucketPathModTime is when the object path names was last modified, false
-// where that cannot be known: a local file answers its mtime and a b2 object
-// the time its bucket lists it with (the uploader's, else the upload's),
-// resolved by bucketResolver as openBucketPath does. An s3, gs or https path,
-// or any failure, answers false, and the caller falls back to the load time.
+// bucketPathModTime is when the object path names was last modified: a local
+// file's mtime or a b2 object's listed time, resolved as openBucketPath does.
+// Any other scheme, or a failure, answers false.
 func bucketPathModTime(ctx context.Context, path string) (time.Time, bool) {
 	return bucketPathModTimeWith(ctx, bucketModTimeTimeout, bucketResolver, path)
 }

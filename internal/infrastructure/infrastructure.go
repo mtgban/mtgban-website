@@ -33,32 +33,16 @@ type Config struct {
 	ObservabilityConfig   *timeseries.SQLConfig    `json:"observability_config,omitempty"`
 	NewNewspaperSQLConfig *timeseries.SQLConfig    `json:"new_newspaper_sql_config,omitempty"`
 	// NewAuctionMatchSQLConfig is the one login that may write the newspaper's
-	// auction verdicts (auctionmatchmodel). With it the site runs the scheduled
-	// matching job; without it there is no such job. It is a second
-	// connection beside NewNewspaperSQLConfig, which only reads and never
-	// stands in for it (docs/adr/0014-auction-match-writer.md).
+	// auction verdicts, for the matching job; NewNewspaperSQLConfig only reads
+	// and never stands in for it (docs/adr/0014-auction-match-writer.md).
 	NewAuctionMatchSQLConfig *timeseries.SQLConfig `json:"new_auction_match_sql_config,omitempty"`
-	// AuctionSalesLive names, by game, the auction houses ("fanatics")
-	// whose graded sales come from our crawl instead of pokemonpricetracker.
-	// A game is the site's game name as gameMap spells it ("Pokemon",
-	// "Magic: The Gathering"); the auction read looks it up under the
-	// newspaper's name (salesvelocity.AuctionGame). Empty takes every
-	// house from pokemonpricetracker. An unknown game or house, or a house
-	// listed twice, fails a deployment's own config
-	// (salesvelocity.CheckAuctionSalesLive). In the shared file it is left
-	// out of the settings in effect, logged and reported, so a newer
-	// build's house or game does not stop an older site from starting; the
-	// file keeps it as written, and a save refuses only such an entry it
-	// adds or changes; under a game this build does not know, a save may
-	// only reorder or remove the houses the file holds there
-	// (salesvelocity.CheckAddedAuctionSalesLive).
+	// AuctionSalesLive names, by game, the auction houses ("fanatics") whose
+	// graded sales come from our crawl instead of pokemonpricetracker, by
+	// salesvelocity.SalesLive's rules (docs/adr/0013-auction-sales.md).
 	AuctionSalesLive map[string][]string `json:"auction_sales_live,omitempty"`
-	// AuctionLotsLive names, by game, the auction houses ("fanatics") whose
-	// live lots the site builds into a seller whose prices are bids, read
-	// from the newspaper's lots table (internal/auctionlots). It is checked
-	// and filtered the way AuctionSalesLive is, by auctionlots.CheckLive,
-	// KnownLive and CheckAddedLive. Empty or absent builds no seller, and
-	// removes any built.
+	// AuctionLotsLive names, by game, the auction houses whose live lots the
+	// site builds into a seller of bids, by auctionlots.Live's rules. Empty
+	// builds none, and removes any built.
 	AuctionLotsLive map[string][]string `json:"auction_lots_live,omitempty"`
 }
 
