@@ -1425,6 +1425,9 @@
 /* ── Optimizer ── */
 .opt-intro { font-size: var(--text-md); color: var(--activetext); margin-bottom: 1em; }
 .opt-intro strong { color: var(--normal); }
+.opt-intro a { color: #3b6fd4; }
+.dark-theme .opt-intro a { color: #5b8def; }
+.opt-intro a:hover { text-decoration: underline; }
 
 .opt-toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .opt-toc-item {

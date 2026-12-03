@@ -1049,7 +1049,7 @@
         <script type="text/javascript" src="/js/followmouse.js?hash={{.Hash}}" defer></script>
         <script type="text/javascript" src="/js/copy2clip.js?hash={{.Hash}}" defer></script>
 
-        {{if .Optimized}}<p class="opt-intro">{{len .Optimized}} store splits for a theoretical maximum of <strong>{{money $.Currency .HighestTotal}}</strong></p>{{end}}
+        {{if .Optimized}}<p class="opt-intro">{{len .Optimized}} store splits for a theoretical maximum of <strong>{{money $.Currency .HighestTotal}}</strong>{{with .FilteredOut}} · <a href="#opt-filtered-out" data-track="ui.optimizer" data-track-value="toc_jump">{{plural (len .) "card"}} filtered out</a>{{end}}</p>{{end}}
 
         {{/* The stores this list was priced against, which dropping or adding
              one re-posts it with; the custom buylist is in neither. */}}
