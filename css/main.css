@@ -1212,12 +1212,13 @@ body:has(.ban-confirm-dialog-host:not([hidden]):not(.anchored), .settings-backdr
 }
 /* Every card in these sets is oversized, so the set alone selects them;
    adding a set is one more entry here. Their corner is a 25.5px circle on
-   Scryfall's 488x680 scan. OC13-OC20, OCM1 and OCMD are oversized too but
+   Scryfall's 488x680 scan. OC13-OC20 and OCMD are oversized too but
    keep the standard radius on purpose. */
 :is(
     [data-set="OARC"], [data-set="PSSC"], [data-set="OE01"],
     [data-set="OPCA"], [data-set="PPC1"], [data-set="OPC2"],
-    [data-set="PHOP"], [data-set="PCMD"], [data-set="OHOP"]
+    [data-set="PHOP"], [data-set="PCMD"], [data-set="OHOP"],
+    [data-set="OCM1"]
 ) {
     --card-radius: 5.25% / 3.75%;
 }
