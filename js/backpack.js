@@ -1043,16 +1043,19 @@
         b.setAttribute("aria-label", s);
     }
 
-    // heldIds is the cards in any backpack at the last draw on Upload.
+    // heldIds is the cards held at the last draw on Upload: those in the
+    // backpack sent on a send's page, otherwise those in any backpack.
     var heldIds = null;
 
-    // strikeLeftRows strikes the result rows of a card that has left every
-    // backpack since the last draw, so a re-post of the list leaves it out,
-    // and puts back the ones it struck when the card returns.
+    // strikeLeftRows strikes the result rows of a card no longer held
+    // (removed, or on a send's page moved to another backpack), so a re-post
+    // of the list leaves it out, and puts back the ones it struck when the
+    // card returns.
     function strikeLeftRows() {
         if (!onUpload()) return;
         var held = {};
-        live().forEach(function (e) { held[e.id] = true; });
+        var sent = sentPack && tabs().some(function (t) { return t.pack === sentPack; });
+        (sent ? inPack(sentPack) : live()).forEach(function (e) { held[e.id] = true; });
         var before = heldIds;
         heldIds = held;
         if (!before || typeof window.exportRows !== "function" || typeof window.setRowRemoved !== "function") return;

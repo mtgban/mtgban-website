@@ -2328,6 +2328,19 @@ describe('a card leaving the backpack on Upload', () => {
         expect(struck(p)).toEqual([false]);
     });
 
+    test('on a send\'s page, when it moves to another backpack', () => {
+        const session = { mtgban_backpack_sent: JSON.stringify({ pack: 1, ids: ['a', 'b'] }) };
+        const store = [{ id: 'a', qty: 1, t: 2, m: 2 }, { id: 'b', qty: 1, t: 1, m: 1 }];
+        const p = upload({ store, tabs: 2, session, ban: { canUpload: true, priced: ['a', 'b'] }, results: [['a', 1, 'NM'], ['b', 1, 'NM']] });
+        expect(p.window.Backpack.sentPack()).toBe(1);
+        expect(p.window.Backpack.moveTo('a', 2)).toBe(true);
+        p.window.renderBackpack();
+        expect(struck(p)).toEqual([true, false]);
+        p.window.Backpack.undo();
+        p.window.renderBackpack();
+        expect(struck(p)).toEqual([false, false]);
+    });
+
     test('undo puts back the rows it struck, not the ones the reader removed', () => {
         const p = upload({ store: [{ id: 'a', qty: 1, t: 1, m: 1 }], results: [['a', 1, 'NM'], ['a', 1, 'SP', true]] });
         p.window.Backpack.remove('a');
