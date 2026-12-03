@@ -6,7 +6,10 @@ const exportsSource = readFileSync(new URL('../js/upload-exports.js', import.met
 
 // An optimizer row as templates/upload.html draws it: its card, condition,
 // the stores it can move to, when moved, the store it was moved to, and
-// the price its line carries.
+// the price its line carries; it sits in Card Kingdom's section, 300px down
+// the window, with no rows beside it until a test sets them.
+const CK = { id: 'opt-CK' };
+
 function row(id, cond, move, moved, price) {
     const attrs = moved ? { 'data-opt-moved': moved } : {};
     const dataset = {
@@ -14,8 +17,16 @@ function row(id, cond, move, moved, price) {
         get optMoved() { return attrs['data-opt-moved']; },
     };
     if (price !== undefined) dataset.sharePrice = price;
+    const classes = new Set();
     return {
         dataset,
+        section: CK,
+        top: 300,
+        nextElementSibling: null,
+        previousElementSibling: null,
+        closest(sel) { return sel === '.opt-store' ? this.section : null; },
+        getBoundingClientRect() { return { top: this.top }; },
+        classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) },
         hasAttribute: (name) => name in attrs,
         setAttribute: (name, value) => { attrs[name] = value; },
         removeAttribute: (name) => { delete attrs[name]; },
@@ -30,25 +41,30 @@ function element(tag) {
     };
 }
 
-function fakeDocument(rows, mode) {
+function fakeDocument(rows, mode, sections = [CK]) {
     return {
-        querySelectorAll: (sel) => sel === '.opt-store tr[data-opt-moved]'
-            ? rows.filter((r) => r.hasAttribute('data-opt-moved'))
-            : [],
-        getElementById: (id) => (id === 'res_mode' ? { value: mode } : null),
+        querySelectorAll: (sel) => ({
+            '.opt-store tr[data-opt-moved]': rows.filter((r) => r.hasAttribute('data-opt-moved')),
+            '.opt-store tr[data-opt-id]': rows,
+            '.opt-store': sections,
+        })[sel] || [],
+        getElementById: (id) => (id === 'res_mode' ? { value: mode } : sections.find((x) => x.id === id) || null),
         createElement: element,
         createTextNode: (text) => ({ text }),
         addEventListener() {},
     };
 }
 
-function loadOptimizer(rows, mode = 'true') {
-    const calls = { track: [], stored: {}, reprocessed: 0 };
-    const window = { BAN: { track: (name, value) => calls.track.push(name + ':' + value) }, BAN_OPT_STORE_NAMES: { SCG: 'Star City Games' } };
+function loadOptimizer(rows, mode = 'true', sections) {
+    const calls = { track: [], stored: {}, reprocessed: 0, scrolled: [] };
+    const window = {
+        BAN: { track: (name, value) => calls.track.push(name + ':' + value) }, BAN_OPT_STORE_NAMES: { SCG: 'Star City Games' },
+        scrollBy: (x, y) => calls.scrolled.push(y),
+    };
     const sessionStorage = { setItem: (k, v) => { calls.stored[k] = v; } };
     const fns = new Function('window', 'document', 'wireLoadLists', 'sessionStorage', 'reprocessUploadResults',
-        optimizer + '\nreturn {moveOptRow, fillMoveMenu};')(
-        window, fakeDocument(rows, mode), () => {}, sessionStorage, () => { calls.reprocessed++; });
+        optimizer + '\nreturn {moveOptRow, fillMoveMenu, landOptMove};')(
+        window, fakeDocument(rows, mode, sections), () => {}, sessionStorage, () => { calls.reprocessed++; });
     window.reprocessUploadResults = true;
     return { ...fns, calls };
 }
@@ -84,6 +100,8 @@ test('a move marks the row alone for its card and prices the list again on the c
     const elsewhere = row('a', 'NM', '', 'CK');
     const other = row('b', 'NM', '', 'CK');
     const picked = row('a', 'NM', 'SCG:4.00');
+    picked.previousElementSibling = other;
+    other.top = 260;
     const { moveOptRow, calls } = loadOptimizer([elsewhere, other, picked]);
 
     moveOptRow(picked, 'SCG');
@@ -91,12 +109,44 @@ test('a move marks the row alone for its card and prices the list again on the c
     expect(elsewhere.hasAttribute('data-opt-moved')).toBe(false);
     expect(other.dataset.optMoved).toBe('CK');
     expect(calls.track).toEqual(['ui.optimizer:row_move']);
-    expect(calls.stored).toEqual({ uploadOptFocus: 'a\tNM', uploadResView: 'optimizer' });
+    // The last row's neighbour is the one before, which stays at its height
+    expect(JSON.parse(calls.stored.uploadOptFocus)).toEqual({ card: 'a\tNM', near: 'b\tNM\tCK', section: 'opt-CK', after: '', before: '', top: 260 });
+    expect(calls.stored.uploadResView).toBe('optimizer');
     expect(calls.reprocessed).toBe(1);
 
+    // A row after it takes its place, at the moved row's height
+    picked.nextElementSibling = elsewhere;
     moveOptRow(picked, '');
     expect(picked.hasAttribute('data-opt-moved')).toBe(false);
     expect(calls.track).toEqual(['ui.optimizer:row_move', 'ui.optimizer:row_unmove']);
+    expect(JSON.parse(calls.stored.uploadOptFocus)).toMatchObject({ near: 'a\tNM\tCK', top: 300 });
+});
+
+// After the move the page lands back in the section the card left: the row
+// beside it where it is to be, else that section's top, else, with the
+// section gone, the next one's top or the bottom of the one before. Only the
+// moved line is marked where it went, not the card's line at another price.
+test('a move lands back where the card left, not where it went', () => {
+    const scrolled = [];
+    const section = (id) => ({ id, scrollIntoView: (o) => scrolled.push(id + ':' + o.block) });
+    const next = row('b', 'NM', '');
+    next.top = 900;
+    const moved = row('a', 'NM', '', undefined, '4');
+    moved.section = { id: 'opt-SCG' };
+    const stayed = row('a', 'NM', '', undefined, '10');
+
+    const land = (rows, sections, focus) => {
+        const { landOptMove, calls } = loadOptimizer(rows, 'true', sections);
+        landOptMove({ card: 'a\tNM\t4', section: 'opt-CK', after: 'opt-SCG', before: 'opt-ABU', top: 300, ...focus });
+        return calls.scrolled.concat(scrolled.splice(0));
+    };
+    expect(land([next, stayed, moved], [section('opt-CK'), section('opt-SCG')], { near: 'b\tNM\tCK' })).toEqual([600]);
+    expect(moved.classList.contains('opt-move-landed')).toBe(true);
+    expect(stayed.classList.contains('opt-move-landed')).toBe(false);
+    expect(next.classList.contains('opt-move-landed')).toBe(false);
+    expect(land([moved], [section('opt-CK'), section('opt-SCG')], { near: 'b\tNM\tCK' })).toEqual(['opt-CK:start']);
+    expect(land([moved], [section('opt-SCG')], { near: '' })).toEqual(['opt-SCG:start']);
+    expect(land([moved], [section('opt-ABU')], { near: '', after: '' })).toEqual(['opt-ABU:end']);
 });
 
 test('the menu lists the row\'s stores by name with their offer, and a way back once moved', () => {
