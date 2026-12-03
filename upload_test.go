@@ -1589,10 +1589,11 @@ func TestMoveOptions(t *testing.T) {
 
 // On a buylist a card moved to Not bought leaves every store's list and the
 // highest total, past its offers, and lists there with the stores it can
-// go back to; at retail, which has no such section, the move is ignored.
+// go back to and the grade a share sends; at retail, which has no such
+// section, the move is ignored.
 func TestOptimizerMovesToNotBought(t *testing.T) {
 	st := uploadSettings{moves: map[string]string{"card": notBoughtMove}}
-	entries := []UploadEntry{{CardID: "card", OriginalPrice: 10}, {CardID: "other", OriginalPrice: 10}}
+	entries := []UploadEntry{{CardID: "card", OriginalPrice: 10, IgnoredCondition: mtgban.SP}, {CardID: "other", OriginalPrice: 10}}
 	rows := moveRows(t, entries, st)
 	if got := sectionOf(rows, "card"); got != nil {
 		t.Errorf("card at %q, want no store", got)
@@ -1604,8 +1605,8 @@ func TestOptimizerMovesToNotBought(t *testing.T) {
 		t.Errorf("highest total %v, want 5", rows.highestTotal)
 	}
 	notBought := rows.notBought.rows
-	if len(notBought) != 1 || notBought[0].CardID != "card" || !notBought[0].Moved || notBought[0].Store != "" {
-		t.Errorf("not bought %+v, want card alone, moved, with no store", notBought)
+	if len(notBought) != 1 || notBought[0].CardID != "card" || !notBought[0].Moved || notBought[0].Store != "" || notBought[0].LoadedCondition != mtgban.SP {
+		t.Errorf("not bought %+v, want card alone, moved, with no store, loaded in SP", notBought)
 	}
 	if len(rows.filteredOut.rows) != 0 {
 		t.Errorf("filtered out %+v, want none", rows.filteredOut.rows)

@@ -31,12 +31,13 @@ function toggleAllOptRows(masterCheckbox) {
 
 // updateOptTotals recounts a store's cards, copies and total from the rows
 // still ticked, in its header and in its entry in the list above the stores,
-// and takes its share button away when none is left to share.
+// and takes its share button away when none is left to share. Not bought
+// and Filtered out count their cards alone, as the page draws them.
 function updateOptTotals(section) {
     var cards = 0;
     var qty = 0;
     var total = 0;
-    section.querySelectorAll('tr[data-load-idx]').forEach(function(tr) {
+    section.querySelectorAll('tr[data-opt-id]').forEach(function(tr) {
         if (tr.classList.contains('opt-removed')) return;
         var q = parseInt(tr.dataset.loadQty, 10) || 1;
         cards++;
@@ -44,7 +45,8 @@ function updateOptTotals(section) {
         total += (parseFloat(tr.dataset.optPrice) || 0) * q;
     });
     // As the template's plural writes it
-    var stats = cards + (cards === 1 ? ' card' : ' cards') + (qty !== cards ? ' (' + qty + ' total)' : '');
+    var stats = cards + (cards === 1 ? ' card' : ' cards');
+    if (qty !== cards && !section.classList.contains('opt-leftovers')) stats += ' (' + qty + ' total)';
     var sum = BanCurrency.money(total);
 
     var places = [[section.querySelector('.opt-count'), section.querySelector('.opt-total')]];
