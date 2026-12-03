@@ -194,8 +194,8 @@ function moveMenuItem(label, price, store) {
 
 // moveOptRow puts the row's line in store whatever the optimizer's rules
 // say, in Not bought when store is '-', or back in the optimizer's hands
-// when store is empty, and prices the list again, landing back on the
-// card. The move is the page's alone: the next re-post carries it
+// when store is empty, and prices the list again, landing back in the
+// section it left. The move is the page's alone: the next re-post carries it
 // (ensureHashesLoaded) and nothing stores it.
 function moveOptRow(row, store) {
     var id = row.dataset.optId;
@@ -211,10 +211,59 @@ function moveOptRow(row, store) {
         else window.BAN.track('ui.optimizer', 'row_unmove');
     }
     try {
-        sessionStorage.setItem('uploadOptFocus', id + '\t' + cond);
+        sessionStorage.setItem('uploadOptFocus', JSON.stringify(optMoveFocus(row)));
         sessionStorage.setItem('uploadResView', 'optimizer');
     } catch (e) {}
     if (window.reprocessUploadResults) reprocessUploadResults();
+}
+
+// optMoveFocus is where the page lands after a move: the row next to the
+// moved one in its section, where it is to be then; the next row takes the
+// moved one's place, the one before stays put. Failing that, the section's
+// top, or, when the move left it empty and gone, the top of the section
+// after it, or the bottom of the one before.
+function optMoveFocus(row) {
+    var near = row.nextElementSibling || row.previousElementSibling;
+    var at = row.nextElementSibling ? row : (near || row);
+    var section = row.closest('.opt-store');
+    var sections = Array.prototype.slice.call(document.querySelectorAll('.opt-store'));
+    var i = sections.indexOf(section);
+    return {
+        card: optLineKey(row),
+        near: near ? optRowKey(near) : '',
+        section: section.id,
+        after: sections[i + 1] ? sections[i + 1].id : '',
+        before: sections[i - 1] ? sections[i - 1].id : '',
+        top: Math.round(at.getBoundingClientRect().top),
+    };
+}
+
+// optLineKey names a row's line, its card, grade and loaded price, in
+// whichever section it is.
+function optLineKey(tr) {
+    var price = 'sharePrice' in tr.dataset ? '\t' + tr.dataset.sharePrice : '';
+    return tr.dataset.optId + '\t' + (tr.dataset.optCond || '') + price;
+}
+
+// landOptMove scrolls the page back to where a move left it, and marks the
+// moved line where it went.
+function landOptMove(focus) {
+    var near = null;
+    document.querySelectorAll('.opt-store tr[data-opt-id]').forEach(function(tr) {
+        if (focus.near && optRowKey(tr) === focus.near) near = tr;
+        if (optLineKey(tr) === focus.card) tr.classList.add('opt-move-landed');
+    });
+    if (near) {
+        window.scrollBy(0, near.getBoundingClientRect().top - focus.top);
+        return;
+    }
+    var section = document.getElementById(focus.section) || (focus.after && document.getElementById(focus.after));
+    if (section) {
+        section.scrollIntoView({block: 'start'});
+        return;
+    }
+    var before = focus.before && document.getElementById(focus.before);
+    if (before) before.scrollIntoView({block: 'end'});
 }
 
 // A pick in a store's phone menu closes it, so what the pick opens or says
@@ -252,25 +301,16 @@ document.addEventListener('scroll', function() {
     });
 }, {capture: true, passive: true});
 
-// After a move the page lands back on the card, in the store it went to.
+// After a move the page lands back in the section the card left.
 // Run after upload-tabs.js has opened the optimizer.
 document.addEventListener('DOMContentLoaded', function() {
     restoreOptUnticked();
-    var key = null;
+    var focus = null;
     try {
-        key = sessionStorage.getItem('uploadOptFocus');
+        focus = JSON.parse(sessionStorage.getItem('uploadOptFocus') || 'null');
         sessionStorage.removeItem('uploadOptFocus');
     } catch (e) {}
-    if (!key) return;
-    var parts = key.split('\t');
-    var rows = document.querySelectorAll('.opt-store tr[data-opt-id]');
-    for (var i = 0; i < rows.length; i++) {
-        if (rows[i].dataset.optId === parts[0] && (rows[i].dataset.optCond || '') === parts[1]) {
-            rows[i].scrollIntoView({block: 'center'});
-            rows[i].classList.add('opt-move-landed');
-            return;
-        }
-    }
+    if (focus) landOptMove(focus);
 });
 
 // resubmitOptStores prices the rows on the page again against these stores,
