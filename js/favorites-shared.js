@@ -141,7 +141,7 @@
         var batches = [];
         for (var i = 0; i < ids.length; i += BATCH_SIZE) batches.push(ids.slice(i, i + BATCH_SIZE));
         Promise.all(batches.map(function(batch) {
-            return fetch('/data/prices/' + encodeURIComponent(batch.join(',')))
+            return fetch('/data/prices/' + encodeURIComponent(batch.join(',')) + favoritesPriceQuery())
                 .then(function(r) { return r.ok ? r.json() : {}; })
                 .catch(function() { return {}; });
         })).then(function(results) {

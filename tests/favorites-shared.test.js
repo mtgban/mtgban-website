@@ -24,7 +24,7 @@ function load(rows, signedIn, stored) {
         querySelectorAll: () => [],
     };
     const window = { BAN_SHARED_FAVORITES: { rows, signedIn } };
-    new Function('window', 'document', 'localStorage', 'fetch', listStorageSource + '\n' + source)(window, document, localStorage, fetch);
+    new Function('window', 'document', 'localStorage', 'fetch', 'favoritesPriceQuery', listStorageSource + '\n' + source)(window, document, localStorage, fetch, () => '');
     return { api: window.SharedFavorites, values, fetches };
 }
 
@@ -123,7 +123,7 @@ function loadWithButton(signedIn, sync) {
     const window = { BAN_SHARED_FAVORITES: { rows: shared, signedIn } };
     if (sync) window.UserStateSync = sync;
     const fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-    new Function('window', 'document', 'localStorage', 'fetch', listStorageSource + '\n' + source)(window, document, localStorage, fetch);
+    new Function('window', 'document', 'localStorage', 'fetch', 'favoritesPriceQuery', listStorageSource + '\n' + source)(window, document, localStorage, fetch, () => '');
     return { btn, writes, click: () => handlers.click({ preventDefault() {} }) };
 }
 

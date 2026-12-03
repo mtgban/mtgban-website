@@ -34,3 +34,33 @@ func TestBatchPricesReadsTheIdsFromThePath(t *testing.T) {
 		t.Errorf("no ids: %d, want 400", rec.Code)
 	}
 }
+
+// ?seller= and ?vendor= read each side from that one store alone, one the
+// reader hides from search included: a card it lacks has no price there.
+func TestBatchPricesReadsOnlyThePickedStores(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := somePlainCardUUIDs(t, 2)
+	registerTestSeller(t, testSite, "ZZPICKED", uuids[:1])
+	registerTestVendor(t, testSite, "ZZPICKED", uuids[:1])
+	registerTestSeller(t, testSite, "ZZOTHER", uuids)
+	registerTestVendor(t, testSite, "ZZOTHER", uuids)
+
+	req := httptest.NewRequest(http.MethodGet, "/data/prices/"+strings.Join(uuids, ",")+"?seller=ZZPICKED&vendor=ZZPICKED", nil)
+	req.AddCookie(&http.Cookie{Name: "SearchSellersList", Value: "ZZPICKED"})
+	req.AddCookie(&http.Cookie{Name: "SearchVendorsList", Value: "ZZPICKED"})
+	rec := httptest.NewRecorder()
+	testSite.BatchPricesAPI(rec, req)
+	var got map[string]PriceResult
+	err := json.Unmarshal(rec.Body.Bytes(), &got)
+	if err != nil {
+		t.Fatalf("%d %q: %v", rec.Code, rec.Body.String(), err)
+	}
+	picked := got[uuids[0]]
+	if picked.SellVendor != "ZZPICKED" || picked.BuyVendor != "ZZPICKED" {
+		t.Errorf("carried: %+v, want both sides from ZZPICKED", picked)
+	}
+	lacking := got[uuids[1]]
+	if lacking.SellPrice != nil || lacking.BuyPrice != nil {
+		t.Errorf("lacking: %+v, want no prices", lacking)
+	}
+}

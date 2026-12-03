@@ -216,6 +216,7 @@
                         if (f.sellPrice == null && prev.sellPrice != null) { f.sellPrice = prev.sellPrice; f.sellVendor = prev.sellVendor; }
                         if (f.buyPrice == null && prev.buyPrice != null) { f.buyPrice = prev.buyPrice; f.buyVendor = prev.buyVendor; }
                         if (prev.refreshedAt) f.refreshedAt = prev.refreshedAt;
+                        if (prev.priceStores) f.priceStores = prev.priceStores;
                     }
                     return f;
                 });
