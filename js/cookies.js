@@ -56,3 +56,14 @@ function getCookie(cname) {
     }
     return "";
 }
+
+// favoritesPriceQuery is /data/prices/'s query for the store each side of a
+// favorite reads: the reader's preferred store, or empty for the best prices.
+function favoritesPriceQuery() {
+    const q = [];
+    const seller = getCookie('SearchSellersPriority');
+    const vendor = getCookie('SearchVendorsPriority');
+    if (seller) q.push('seller=' + encodeURIComponent(seller));
+    if (vendor) q.push('vendor=' + encodeURIComponent(vendor));
+    return q.length ? '?' + q.join('&') : '';
+}

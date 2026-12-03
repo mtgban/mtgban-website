@@ -12,7 +12,7 @@ function loadCookies({ cookie = '', pathname = '/' } = {}) {
     };
     const window = { location: { pathname } };
     const api = new Function('window', 'document', source +
-        '; return { getCookie, setCookie };')(window, document);
+        '; return { getCookie, setCookie, favoritesPriceQuery };')(window, document);
     return { api, writes };
 }
 
@@ -92,4 +92,17 @@ test('a root cookie stays at the root whatever page owns it', () => {
     expect(writes).toHaveLength(2);
     expect(writes[0]).toContain('path=/;');
     expect(writes[1]).toContain('path=/search;');
+});
+
+// The preferred stores, read for favorites' prices, ride /data/prices/ as ?seller= and
+// ?vendor=, each only when picked.
+test('favorites price query names only the picked stores', () => {
+    for (const [cookie, want] of [
+        ['', ''],
+        ['SearchSellersPriority=TCGLow', '?seller=TCGLow'],
+        ['SearchVendorsPriority=CK', '?vendor=CK'],
+        ['SearchSellersPriority=TCG Low; SearchVendorsPriority=CK', '?seller=TCG%20Low&vendor=CK'],
+    ]) {
+        expect(loadCookies({ cookie }).api.favoritesPriceQuery()).toBe(want);
+    }
 });

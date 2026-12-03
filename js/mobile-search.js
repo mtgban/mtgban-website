@@ -167,7 +167,7 @@ function loadSettings() {
         p.classList.toggle('active', p.getAttribute('data-val') === cur);
     });
 
-    // Preferred Sort Stores
+    // Preferred Stores
     var sp = getCookie('SearchSellersPriority');
     if (sp) document.getElementById('m-set-sellers-priority').value = sp;
 
@@ -210,7 +210,7 @@ function writeDrawer(set) {
     var curPill = document.querySelector('#m-set-currency .m-settings-pill.active');
     set('DisplayCurrency', curPill ? curPill.getAttribute('data-val') : 'USD');
 
-    // Preferred Sort Stores
+    // Preferred Stores
     set('SearchSellersPriority', document.getElementById('m-set-sellers-priority').value);
     set('SearchVendorsPriority', document.getElementById('m-set-vendors-priority').value);
 

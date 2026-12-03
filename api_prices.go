@@ -31,6 +31,20 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 	sig := verifiedSignature(r)
 	blocklistRetail, blocklistBuylist, personalized := getSearchBlocklists(r, sig)
 
+	// The one store a side is read from: the reader's preferred store, sent for
+	// favorites; it stands even if hidden from search, not past the signature.
+	onlySeller := r.URL.Query().Get("seller")
+	onlyVendor := r.URL.Query().Get("vendor")
+	if onlySeller != "" || onlyVendor != "" {
+		defaultRetail, defaultBuylist := getDefaultBlocklists(sig)
+		if onlySeller != "" {
+			blocklistRetail = defaultRetail
+		}
+		if onlyVendor != "" {
+			blocklistBuylist = defaultBuylist
+		}
+	}
+
 	idsParam := strings.TrimPrefix(r.URL.Path, "/data/prices/")
 	if idsParam == "" {
 		errorResponse(w, http.StatusBadRequest, "missing ids")
@@ -64,6 +78,9 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 		if info.MetadataOnly || slices.Contains(blocklistRetail, info.Shorthand) {
 			continue
 		}
+		if onlySeller != "" && info.Shorthand != onlySeller {
+			continue
+		}
 		name := p.listedName(info.Shorthand)
 		inventory := seller.Inventory()
 		for _, cardID := range cardIDs {
@@ -91,6 +108,9 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 	for _, vendor := range p.vendors {
 		info := vendor.Info()
 		if info.MetadataOnly || slices.Contains(blocklistBuylist, info.Shorthand) {
+			continue
+		}
+		if onlyVendor != "" && info.Shorthand != onlyVendor {
 			continue
 		}
 		name := p.scraperName(info.Shorthand)

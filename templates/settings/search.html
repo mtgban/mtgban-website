@@ -106,28 +106,28 @@
     </div>
 </section>
 
-<!-- Preferred Sort Stores - dropdowns -->
+<!-- Preferred Stores - dropdowns -->
 <section class="settings-section expanded">
-    <div class="settings-section-header" data-role="section-toggle">        <h3>Preferred Sort Stores</h3>
+    <div class="settings-section-header" data-role="section-toggle">        <h3>Preferred Stores</h3>
 
         <i class="settings-section-chevron" data-lucide="chevron-right"></i>
     </div>
     <div class="settings-section-body">
-        <p class="section-desc">Store used as the price source when sorting by Best Retail or Best Buylist.</p>
+        <p class="section-desc">Stores used when sorting by Best Retail or Best Buylist, and for the prices on your favorites.</p>
         <div style="display:flex;gap:1em;flex-wrap:wrap;">
             <div>
-                <label for="settings-sellers-priority" style="display:block;margin-bottom:0.25em;font-size:0.85em;">Retail Priority</label>
+                <label for="settings-sellers-priority" style="display:block;margin-bottom:0.25em;font-size:0.85em;">Retail</label>
                 <select id="settings-sellers-priority" data-cookie="SearchSellersPriority">
-                    <option value="">Reset to Default</option>
+                    <option value="">Best Price</option>
                     {{range $key := .SellerKeys}}
                     <option value="{{$key}}">{{storeLabel (index $.StoreNames $key) (index $.SealedStores $key)}}</option>
                     {{end}}
                 </select>
             </div>
             <div>
-                <label for="settings-vendors-priority" style="display:block;margin-bottom:0.25em;font-size:0.85em;">Buylist Priority</label>
+                <label for="settings-vendors-priority" style="display:block;margin-bottom:0.25em;font-size:0.85em;">Buylist</label>
                 <select id="settings-vendors-priority" data-cookie="SearchVendorsPriority">
-                    <option value="">Reset to Default</option>
+                    <option value="">Best Price</option>
                     {{range $key := .VendorKeys}}
                     <option value="{{$key}}">{{storeLabel (index $.StoreNames $key) (index $.SealedStores $key)}}</option>
                     {{end}}

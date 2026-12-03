@@ -775,12 +775,14 @@
         var favs = getLiveFavorites();
         if (favs.length === 0) return;
 
-        // Refresh if any entry is older than STALE_MS, or if any entry is missing
-        // prices, as a newly added one is.
+        // Refresh if any entry is older than STALE_MS, is missing prices, as a
+        // newly added one is, or was priced at other stores than those picked.
         var now = Date.now();
+        var stores = favoritesPriceQuery();
         var needsRefresh = favs.some(function(f) {
             var lastFetched = f.refreshedAt || f.t;
-            return (now - lastFetched) > STALE_MS || (f.sellPrice == null && f.buyPrice == null);
+            return (now - lastFetched) > STALE_MS || (f.sellPrice == null && f.buyPrice == null) ||
+                (f.priceStores || '') !== stores;
         });
         if (!needsRefresh) return;
 
@@ -813,8 +815,9 @@
         // Fetch all batches in parallel. A refused one keeps the prices its
         // favorites already hold, and the first refusal's status says why.
         var refused = 0;
+        var stores = favoritesPriceQuery();
         var fetches = batches.map(function(batch) {
-            return fetch('/data/prices/' + encodeURIComponent(batch.join(',')))
+            return fetch('/data/prices/' + encodeURIComponent(batch.join(',')) + stores)
                 .then(function(r) {
                     if (r.ok) return r.json();
                     refused = refused || r.status;
@@ -841,14 +844,23 @@
                 var prices = merged[f.id];
                 if (!prices) return;
 
+                // A picked store that lacks the card leaves that side empty
                 if (prices.sellPrice !== undefined && prices.sellPrice !== null) {
                     f.sellPrice = prices.sellPrice;
                     f.sellVendor = prices.sellVendor || f.sellVendor;
+                    updated = true;
+                } else if (stores.indexOf('seller=') >= 0 && f.sellPrice != null) {
+                    f.sellPrice = null;
+                    f.sellVendor = '';
                     updated = true;
                 }
                 if (prices.buyPrice !== undefined && prices.buyPrice !== null) {
                     f.buyPrice = prices.buyPrice;
                     f.buyVendor = prices.buyVendor || f.buyVendor;
+                    updated = true;
+                } else if (stores.indexOf('vendor=') >= 0 && f.buyPrice != null) {
+                    f.buyPrice = null;
+                    f.buyVendor = '';
                     updated = true;
                 }
                 if (prices.imageURL && !f.img) {
@@ -858,6 +870,10 @@
                 // Track last-fetched time separately from added time (f.t),
                 // so chrono sort by add order isn't shuffled on refresh.
                 f.refreshedAt = Date.now();
+                if ((f.priceStores || '') !== stores) {
+                    f.priceStores = stores;
+                    updated = true;
+                }
             });
 
             if (updated) {
