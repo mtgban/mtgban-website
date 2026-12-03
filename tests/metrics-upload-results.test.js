@@ -50,7 +50,7 @@ test('every fold button, the stores and the leftovers, tracks ui.optimizer:fold'
 });
 
 test('every Move to button, the stores and the filtered out, tracks ui.optimizer:move_menu', () => {
-    const tags = tagsWith(upload, 'class="opt-move-btn"');
+    const tags = tagsWith(upload, 'class="opt-move-btn').filter((t) => !t.includes('opt-alert-btn'));
     expect(tags.length).toBe(2);
     tags.forEach((t) => expectTrack(t, 'ui.optimizer', 'move_menu', undefined));
 });

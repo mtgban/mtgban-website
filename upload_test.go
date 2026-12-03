@@ -1587,6 +1587,33 @@ func TestMoveOptions(t *testing.T) {
 	}
 }
 
+// A row's move button turns green when one of its other stores pays as
+// much or more, or asks as little or less, to the cent; an index's price
+// is no store's.
+func TestMoveNoLoss(t *testing.T) {
+	stores := []string{"CK", "SCG", "ABU", "CSI"}
+	prices := map[string]float64{"CK": 5, "SCG": 4, "ABU": 6, "CSI": 4, "TCGLow": 9}
+	for _, tc := range []struct {
+		from   string
+		prices map[string]float64
+		bl     bool
+		want   bool
+	}{
+		{"CK", prices, true, true},
+		{"ABU", prices, true, false},
+		{"SCG", prices, true, true},
+		{"CK", prices, false, true},
+		{"SCG", prices, false, true},
+		{"CK", map[string]float64{"CK": 5.004, "SCG": 5}, true, true},
+		{"CK", map[string]float64{"CK": 5, "SCG": 4.99}, true, false},
+		{"CK", map[string]float64{"CK": 5}, true, false},
+	} {
+		if got := moveNoLoss(stores, tc.from, tc.prices, tc.bl); got != tc.want {
+			t.Errorf("from %s in %v, buylist %v: %v, want %v", tc.from, tc.prices, tc.bl, got, tc.want)
+		}
+	}
+}
+
 // On a buylist a card moved to Not bought leaves every store's list and the
 // highest total, past its offers, and lists there with the stores it can
 // go back to; at retail, which has no such section, the move is ignored.

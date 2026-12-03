@@ -20,28 +20,39 @@ import (
 // Every optimizer row another store offers for gets a Move to button and an
 // empty menu the script fills from the row, at retail as on a buylist, and
 // on a buylist every row does; a moved row is marked with the store it was
-// moved to.
+// moved to. The button is green where another store pays as much or
+// more, or at retail asks as little or less.
 func TestOptimizerMoveMenu(t *testing.T) {
 	for _, buylist := range []bool{true, false} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			IsBuylist:    buylist,
 			ScraperKeys:  []string{"CK", "SCG"},
-			ResultPrices: map[string]map[string]float64{"aNM": {"CK": 5, "SCG": 4}, "b": {"CK": 2}, "c": {"CK": 3, "SCG": 1}},
+			ResultPrices: map[string]map[string]float64{"aNM": {"CK": 5, "SCG": 4}, "b": {"CK": 2}, "c": {"CK": 3, "SCG": 1}, "d": {"CK": 2, "SCG": 2}},
 			Optimized: map[string][]OptimizedUploadEntry{"CK": {
 				{CardID: "a", Condition: "NM", Quantity: 1},
 				{CardID: "b", Quantity: 1},
 				{CardID: "c", Quantity: 1, Moved: true},
+				{CardID: "d", Quantity: 1},
 			}},
 			OptimizedKeys:   []string{"CK"},
 			OptimizedTotals: map[string]float64{"CK": 10},
 		}})
-		// On a buylist b can still go to Not bought
-		buttons := 2
+		// On a buylist b can still go to Not bought; d's stores tie, and
+		// c's SCG asks less but pays less
+		buttons, green, tip := 3, 3, "&#10;Another store asks as little or less"
+		moved := `title="Moved here by you` + tip + `"`
 		if buylist {
-			buttons = 3
+			buttons, green, tip = 4, 1, "&#10;Another store pays as much or more"
+			moved = `title="Moved here by you"`
 		}
-		if strings.Count(out, `class="opt-move-btn"`) != buttons {
-			t.Errorf("buylist %v: want %d buttons", buylist, buttons)
+		if got := strings.Count(out, `class="opt-move-btn`); got != buttons {
+			t.Errorf("buylist %v: %d buttons, want %d", buylist, got, buttons)
+		}
+		if got := strings.Count(out, `class="opt-move-btn opt-move-no-loss"`); got != green {
+			t.Errorf("buylist %v: %d green buttons, want %d", buylist, got, green)
+		}
+		if !strings.Contains(out, tip) {
+			t.Errorf("buylist %v: no %q", buylist, tip)
 		}
 		for _, want := range []string{
 			`data-opt-id="a" data-opt-cond="NM" data-move="SCG:4.00"`,
@@ -49,7 +60,7 @@ func TestOptimizerMoveMenu(t *testing.T) {
 			`data-opt-id="c" data-opt-cond="" class="opt-moved" data-opt-moved="CK" data-move="SCG:1.00"`,
 			`popovertarget="opt-move-CK-0"`,
 			`<div class="opt-move-menu" id="opt-move-CK-0" popover></div>`,
-			`title="Moved here by you"`,
+			moved,
 			`<svg aria-hidden="true"><use href="#opt-move-icon"/></svg>`,
 			`window.BAN_OPT_STORE_NAMES = `,
 		} {
