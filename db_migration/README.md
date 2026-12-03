@@ -18,6 +18,10 @@ as text and must not run again; its README says why.
 
 ## A fresh database
 
+These need Postgres 18, which production runs: step 3 adds the `ban_id` FK
+`NOT VALID` on the partitioned `prices`, and Postgres 17 and earlier refuse
+that ("cannot add NOT VALID foreign key on partitioned table").
+
 | # | Command | What it does | Cost |
 |---|---------|--------------|------|
 | 1 | `psql -f 01_schema.sql` | providers, variants (+partial UKs, identity CHECK), prices (partitioned by `ban_id`: the `prices_seq` block, no default; no indexes yet) | instant |
