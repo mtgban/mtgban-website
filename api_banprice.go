@@ -299,8 +299,18 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 		json.NewEncoder(w).Encode(&out)
 		return
 	}
-	qty, _ := strconv.ParseBool(r.FormValue("qty"))
-	conds, _ := strconv.ParseBool(r.FormValue("conds"))
+	qty, err := apiFlag(r, "qty")
+	if err != nil {
+		out.Error = err.Error()
+		json.NewEncoder(w).Encode(&out)
+		return
+	}
+	conds, err := apiFlag(r, "conds")
+	if err != nil {
+		out.Error = err.Error()
+		json.NewEncoder(w).Encode(&out)
+		return
+	}
 	// Both options apply where v1's output is served: v1, and v2's CSV.
 	if version != APIVersionV2 || !strings.HasSuffix(urlPath, ".json") {
 		if qty {
@@ -691,6 +701,20 @@ func apiLanguage(v string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("unknown language %q", v)
+}
+
+// apiFlag reads an on/off option of a request: none is off, and a value
+// strconv.ParseBool does not read is refused rather than taken as off.
+func apiFlag(r *http.Request, name string) (bool, error) {
+	v := r.FormValue(name)
+	if v == "" {
+		return false, nil
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false, not %q", name, v)
+	}
+	return on, nil
 }
 
 // sharedLanguage is the language every card of uuids is printed in, or ""
