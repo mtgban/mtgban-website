@@ -40,13 +40,12 @@ Nov 1, 54.1k on Nov 30.
 | #1712, #1713, #1714, #1716 | The duplicates in the four big functions left: `signing` checks the HMAC with `signatureMatches`, `checkV2ID` is the one `id` check of the three APIs, the search export reads the hidden stores as the page does, and `uuid2card`'s chips are `printingChips`, tested. None of the four is split for its length |
 | #1717 | The access NOTIFY listener's dispatch and subscriptions are functions of their own, tested with no database: a reconnect reloads every value, a peer's save its own, a poke and this instance's save none. Only the connection itself still needs Postgres |
 | #1718 | The Sleepers hotlist, reprints and gap rankings tested on fixture stores with no datastore: `getHotlist` and `getReprints` 0% -> 100%, `getGap` 33% -> 98.5% |
+| #1724, #1726, #1727 | Favorites' buttons answer one listener, not thirteen globals, and admin's and the phone search page's inline scripts moved into `js/`: inline script 1,336 -> 718 lines and `window.X =` in `js/` 94 -> 82, counted the same way before and after. What stays inline is the navbar's pre-paint layout restore and the glue that hands template values to a page's script |
 
 ## Open
 
 | Item | Type | I/R/E | Score | Effort | Evidence |
 |---|---|---|---|---|---|
-| `search.go` and `upload.go` regrowing | Arch | 3/3/4 | 12 | L | ~4k lines each, +700-800 in November. Their handlers are split again; the files' size is what is left |
-| Frontend globals doubled | Code | 2/2/3 | 12 | M | `window.X =` 80 -> 166, inline `on*=` handlers 228 -> 256; 1,390 lines of inline script, 173 of them in partials/navbar.html on every page |
 | Deploy workflows are nine copies | Infra | 1/1/1 | 10 | S | 433 lines; the six App Platform ones differ by an app id. Fold into one reusable workflow when a game is added |
 
 Lower down, measured but not scored: 104 `strconv` results with the error
@@ -131,6 +130,9 @@ before and after; neither is enforced.
   builders, dedupe, batching, partition math, ids) is fully tested, and
   the rest needs Postgres. The live tests run by hand against the archive
   with `TCGLIVE_*`; no scratch or fake database is built for CI.
+- Splitting `search.go` or `upload.go` for their size (~4k lines each):
+  their handlers are split for what comes out, and a file's length alone is
+  no reason to move code (see "Splitting functions").
 - Pinning GitHub Actions to commit SHAs: a changed action should fail the
   workflow where it can be seen, so actions stay on version tags.
 
