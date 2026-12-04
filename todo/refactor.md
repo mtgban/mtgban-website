@@ -50,7 +50,9 @@ Nov 1, 54.1k on Nov 30.
 | Deploy workflows are nine copies | Infra | 1/1/1 | 10 | S | 433 lines; the six App Platform ones differ by an app id. Fold into one reusable workflow when a game is added |
 
 Lower down, measured but not scored: 104 `strconv` results with the error
-discarded, 15 of them straight off request values; 150 inline `style=`;
+discarded. Those straight off a request fall back to what a page wants (page
+1, the default size, a flag off); the price API refuses a `qty` or `conds`
+it cannot read (#1750). 150 inline `style=`;
 20 scripts on every desktop page; `admin_metrics.go` arrived in November
 at 2,723 lines in one root file.
 
