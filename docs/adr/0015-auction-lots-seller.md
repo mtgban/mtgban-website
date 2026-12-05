@@ -50,7 +50,7 @@ places that compare or serve store prices must never see one, and
    authentication, is not a PSA grade and is counted under `grader`, never shown
    as PSA. A verdict's label (`gemMint`, `pristine`, `blackLabel`, `perfect`) is
    translated to the stores' wording by the table the Graded page's sales use
-   (`salesvelocity.SlabLabel`); one outside it is counted under `label`, not
+   (go-mtgban's `mtgban.SlabLabel`); one outside it is counted under `label`, not
    passed through. The slab's grade is the verdict's, and the house's own grade
    field only where the verdict has none. Where the title and the house's field
    disagree (verdict reason `grade_mismatch`) it is the title that is right: all

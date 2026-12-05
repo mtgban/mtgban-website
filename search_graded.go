@@ -22,8 +22,9 @@ import (
 const otherSlabs = mtgban.Condition("Other slabs")
 
 // slabLabels is the order one score's labels run in, any other after them and
-// the plain score last.
-var slabLabels = []string{"Black Label", "Pristine"}
+// the plain score last: BGS's Black Label and CGC's Perfect are each grader's
+// top tier, above its Pristine.
+var slabLabels = []string{"Black Label", "Perfect", "Pristine"}
 
 // rawSorts are the sorts the Graded page does not take, reading the prices
 // and sales of raw copies.
