@@ -16,6 +16,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
 	"github.com/mtgban/mtgban-website/observability"
@@ -339,6 +340,35 @@ func manapoolAddressed(co *matcher.CardObject) bool {
 	return errA == nil && errB == nil && faceA.SetCode == co.SetCode && faceB.SetCode == co.SetCode
 }
 
+// sheetFoilAnswer is what a token sheet's foil address answers where the
+// sheet's foil is sold only as a treatment: that treatment, or nothing where
+// there are two. ok is false for every other printing.
+func sheetFoilAnswer(co *matcher.CardObject) (answer string, ok bool) {
+	if !co.Foil || co.Identifiers["derivedTokenPair"] != "true" {
+		return "", false
+	}
+	plain := co
+	if co.Identifiers["tokenPairTreatment"] != "" {
+		id := magic.MatchTokenPairingByUUIDs(backend(), co.Identifiers["tokenPairPartA"], co.Identifiers["tokenPairPartB"], false)
+		uuid, err := backend().MatchID(id)
+		if err != nil {
+			return "", false
+		}
+		plain, err = backend().GetUUID(uuid)
+		if err != nil {
+			return "", false
+		}
+	}
+	treated := plain.Identifiers["tokenPairFoilTreatments"]
+	if treated == "" {
+		return "", false
+	}
+	if strings.Contains(treated, ",") {
+		return "", true
+	}
+	return treated, true
+}
+
 // manapoolLinkPrintings are the printings each Mana Pool address answers to.
 // More than one is a set filing a card in two languages under one number -
 // F16 #10 in English and in German - which an address naming no language
@@ -406,7 +436,12 @@ func TestCheckForLinksResolvesTheProductItNames(t *testing.T) {
 			reply := checkForLinks(backend(), discordGuildID(), link)
 			got := offeredPrinting(t, reply)
 			title := printingTitle(co) + " at Manapool"
-			if got == "" {
+			if want, ok := sheetFoilAnswer(co); ok {
+				if got != want {
+					t.Errorf("%s offers %q, want %q for %s %s #%s (%s)",
+						link, got, want, co.Name, co.SetCode, co.Number, co.UUID)
+				}
+			} else if got == "" {
 				// A number two cards answer to names neither of them. Magic
 				// files one name per number, so this does not fire here; it
 				// keeps the test honest against a datastore for a game that
