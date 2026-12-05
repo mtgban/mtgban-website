@@ -176,7 +176,9 @@ func (s *site) takeStaleStores(now time.Time) []droppedStore {
 	// DropAfter: an undated one has no age to be fresh by.
 	var oldSellers []mtgban.Seller
 	realSeller := false
-	for _, seller := range p.sellers {
+	// An auction seller is not a store here: its own staleness is the lots
+	// job's 12 hours (auctionLotsStaleAfter), which removes it.
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		session := sessions[info.Shorthand+"/"+sessionstore.Retail]
 		if pastDrop(info.InventoryTimestamp, now) && !session {
@@ -248,7 +250,7 @@ func (s *site) lockAskedSnapshots() map[string]bool {
 	for {
 		p := s.prices()
 		sessions := map[string]bool{}
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			info := seller.Info()
 			sessions[info.Shorthand+"/"+sessionstore.Retail] = Sessions.Is(sessionstore.Retail, info.Shorthand)
 		}
@@ -300,9 +302,10 @@ func freshestStore[S interface{ Info() mtgban.ScraperInfo }](stores []S, kind st
 }
 
 // servedStore reports whether the snapshots serve shorthand on kind's side.
+// An auction seller under the shorthand is not the store.
 func servedStore(p *prices, kind, shorthand string) bool {
 	if kind == sessionstore.Retail {
-		_, found := p.index.seller[shorthand]
+		_, found := p.storeSeller(shorthand)
 		return found
 	}
 	_, found := p.index.vendor[shorthand]
@@ -365,7 +368,8 @@ func (s *site) checkStaleness() {
 	defer staleAlarmState.mu.Unlock()
 
 	var changes []staleChange
-	for _, seller := range p.sellers {
+	// An auction seller's age is the lots job's rule, never the store alarm's
+	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if Sessions.Is(sessionstore.Retail, info.Shorthand) {
 			continue

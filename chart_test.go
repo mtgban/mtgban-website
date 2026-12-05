@@ -1880,3 +1880,16 @@ func TestVariantCacheScope(t *testing.T) {
 		})
 	}
 }
+
+func TestAuctionSellerLeftOutOfTheChartSnapshot(t *testing.T) {
+	ids := nRealUUIDs(t, 1)
+	keepScrapers(t)
+	withDatasets(t, []DatasetConfig{
+		{Retail: []string{auctionShorthand}, PublicName: "Auction", Provider: timeseries.ProviderTCGLow},
+	})
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{auctionSellerOf(ids[0], now)}, nil)
+	if got := collectSnapshotVisits(now); len(got) != 0 {
+		t.Errorf("a dataset archived the auction house: %+v", got)
+	}
+}

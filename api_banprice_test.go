@@ -2226,3 +2226,145 @@ func TestOpenAPINamesEveryNewspaperReport(t *testing.T) {
 		t.Errorf("openapi/v2.yaml lists %v, the newspaper declares %v", listed, want)
 	}
 }
+
+// The price layer itself, which the uploads and the price API share: an
+// auction house named among the enabled stores brings back no key and no bid,
+// for a card asked for or the whole dump, by shorthand or by name.
+func TestAuctionSellerLeftOutOfSellerPrices(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+	stores := []string{rawShorthand, slabShorthand, auctionShorthand}
+	for _, hashes := range [][]string{{cardID}, nil} {
+		for _, conds := range []bool{false, true} {
+			for _, tag := range []string{"", "names"} {
+				got := getSellerPrices(backend(), p, "", "", stores, "", hashes, "", false, conds, false, tag)
+				where := fmt.Sprintf("hashes %v, conds %v, tag %q", hashes, conds, tag)
+				if got[cardID] == nil {
+					t.Fatalf("%s: no prices for the card: %v", where, got)
+				}
+				data, err := json.Marshal(got)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body := string(data)
+				notAuction(t, where, body)
+				if !strings.Contains(body, ":500") {
+					t.Errorf("%s: no store's 500 in %.300s", where, body)
+				}
+				if strings.Contains(body, ":5,") || strings.Contains(body, ":5}") {
+					t.Errorf("%s: carries the $5 bid: %.300s", where, body)
+				}
+			}
+		}
+	}
+}
+
+func TestAuctionSellerLeftOutOfAPIStoreLists(t *testing.T) {
+	auctionStores(t)
+	p := currentPrices()
+	for _, preset := range []string{"ALL_ACCESS", "DEV_ACCESS", "BASE_ACCESS"} {
+		sellers, _ := apiEnabledStores(p, preset)
+		for _, shorthand := range sellers {
+			if shorthand == auctionShorthand {
+				t.Errorf("%s serves the auction house", preset)
+			}
+		}
+		if preset != "BASE_ACCESS" && !slices.Contains(sellers, rawShorthand) {
+			t.Errorf("%s = %v, lacks the raw store", preset, sellers)
+		}
+	}
+	if got := gradedStores(p); !slices.Equal(got, []string{slabShorthand}) {
+		t.Errorf("graded stores = %v, want %s alone", got, slabShorthand)
+	}
+}
+
+// Every endpoint of both API versions, graded and not, with the house named
+// as a store and not.
+func TestAuctionSellerLeftOutOfTheAPI(t *testing.T) {
+	cardID := auctionStores(t)
+	withSigMode(t, true, false)
+	co, err := backend().GetUUID(cardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := gradedAPIMux()
+	for _, tc := range []struct {
+		target string
+		want   string
+	}{
+		{"/api/mtgban/stores.json", rawShorthand},
+		{"/api/mtgban/stores.json?filter=singles", rawShorthand},
+		{"/api/mtgban/retail.json", rawShorthand},
+		{"/api/mtgban/retail/" + co.SetCode + ".json", rawShorthand},
+		{"/api/mtgban/retail/" + cardID + ".json", rawShorthand},
+		{"/api/mtgban/all/" + cardID + ".json", rawShorthand},
+		{"/api/mtgban/retail/" + cardID + ".csv", rawShorthand},
+		{"/api/mtgban/search/retail/" + cardID + ".json", rawShorthand},
+		{"/api/mtgban/graded/" + cardID + ".json", ""},
+		{"/api/v2/stores.json", rawShorthand},
+		{"/api/v2/stores.json?filter=singles", rawShorthand},
+		{"/api/v2/stores.json?filter=graded", slabShorthand},
+		{"/api/v2/retail.json", rawShorthand},
+		{"/api/v2/singles.json", rawShorthand},
+		{"/api/v2/retail/" + cardID + ".json", rawShorthand},
+		{"/api/v2/retail/" + cardID + ".json?vendor=" + auctionShorthand, ""},
+		{"/api/v2/search/retail/" + cardID + ".json", rawShorthand},
+		{"/api/v2/graded.json", slabShorthand},
+		{"/api/v2/graded/" + co.SetCode + ".json", slabShorthand},
+		{"/api/v2/graded/" + cardID + ".json", slabShorthand},
+		{"/api/v2/graded/" + cardID + ".json?vendor=" + auctionShorthand, ""},
+		{"/api/v2/graded/" + cardID + ".csv", ""},
+		{"/api/v2/search/retail/graded/" + cardID + ".json", slabShorthand},
+		{"/api/v2/search/retail/graded/" + cardID + ".csv", ""},
+	} {
+		body := getBody(mux, 1, tc.target)
+		notAuction(t, tc.target, body)
+		if tc.want != "" && !strings.Contains(body, tc.want) {
+			t.Errorf("%s: no %s in %.200s", tc.target, tc.want, body)
+		}
+		if strings.Contains(body, `"price":5,`) || strings.Contains(body, `"price":5}`) {
+			t.Errorf("%s: carries the $5 bid: %.300s", tc.target, body)
+		}
+	}
+}
+
+// A key's own store list bypasses the blocklists, but not for a bid: neither
+// the auction house's name nor its prices come back for a key that names it.
+func TestAuctionSellerNamedInAKeysStoreListIsLeftOut(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+	list := strings.Join([]string{rawShorthand, auctionShorthand, slabShorthand}, ",")
+	sellers, vendors := apiEnabledStores(p, list)
+	for _, got := range [][]string{sellers, vendors} {
+		if slices.Contains(got, auctionShorthand) || !slices.Contains(got, rawShorthand) {
+			t.Errorf("custom store list = %v, want the stores less the auction house", got)
+		}
+	}
+	for _, graded := range []bool{false, true} {
+		got := onlyGraded(p, []string{rawShorthand, slabShorthand, auctionShorthand}, graded)
+		if slices.Contains(got, auctionShorthand) {
+			t.Errorf("onlyGraded(%v) = %v keeps the auction house", graded, got)
+		}
+	}
+
+	signingEnabled(t, false)
+	sig := signedAs(t, url.Values{"API": {list}, "APImode": {"all"}}, time.Now().Add(time.Hour))
+	mux := gradedAPIMux()
+	for _, target := range []string{
+		"/api/mtgban/stores.json",
+		"/api/mtgban/stores.json?tag=names",
+		"/api/mtgban/retail/" + cardID + ".json",
+		"/api/mtgban/retail/" + cardID + ".json?tag=names",
+		"/api/mtgban/all/" + cardID + ".json",
+		"/api/mtgban/search/retail/" + cardID + ".json",
+		"/api/v2/stores.json",
+		"/api/v2/retail/" + cardID + ".json",
+		"/api/v2/graded/" + cardID + ".json",
+	} {
+		body := getBody(mux, 2, target+map[bool]string{true: "&", false: "?"}[strings.Contains(target, "?")]+"sig="+url.QueryEscape(sig))
+		notAuction(t, target, body)
+		if !strings.Contains(body, rawShorthand) && !strings.Contains(body, slabShorthand) {
+			t.Errorf("%s: the key's other stores are missing, the signature was not read: %.200s", target, body)
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/timeseries"
 	"github.com/mtgban/simplecloud"
 )
 
@@ -641,4 +642,25 @@ func TestUnreadableDatasetsPathChartsNothing(t *testing.T) {
 	if len(Datasets()) != 0 || len(chartProviders()) != 0 {
 		t.Errorf("datasets %+v, registry %+v: want both empty", Datasets(), chartProviders())
 	}
+}
+
+// Dev mode never opens the matching login; elsewhere a configured one opens.
+func TestOpenAuctionMatchDBStaysNilInDevMode(t *testing.T) {
+	savedDev := DevMode
+	t.Cleanup(func() { DevMode = savedDev })
+	config := &timeseries.SQLConfig{Host: "127.0.0.1", DBName: "newspaper", User: "writer"}
+
+	DevMode = true
+	if db := openAuctionMatchDB(config); db != nil {
+		t.Error("dev mode opened the matching login")
+	}
+	DevMode = false
+	if db := openAuctionMatchDB(nil); db != nil {
+		t.Error("no config opened a connection")
+	}
+	db := openAuctionMatchDB(config) // sql.Open does not connect
+	if db == nil {
+		t.Fatal("a configured login did not open")
+	}
+	db.Close()
 }

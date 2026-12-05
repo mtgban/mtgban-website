@@ -50,7 +50,7 @@ func newPostStores(b *matcher.Backend, p *prices, r *http.Request, cardIDs []str
 	}
 
 	if !config.SkipRetail {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if shouldSkipStoreNG(seller, config.StoreFilters) {
 				continue
 			}

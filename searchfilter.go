@@ -94,6 +94,10 @@ type SearchConfig struct {
 	// GradedSales keeps a card GradedOnly would leave out where a slab of it
 	// sold; nil for a reader who may not see the slabs' sales
 	GradedSales *salesvelocity.GradedSnapshot
+	// GradedLots keeps a card GradedOnly would leave out where an auction
+	// house has a lot of it open; set by the Graded page for a reader it
+	// shows the lots to
+	GradedLots bool
 
 	// Append the reader's custom buylist, set by a handler that has checked
 	// the reader's signature
@@ -473,7 +477,7 @@ func fixupStoreCodeNG(p *prices, code string) []string {
 		filters[i] = strings.Trim(filters[i], "\"")
 
 		// Validate the input against the registered scrapers
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if filters[i] != strings.ToLower(p.scraperName(seller.Info().Shorthand)) &&
 				filters[i] != strings.ToLower(seller.Info().Shorthand) {
 				continue

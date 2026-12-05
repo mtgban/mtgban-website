@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -264,4 +265,46 @@ func TestUploadSharedRefusals(t *testing.T) {
 	if post.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: status %d, want 405", post.Code)
 	}
+}
+
+// A shared upload list's public page prices its rows as a reader with no
+// signature: from the stores, never from the auction house's bid, on the
+// page and in its CSV.
+func TestAuctionSellerLeftOutOfTheSharedUpload(t *testing.T) {
+	cardID := auctionStores(t)
+	// A reader who cannot pick stores is priced from the affiliates, here
+	// the auction house among them
+	saved := affiliatesPtr.Load()
+	t.Cleanup(func() { affiliatesPtr.Store(saved) })
+	affiliatesPtr.Store(&AffiliatesConfig{List: []string{rawShorthand, auctionShorthand}})
+	share := userstate.UploadShare{Key: goodShareKey, Rows: sharedRowsOf([]string{cardID}), ExpiresAt: time.Now().Add(time.Hour)}
+	p := currentPrices()
+	req := httptest.NewRequest(http.MethodGet, "/upload/shared?share="+goodShareKey, nil)
+	run := priceSharedRows(httptest.NewRecorder(), req, backend(), p, share)
+	for where, list := range map[string][]string{
+		"enabled stores": run.prices.enabledStores, "singles sellers": run.selected.singlesSellers,
+	} {
+		if slices.Contains(list, auctionShorthand) {
+			t.Errorf("the shared upload's %s hold the auction house: %v", where, list)
+		}
+	}
+	if !slices.Contains(run.prices.enabledStores, rawShorthand) {
+		t.Errorf("the shared upload prices from %v, not the raw store", run.prices.enabledStores)
+	}
+	for id, byStore := range run.prices.results {
+		if _, found := byStore[auctionShorthand]; found {
+			t.Errorf("%s is priced from the auction house", id)
+		}
+	}
+	csv := httptest.NewRecorder()
+	serveSharedCSV(csv, req, backend(), p, run)
+	if !strings.Contains(csv.Body.String(), rawShorthand) {
+		t.Errorf("the shared upload's CSV has no raw store: %.300s", csv.Body.String())
+	}
+	notAuction(t, "the shared upload's CSV", csv.Body.String())
+	page := sharedPage(t, "/upload/shared?share="+goodShareKey, "198.51.100.77:1", share, true, "")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), rawShorthand) {
+		t.Fatalf("the shared upload's page: status %d, no raw store in %.300s", page.Code, page.Body.String())
+	}
+	notAuction(t, "the shared upload's page", page.Body.String())
 }

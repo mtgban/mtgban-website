@@ -259,6 +259,6 @@ func storeFactorOptions(p *prices, sellers, vendors []string) string {
 // metadataOnly says whether a loaded seller is a reference index, not a
 // store a user buys from.
 func metadataOnly(p *prices, shorthand string) bool {
-	seller, found := p.index.seller[shorthand]
+	seller, found := p.index.sellerExact[shorthand]
 	return found && seller.Info().MetadataOnly
 }

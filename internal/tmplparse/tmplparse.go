@@ -13,10 +13,10 @@ import (
 	"strings"
 )
 
-// Runs of whitespace that span a line break, outside the elements whose
-// content is whitespace-significant. Go's regexp has no backreferences,
-// so each protected element is spelled out rather than matched by name.
-var indent = regexp.MustCompile(`(?is)(<pre\b[^>]*>.*?</pre>|<textarea\b[^>]*>.*?</textarea>|<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>)|[ \t]*\n[ \t\n]*`)
+// Runs of whitespace that span a line break, CRs included, outside the
+// elements whose content is whitespace-significant. Go's regexp has no
+// backreferences, so each protected element is spelled out.
+var indent = regexp.MustCompile(`(?is)(<pre\b[^>]*>.*?</pre>|<textarea\b[^>]*>.*?</textarea>|<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>)|[ \t\r]*\n[ \t\r\n]*`)
 
 // CollapseIndent reduces each run of whitespace containing a newline to a
 // single newline, never to nothing: HTML draws a word space between inline

@@ -1,16 +1,12 @@
 package salesvelocity
 
 import (
-	"context"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-	"weak"
 
-	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
 )
@@ -29,6 +25,8 @@ func gradedMatch(productID int64, printing string) string {
 		return "pikachu5"
 	case 5:
 		return "hoopa"
+	case 6:
+		return "sheoldred"
 	}
 	return ""
 }
@@ -43,6 +41,8 @@ func gradedNumbers(cardID string) catalogCard {
 		return catalogCard{printedNumber: printedNumber{number: "5"}}
 	case "hoopa":
 		return catalogCard{printedNumber: printedNumber{number: "155"}, nonEnglish: true}
+	case "sheoldred":
+		return catalogCard{printedNumber: printedNumber{number: "107"}}
 	}
 	return catalogCard{}
 }
@@ -160,6 +160,18 @@ func TestGradedSlab(t *testing.T) {
 		{"ACE", 10, "", mtgban.Slab{}, false},
 		{"PSA", 10, "someNewTier", mtgban.Slab{}, false},
 	}
+	// SGC is listed when go-mtgban's Graders names it (its ADR-0008), and not before.
+	sgc := mtgban.Slab{Grader: "SGC", Score: 10}
+	if !slices.Contains(mtgban.Graders(), "SGC") {
+		sgc = mtgban.Slab{}
+	}
+	cases = append(cases, struct {
+		company string
+		grade   float64
+		label   string
+		want    mtgban.Slab
+		listed  bool
+	}{"SGC", 10, "", sgc, sgc.Grader != ""})
 	for _, c := range cases {
 		got, listed := gradedSlab(c.company, c.grade, c.label)
 		if got != c.want || listed != c.listed {
@@ -246,6 +258,25 @@ func TestGradedBuilderDropsCatchAllCard(t *testing.T) {
 	}
 }
 
+// SGC follows mtgban.Graders: where it lists SGC (go-mtgban ADR-0008) an SGC
+// sale, ours or the source's, is kept under its own slab; before, it is
+// counted with the other graders.
+func TestGradedBuilderFollowsTheGradersForSGC(t *testing.T) {
+	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+	gb.add(auctionSale(1, "SGC", 10, 4, 70000, "Charizard 4/102 Base Set SGC 10", "with_premium"))
+	listed := slices.Contains(mtgban.Graders(), "SGC")
+	kept := 0
+	if card := gb.snapshot().For("charizard"); card != nil {
+		kept = len(card.Grades[mtgban.Slab{Grader: "SGC", Score: 10}].Sales)
+	}
+	if listed && (kept != 1 || gb.st.ungraded != 0) {
+		t.Errorf("SGC is a grader: kept %d, dropped %d as other graders; want 1, 0", kept, gb.st.ungraded)
+	}
+	if !listed && (kept != 0 || gb.st.ungraded != 1) {
+		t.Errorf("SGC is no grader: kept %d, dropped %d as other graders; want 0, 1", kept, gb.st.ungraded)
+	}
+}
+
 func TestGradedBuilderSkipsUnlistedAndUnmatched(t *testing.T) {
 	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 	gb.add(gradedSale(9, "PSA", 10, "", 1, 10000, "Unknown card"))
@@ -271,16 +302,18 @@ func TestGradeSalesGroup(t *testing.T) {
 		sales = append(sales, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -i).Unix()), Cents: 50000, ListingID: fmt.Sprint(i)})
 	}
 	sales[0] = GradedSale{At: uint32(gradedNow.Unix()), Cents: 51500, ListingID: "357409617632"}
-	sales[1].Fanatics, sales[1].ListingID = true, "fanatics:WEEKLY5559473"
+	sales[1].Source, sales[1].ListingID = SourceFanatics, "fanatics:WEEKLY5559473"
 	// A best offer's price is the ask: listed, not in the average.
 	sales[2].BestOffer, sales[2].Cents = true, 999900
+	// A hammer price is before the buyer's premium: listed, not in the average.
+	sales[3].Hammer, sales[3].Cents = true, 100
 
 	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{})
 	if group.Grade != "PSA 10" || !group.Slab || group.Link != "" {
 		t.Errorf("group %+v", group)
 	}
-	if group.Avg != "502.50" {
-		t.Errorf("avg %q, want 502.50", group.Avg)
+	if group.Avg != "503.00" {
+		t.Errorf("avg %q, want 503.00", group.Avg)
 	}
 	if len(group.Shown) != RecentShown || len(group.More) != 2 {
 		t.Errorf("shown %d, more %d; want %d, 2", len(group.Shown), len(group.More), RecentShown)
@@ -300,6 +333,121 @@ func TestGradeSalesGroup(t *testing.T) {
 	if allOffers.Avg != "" {
 		t.Errorf("avg of best offers alone %q, want none", allOffers.Avg)
 	}
+	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", currency.Display{})
+	if allHammer.Avg != "" {
+		t.Errorf("avg of hammer prices alone %q, want none", allHammer.Avg)
+	}
+}
+
+func TestGradedLineHammer(t *testing.T) {
+	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{})
+	if hammer.Qty != "hammer" || !strings.Contains(hammer.Note, "before buyer's premium") {
+		t.Errorf("hammer price marked %q, %q; want hammer, before buyer's premium", hammer.Qty, hammer.Note)
+	}
+	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{})
+	if plain.Qty != "" || plain.Note != "" {
+		t.Errorf("price with the premium marked %q, %q", plain.Qty, plain.Note)
+	}
+}
+
+// Our crawl's Fanatics sale id is Fanatics's own item id, the one
+// pokemonpricetracker's listing ids carry after "fanatics:" and its sale
+// URLs end with, so it links to the same page; the other houses have no
+// lot page the site can build yet, and link nowhere.
+func TestGradedLineLinks(t *testing.T) {
+	cases := []struct {
+		sale GradedSale
+		want string
+	}{
+		{GradedSale{Source: SourceEBay, ListingID: "357409617632"}, "https://www.ebay.com/itm/357409617632?nordt=true"},
+		{GradedSale{Source: SourceFanatics, ListingID: "fanatics:PREMIER7618"}, "https://sales-history.fanaticscollect.com/items/PREMIER7618"},
+		{GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, "https://sales-history.fanaticscollect.com/items/WEEKLY6917095"},
+		{GradedSale{Source: SourceGoldin, Ours: true, ListingID: "g1"}, ""},
+		{GradedSale{Source: SourceAlt, Ours: true, ListingID: "a1"}, ""},
+		{GradedSale{Source: SourceHeritage, Ours: true, ListingID: "h1"}, ""},
+	}
+	for _, c := range cases {
+		line := gradedLine(c.sale, currency.Display{})
+		if line.Link != c.want || line.Source != c.sale.Source.String() || line.Source == "" {
+			t.Errorf("%v %q: source %q, link %q; want %q", c.sale.Source, c.sale.ListingID, line.Source, line.Link, c.want)
+		}
+	}
+}
+
+func TestSourceCounts(t *testing.T) {
+	cases := []struct {
+		bySource [sourceCount]int
+		want     string
+	}{
+		{[sourceCount]int{}, "|eBay|0|Fanatics|0"},
+		{[sourceCount]int{SourceEBay: 1, SourceGoldin: 2}, "|eBay|1|Fanatics|0|Goldin|2"},
+		// Alt and Goldin at zero write nothing; Heritage sold.
+		{[sourceCount]int{SourceFanatics: 3, SourceHeritage: 1}, "|eBay|0|Fanatics|3|Heritage|1"},
+	}
+	for _, c := range cases {
+		got := sourceCounts(c.bySource)
+		if got != c.want {
+			t.Errorf("sourceCounts(%v) = %q, want %q", c.bySource, got, c.want)
+		}
+	}
+}
+
+func TestSaleSource(t *testing.T) {
+	for raw, want := range map[string]SaleSource{
+		"ebay": SourceEBay, "fanatics": SourceFanatics, "goldin": SourceGoldin, "alt": SourceAlt, "heritage": SourceHeritage,
+	} {
+		got, ok := saleSource(raw)
+		if got != want || !ok {
+			t.Errorf("saleSource(%q) = %v, %v; want %v, true", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"", "Fanatics", "sothebys"} {
+		_, ok := saleSource(raw)
+		if ok {
+			t.Errorf("saleSource(%q) found a source, want none", raw)
+		}
+	}
+	names := []string{SourceEBay.String(), SourceFanatics.String(), SourceGoldin.String(), SourceAlt.String(), SourceHeritage.String()}
+	if !slices.Equal(names, []string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage"}) {
+		t.Errorf("source names %q", names)
+	}
+}
+
+func TestGradedBuilderSources(t *testing.T) {
+	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+	title := "Charizard 4/102 Base Set"
+	ppt := gradedSale(1, "PSA", 10, "", 1, 10000, title)
+	gb.add(ppt)
+	ours := gradedSale(1, "PSA", 10, "", 2, 20000, title)
+	ours.Source, ours.Ours, ours.Hammer = "goldin", true, true
+	gb.add(ours)
+	unknown := gradedSale(1, "PSA", 10, "", 3, 30000, title)
+	unknown.Source = "sothebys"
+	gb.add(unknown)
+
+	card := gb.snapshot().For("charizard")
+	sales := card.Grades[psa10].Sales
+	if len(sales) != 2 {
+		t.Fatalf("kept %d sales, want the two of known sources", len(sales))
+	}
+	if s := sales[0]; s.Source != SourceEBay || s.Ours || s.Hammer {
+		t.Errorf("pokemonpricetracker sale %+v, want eBay, not ours, not hammer", s)
+	}
+	if s := sales[1]; s.Source != SourceGoldin || !s.Ours || !s.Hammer {
+		t.Errorf("auction sale %+v, want Goldin, ours, hammer", s)
+	}
+	if card.BySource[SourceGoldin] != 1 || card.BySource[SourceEBay] != 1 {
+		t.Errorf("by source %v, want one eBay and one Goldin", card.BySource)
+	}
+	if gb.st.unknownSource != 1 {
+		t.Errorf("counted %d of unknown sources, want 1", gb.st.unknownSource)
+	}
+	if p := gb.st.problem(); !strings.Contains(p, "1 graded sales of an unknown source") {
+		t.Errorf("problem %q does not count the unknown source", p)
+	}
+	if p := (gradedStats{}).problem(); p != "" {
+		t.Errorf("problem %q with every source known, want none", p)
+	}
 }
 
 func TestGradedVelocity(t *testing.T) {
@@ -313,8 +461,8 @@ func TestGradedVelocity(t *testing.T) {
 	// Out of the window: on record, not in the rate.
 	gb.add(gradedSale(1, "PSA", 10, "", Window, 190000, title))
 	card := gb.snapshot().For("charizard")
-	if card.Sales != 3 || card.Days != 2 || card.Fanatics != 1 {
-		t.Errorf("sales %d, days %d, Fanatics %d; want 3, 2, 1", card.Sales, card.Days, card.Fanatics)
+	if card.Sales != 3 || card.Days != 2 || card.BySource != [len(card.BySource)]int{SourceEBay: 2, SourceFanatics: 1} {
+		t.Errorf("sales %d, days %d, by source %v; want 3, 2, eBay 2 and Fanatics 1", card.Sales, card.Days, card.BySource)
 	}
 
 	name := func(slab mtgban.Slab) string { return fmt.Sprintf("%s %g %s", slab.Grader, slab.Score, slab.Label) }
@@ -322,10 +470,19 @@ func TestGradedVelocity(t *testing.T) {
 	if rate != "0.1/day" {
 		t.Errorf("rate %q, want 0.1/day", rate)
 	}
-	for _, want := range []string{"|sales|3|days|2/30", "|eBay|2|Fanatics|1", "\n\n|last sale|$ 2000.00 PSA 10  · Nov 26"} {
-		if !strings.Contains(detail, want) {
-			t.Errorf("detail %q has no %q", detail, want)
-		}
+	// Today's pokemonpricetracker-only output, byte for byte.
+	if want := "|sales|3|days|2/30\n|eBay|2|Fanatics|1\n\n|last sale|$ 2000.00 PSA 10  · Nov 26"; detail != want {
+		t.Errorf("detail %q, want %q", detail, want)
+	}
+
+	// eBay and Fanatics always, another house only where it sold.
+	houses := &GradedCard{
+		Sales: 3, Days: 1, BySource: [len(card.BySource)]int{SourceEBay: 1, SourceGoldin: 2},
+		Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000}, LastSlab: psa10,
+	}
+	_, detail = houses.Velocity(gradedNow, name, currency.Display{})
+	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · Nov 26"; detail != want {
+		t.Errorf("detail %q, want %q", detail, want)
 	}
 
 	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000}, LastSlab: psa10}
@@ -338,19 +495,6 @@ func TestGradedVelocity(t *testing.T) {
 	if rate != "" || detail != "" {
 		t.Errorf("no card: rate %q, detail %q", rate, detail)
 	}
-}
-
-func TestGradedStoreReloadsOnlyWhenStale(t *testing.T) {
-	var s GradedStore
-	b := &matcher.Backend{}
-	snap := &GradedSnapshot{Loaded: gradedNow, Backend: weak.Make(b)}
-	s.Publish(snap)
-	// Fresh and on the same backend: no query, so a nil database is fine.
-	result, problem := s.Load(context.Background(), nil, b, "Pokemon", gradedNow.Add(GradedReload-time.Minute))
-	if result != "" || problem != "" || s.Snapshot() != snap {
-		t.Errorf("a fresh load read again: %q, %q", result, problem)
-	}
-	runtime.KeepAlive(b)
 }
 
 func TestGradedTitleFilters(t *testing.T) {
@@ -423,22 +567,279 @@ func TestGradedBuilderDropsByTitle(t *testing.T) {
 	}
 }
 
-// TestGradedQueries keeps the existence check to the full read's game and
-// date: a check bound wider would load a game with nothing to show, one bound
-// narrower would skip a game with sales.
-func TestGradedQueries(t *testing.T) {
-	for name, parts := range map[string][]string{
-		"any":  {"SELECT EXISTS", "i.game_name = $1", "g.sold_at >= $2"},
-		"full": {"WHERE game_name = $1", "g.sold_at >= $2"},
+// auctionSale is a row of our auction crawl's at basis, marked as scan marks
+// one.
+func auctionSale(product int64, company string, grade float64, days int, cents int64, title, basis string) gradedRow {
+	row := gradedSale(product, company, grade, "", days, cents, title)
+	row.Source, row.ListingID, row.PrintingSource = "fanatics", fmt.Sprintf("auction-%d-%d", product, days), "matched"
+	row.PriceBasis = basis
+	row.setOrigin(true)
+	return row
+}
+
+// TestGradedBuilderBothOrigins files our auction sale and pokemonpricetracker's
+// of the same card side by side, and runs the same filters on ours.
+func TestGradedBuilderBothOrigins(t *testing.T) {
+	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+	title := "Charizard 4/102 Base Set PSA 10"
+	ppt := gradedSale(1, "PSA", 10, "", 1, 50000, title)
+	ppt.setOrigin(false)
+	gb.add(ppt)
+	gb.add(auctionSale(1, "PSA", 10, 2, 60000, title, "with_premium"))
+	gb.add(auctionSale(1, "PSA", 10, 3, 100, title, "hammer"))
+	// No group on the Graded page for ACE, whichever origin.
+	gb.add(auctionSale(1, "ACE", 10, 4, 70000, "Charizard 4/102 Base Set ACE 10", "with_premium"))
+
+	sales := gb.snapshot().For("charizard").Grades[psa10].Sales
+	if len(sales) != 3 {
+		t.Fatalf("kept %d sales, want both origins' and the hammer price", len(sales))
+	}
+	if s := sales[0]; s.Ours || s.Hammer || s.Source != SourceEBay {
+		t.Errorf("pokemonpricetracker sale %+v, want not ours", s)
+	}
+	if s := sales[1]; !s.Ours || s.Hammer || s.Source != SourceFanatics {
+		t.Errorf("auction sale %+v, want ours", s)
+	}
+	if !sales[2].Hammer {
+		t.Errorf("hammer sale %+v, want hammer", sales[2])
+	}
+	if gb.st.ungraded != 1 {
+		t.Errorf("dropped %d of other graders, want the ACE auction sale", gb.st.ungraded)
+	}
+	if avg := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}).Avg; avg != "550.00" {
+		t.Errorf("avg %q, want 550.00 without the hammer price", avg)
+	}
+}
+
+// TestGradedBuilderOursKeepsTitleFractions keeps our auction sale whose title
+// spells a fraction that is not the card's number: a Magic serial number,
+// "045/500", or a Pokemon number the catalog writes otherwise. The matcher
+// filed the sale under one card; pokemonpricetracker's same title is still
+// dropped.
+func TestGradedBuilderOursKeepsTitleFractions(t *testing.T) {
+	for _, c := range []struct {
+		product int64
+		cardID  string
+		title   string
+	}{
+		{6, "sheoldred", "2022 Magic Dominaria United Sheoldred, the Apocalypse Serialized 045/500 PSA 10"},
+		{2, "pikachu", "Pikachu 4/102 Base Set PSA 10"},
 	} {
-		query := GradedQuery
-		if name == "any" {
-			query = GradedAnyQuery
+		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+		ppt := gradedSale(c.product, "PSA", 10, "", 1, 50000, c.title)
+		ppt.setOrigin(false)
+		gb.add(ppt)
+		gb.add(auctionSale(c.product, "PSA", 10, 2, 60000, c.title, "with_premium"))
+
+		card := gb.snapshot().For(c.cardID)
+		if card == nil || len(card.Grades[psa10].Sales) != 1 || !card.Grades[psa10].Sales[0].Ours {
+			t.Errorf("%q: card %+v, want our auction sale alone", c.title, card)
 		}
-		for _, part := range parts {
-			if !strings.Contains(query, part) {
-				t.Errorf("%s: missing %q", name, part)
+		if gb.st.otherNumber != 1 {
+			t.Errorf("%q: dropped %d naming another number, want pokemonpricetracker's", c.title, gb.st.otherNumber)
+		}
+	}
+}
+
+// TestGradedBuilderMatcherGrader files an auction sale under the grader the
+// matcher read, not the house's raw one: Fanatics writes "Other Approved" on
+// some slabs, which names no grader, and the matcher reads the grader off the
+// title instead. The auction read's grader column is the matcher's first
+// (TestGradedQueries); the house's spelling is no grader the page lists.
+func TestGradedBuilderMatcherGrader(t *testing.T) {
+	title := "Charizard 4/102 Base Set PSA 10"
+	house := auctionSale(1, "Other Approved", 10, 1, 60000, title, "with_premium")
+	matched := auctionSale(1, "PSA", 10, 2, 61000, title, "with_premium")
+	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+	gb.add(house)
+	gb.add(matched)
+	if gb.st.ungraded != 1 {
+		t.Errorf("dropped %d of other graders, want the house's raw grader", gb.st.ungraded)
+	}
+	card := gb.snapshot().For("charizard")
+	if card == nil || len(card.Grades[psa10].Sales) != 1 || card.Grades[psa10].Sales[0].Cents != 61000 {
+		t.Fatalf("card %+v, want the sale under the matcher's grader", card)
+	}
+	at := strings.Index(auctionGradedQuery, "m.grader")
+	if at < 0 || at > strings.Index(auctionGradedQuery, "s.grader") {
+		t.Error("auction: the house's grader read before the matcher's")
+	}
+}
+
+// TestGradedBuilderCatchAllTheirsOnly judges a catch-all card on
+// pokemonpricetracker's sales alone: our auction sales were matched one by
+// one, so they neither count toward the judgement nor go with the card.
+func TestGradedBuilderCatchAllTheirsOnly(t *testing.T) {
+	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+	for i := range catchAllSales {
+		gb.add(gradedSale(2, "PSA", 10, "", i, 10000, "Captain Pikachu Gem Pack PSA 10"))
+	}
+	gb.add(auctionSale(2, "PSA", 10, 0, 20000, "Pikachu 9 Promo PSA 10", "with_premium"))
+	gb.add(auctionSale(2, "PSA", 10, 1, 21000, "Pikachu 9 Promo PSA 10", "hammer"))
+	// Too few of pokemonpricetracker's to judge, however many of ours
+	// carry no number.
+	for i := range catchAllSales - 1 {
+		gb.add(gradedSale(4, "PSA", 10, "", i, 10000, "Captain Pikachu Gem Pack PSA 10"))
+	}
+	for i := range 5 {
+		gb.add(auctionSale(4, "PSA", 10, i, 20000, "Captain Pikachu Gem Pack PSA 10", "with_premium"))
+	}
+
+	snap := gb.snapshot()
+	card := snap.For("pikachu")
+	if card == nil {
+		t.Fatal("dropped our auction sales with the catch-all card's")
+	}
+	sales := card.Grades[psa10].Sales
+	if len(sales) != 2 || !sales[0].Ours || !sales[1].Ours {
+		t.Errorf("kept %+v, want our two auction sales alone", sales)
+	}
+	if card.Sales != 2 || card.Days != 2 || card.BySource != [sourceCount]int{SourceFanatics: 2} || !card.Last.Ours {
+		t.Errorf("sales %d, days %d, by source %v, last %+v; want our two alone", card.Sales, card.Days, card.BySource, card.Last)
+	}
+	if other := snap.For("pikachu5"); other == nil || len(other.Grades[psa10].Sales) != recentDepth {
+		t.Errorf("card %+v, want it kept: too few of pokemonpricetracker's sales to judge", other)
+	}
+	if gb.st.catchAllCards != 1 || gb.st.catchAllSales != catchAllSales {
+		t.Errorf("dropped %d sales on %d cards, want %d on 1", gb.st.catchAllSales, gb.st.catchAllCards, catchAllSales)
+	}
+	if want := 2 + catchAllSales - 1 + 5; gb.st.kept != want {
+		t.Errorf("kept %d, want %d", gb.st.kept, want)
+	}
+}
+
+// TestKnownAuctionSalesLive keeps what SalesLive().Check accepts of a
+// setting and drops the rest, naming each entry dropped as the check would.
+func TestKnownAuctionSalesLive(t *testing.T) {
+	live := map[string][]string{
+		"Pokemon":        {"fanatics", "sothebys", "fanatics", "goldin"},
+		"Disney Lorcana": {"ebay"},
+		"Star Wars":      {"fanatics"},
+	}
+	kept, dropped := SalesLive().Known(live, pokemonGames)
+	want := map[string][]string{"Pokemon": {"fanatics", "goldin"}}
+	if len(kept) != len(want) || !slices.Equal(kept["Pokemon"], want["Pokemon"]) {
+		t.Errorf("kept %v, want %v", kept, want)
+	}
+	if len(dropped) != 4 {
+		t.Fatalf("dropped %q, want four entries", dropped)
+	}
+	for i, part := range []string{`"ebay"`, `"sothebys"`, "twice", `"Star Wars"`} {
+		if !strings.Contains(dropped[i], part) || !strings.HasPrefix(dropped[i], "auction_sales_live: ") {
+			t.Errorf("dropped[%d] %q, want it to name %s", i, dropped[i], part)
+		}
+	}
+	if live["Pokemon"][1] != "sothebys" {
+		t.Error("changed the setting it was passed")
+	}
+	kept, dropped = SalesLive().Known(nil, pokemonGames)
+	if kept != nil || dropped != nil {
+		t.Errorf("nothing set: kept %v, dropped %q", kept, dropped)
+	}
+}
+
+// TestCheckAddedAuctionSalesLive keeps an entry the site does not know when
+// the setting replaced already held it, as often, and refuses one added.
+func TestCheckAddedAuctionSalesLive(t *testing.T) {
+	running := map[string][]string{"Pokemon": {"fanatics", "sothebys"}, "Star Wars": {"goldin"}}
+	for _, ok := range []map[string][]string{
+		running,
+		{"Pokemon": {"sothebys", "fanatics", "goldin"}, "Star Wars": {"goldin"}},
+		{"Pokemon": {"fanatics"}},
+		nil,
+	} {
+		err := SalesLive().CheckAdded(ok, running, pokemonGames)
+		if err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, c := range []struct {
+		live map[string][]string
+		want string
+	}{
+		{map[string][]string{"Pokemon": {"fanatics", "sothebys", "christies"}}, `"christies"`},
+		{map[string][]string{"Pokemon": {"fanatics", "sothebys", "sothebys"}}, `"sothebys"`},
+		{map[string][]string{"Pokemon": {"fanatics", "fanatics", "sothebys"}}, "twice"},
+		{map[string][]string{"Pokemon": {"fanatics"}, "Star Trek": {"goldin"}}, `"Star Trek"`},
+		{map[string][]string{"Pokemon": {"ebay"}}, `"ebay"`},
+	} {
+		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err %v, want one naming %s", c.live, err, c.want)
+		}
+	}
+
+	// Under a game this build does not know, the houses saved must be ones
+	// the file held under that game, as often: reordered or fewer, never
+	// added, repeated or moved in from another game.
+	for _, c := range []struct {
+		live map[string][]string
+		want string
+	}{
+		{map[string][]string{"Star Wars": {"goldin", "christies"}}, `"christies"`},
+		{map[string][]string{"Star Wars": {"ebay"}}, `"ebay"`},
+		{map[string][]string{"Star Wars": {"goldin", "goldin"}}, `"goldin"`},
+		{map[string][]string{"Pokemon": {"fanatics"}, "Star Wars": {"sothebys"}}, `"sothebys"`},
+	} {
+		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), `"Star Wars"`) {
+			t.Errorf("%v: err %v, want one naming %s under Star Wars", c.live, err, c.want)
+		}
+	}
+	two := map[string][]string{"Star Wars": {"goldin", "alt"}}
+	for _, ok := range []map[string][]string{
+		{"Star Wars": {"alt", "goldin"}}, {"Star Wars": {"alt"}}, {"Star Wars": {}}, {},
+	} {
+		err := SalesLive().CheckAdded(ok, two, pokemonGames)
+		if err != nil {
+			t.Errorf("%v over %v: %v", ok, two, err)
+		}
+	}
+}
+
+// pokemonGames stands for the site's game names, gameMap's values.
+var pokemonGames = []string{"Pokemon", "Disney Lorcana"}
+
+// TestCheckAuctionSalesLive refuses, naming it and its game, a house the site
+// does not know, eBay, a house listed twice, and a game the site has no such
+// name for.
+func TestCheckAuctionSalesLive(t *testing.T) {
+	for _, ok := range []map[string][]string{
+		nil, {}, {"Pokemon": {"fanatics", "goldin"}, "Disney Lorcana": {}},
+	} {
+		err := SalesLive().Check(ok, pokemonGames)
+		if err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, c := range []struct {
+		live map[string][]string
+		want []string
+	}{
+		{map[string][]string{"Pokemon": {"fanatics", "sothebys"}}, []string{`"sothebys"`, `"Pokemon"`, `["fanatics" "goldin" "alt" "heritage"]`}},
+		{map[string][]string{"Pokemon": {"Fanatics"}}, []string{`"Fanatics"`, `"Pokemon"`}},
+		{map[string][]string{"Pokemon": {"ebay"}}, []string{`"ebay"`, `"Pokemon"`}},
+		{map[string][]string{"Pokemon": {""}}, []string{`""`, `"Pokemon"`}},
+		{map[string][]string{"Pokemon": {"fanatics", "fanatics"}}, []string{`"fanatics"`, `"Pokemon"`, "twice"}},
+		{map[string][]string{"pokemon": {"fanatics"}}, []string{`"pokemon"`, `["Disney Lorcana" "Pokemon"]`}},
+	} {
+		err := SalesLive().Check(c.live, pokemonGames)
+		if err == nil {
+			t.Errorf("%v: accepted", c.live)
+			continue
+		}
+		for _, want := range append(c.want, "auction_sales_live") {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%v: err %q, want it to say %s", c.live, err, want)
 			}
 		}
+	}
+
+	// A site game the newspaper has no name for, whose auction sales the
+	// load could not read, is refused rather than reading nothing.
+	unnamed := map[string][]string{"Star Wars": {"fanatics"}}
+	err := SalesLive().Check(unnamed, append([]string{"Star Wars"}, pokemonGames...))
+	if err == nil || !strings.Contains(err.Error(), `"Star Wars"`) || !strings.Contains(err.Error(), "no newspaper name") {
+		t.Errorf("%v: err %v, want one naming the game and the missing newspaper name", unnamed, err)
 	}
 }

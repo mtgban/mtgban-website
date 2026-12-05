@@ -254,7 +254,7 @@ func namesStores(p *prices, value string) bool {
 	}
 	idx := &p.index
 	for _, store := range fixupStoreCodeNG(p, value) {
-		_, seller := idx.sellerFold[store]
+		_, seller := p.storeSellerFold(store)
 		_, vendor := idx.vendorFold[store]
 		if !seller && !vendor {
 			return false

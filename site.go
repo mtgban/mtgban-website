@@ -44,6 +44,12 @@ type site struct {
 	offline    *offlineapi.Service
 	reloads    dsreload.Tracker
 
+	// auctionMatch and auctionLots are the auction jobs, each built once, on
+	// first use, so the datastore load and the scheduler share it; nil where
+	// the site has none. The first use follows openDBs (main).
+	auctionMatch func() *auctionMatchJob
+	auctionLots  func() *auctionLotsJob
+
 	// alerts is the price alerts service; openDBs attaches its store.
 	alerts *alerts.Service
 	// alertsSend lets dev mode deliver real DMs and mail (-alerts-send).
@@ -72,6 +78,8 @@ type site struct {
 // site's current datastore at call time rather than now.
 func newSite() *site {
 	s := &site{fetchLastSold: getLastSold}
+	s.auctionMatch = sync.OnceValue(s.newAuctionMatchJob)
+	s.auctionLots = sync.OnceValue(s.newAuctionLotsJob)
 
 	// Pre-stored before the first load, so s.ds is never nil: nil numbers,
 	// names and palette keep the pre-load answers scan, 204 and no-store.
@@ -87,7 +95,7 @@ func newSite() *site {
 		FinishNames:  finishNames,
 		Snapshot:     func() *palette.Snapshot { return s.datastore().palette },
 
-		Sellers:      func() []mtgban.Seller { return s.prices().sellers },
+		Sellers:      func() []mtgban.Seller { return s.prices().storeSellers() },
 		Vendors:      func() []mtgban.Vendor { return s.prices().vendors },
 		HiddenStores: requestBlocklists,
 		SellerName:   func(info mtgban.ScraperInfo) string { return gradedName(info, info.Name) },
@@ -143,7 +151,7 @@ func newSite() *site {
 		EnabledStores: func() (sellers, vendors []string) {
 			p := s.prices()
 			retailBlock, buylistBlock := Config().siteRetailBlockList(), Config().siteBuylistBlockList()
-			for _, seller := range p.sellers {
+			for _, seller := range p.storeSellers() {
 				shorthand := seller.Info().Shorthand
 				if !slices.Contains(retailBlock, shorthand) && !slices.Contains(sellers, shorthand) {
 					sellers = append(sellers, shorthand)
@@ -158,7 +166,7 @@ func newSite() *site {
 			return sellers, vendors
 		},
 
-		Sellers: func() []mtgban.Seller { return s.prices().sellers },
+		Sellers: func() []mtgban.Seller { return s.prices().storeSellers() },
 		Vendors: func() []mtgban.Vendor { return s.prices().vendors },
 
 		ScraperName:       func(shorthand string) string { return s.prices().listedName(shorthand) },
@@ -273,10 +281,23 @@ func (s *site) loadDatastore(path string) error {
 	if err != nil {
 		return err
 	}
+	modified, known := bucketPathModTime(context.Background(), path)
+	if !known {
+		log.Println("datastore modification time unknown, dating its auction matches by the load:", path)
+	}
+	s.installDatastore(backend, modified)
+	return nil
+}
+
+// installDatastore publishes backend and starts what waits for a datastore.
+// modified is when its object was last modified, zero where unknown.
+func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	// Build every derived snapshot - including the palette lists - before
 	// publishing: one read of the datastore gives the backend and the
 	// snapshots of the same load.
-	s.ds.Store(s.newDatastore(backend, time.Now()))
+	ds := s.newDatastore(backend, time.Now())
+	ds.modified = modified
+	s.ds.Store(ds)
 
 	ServerNotify("init", "Datastore installed")
 
@@ -287,13 +308,21 @@ func (s *site) loadDatastore(path string) error {
 	// So do TCGplayer's recent orders, and the graded sales.
 	go tracked(jobRecentSales, s.loadRecentSales)()
 	go tracked(jobGradedSales, s.loadGradedSales)()
+	// Matching builds its matcher on the new backend at once, which drops the
+	// old one, instead of waiting for the next half hour.
+	if job := s.auctionMatch(); job != nil {
+		go tracked(jobAuctionMatch, job.run)()
+	}
+	// Live lots resolve their cards against the new backend too; a dev site,
+	// where nothing is scheduled, builds them here once.
+	if job := s.auctionLots(); job != nil {
+		go tracked(jobAuctionLots, job.run)()
+	}
 	// The landing strip's ranking resolves its tiles against the datastore,
 	// only where the observability database holds the votes.
 	if ObservabilityDB != nil {
 		go tracked(jobPopular, s.refreshPopularSearches)()
 	}
-
-	return nil
 }
 
 // startDatastoreReload loads the datastore in the background, reporting

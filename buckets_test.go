@@ -1,9 +1,15 @@
 package main
 
 import (
+	"context"
+	"iter"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
+	"github.com/mtgban/simplecloud"
 )
 
 // The config bucket's key pair is in the environment rather than a file, so a
@@ -56,5 +62,56 @@ func TestBucketCredentialsLocalConfig(t *testing.T) {
 	key, _ := bucketCredentials("mtgban-config")
 	if key != "" {
 		t.Errorf("got %q, want no key", key)
+	}
+}
+
+func TestBucketPathModTime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datastore.json")
+	err := os.WriteFile(path, []byte("{}"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := time.Date(2026, 11, 20, 23, 30, 0, 0, time.FixedZone("west", -5*3600))
+	err = os.Chtimes(path, set, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		got, known := bucketPathModTime(context.Background(), path+"?v=1")
+		if !known || !got.Equal(set) {
+			t.Errorf("local file: %v, %v, want %v", got, known, set)
+		}
+	}
+	for _, unknown := range []string{path + ".missing", "https://example.invalid/datastore.json"} {
+		if got, known := bucketPathModTime(context.Background(), unknown); known || !got.IsZero() {
+			t.Errorf("%s: %v, %v, want unknown", unknown, got, known)
+		}
+	}
+}
+
+// hangingBucket lists nothing until its context ends.
+type hangingBucket struct{ simplecloud.Reader }
+
+func (hangingBucket) List(ctx context.Context, _ string) iter.Seq2[simplecloud.ObjectInfo, error] {
+	return func(yield func(simplecloud.ObjectInfo, error) bool) {
+		<-ctx.Done()
+		yield(simplecloud.ObjectInfo{}, ctx.Err())
+	}
+}
+
+// A bucket that hangs cannot stall the load: the lookup gives up at its
+// timeout and answers unknown, which dates the matches by the load.
+func TestBucketPathModTimeGivesUpOnAHungBucket(t *testing.T) {
+	if bucketModTimeTimeout != 15*time.Second {
+		t.Errorf("timeout %v, want 15s", bucketModTimeTimeout)
+	}
+	resolve := func(context.Context, string, string) (simplecloud.Reader, error) { return hangingBucket{}, nil }
+	start := time.Now()
+	got, known := bucketPathModTimeWith(context.Background(), 50*time.Millisecond, resolve, "b2://bucket/datastore.json.xz")
+	if known || !got.IsZero() {
+		t.Errorf("answered %v, %v for a bucket that never lists", got, known)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Errorf("took %v", time.Since(start))
 	}
 }

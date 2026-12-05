@@ -3,7 +3,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"io/fs"
+	"log"
 	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +22,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/tcgskuparser"
 	"github.com/mtgban/simplecloud"
 )
@@ -894,6 +904,665 @@ func BenchmarkScraperName(b *testing.B) {
 		}
 		if _, err := currentPrices().sellerInventory("s59"); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// A store's dump half the size of the one before is refused as ever, with an
+// auction seller served beside it.
+func TestStoreHalfSizeDumpStillRefusedBesideAnAuctionSeller(t *testing.T) {
+	now := time.Now()
+	current := []mtgban.Seller{inventoryOf("CK", 500, now.Add(-time.Hour)), auctionSellerOf("uuid-0", now)}
+	if _, err := buildNextSellers(current, inventoryOf("CK", 100, now), 0); err == nil {
+		t.Error("a store dump missing 80% of its entries was accepted")
+	}
+	if _, err := buildNextSellers(current, inventoryOf("CK", 0, now), 0); err == nil {
+		t.Error("an empty store dump was accepted")
+	}
+}
+
+// An auction house's prices are bids, not asks: one at $5 beside a store
+// that asks $500 for the same card must never reach a place that compares
+// or serves store prices. The tests of each consumer hold this fixture
+// seller to that.
+const (
+	auctionShorthand = "ZZAUCTION"
+	auctionName      = "Zz Auction House"
+	rawShorthand     = "ZZRAWSHOP"
+	slabShorthand    = "ZZSLABSHOP"
+)
+
+// auctionSellerOf is the auction house's seller: one slab of the card at a
+// $5 bid, open for two more days. It is a seller of slabs, as the site
+// builds it, and its lot is one the Graded page's Live Auctions column shows.
+func auctionSellerOf(cardID string, ts time.Time) mtgban.Seller {
+	return mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{
+		Conditions: "NM", Price: 5, Quantity: 1, URL: "https://auction.example/lot/1",
+		Slab:        &mtgban.Slab{Grader: "PSA", Score: 10},
+		ExtraValues: map[string]float64{"bids": 2, "endsAt": float64(time.Now().Add(48 * time.Hour).Unix()), "premiumPct": 20},
+	}}}, mtgban.ScraperInfo{
+		Name: auctionName, Shorthand: auctionShorthand, GradedMode: true, AuctionMode: true, InventoryTimestamp: &ts,
+	})
+}
+
+// auctionStores serves a raw store asking $500 for a card, a store of slabs
+// asking $900 for it, and the auction house's $5 bid, and returns the card.
+// The raw and slab stores are what keep these tests from passing on an empty
+// site.
+func auctionStores(t *testing.T) string {
+	t.Helper()
+	skipWithoutDatastore(t)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Search") })
+	}
+	cardID := somePlainCardUUIDs(t, 1)[0]
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{Conditions: "NM", Price: 500, Quantity: 1, URL: "u"}}},
+			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, InventoryTimestamp: &now}),
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{
+			Conditions: "NM", Price: 900, Quantity: 1, URL: "u", Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+		}}}, mtgban.ScraperInfo{Name: slabShorthand, Shorthand: slabShorthand, GradedMode: true, InventoryTimestamp: &now}),
+		auctionSellerOf(cardID, now),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{cardID: {{Conditions: "NM", BuyPrice: 300, URL: "u"}}},
+			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, BuylistTimestamp: &now}),
+	})
+	withConfigCopy(t)
+	Config().Stores.APIDemoStores = []string{rawShorthand, slabShorthand, auctionShorthand}
+	return cardID
+}
+
+func notAuction(t *testing.T, where, body string) {
+	t.Helper()
+	if strings.Contains(body, auctionShorthand) || strings.Contains(body, auctionName) {
+		t.Errorf("%s names the auction house: %.300s", where, body)
+	}
+}
+
+// Sleepers, the upload store lists, the settings modal's grids and the v2
+// store list leave an auction seller out: they walk the stores alone, and
+// rawSingles and comparableSeller are only ever asked of a store.
+func TestAuctionSellerLeftOutOfRawSinglesConsumers(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+	// A seller that is only an auction, with GradedMode false, so that only the
+	// auction clauses can leave it out of Sleepers, the uploads and the modal
+	now := time.Now()
+	alone := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{Conditions: "NM", Price: 5, Quantity: 1}}},
+		mtgban.ScraperInfo{Name: "Alone", Shorthand: "ZZALONE", AuctionMode: true, InventoryTimestamp: &now})
+	raw, _ := p.storeSeller(rawShorthand)
+	withPrices(t, []mtgban.Seller{raw, alone}, p.vendors)
+	p = currentPrices()
+
+	for _, pair := range sleeperPairs(p, nil, nil) {
+		if auctionSeller(pair.seller.Info()) {
+			t.Errorf("a Sleepers pair holds %s", pair.seller.Info().Shorthand)
+		}
+	}
+	keys, _ := sleepModalKeys(p, nil, nil)
+	singles, _, _, _ := uploadStoreLists(p, "")
+	global := globalVendorKeys(p, nil)
+	for where, list := range map[string][]string{"sleepers modal": keys, "upload stores": singles, "global vendors": global} {
+		if !slices.Equal(list, []string{rawShorthand}) {
+			t.Errorf("%s %v, want the raw store alone", where, list)
+		}
+	}
+	for where, list := range map[string][]string{"sleepers modal": keys, "upload stores": singles, "global vendors": global} {
+		for _, shorthand := range list {
+			if shorthand == auctionShorthand || shorthand == "ZZALONE" {
+				t.Errorf("%s lists %s", where, shorthand)
+			}
+		}
+	}
+	if got := p.filterSellers(func(info mtgban.ScraperInfo) bool { return rawSingles(info) }); len(got) != 1 || got[0] != rawShorthand {
+		t.Errorf("raw singles = %v, want %s alone", got, rawShorthand)
+	}
+	v2 := v2StoreList(p, []string{auctionShorthand, "ZZALONE", rawShorthand}, nil, "singles")
+	for _, store := range v2.Sellers {
+		if store.Shorthand != rawShorthand {
+			t.Errorf("v2 singles stores list %s", store.Shorthand)
+		}
+	}
+	// Banprice v2 treats an unfiltered stores list the same way
+	for _, store := range v2StoreList(p, []string{auctionShorthand, rawShorthand}, nil, "").Sellers {
+		if store.Shorthand == auctionShorthand {
+			t.Error("v2 stores list the auction house")
+		}
+	}
+}
+
+// The price reference lookups read through the matcher only for stores that
+// ask a price, so a lookup of the auction house's shorthand finds nothing.
+func TestAuctionSellerNotFoundByShorthand(t *testing.T) {
+	auctionStores(t)
+	p := currentPrices()
+	if _, ok := p.storeSeller(auctionShorthand); ok {
+		t.Error("storeSeller finds the auction house")
+	}
+	if _, ok := p.storeSeller(rawShorthand); !ok {
+		t.Error("storeSeller loses a store")
+	}
+	if got := p.storeSellers(); len(got) != 2 {
+		t.Errorf("storeSellers = %d sellers, want the raw and slab stores", len(got))
+	}
+	if _, ok := p.storeSellerFold(strings.ToLower(auctionShorthand)); ok {
+		t.Error("storeSellerFold finds the auction house")
+	}
+	if !p.auctionShorthand(strings.ToLower(auctionShorthand)) || p.auctionShorthand(rawShorthand) {
+		t.Error("auctionShorthand does not tell the auction house from a store")
+	}
+	// Whoever wants the auction house itself still has it in the snapshot
+	if _, ok := p.index.sellerExact[auctionShorthand]; !ok {
+		t.Error("the snapshot lost the auction seller, which the Live Auctions column and the lots job's age check read")
+	}
+}
+
+// storeSellers is read-only: appending to it never writes into the published
+// snapshot, with an auction seller loaded or not.
+func TestStoreSellersIsReadOnly(t *testing.T) {
+	now := time.Now()
+	for _, withAuction := range []bool{false, true} {
+		backing := make([]mtgban.Seller, 0, 6)
+		backing = append(backing, inventoryOf("ZZA", 1, now), inventoryOf("ZZB", 1, now))
+		if withAuction {
+			backing = append(backing, auctionSellerOf("uuid-0", now))
+		}
+		p := newPrices(nil, backing, nil, *newScraperIndex())
+		got := p.storeSellers()
+		_ = append(got, inventoryOf("ZZINTRUDER", 1, now))
+		if spare := backing[:cap(backing)][len(backing)]; spare != nil {
+			t.Errorf("auction=%v: appending to storeSellers wrote %v into the snapshot's array", withAuction, spare.Info().Shorthand)
+		}
+	}
+}
+
+// With only the auction house's bids loaded beside a buylist, the site has
+// no store to price from: every readiness check says so.
+func TestAuctionSellerAloneIsNotReady(t *testing.T) {
+	cardID := auctionStores(t)
+	now := time.Now()
+	vendor := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{cardID: {{Conditions: "NM", BuyPrice: 300, URL: "u"}}},
+		mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, BuylistTimestamp: &now})
+	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, []mtgban.Vendor{vendor})
+	p := currentPrices()
+
+	if dataReady(backend(), p) {
+		t.Error("dataReady is true with only an auction seller")
+	}
+	rec := httptest.NewRecorder()
+	testSite.Healthz(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("/healthz = %d, want 503", rec.Code)
+	}
+	// The alerts are ready on either side, so only with no buylist either
+	if !alertsReady(backend(), p) {
+		t.Error("alerts are not ready with a buylist loaded")
+	}
+	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, nil)
+	if alertsReady(backend(), currentPrices()) {
+		t.Error("alerts are ready with only an auction seller")
+	}
+	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, []mtgban.Vendor{vendor})
+	withSigMode(t, true, false)
+	mux := gradedAPIMux()
+	for _, target := range []string{"/api/mtgban/stores.json", "/api/v2/stores.json", "/api/mtgban/search/retail/" + cardID + ".json"} {
+		body := getBody(mux, 3, target)
+		if strings.Contains(body, auctionShorthand) {
+			t.Errorf("%s answers with the auction house: %.200s", target, body)
+		}
+	}
+	rec = httptest.NewRecorder()
+	testSite.APIStores(rec, httptest.NewRequest(http.MethodGet, "/api-plans/stores.json", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("the API plans' stores = %d, want 503 while the stores load", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	testSite.PriceAPI(rec, httptest.NewRequest(http.MethodGet, "/api/mtgban/stores.json", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("the price API = %d, want 503 while the stores load", rec.Code)
+	}
+}
+
+// The search filters answer what they did before an auction seller was
+// loaded. Each query goes through the pages (the parser, the post filters,
+// the offer collection and the sort) once without the auction seller and once
+// with it.
+func TestAuctionSellerChangesNoSearchFilterResult(t *testing.T) {
+	cardID := auctionStores(t)
+	withSigMode(t, true, false)
+	co, err := backend().GetUUID(cardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	at := uint32(now.AddDate(0, 0, -1).Unix())
+	slab := mtgban.Slab{Grader: "PSA", Score: 10}
+	previous := gradedSalesStore.Snapshot()
+	t.Cleanup(func() { gradedSalesStore.Publish(previous) })
+	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{
+		cardID: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{slab: {Sales: []salesvelocity.GradedSale{{At: at, Cents: 5000, ListingID: "100"}}}}},
+	}})
+
+	with := currentPrices()
+	var stores []mtgban.Seller
+	for _, seller := range with.sellers {
+		if !auctionSeller(seller.Info()) {
+			stores = append(stores, seller)
+		}
+	}
+	name := `"` + co.Name + `" s:` + co.SetCode
+	queries := []string{
+		name,
+		name + " not:graded",
+		name + " is:graded",
+		name + " -sort:retail",
+		name + " price>400",
+		name + " store:" + rawShorthand,
+		name + " store:" + slabShorthand + " is:graded",
+		name + " store:" + auctionShorthand,
+		name + " not:graded store:" + auctionShorthand,
+		"is:lastsold s:" + co.SetCode,
+		"not:lastsold " + name,
+	}
+	// serveOn answers the page a query lands on for a browser (agent), and
+	// whether it is the Graded page
+	serveOn := func(path, query, agent string) (string, bool) {
+		get := func(path string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodGet, path+"?q="+url.QueryEscape(query), nil)
+			req.Header.Set("User-Agent", agent)
+			rec := httptest.NewRecorder()
+			testSite.Search(rec, req)
+			return rec
+		}
+		rec := get(path)
+		if rec.Code == http.StatusFound {
+			path = "/graded"
+			rec = get(path)
+		}
+		return rec.Body.String(), path == "/graded" && rec.Code == http.StatusOK
+	}
+	serve := func(path, query string) string {
+		body, _ := serveOn(path, query, "")
+		return body
+	}
+	// The pages are compared whole, scripts and inline data hooks included, on
+	// the desktop and on a phone. The search page does not change at all, so
+	// an offer leaking into it would fail. The Graded page (where is:graded
+	// sends a search too) changes by its Live Auctions alone: the Sellers and
+	// Last Sold columns are the same to the byte, the bid is in the new column
+	// and nowhere else, and the page without that column, its script and its
+	// body's mark (on a phone: without the pane, and with the picture's right
+	// edge and Last Sold's back arrow pointing where they did) is the page
+	// without the auction house, but for whitespace.
+	shownLots := map[string]int{}
+	for _, agent := range []string{"", iPhone} {
+		for _, path := range []string{"/search", "/graded"} {
+			for _, query := range queries {
+				withPrices(t, stores, with.vendors)
+				want, _ := serveOn(path, query, agent)
+				withPrices(t, with.sellers, with.vendors)
+				got, graded := serveOn(path, query, agent)
+				if strings.Contains(query, "store:"+auctionShorthand) && strings.Contains(got, `data-card-id="`+cardID+`"`) {
+					t.Errorf("%q %s %q finds the card through the auction house", agent, path, query)
+				}
+				if got == want {
+					// The page echoes the query, which may name the auction house; its offers are rows
+					if strings.Contains(got, `data-track-value="`+auctionShorthand+`"`) || strings.Contains(got, "auction.example") {
+						t.Errorf("%q %s %q shows an auction offer", agent, path, query)
+					}
+					continue
+				}
+				lots := column(got, "Live Auctions")
+				if !graded || lots == "" {
+					t.Errorf("%q %s %q: the page changes with an auction seller loaded\nwithout: %.600s\nwith: %.600s", agent, path, query, want, got)
+					continue
+				}
+				shownLots[agent]++
+				if column(got, "Sellers") != column(want, "Sellers") || column(got, "Last Sold") != column(want, "Last Sold") {
+					t.Errorf("%q %s %q: the Sellers or Last Sold column changes with an auction seller loaded", agent, path, query)
+				}
+				if !strings.Contains(lots, `<span class="amt">5.00</span>`) || !strings.Contains(lots, "https://auction.example/lot/1") {
+					t.Errorf("%q %s %q: the Live Auctions column lacks the bid: %s", agent, path, query, lots)
+				}
+				for _, mark := range []string{"auction.example", `data-track-value="` + auctionShorthand + `"`, auctionName, ">5.00<"} {
+					if strings.Count(got, mark) != strings.Count(lots, mark) || strings.Contains(want, mark) {
+						t.Errorf("%q %s %q: %q is outside the Live Auctions column", agent, path, query, mark)
+					}
+				}
+				bare, err := withoutLiveAuctions(got)
+				if err != nil {
+					t.Errorf("%q %s %q: %v", agent, path, query, err)
+				} else if strings.Join(strings.Fields(bare), " ") != strings.Join(strings.Fields(want), " ") {
+					t.Errorf("%q %s %q: the page changes by more than its Live Auctions\nwithout: %.600s\nwith: %.600s", agent, path, query, want, bare)
+				}
+			}
+		}
+	}
+	if shownLots[""] == 0 || shownLots[iPhone] == 0 {
+		t.Errorf("a Graded page showed the auction house's lot %d times on the desktop and %d on a phone: a comparison is vacuous", shownLots[""], shownLots[iPhone])
+	}
+	// A search of the store gives the store's offer, so the queries above are not all empty
+	if body := serve("/search", name); !strings.Contains(body, `data-card-id="`+cardID+`"`) {
+		t.Errorf("the plain search finds nothing: %.300s", body)
+	}
+	if body := serve("/search", name+" store:"+rawShorthand); !strings.Contains(body, rawShorthand) {
+		t.Errorf("store:%s finds nothing: %.300s", rawShorthand, body)
+	}
+}
+
+// A bid is not an ask: the default for any place that reads seller prices is
+// to leave an auction seller out. These tests walk the source, so a new
+// reader of the sellers cannot appear without someone deciding which it is.
+//
+// A read of the whole seller list, or of the by-shorthand index, goes through
+// prices.storeSellers, storeSeller or storeSellerFold, which leave the auction
+// sellers out. Every other selector named sellers, auctions (the snapshot's
+// auction houses), sellerExact or sellerLower (the store index's two seller
+// maps, named so that no other field is), on any receiver and over any number
+// of lines, is
+// listed here by the function that holds it, with how many it holds and why
+// each may see an auction seller. A read in a new function, a further read in
+// a listed one and a listed read that is gone each fail the test.
+
+// sellerRead is what a function is allowed: n reads, for one reason.
+type sellerRead struct {
+	n      int
+	reason string
+}
+
+const (
+	searchResultsField = "result.sellers is the search's own offers by card, not the snapshot's sellers"
+	bookkeeping        = "snapshot bookkeeping or a name by shorthand, no price"
+	postStoresMap      = "the post filters' own map of the stores storeSellers handed them"
+)
+
+var sellerReads = map[string]sellerRead{
+	"admin.go|adminScraperTable":                          {1, "the admin dashboard lists every seller and its last sighting; an auction row is never marked stale"},
+	"admin_metrics.go|metricsStores":                      {1, bookkeeping},
+	"api.go|writeSearchCSV":                               {2, searchResultsField},
+	"api_banprice.go|SimplePrice2CSV":                     {1, "marks the columns of index stores among keys already priced"},
+	"arbit_cache.go|prices.publishes":                     {1, "which store a snapshot serves, no price"},
+	"arbit_cache.go|prices.sameStores":                    {2, "whether two snapshots serve the same store, no price"},
+	"load.go|mkmIDsFor":                                   {1, "the Cardmarket id map reads Cardmarket shelves by family"},
+	"load.go|tcgSKUsFor":                                  {1, "the TCGplayer SKU index reads TCGplayer shelves by family"},
+	"load.go|prices.scraperInfo":                          {1, "a store's own info by shorthand, for its name and kind"},
+	"load.go|prices.sealedStores":                         {2, "a flag by shorthand, no price"},
+	"load.go|prices.storeNames":                           {2, "a display name by shorthand for the pages that name stores, no price"},
+	"load.go|prices.storeSeller":                          {1, "storeSeller itself"},
+	"load.go|prices.storeSellerFold":                      {1, "storeSellerFold itself"},
+	"load.go|prices.auctionShorthand":                     {1, "tells an auction house from a store, no price"},
+	"load.go|buildStoreIndex":                             {4, "builds the index over every seller"},
+	"load.go|site.auctionSellerTime":                      {1, "the age of an auction seller by shorthand, no price"},
+	"load.go|site.installAuctionSeller":                   {4, "installs an auction seller over its slot or beside the others; it reads the list only to place it"},
+	"load.go|site.removeAuctionSeller":                    {2, "takes an auction seller off the list; it reads the list only to find it"},
+	"load.go|site.updateSellers":                          {1, "installs a seller over its slot"},
+	"load.go|withVendors":                                 {3, "carries the sellers, the auction houses and their index across"},
+	"metrics.go|metricValidators":                         {1, bookkeeping},
+	"search_graded.go|liveLots":                           {2, "the auction houses alone, for the Live Auctions column: bids in a column of their own, never among the stores' asks"},
+	"search.go|fillSearchResults":                         {1, searchResultsField},
+	"search.go|rebuildIndexRows":                          {5, searchResultsField},
+	"search.go|searchPreview":                             {1, searchResultsField},
+	"search.go|fillGradedResults":                         {3, searchResultsField},
+	"search.go|site.Search":                               {1, searchResultsField},
+	"search.go|site.SearchOEmbed":                         {1, searchResultsField},
+	"search.go|sortOfferRows":                             {4, searchResultsField},
+	"search_presence.go|newPostStores":                    {1, postStoresMap},
+	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},
+	"session_store.go|sessionHooks":                       {1, "which shorthand an uploaded store is served under, no price"},
+	"session_store.go|site.dropSessionScraper":            {1, "dropping an uploaded store from the snapshot"},
+	"sleep.go|sleeperPairs":                               {1, "a fixed TCGplayer shorthand"},
+	"sleep_metrics.go|sleepersFacts":                      {1, "a count the Sleepers run reports"},
+	"staleness.go|site.takeStaleStores":                   {1, "rebuilds the list less the dropped stores, which keeps every auction seller"},
+	"store_factors.go|applyStoreFactors":                  {1, searchResultsField},
+	"store_factors.go|metadataOnly":                       {1, "whether a store is a reference index, no price"},
+}
+
+// walkFiles calls visit with the path, relative to dir, of every non-test Go
+// file of the module under dir.
+func walkFiles(t *testing.T, dir string, visit func(path string)) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".worktrees", ".claude", "node_modules", "pg-data":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			rel, _ := filepath.Rel(dir, path)
+			visit(filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// funcName is a declaration's name, with its receiver type for a method.
+func funcName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return fn.Name.Name
+	}
+	recv := fn.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = star.X
+	}
+	if id, ok := recv.(*ast.Ident); ok {
+		return id.Name + "." + fn.Name.Name
+	}
+	return fn.Name.Name
+}
+
+// countByFunc counts, per file and enclosing declaration ("file|Recv.Func",
+// "file|<package>" outside a function), the nodes of the module count says
+// yes to. A function literal counts toward the declaration around it.
+func countByFunc(t *testing.T, dir string, count func(path string, n ast.Node) bool) map[string]int {
+	t.Helper()
+	found := map[string]int{}
+	fset := token.NewFileSet()
+	walkFiles(t, dir, func(path string) {
+		file, err := parser.ParseFile(fset, filepath.Join(dir, path), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			key := path + "|<package>"
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				key = path + "|" + funcName(fn)
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				if count(path, n) {
+					found[key]++
+				}
+				return true
+			})
+		}
+	})
+	return found
+}
+
+// isSellerRead says whether n reads the snapshot's sellers: a selector named
+// sellers or auctions, or one of the store index's two seller maps, on any
+// receiver (an alias of the index, a method of storeIndex or a parameter of
+// its type included), or a call of a hook's Sellers() outside the packages the
+// site hands hooks to.
+func isSellerRead(path string, n ast.Node) bool {
+	switch x := n.(type) {
+	case *ast.SelectorExpr:
+		switch x.Sel.Name {
+		case "sellers", "sellerExact", "sellerLower", "auctions":
+			return true
+		}
+		return false
+	case *ast.CallExpr:
+		sel, ok := x.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "Sellers" && len(x.Args) == 0 && !strings.HasPrefix(path, "internal/")
+	}
+	return false
+}
+
+func TestEverySellerReadDecidesAboutAuctionSellers(t *testing.T) {
+	found := countByFunc(t, ".", isSellerRead)
+	for key, n := range found {
+		allowed, listed := sellerReads[key]
+		switch {
+		case !listed:
+			t.Errorf("%s reads the sellers %d time(s) and is not listed: use p.storeSellers(), p.storeSeller or p.storeSellerFold, or list it in sellerReads with the reason it may see a bid", key, n)
+		case n != allowed.n:
+			t.Errorf("%s reads the sellers %d time(s), sellerReads allows %d (%s): decide about the difference", key, n, allowed.n, allowed.reason)
+		}
+	}
+	for key := range sellerReads {
+		if found[key] == 0 {
+			t.Errorf("sellerReads lists %s, which no longer reads the sellers", key)
+		}
+	}
+	// A read listed as the search's own offers counts only on the search
+	// result: the same function may hold the prices too
+	for _, bad := range sellersNotOnTheResult(t, ".") {
+		t.Errorf("%s: listed as %q, but it reads .sellers on something that is not the search result", bad, searchResultsField)
+	}
+}
+
+// sellersNotOnTheResult walks the functions sellerReads lists as reading the
+// search's own offers and names, as "file|Func: expression", each .sellers
+// read whose receiver is not a variable of type searchResults: a parameter or
+// var of that type, or one assigned from a call of a function returning it.
+// The types are read off the syntax, without go/types.
+func sellersNotOnTheResult(t *testing.T, dir string) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	walkFiles(t, dir, func(path string) {
+		file, err := parser.ParseFile(fset, filepath.Join(dir, path), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[path] = file
+	})
+	isResult := func(e ast.Expr) bool {
+		if star, ok := e.(*ast.StarExpr); ok {
+			e = star.X
+		}
+		id, ok := e.(*ast.Ident)
+		return ok && id.Name == "searchResults"
+	}
+	// The functions whose first result is a searchResults, by name
+	returnsResult := map[string]bool{}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Type.Results != nil && len(fn.Type.Results.List) > 0 && isResult(fn.Type.Results.List[0].Type) {
+				returnsResult[fn.Name.Name] = true
+			}
+		}
+	}
+	callsResult := func(e ast.Expr) bool {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		switch f := call.Fun.(type) {
+		case *ast.Ident:
+			return returnsResult[f.Name]
+		case *ast.SelectorExpr:
+			return returnsResult[f.Sel.Name]
+		}
+		return false
+	}
+	var bad []string
+	for path, file := range files {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			key := path + "|" + funcName(fn)
+			if sellerReads[key].reason != searchResultsField {
+				continue
+			}
+			results := map[string]bool{}
+			for _, field := range fn.Type.Params.List {
+				if isResult(field.Type) {
+					for _, name := range field.Names {
+						results[name.Name] = true
+					}
+				}
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.ValueSpec:
+					for i, name := range x.Names {
+						if (x.Type != nil && isResult(x.Type)) || (i < len(x.Values) && callsResult(x.Values[i])) {
+							results[name.Name] = true
+						}
+					}
+				case *ast.AssignStmt:
+					if len(x.Lhs) == len(x.Rhs) {
+						for i, lhs := range x.Lhs {
+							if id, ok := lhs.(*ast.Ident); ok && callsResult(x.Rhs[i]) {
+								results[id.Name] = true
+							}
+						}
+					}
+				}
+				return true
+			})
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "sellers" {
+					return true
+				}
+				if id, ok := sel.X.(*ast.Ident); !ok || !results[id.Name] {
+					bad = append(bad, fmt.Sprintf("%s: .sellers on %s", key, fset.Position(sel.Pos())))
+				}
+				return true
+			})
+		}
+	}
+	slices.Sort(bad)
+	return bad
+}
+
+// gradedModeReaders are the files that read a seller's GradedMode, and what
+// each does about an auction seller. A seller of slabs is not an auction one,
+// so a new reader decides.
+var gradedModeReaders = map[string]string{
+	"api_banprice_v2.go": "stores.json's graded flag and filter, over the store list, which leaves auction sellers out",
+	"api_graded.go":      "the graded endpoints, over p.storeSellers()",
+	"load.go":            "gradedName marks a name; rawSingles is only asked of the stores (storeSellers, filterSellers)",
+	"search.go":          "searchSellers' GradedOnly and SkipGraded, over p.storeSellers()",
+	"search_graded.go":   "hasGradedStores over p.storeSellers(), and the lots' latest end (lastLotEnd, once per snapshot) for the menu alone; slabShowcase reads the stores alone",
+	"search_presence.go": "the post filters, over p.storeSellers()",
+	"utils.go":           "findSellerInventoryByName and randomGradedUUID, over p.storeSellers()",
+}
+
+func TestEveryGradedModeReaderDecidesAboutAuctionSellers(t *testing.T) {
+	byFile := map[string]bool{}
+	for key := range countByFunc(t, ".", func(_ string, n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "GradedMode"
+	}) {
+		file, _, _ := strings.Cut(key, "|")
+		byFile[file] = true
+	}
+	for path := range byFile {
+		if _, listed := gradedModeReaders[path]; !listed {
+			t.Errorf("%s reads GradedMode and is not in gradedModeReaders: say what it does about an auction seller", path)
+		}
+	}
+	for path := range gradedModeReaders {
+		if !byFile[path] {
+			t.Errorf("gradedModeReaders lists %s, which no longer reads GradedMode", path)
 		}
 	}
 }

@@ -77,26 +77,47 @@ func loadAccess(ctx context.Context, sources access.Sources) error {
 	return nil
 }
 
-// infrastructurePtr holds the infrastructure_path file as last read or
-// saved; readers go through the atomic and never block.
-var infrastructurePtr atomic.Pointer[infrastructure.Config]
+// infrastructurePtr holds the infrastructure_path file as last read or saved,
+// as written: what the admin editor shows. infrastructureInEffect holds it less
+// the live settings' entries this build does not know: what the site runs on.
+var (
+	infrastructurePtr      atomic.Pointer[infrastructure.Config]
+	infrastructureInEffect atomic.Pointer[infrastructure.Config]
+)
 
 // infrastructureFile returns the infrastructure_path file as last read or
-// saved, empty when the config names none. The result is shared and must not
-// be modified.
+// saved, as written, empty when the config names none. The result is shared
+// and must not be modified.
 func infrastructureFile() infrastructure.Config {
-	value := infrastructurePtr.Load()
+	return publishedInfrastructure(&infrastructurePtr)
+}
+
+// publishedInfrastructure is ptr's file, empty when the config names none or
+// none is published.
+func publishedInfrastructure(ptr *atomic.Pointer[infrastructure.Config]) infrastructure.Config {
+	value := ptr.Load()
 	if Config().InfrastructurePath == "" || value == nil {
 		return infrastructure.Config{}
 	}
 	return *value
 }
 
-// Infrastructure returns the infrastructure settings this deployment uses:
-// the infrastructure_path file's, with every key its own config sets in place
-// of the file's. The result is shared and must not be modified.
+// Infrastructure returns the settings this deployment uses: the file in
+// effect, with every key its own config sets in place of the file's. The
+// result is shared and must not be modified.
 func Infrastructure() infrastructure.Config {
-	return Config().Config.Over(infrastructureFile())
+	return Config().Config.Over(publishedInfrastructure(&infrastructureInEffect))
+}
+
+// publishInfrastructure makes value, read from or saved to path, the file as
+// written, and the part of it this build knows the one in effect; each live
+// setting logs and notes what it leaves out (liveSetting.known).
+func publishInfrastructure(path string, value infrastructure.Config) {
+	inEffect := value
+	inEffect.AuctionSalesLive = auctionSalesLive.known(path, value.AuctionSalesLive)
+	inEffect.AuctionLotsLive = auctionLotsLive.known(path, value.AuctionLotsLive)
+	infrastructurePtr.Store(&value)
+	infrastructureInEffect.Store(&inEffect)
 }
 
 // loadInfrastructure reads the infrastructure_path file, when the config
@@ -117,7 +138,7 @@ func loadInfrastructure(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("infrastructure %s: %w", path, err)
 	}
-	infrastructurePtr.Store(&value)
+	publishInfrastructure(path, value)
 	return nil
 }
 
@@ -146,7 +167,7 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 	if cerr != nil {
 		return cerr
 	}
-	infrastructurePtr.Store(&value)
+	publishInfrastructure(path, value)
 	notifyAccessReload(ctx, infrastructureReloadChannel)
 	return nil
 }
@@ -159,7 +180,9 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 // It also refuses a handoff origin that handoffOrigins would leave out, or
 // whose seller segment no single path segment can equal, and a renewal block
 // that cannot work: an after_days no signature lives to reach, or a
-// renew_timeout_seconds longer than the lookups may take inside the lease.
+// renew_timeout_seconds longer than the lookups may take inside the lease,
+// and a live setting's entry this build does not know that the save adds
+// (liveSetting.checkAdded); one the file already carries is kept.
 func validateInfrastructure(value, running infrastructure.Config) error {
 	var problems []string
 	renewal := value.PatreonRenewal
@@ -201,10 +224,19 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 		{"user_state_config", running.UserStateConfig, value.UserStateConfig},
 		{"observability_config", running.ObservabilityConfig, value.ObservabilityConfig},
 		{"new_newspaper_sql_config", running.NewNewspaperSQLConfig, value.NewNewspaperSQLConfig},
+		{"new_auction_match_sql_config", running.NewAuctionMatchSQLConfig, value.NewAuctionMatchSQLConfig},
 	} {
 		if !emptySQLConfig(db.running) && emptySQLConfig(db.value) {
 			problems = append(problems, "empties "+db.key)
 		}
+	}
+	err := auctionSalesLive.checkAdded(value.AuctionSalesLive, running.AuctionSalesLive)
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+	err = auctionLotsLive.checkAdded(value.AuctionLotsLive, running.AuctionLotsLive)
+	if err != nil {
+		problems = append(problems, err.Error())
 	}
 	if len(problems) > 0 {
 		return errors.New(strings.Join(problems, "; "))
@@ -230,6 +262,7 @@ func infrastructureRestartKeys(before, after infrastructure.Config) []string {
 		{"user_state_config", before.UserStateConfig, after.UserStateConfig},
 		{"observability_config", before.ObservabilityConfig, after.ObservabilityConfig},
 		{"new_newspaper_sql_config", before.NewNewspaperSQLConfig, after.NewNewspaperSQLConfig},
+		{"new_auction_match_sql_config", before.NewAuctionMatchSQLConfig, after.NewAuctionMatchSQLConfig},
 	} {
 		if !sameSQLConfig(db.before, db.after) {
 			keys = append(keys, db.key)

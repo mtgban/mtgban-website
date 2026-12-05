@@ -967,7 +967,7 @@ func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSell
 					break
 				}
 
-				seller, found := p.index.seller[v[0]]
+				seller, found := p.storeSeller(v[0])
 				if found {
 					source = seller
 					// Global prices against Direct; its stock caps no
@@ -996,7 +996,7 @@ func arbitMenuScrapers(p *prices, reverse bool, allowlistSellers, blocklistVendo
 			menuScrapers = append(menuScrapers, vendor)
 		}
 	} else {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if !slices.Contains(allowlistSellers, seller.Info().Shorthand) {
 				continue
 			}
@@ -1061,7 +1061,7 @@ func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitSt
 func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper, start time.Time) []mtgban.Scraper {
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if !comparableSeller(seller.Info()) {
 				continue
 			}

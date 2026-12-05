@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,7 +15,9 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
+	"github.com/mtgban/mtgban-website/observability"
 )
 
 func TestGroupBySlab(t *testing.T) {
@@ -32,6 +36,7 @@ func TestGroupBySlab(t *testing.T) {
 				row("I", 80, mtgban.Slab{Grader: "BGS", Score: 10, Label: "Pristine"}),
 				row("J", 85, mtgban.Slab{Grader: "BGS", Score: 10, Label: "Black Label"}),
 				row("K", 60, mtgban.Slab{Grader: "BGS", Score: 10}),
+				row("N", 95, mtgban.Slab{Grader: "CGC", Score: 10, Label: "Perfect"}),
 				row("L", 40, mtgban.Slab{Grader: "AiGrading", Score: 10}),
 				row("M", 45, mtgban.Slab{Grader: "GRAAD", Score: 9.5}),
 			},
@@ -45,7 +50,7 @@ func TestGroupBySlab(t *testing.T) {
 	for byPrice, wantCGC := range map[bool]string{true: "DA", false: "AD"} {
 		found := gather()
 		keys := groupBySlab(found, byPrice)
-		want := []mtgban.Condition{"PSA 10", "BGS 10 Black Label", "BGS 10 Pristine", "BGS 10", "BGS 9.5", "CGC 10 Pristine", "CGC 10", "CGC Less than 8", "GRAAD 9.5", "AiGrading 10", otherSlabs}
+		want := []mtgban.Condition{"PSA 10", "BGS 10 Black Label", "BGS 10 Pristine", "BGS 10", "BGS 9.5", "CGC 10 Perfect", "CGC 10 Pristine", "CGC 10", "CGC Less than 8", "GRAAD 9.5", "AiGrading 10", otherSlabs}
 		if !slices.Equal(keys, want) {
 			t.Errorf("byPrice %v: groups = %q, want %q", byPrice, keys, want)
 		}
@@ -363,7 +368,7 @@ func TestGradedPageLastSold(t *testing.T) {
 					{At: at(1), Cents: 51500, ListingID: "111"},
 					{At: at(3), Cents: 70000, ListingID: "222", BestOffer: true},
 				}},
-				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Fanatics: true, ListingID: "fanatics:W1"}}},
+				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Source: salesvelocity.SourceFanatics, ListingID: "fanatics:W1"}}},
 				// No store lists a PSA 10 of it.
 				{Grader: "PSA", Score: 10}: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 123400, ListingID: "333"}}},
 			},
@@ -653,7 +658,7 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{
 		cards[0]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
 			psa9:  {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 99900, BestOffer: true}, {At: at(5), Cents: 12300}}},
-			bgs10: {Sales: []salesvelocity.GradedSale{{At: at(3), Cents: 45600, Fanatics: true}}},
+			bgs10: {Sales: []salesvelocity.GradedSale{{At: at(3), Cents: 45600, Source: salesvelocity.SourceFanatics}}},
 		}},
 		cards[1]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
 			psa9: {Sales: []salesvelocity.GradedSale{{At: at(2), Cents: 7800}}},
@@ -732,5 +737,349 @@ func TestGradedLandingLocked(t *testing.T) {
 	body = landing()
 	if !strings.Contains(body, "Join BAN to see the graded stores&#39; slabs") {
 		t.Error("an empty carousel does not say the slabs are hidden")
+	}
+}
+
+// Landing, random card and showcase: a slab shown with a price is a store's.
+func TestAuctionSellerLeftOutOfTheGradedLanding(t *testing.T) {
+	cardID := auctionStores(t)
+	p := currentPrices()
+	for _, slab := range p.showcase {
+		if slab.shorthand == auctionShorthand {
+			t.Errorf("the showcase carries the auction house's %v", slab.entry.Price)
+		}
+	}
+	if len(p.showcase) == 0 || p.showcase[0].entry.Price != 900 {
+		t.Errorf("showcase = %+v, want the store's 900", p.showcase)
+	}
+	if got := randomGradedUUID(p, []string{slabShorthand}); got != "" {
+		t.Errorf("randomGradedUUID = %q with only the auction house left, want none", got)
+	}
+	if got := randomGradedUUID(p, nil); got != cardID {
+		t.Errorf("randomGradedUUID = %q, want %q", got, cardID)
+	}
+	if _, err := findSellerInventoryByName(p, auctionName, false); err == nil {
+		t.Error("an inventory is found by the auction house's name")
+	}
+	// A game whose only slabs are bids has a Graded page to search for its
+	// lots, but no store: nothing to show on the landing at a price
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, nil)
+	p = currentPrices()
+	if !p.hasGradedStores() {
+		t.Error("an auction house with a lot open leaves the Graded page out of the menu")
+	}
+	if len(p.showcase) != 0 || randomGradedUUID(p, nil) != "" || len(p.storeSellers()) != 0 {
+		t.Errorf("with only the auction house, showcase %+v, random %q", p.showcase, randomGradedUUID(p, nil))
+	}
+}
+
+// Swapping only an auction seller leaves the Graded landing's showcase as it
+// was: it is rebuilt when a store of slabs changes, not at every auction
+// refresh.
+func TestAuctionSellerSwapDoesNotRebuildTheShowcase(t *testing.T) {
+	now := time.Now()
+	slabs := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {{
+		Conditions: "NM", Price: 900, Quantity: 1, Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+	}}}, mtgban.ScraperInfo{Name: "Slabs", Shorthand: "ZZSLABS", GradedMode: true, InventoryTimestamp: &now})
+	first := newPrices(nil, []mtgban.Seller{slabs, auctionSellerOf("uuid-0", now)}, nil, *newScraperIndex())
+	if len(first.showcase) != 1 {
+		t.Fatalf("showcase = %+v, want the store's slab", first.showcase)
+	}
+	swapped := newPrices(first, []mtgban.Seller{slabs, auctionSellerOf("uuid-1", now)}, nil, *newScraperIndex())
+	if &swapped.showcase[0] != &first.showcase[0] {
+		t.Error("swapping the auction seller rebuilt the showcase")
+	}
+	other := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"uuid-0": {{
+		Conditions: "NM", Price: 800, Quantity: 1, Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
+	}}}, mtgban.ScraperInfo{Name: "Slabs", Shorthand: "ZZSLABS", GradedMode: true, InventoryTimestamp: &now})
+	changed := newPrices(first, []mtgban.Seller{other, auctionSellerOf("uuid-0", now)}, nil, *newScraperIndex())
+	if changed.showcase[0].entry.Price != 800 {
+		t.Errorf("changing a store of slabs left the showcase at %v", changed.showcase[0].entry.Price)
+	}
+}
+
+// lot is an auction house's entry for a slab: a bid, its count, its end and
+// the house's premium, as internal/auctionlots builds one.
+func lot(url string, bid float64, bids int, slab mtgban.Slab, ends time.Time, premium float64) mtgban.InventoryEntry {
+	extra := map[string]float64{auctionlots.ExtraBids: float64(bids)}
+	if !ends.IsZero() {
+		extra[auctionlots.ExtraEndsAt] = float64(ends.Unix())
+	}
+	if premium > 0 {
+		extra[auctionlots.ExtraPremiumPct] = premium
+	}
+	return mtgban.InventoryEntry{Conditions: "NM", Price: bid, Quantity: 1, URL: url, Slab: &slab, ExtraValues: extra, OriginalID: url, InstanceID: url}
+}
+
+// house is an auction house's seller over inv.
+func house(name, shorthand string, inv mtgban.InventoryRecord) mtgban.Seller {
+	now := time.Now()
+	return mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{
+		Name: name, Shorthand: shorthand, GradedMode: true, AuctionMode: true, InventoryTimestamp: &now,
+	})
+}
+
+func quietSearchLog(t *testing.T) {
+	t.Helper()
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Search") })
+	}
+}
+
+func TestGradedGroupsKeepLotsApart(t *testing.T) {
+	now := time.Now()
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	psa9 := mtgban.Slab{Grader: "PSA", Score: 9}
+	cgc10 := mtgban.Slab{Grader: "CGC", Score: 10}
+	offer := func(store string, price float64, slab mtgban.Slab) SearchEntry {
+		return SearchEntry{Shorthand: store, Price: price, Slab: &slab}
+	}
+	bid := func(store string, price float64, slab mtgban.Slab, ends time.Duration) SearchEntry {
+		return SearchEntry{Shorthand: store, Price: price, Slab: &slab, EndsAt: now.Add(ends)}
+	}
+	sellers := map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
+		offer("SHOPB", 950, psa10), offer("SHOPA", 900, psa10), offer("SHOPA", 400, cgc10),
+	}}}
+	lots := map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
+		bid("HOUSEA", 5, psa10, 48*time.Hour), bid("HOUSEB", 7, psa9, 3*time.Hour), bid("HOUSEB", 6, psa10, time.Hour),
+	}}}
+
+	keys := gradedGroups(sellers, lots, true)
+	if want := []mtgban.Condition{"PSA 10", "PSA 9", "CGC 10"}; !slices.Equal(keys, want) {
+		t.Errorf("grades = %q, want %q: a slab with lots alone keeps its place", keys, want)
+	}
+	if got := sellers["card"]["PSA 10"]; len(got) != 2 || got[0].Price != 900 {
+		t.Errorf("the PSA 10 offers are %+v, want the two stores cheapest first", got)
+	}
+	if len(sellers["card"]["PSA 9"]) != 0 {
+		t.Error("a lot is among the stores' offers")
+	}
+	if got := lots["card"]["PSA 10"]; len(got) != 2 || got[0].Shorthand != "HOUSEB" || got[1].Shorthand != "HOUSEA" {
+		t.Errorf("the PSA 10 lots are %+v, want the one ending soonest first", got)
+	}
+	for _, entries := range lots["card"] {
+		for _, entry := range entries {
+			if entry.Price >= 400 {
+				t.Errorf("a store's offer is among the lots: %+v", entry)
+			}
+		}
+	}
+
+	// With no lots the grades are groupBySlab's, and so are the offers
+	fresh := func() map[string]map[mtgban.Condition][]SearchEntry {
+		return map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
+			offer("SHOPB", 950, psa10), offer("SHOPA", 900, psa10), offer("SHOPA", 400, cgc10), offer("SHOPC", 10, mtgban.Slab{}),
+		}}}
+	}
+	for _, byPrice := range []bool{false, true} {
+		got, want := fresh(), fresh()
+		gotKeys, wantKeys := gradedGroups(got, nil, byPrice), groupBySlab(want, byPrice)
+		if !slices.Equal(gotKeys, wantKeys) || groupsText(got) != groupsText(want) {
+			t.Errorf("byPrice %v: without lots the grades are %q and %v, groupBySlab gives %q and %v", byPrice, gotKeys, got, wantKeys, want)
+		}
+	}
+}
+
+// groupsText spells each card's groups in order, the store, price and slab of each row.
+func groupsText(found map[string]map[mtgban.Condition][]SearchEntry) string {
+	var out strings.Builder
+	for _, cardID := range slices.Sorted(maps.Keys(found)) {
+		for _, group := range slices.Sorted(maps.Keys(found[cardID])) {
+			fmt.Fprintf(&out, "%s %s:", cardID, group)
+			for _, e := range found[cardID][group] {
+				fmt.Fprintf(&out, " %s %v %s", e.Shorthand, e.Price, e.SlabName())
+			}
+			out.WriteString("\n")
+		}
+	}
+	return out.String()
+}
+
+func TestAuctionRowWords(t *testing.T) {
+	ends := time.Date(2026, 12, 6, 18, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		entry                      SearchEntry
+		word, count, premium, text string
+	}{
+		{SearchEntry{Bids: 3, PremiumPct: 20, EndsAt: ends}, "bid", "3 bids", "+20% buyer's premium", "ends Dec 6, 18:30 UTC"},
+		{SearchEntry{Bids: 1, PremiumPct: 17.5, EndsAt: ends}, "bid", "1 bid", "+17.5% buyer's premium", "ends Dec 6, 18:30 UTC"},
+		{SearchEntry{Bids: 0, EndsAt: ends.In(time.FixedZone("EST", -5*3600))}, "opening bid", "", "", "ends Dec 6, 18:30 UTC"},
+	} {
+		e := tc.entry
+		if e.BidWord() != tc.word || e.BidCount() != tc.count || e.PremiumNote() != tc.premium || e.EndsText() != tc.text {
+			t.Errorf("%+v: %q %q %q %q, want %q %q %q %q", e, e.BidWord(), e.BidCount(), e.PremiumNote(), e.EndsText(), tc.word, tc.count, tc.premium, tc.text)
+		}
+		if e.EndsISO() != "2026-12-06T18:30:00Z" {
+			t.Errorf("%+v: datetime %q", e, e.EndsISO())
+		}
+	}
+}
+
+// liveAuctionFixture serves a store asking $900 for a PSA 10 of a card and two
+// houses' lots: a $5 bid on the same slab, an opening bid on a PSA 9 no store
+// has, an ended lot, a lot with no end, and a lot from a house that states no
+// premium; and a second card no store lists, with one lot. It returns both cards.
+func liveAuctionFixture(t *testing.T) []string {
+	t.Helper()
+	skipWithoutDatastore(t)
+	quietSearchLog(t)
+	cards := somePlainCardUUIDs(t, 2)
+	now := time.Now()
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	psa9 := mtgban.Slab{Grader: "PSA", Score: 9}
+	cgc10 := mtgban.Slab{Grader: "CGC", Score: 10}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+			cards[0]: {{Conditions: "NM", Price: 900, Quantity: 1, URL: "https://slabs.example/1", Slab: &psa10}},
+		}, mtgban.ScraperInfo{Name: "SLABSHOP", Shorthand: "SLABSHOP", GradedMode: true, InventoryTimestamp: &now}),
+		house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{
+			cards[0]: {
+				lot("https://lots.example/later", 5, 3, psa10, now.Add(50*time.Hour), 20),
+				lot("https://lots.example/opening", 7, 0, psa9, now.Add(3*time.Hour), 20),
+				lot("https://lots.example/ended", 6, 4, psa10, now.Add(-time.Hour), 20),
+				lot("https://lots.example/noend", 8, 2, psa10, time.Time{}, 20),
+			},
+			cards[1]: {lot("https://lots.example/alone", 12, 2, psa10, now.Add(5*time.Hour), 20)},
+		}),
+		house("Zz Alt", "ZZALT", mtgban.InventoryRecord{
+			cards[0]: {
+				lot("https://lots.example/sooner", 11, 1, psa10, now.Add(26*time.Hour), 0),
+				lot("https://lots.example/cgc", 9, 1, cgc10, now.Add(26*time.Hour), 0),
+			},
+		}),
+	}, nil)
+	return cards
+}
+
+// The Graded page is in the menu where an auction house has a lot open, though
+// no store lists slabs; the landing still never shows a bid as a slab's price.
+func TestGradedPageReachableWithLiveLotsAlone(t *testing.T) {
+	skipWithoutDatastore(t)
+	quietSearchLog(t)
+	withSigMode(t, true, false)
+	nav, found := ExtraNavs["Search"].pageAt("/graded")
+	if !found {
+		t.Fatal("no /graded page")
+	}
+	cardID := somePlainCardUUIDs(t, 1)[0]
+	now := time.Now()
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	withPrices(t, []mtgban.Seller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cardID: {
+		lot("https://lots.example/over", 6, 4, psa10, now.Add(-time.Minute), 20),
+	}})}, nil)
+	if !nav.hiddenOn(testSite) {
+		t.Error("the Graded page is in the menu for a house whose lots have all ended")
+	}
+	withPrices(t, []mtgban.Seller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cardID: {
+		lot("https://lots.example/open", 5, 3, psa10, now.Add(time.Hour), 20),
+	}})}, nil)
+	if nav.hiddenOn(testSite) {
+		t.Error("the Graded page is not in the menu for a house with a lot open")
+	}
+
+	rec := httptest.NewRecorder()
+	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded", nil))
+	for _, not := range []string{"lots.example", "Zz Fanatics", "ZZFAN", "5.00"} {
+		if strings.Contains(rec.Body.String(), not) {
+			t.Errorf("the landing shows %q", not)
+		}
+	}
+	if len(currentPrices().showcase) != 0 {
+		t.Errorf("the showcase holds %+v", currentPrices().showcase)
+	}
+	if body := serveGraded(t, cardID, ""); !strings.Contains(column(body, "Live Auctions"), "lots.example/open") {
+		t.Error("a search does not find the card for its lot")
+	}
+}
+
+// Each house is counted under its own shorthand, a value ui.graded.lot
+// registers, and a phone's pane under "auctions".
+func TestGradedLotTrackedByHouse(t *testing.T) {
+	name, ok := observability.Lookup("ui.graded.lot")
+	if !ok {
+		t.Fatal("ui.graded.lot is not registered")
+	}
+	var shorthands []string
+	for _, h := range auctionlots.Houses() {
+		shorthands = append(shorthands, h.Shorthand)
+	}
+	slices.Sort(shorthands)
+	enum := slices.Sorted(slices.Values(name.Enum))
+	if !slices.Equal(enum, shorthands) {
+		t.Errorf("ui.graded.lot's values are %q, the houses' shorthands %q", enum, shorthands)
+	}
+	pane, ok := observability.Lookup("ui.cards.pane")
+	if !ok || !slices.Contains(pane.Enum, "auctions") {
+		t.Error("ui.cards.pane does not take auctions")
+	}
+}
+
+// countedSeller counts the reads of its inventory.
+type countedSeller struct {
+	mtgban.Seller
+	reads *int
+}
+
+func (s countedSeller) Inventory() mtgban.InventoryRecord {
+	*s.reads++
+	return s.Seller.Inventory()
+}
+
+// The menu asks on every page whether the Graded page has slabs to list: the
+// latest end among the houses' lots is worked out once per published
+// snapshot, so the question never walks an inventory, and the answer turns
+// false once that end has passed.
+func TestGradedMenuNeverWalksTheLots(t *testing.T) {
+	now := time.Now()
+	ends := now.Add(2 * time.Hour)
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	reads := 0
+	withPrices(t, []mtgban.Seller{countedSeller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{"card": {
+		lot("https://lots.example/over", 6, 4, psa10, now.Add(-time.Hour), 20),
+		lot("https://lots.example/open", 5, 3, psa10, ends, 20),
+		lot("https://lots.example/never", 8, 2, psa10, time.Time{}, 20),
+	}}), &reads}}, nil)
+	p := currentPrices()
+	reads = 0
+	for range 100 {
+		if !p.hasGradedStores() {
+			t.Fatal("a house with a lot open leaves the Graded page out of the menu")
+		}
+	}
+	if reads != 0 {
+		t.Errorf("the menu read the inventory %d times", reads)
+	}
+	if want := ends.Truncate(time.Second); !p.lotsEnd.Equal(want) {
+		t.Errorf("the menu turns at %v, want the latest end %v", p.lotsEnd, want)
+	}
+	if !withVendors(p, nil).lotsEnd.Equal(p.lotsEnd) {
+		t.Error("a buylist publish forgets the lots' end")
+	}
+	if reads != 0 {
+		t.Errorf("the checks read the inventory %d times", reads)
+	}
+}
+
+// A broad search cut at the cap keeps the cards stores offer over the cards
+// listed for a lot alone, which go after them only when the cap would cut.
+func TestGradedCapKeepsStoreCardsOverLots(t *testing.T) {
+	cards := liveAuctionFixture(t)
+	p := currentPrices()
+	config := SearchConfig{}
+	gradedSearch(&config)
+	keys := []string{cards[1], cards[0]}
+	lots := liveLots(p, keys, config, time.Now())
+	stores := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/graded", nil), keys, config)
+	if got := gradedKeys(stores, keys, nil, lots, 10); !slices.Equal(got, keys) {
+		t.Errorf("under the cap the cards are %q, want %q in the order found", got, keys)
+	}
+	got := gradedKeys(stores, keys, nil, lots, 1)
+	if len(got) != 2 || got[0] != cards[0] {
+		t.Errorf("over the cap the cards are %q, want the store's %s first", got, cards[0])
 	}
 }

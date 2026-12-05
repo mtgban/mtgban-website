@@ -200,7 +200,7 @@ func oembedError(w http.ResponseWriter, status int) {
 // sellerReference names a reference seller and its price for a card, or
 // nothing at all where this site does not carry that seller.
 func sellerReference(p *prices, cardID, shorthand string) (string, float64) {
-	seller, found := p.index.sellerFold[strings.ToLower(shorthand)]
+	seller, found := p.storeSellerFold(shorthand)
 	if !found {
 		return "", 0
 	}

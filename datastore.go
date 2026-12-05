@@ -32,4 +32,18 @@ type datastore struct {
 	bulk     *bulkrates.Rates
 	kinds    map[string][]string // sealed product kinds per category
 	loadedAt time.Time
+	// modified is when the object the datastore was read from was last
+	// modified, zero where the site cannot know (bucketPathModTime).
+	modified time.Time
+}
+
+// matchDay is the datastore's UTC day, which the auction matcher stamps its
+// verdicts with: its object's modification day, so a reload of the same
+// object keeps it, else the day it loaded.
+func (d *datastore) matchDay() time.Time {
+	at := d.modified
+	if at.IsZero() {
+		at = d.loadedAt
+	}
+	return at.UTC().Truncate(24 * time.Hour)
 }

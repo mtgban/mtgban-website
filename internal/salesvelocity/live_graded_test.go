@@ -3,7 +3,9 @@ package salesvelocity
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"runtime"
@@ -11,16 +13,36 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/mtgban/go-mtgban/matcher"
 )
 
 // TestGradedSalesLive loads the graded sales from the newspaper and prints
-// what each filter dropped, with samples to read, and the snapshot's heap.
-// Read-only, and skipped unless asked for:
+// what each filter dropped, with samples to read, and the snapshot's heap:
+// once as production runs by default, every house from pokemonpricetracker,
+// and once with Fanatics read from our auction crawl, then what the builder
+// kept and dropped of the auction rows alone. Read-only, and skipped unless
+// asked for:
 //
 //	NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> POKEMON_PATH=<absolute path> go test ./internal/salesvelocity -run TestGradedSalesLive -v
 func TestGradedSalesLive(t *testing.T) {
 	b, db := liveNewspaperFor(t, matcher.GamePokemon, cmp.Or(os.Getenv("POKEMON_PATH"), "../../pokemon.json"))
+	for _, c := range []struct {
+		name string
+		live []string
+	}{
+		{"nothing live", nil},
+		{"fanatics live", fanaticsLive},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			liveGraded(t, b, db, c.live)
+		})
+	}
+}
+
+// liveGraded is TestGradedSalesLive's load with the houses live.
+func liveGraded(t *testing.T, b *matcher.Backend, db *sql.DB, live []string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
@@ -32,10 +54,13 @@ func TestGradedSalesLive(t *testing.T) {
 	}
 	before := heap()
 	start := time.Now()
-	gb := newGradedBuilder(cardMatcher(b), cardFacts(b), time.Now())
-	err := scanGraded(ctx, db, "Pokemon", gb)
+	gb := newGradedBuilder(CardMatcher(b), cardFacts(b), time.Now())
+	_, unavailable, err := readGraded(ctx, db, "Pokemon", live, gb)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if unavailable != "" {
+		fmt.Println(unavailable)
 	}
 	took := time.Since(start)
 	var catchAll []string
@@ -55,18 +80,17 @@ func TestGradedSalesLive(t *testing.T) {
 
 	// Samples of the sales the number check drops, split by whether only
 	// the total disagrees.
-	rows, err := db.QueryContext(ctx, GradedQuery, "Pokemon", GradedSince)
+	rows, err := db.QueryContext(ctx, GradedQuery, "Pokemon", GradedSince, pq.StringArray(append([]string{}, live...)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	match := cardMatcher(b)
+	match := CardMatcher(b)
 	var totalOnly, otherDigits, foreign, lots, guessed []string
 	var totalOnlyCount, otherDigitsCount int
 	for rows.Next() {
 		var row gradedRow
-		err := rows.Scan(&row.ProductID, &row.Printing, &row.PrintingSource, &row.Company, &row.Grade,
-			&row.Label, &row.Cents, &row.At, &row.Source, &row.ListingID, &row.BestOffer, &row.Title)
+		err := row.scan(rows, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,17 +147,70 @@ func TestGradedSalesLive(t *testing.T) {
 	sample("against their guessed printing", len(guessed), guessed)
 	sample("same digits, another total", totalOnlyCount, totalOnly)
 	sample("other digits", otherDigitsCount, otherDigits)
+	if len(live) > 0 && unavailable == "" {
+		liveAuctionSources(ctx, t, b, db, live)
+	}
 	runtime.KeepAlive(snap)
 }
 
+// liveAuctionSources reads our auction sales of the houses live and prints,
+// per house, how many the builder kept and dropped and why, after checking
+// the catalog and the crawl hold Pokemon under the names the reads pass.
+func liveAuctionSources(ctx context.Context, t *testing.T, b *matcher.Backend, db *sql.DB, live []string) {
+	t.Helper()
+	var catalog, crawl bool
+	name, _ := AuctionGame("Pokemon")
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tcgplayerproductinfomodel WHERE game_name = $1),
+	                                       EXISTS (SELECT 1 FROM auctionsalemodel WHERE game = $2)`, "Pokemon", name).Scan(&catalog, &crawl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !catalog || !crawl {
+		t.Errorf("Pokemon in the catalog %v, %q in the auction crawl %v; want both", catalog, name, crawl)
+	}
+
+	rows, err := readAuctionGraded(ctx, db, "Pokemon", pq.StringArray(live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySource := map[string][]gradedRow{}
+	for _, row := range rows {
+		bySource[row.Source] = append(bySource[row.Source], row)
+	}
+	now := time.Now()
+	for _, source := range slices.Sorted(maps.Keys(bySource)) {
+		gb := newGradedBuilder(CardMatcher(b), cardFacts(b), now)
+		for _, row := range bySource[source] {
+			gb.add(row)
+		}
+		snap := gb.snapshot()
+		fmt.Printf("auction sales of %s: %s\n", source, gb.st.report(len(snap.Cards)))
+		if problem := gb.st.problem(); problem != "" {
+			fmt.Printf("auction sales of %s: %s\n", source, problem)
+		}
+		if gb.st.kept == 0 {
+			t.Errorf("kept none of %d auction sales of %s", gb.st.rows, source)
+		}
+	}
+	for _, house := range live {
+		if len(bySource[house]) == 0 {
+			fmt.Printf("auction sales of %s: none read\n", house)
+		}
+	}
+}
+
 // TestGradedSalesLiveSkipsAGameWithNone loads a game the newspaper has no
-// slab sales for: the existence check answers and the full read never runs,
-// leaving an empty snapshot. Read-only, and skipped like TestGradedSalesLive.
+// slab sales for, a made-up one no table can hold: the existence checks
+// answer and the full reads never run, leaving an empty snapshot. Read-only,
+// and skipped like TestGradedSalesLive.
 func TestGradedSalesLiveSkipsAGameWithNone(t *testing.T) {
 	b, db := liveNewspaperFor(t, matcher.GamePokemon, cmp.Or(os.Getenv("POKEMON_PATH"), "../../pokemon.json"))
+	const game = "No Such Game"
+	auctionGames[game] = "No-Such-Game"
+	t.Cleanup(func() { delete(auctionGames, game) })
 	var s GradedStore
 	start := time.Now()
-	result, problem := s.Load(context.Background(), db, b, "Magic: The Gathering", time.Now())
+	result, problem := s.Load(context.Background(), db, b, game, fanaticsLive, time.Now())
 	took := time.Since(start)
 	snap := s.Snapshot()
 	if result != "" || problem != "" || snap == nil || len(snap.Cards) != 0 {

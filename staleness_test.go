@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 )
 
@@ -766,5 +767,140 @@ func TestStrayPricesAnnounceOnceUntilClear(t *testing.T) {
 	checkStrayPrices()
 	if len(notes) != 3 {
 		t.Fatalf("notes = %q, want the clear and the new alarm announced", notes)
+	}
+}
+
+// An auction seller that has not been read for three days, past the store
+// alarm's 48 hours and a week short of its drop, raises nothing.
+func TestCheckStalenessLeavesAnAuctionSellerOut(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-3 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	testSite.checkStaleness()
+	if len(*notices) != 0 {
+		t.Errorf("an old auction seller raised %q", *notices)
+	}
+	for key := range staleAlarmState.stale {
+		if strings.HasPrefix(key, auctionShorthand) || strings.Contains(key, "/"+auctionShorthand+"/") {
+			t.Errorf("the alarm recorded %q for an auction seller", key)
+		}
+	}
+	if len(staleAlarmState.stale) != 0 {
+		t.Errorf("alarm state %v, want none: nothing here is stale", staleAlarmState.stale)
+	}
+}
+
+// ...while a store of the same age still does, beside it.
+func TestCheckStalenessStillAlarmsOnAStoreBesideAnAuctionSeller(t *testing.T) {
+	old := time.Now().Add(-3 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZSTALE", 1, old), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	if len(*notices) != 1 || !strings.Contains((*notices)[0], "(ZZSTALE) has not updated in 3d") || strings.Contains((*notices)[0], auctionShorthand) {
+		t.Fatalf("notices %q, want one for ZZSTALE alone", *notices)
+	}
+	if !staleAlarmState.stale["ZZSTALE/retail"] || len(staleAlarmState.stale) != 1 {
+		t.Errorf("alarm state %v, want ZZSTALE/retail alone", staleAlarmState.stale)
+	}
+}
+
+// An auction seller a week old is not dropped, not remembered as dropped and
+// not listed as dropped; the store beside it goes as before.
+func TestAuctionSellerIsNeverDroppedOrListed(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+	notices := withDropState(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), inventoryOf("ZZOLD", 1, old), auctionSellerOf("uuid-0", old)}, nil)
+
+	testSite.checkStaleness()
+	gotSellers, _ := servedShorthands()
+	if len(gotSellers) != 2 || gotSellers[1] != auctionShorthand {
+		t.Errorf("served %v, want ZZFRESH and the auction seller, ZZOLD dropped", gotSellers)
+	}
+	record := droppedStoresPtr.Load()
+	if record == nil || len(*record) != 1 || (*record)["ZZOLD/"+sessionstore.Retail].entries != 1 {
+		t.Errorf("dropped record %v, want ZZOLD alone", record)
+	}
+	if got := droppedStoresOf(currentPrices(), sessionstore.Retail); len(got) != 1 || got[0].info.Shorthand != "ZZOLD" {
+		t.Errorf("dropped listing %v, want ZZOLD alone", got)
+	}
+	if len(*notices) != 1 || !strings.Contains((*notices)[0], "(ZZOLD) is no longer served") {
+		t.Errorf("notices %q, want the one drop", *notices)
+	}
+}
+
+// Serving an auction seller under a shorthand is not serving a store of it.
+func TestServedStoreIsNotAnAuctionSeller(t *testing.T) {
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{inventoryOf("ZZFRESH", 1, now), auctionSellerOf("uuid-0", now)}, nil)
+	if servedStore(currentPrices(), sessionstore.Retail, auctionShorthand) {
+		t.Error("servedStore took the auction seller for a store")
+	}
+	if !servedStore(currentPrices(), sessionstore.Retail, "ZZFRESH") {
+		t.Error("servedStore lost the store")
+	}
+}
+
+// An outage that makes every real store stale must still keep the freshest
+// one served, whatever an auction seller (always fresh) says: it is neither
+// the real store left nor the one kept nor dropped by this rule.
+func TestAuctionSellerDoesNotCountAsARealStoreWhenDroppingStaleStores(t *testing.T) {
+	now := time.Now()
+	old, older := now.Add(-8*24*time.Hour), now.Add(-9*24*time.Hour)
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZOLD", 1, old), inventoryOf("ZZOLDER", 1, older), auctionSellerOf("uuid-0", now),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+
+	testSite.dropStaleStores(now)
+
+	gotSellers, _ := servedShorthands()
+	if want := []string{"ZZOLD", auctionShorthand}; !slices.Equal(gotSellers, want) {
+		t.Errorf("served sellers %v, want %v: the freshest real store kept, the auction house untouched", gotSellers, want)
+	}
+	// An auction seller that is itself old is left to the lots job, which takes
+	// a house down once its crawl goes quiet; it is not dropped here
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZOLD", 1, old), auctionSellerOf("uuid-0", older),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+	testSite.dropStaleStores(now)
+	gotSellers, _ = servedShorthands()
+	if want := []string{"ZZOLD", auctionShorthand}; !slices.Equal(gotSellers, want) {
+		t.Errorf("with an old auction seller served sellers %v, want %v", gotSellers, want)
+	}
+}
+
+// A drop among several houses takes exactly the stale stores, keeps both houses
+// and the fresh stores in the order they were served, and the new snapshot's
+// split matches it.
+func TestStaleDropKeepsEveryAuctionSellerInOrder(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+	houses := auctionlots.Houses()
+	withDropState(t, []mtgban.Seller{
+		inventoryOf("ZZA", 1, now), lotsSellerOf(houses["fanatics"], 1, now), inventoryOf("ZZB", 1, old),
+		inventoryOf("ZZC", 1, now), lotsSellerOf(houses["goldin"], 1, now), inventoryOf("ZZD", 1, old),
+		inventoryOf("ZZE", 1, now),
+	}, []mtgban.Vendor{buylistOf("ZZFRESHV", 1, now)})
+
+	testSite.dropStaleStores(now)
+
+	fc, gd := houses["fanatics"].Shorthand, houses["goldin"].Shorthand
+	if got, _ := servedShorthands(); !slices.Equal(got, []string{"ZZA", fc, "ZZC", gd, "ZZE"}) {
+		t.Errorf("served sellers %v, want the fresh stores and both houses in order", got)
+	}
+	shorthands := func(sellers []mtgban.Seller) []string {
+		var out []string
+		for _, seller := range sellers {
+			out = append(out, seller.Info().Shorthand)
+		}
+		return out
+	}
+	p := currentPrices()
+	if got := shorthands(p.stores); !slices.Equal(got, []string{"ZZA", "ZZC", "ZZE"}) {
+		t.Errorf("stores %v, want the fresh stores", got)
+	}
+	if got := shorthands(p.auctions); !slices.Equal(got, []string{fc, gd}) {
+		t.Errorf("auctions %v, want both houses", got)
 	}
 }

@@ -384,8 +384,8 @@ func ordersUnavailable(err error) string {
 	return ""
 }
 
-// cardMatcher resolves a product and printing to b's card id, "" for none.
-func cardMatcher(b *matcher.Backend) func(productID int64, variant string) string {
+// CardMatcher resolves a product and printing to b's card id, "" for none.
+func CardMatcher(b *matcher.Backend) func(productID int64, variant string) string {
 	return func(productID int64, variant string) string {
 		cardID, err := b.Match(&matcher.InputCard{
 			ID:     strconv.FormatInt(productID, 10),
@@ -463,7 +463,7 @@ func query(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, day
 	if err != nil {
 		return nil, 0, err
 	}
-	cards, unmatched := build(read.rows, read.last, read.orders, cardMatcher(b))
+	cards, unmatched := build(read.rows, read.last, read.orders, CardMatcher(b))
 	if len(cards) == 0 {
 		return nil, unmatched, fmt.Errorf("no cards matched in %d pairs to %s, keeping the previous load", len(read.last), day.Format(time.DateOnly))
 	}

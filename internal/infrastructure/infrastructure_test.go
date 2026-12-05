@@ -219,3 +219,67 @@ func TestOverPatreonWebhookSecret(t *testing.T) {
 		t.Errorf("secret %q, want none", got)
 	}
 }
+
+// auction_sales_live decodes with the config and is overridden whole.
+func TestAuctionSalesLive(t *testing.T) {
+	var file Config
+	err := json.Unmarshal([]byte(`{"auction_sales_live": {"Pokemon": ["fanatics"]}}`), &file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
+		t.Errorf("decoded %v", file.AuctionSalesLive)
+	}
+	if got := (Config{}).Over(file).AuctionSalesLive; len(got["Pokemon"]) != 1 {
+		t.Errorf("unset key %v, want the file's", got)
+	}
+	own := Config{AuctionSalesLive: map[string][]string{"Pokemon": {}}}
+	if got := own.Over(file).AuctionSalesLive; got["Pokemon"] == nil || len(got["Pokemon"]) != 0 {
+		t.Errorf("set key %v, want the deployment's own", got)
+	}
+}
+
+// auction_lots_live decodes with the config and is overridden whole, apart from
+// auction_sales_live.
+func TestAuctionLotsLive(t *testing.T) {
+	var file Config
+	err := json.Unmarshal([]byte(`{"auction_lots_live": {"Pokemon": ["fanatics"]}, "auction_sales_live": {"Pokemon": ["goldin"]}}`), &file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.AuctionLotsLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
+		t.Errorf("decoded %v", file.AuctionLotsLive)
+	}
+	if got := (Config{}).Over(file).AuctionLotsLive; len(got["Pokemon"]) != 1 {
+		t.Errorf("unset key %v, want the file's", got)
+	}
+	own := Config{AuctionLotsLive: map[string][]string{"Pokemon": {}}}
+	over := own.Over(file)
+	if got := over.AuctionLotsLive; got["Pokemon"] == nil || len(got["Pokemon"]) != 0 {
+		t.Errorf("set key %v, want the deployment's own", got)
+	}
+	if got := over.AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "goldin" {
+		t.Errorf("the sales setting %v moved with the lots one", got)
+	}
+}
+
+// The matching job's login comes from the file unless the deployment sets its
+// own, and is never filled from the read-only newspaper login.
+func TestOverMatchingLoginIsItsOwnKey(t *testing.T) {
+	file := Config{
+		NewNewspaperSQLConfig:    &timeseries.SQLConfig{DBName: "newspaper", User: "reader"},
+		NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "writer"},
+	}
+	got := Config{NewNewspaperSQLConfig: &timeseries.SQLConfig{DBName: "own", User: "reader2"}}.Over(file)
+	if got.NewAuctionMatchSQLConfig == nil || got.NewAuctionMatchSQLConfig.User != "writer" {
+		t.Errorf("matching login %+v, want the file's", got.NewAuctionMatchSQLConfig)
+	}
+	got = Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{User: "own"}}.Over(file)
+	if got.NewAuctionMatchSQLConfig.User != "own" || got.NewNewspaperSQLConfig.User != "reader" {
+		t.Errorf("matching %+v, newspaper %+v, want the deployment's own matching login only", got.NewAuctionMatchSQLConfig, got.NewNewspaperSQLConfig)
+	}
+	got = Config{}.Over(Config{NewNewspaperSQLConfig: file.NewNewspaperSQLConfig})
+	if got.NewAuctionMatchSQLConfig != nil {
+		t.Errorf("matching login %+v from a file that sets none: the read login must not stand in", got.NewAuctionMatchSQLConfig)
+	}
+}

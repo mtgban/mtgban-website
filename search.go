@@ -27,6 +27,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
@@ -127,6 +128,13 @@ type SearchEntry struct {
 
 	// Slab is a graded copy's slab, nil for a raw one.
 	Slab *mtgban.Slab
+
+	// Bids, EndsAt and PremiumPct are an auction lot's bid count, end time
+	// and buyer's premium in percent (0 where the house states none), read
+	// from the entry's ExtraValues; zero on every other row.
+	Bids       int
+	EndsAt     time.Time
+	PremiumPct float64
 }
 
 // SlabName is what the row says of its slab, empty on a raw row.
@@ -771,6 +779,13 @@ type SearchVars struct {
 	// The Graded page's Last Sold column, per card: its listed grades' sales,
 	// drawn as the Sales pane draws the recent orders.
 	GradedSales map[string][]salesvelocity.Group
+	// FoundAuctions is the Graded page's Live Auctions column: each card's
+	// open auction lots by slab, bids that never join FoundSellers; nil
+	// where no card shown has one.
+	FoundAuctions map[string]map[mtgban.Condition][]SearchEntry
+	// AuctionsAt is when the Live Auctions were drawn, in UTC, for the
+	// script to set its clock by.
+	AuctionsAt string
 	// VelocityNotice says a velocity filter needs a higher tier, for the phone's
 	// empty page, which quotes the query instead of listing the notices.
 	VelocityNotice string
@@ -972,7 +987,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	fillEmbed(&pageVars.SearchVars, pageVars.Metadata, b, p, preview, shown.keys)
 
 	if pageVars.IsGraded {
-		fillGradedResults(&pageVars, result, shown, byPrice, sig)
+		fillGradedResults(&pageVars, p, config, result, shown, byPrice, sig)
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
@@ -1060,6 +1075,9 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
 	}
 	if pageVars.IsGraded {
 		gradedSearch(config)
+		// A reader the stores' gating hides the houses from is not shown a
+		// card for its lots alone
+		config.GradedLots = !pageVars.ListingLocked || !Config().SearchHideNonAffiliates
 		if canSeeSales(sig) {
 			config.GradedSales = gradedSalesStore.Snapshot()
 			unlockLastSold(config.CardFilters, config.GradedSales)
@@ -1092,15 +1110,22 @@ func fillResultLinks(pageVars *PageVars, ds *datastore, config SearchConfig, res
 }
 
 // fillGradedResults fills the Graded page's results: its offers grouped by
-// slab, and their sales and velocity.
-func fillGradedResults(pageVars *PageVars, result searchResults, shown searchPage, byPrice bool, sig string) {
+// slab beside the auction houses' open lots, and their sales and velocity.
+func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, result searchResults, shown searchPage, byPrice bool, sig string) {
+	// The auction houses' open lots, in a column of their own beside the
+	// stores' asks and never among them
+	drawn := time.Now()
+	lots := liveLots(p, shown.keys, config, drawn)
 	// No index quotes a slab, so there are no index rows to rebuild
 	if pageVars.ListingLocked {
 		for _, cardID := range shown.keys {
 			gateNonAffiliates(result.sellers[cardID], Affiliates().List, Config().SearchHideNonAffiliates)
 		}
+		gateLots(lots, Affiliates().List, Config().SearchHideNonAffiliates)
 	}
-	pageVars.CondKeys = groupBySlab(result.sellers, byPrice)
+	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice)
+	pageVars.FoundAuctions = lots
+	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
 	// Filled for every reader: the template shows a locked reader the
 	// upsell only where there are sales to unlock.
@@ -1222,6 +1247,10 @@ func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.URL.Path == "/graded" {
 		gradedSearch(&config)
+		// The cards the page lists for a reader with no signature, a card with
+		// only a lot among them; the preview reads the stores' offers alone,
+		// so it names such a card and never quotes its bid
+		config.GradedLots = !SigCheck || !Config().SearchHideNonAffiliates
 	}
 
 	result := runSearch(page, ds, p, config)
@@ -1521,7 +1550,11 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 		allKeys = withoutSealed(b, allKeys)
 	}
 	if config.GradedOnly {
-		allKeys = gradedKeys(newPostStores(b, p, r, allKeys, config), allKeys, config.GradedSales)
+		var lots map[string]map[mtgban.Condition][]SearchEntry
+		if config.GradedLots {
+			lots = liveLots(p, allKeys, config, time.Now())
+		}
+		allKeys = gradedKeys(newPostStores(b, p, r, allKeys, config), allKeys, config.GradedSales, lots, MaxSearchTotalResults)
 	}
 
 	// Limit results to avoid hogging the website with large queries
@@ -2304,7 +2337,7 @@ func (cache chartTargetCache) series(ctx context.Context, b *matcher.Backend, id
 // scraper family. Sellers only: the rows it gates stand in for a reference
 // price, which is a seller's to give.
 func marketplaceLoaded(p *prices, family string) bool {
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		if seller.Info().Family == family {
 			return true
 		}
@@ -2459,8 +2492,8 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 	// the store it comes from has no rows of its own (api_only_stores)
 	itemLow, _ := p.sellerInventory(tcgItemLowStore)
 
-	// Search sellers
-	for _, seller := range p.sellers {
+	// Search sellers; an auction house's bids are not offers
+	for _, seller := range p.storeSellers() {
 		if shouldSkipStoreNG(seller, config.StoreFilters) {
 			continue
 		}
@@ -2501,28 +2534,9 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 
 				conditions := sellerOfferCondition(info, entry)
 
-				icon := Config().ScraperConfig.Icons[info.Shorthand]
-
 				// Prepare all the deets
-				res := SearchEntry{
-					ScraperName: name,
-					Shorthand:   info.Shorthand,
-					Price:       entry.Price,
-					Quantity:    entry.Quantity,
-					URL:         entry.URL,
-					NoQuantity:  info.NoQuantityInventory || info.MetadataOnly,
-					BundleIcon:  icon,
-					PriceUnit:   quantityUnit(info.QuantityPriority),
-					Country:     Country2flag[info.CountryFlag],
-					ExtraValues: entry.ExtraValues,
-					Restricted:  restricted,
-					Selected:    selected,
-					Grade:       entry.Conditions,
-					Slab:        entry.Slab,
-				}
-				if info.CreditMultiplier > 0 {
-					res.Credit = entry.Price / info.CreditMultiplier
-				}
+				res := sellerSearchEntry(info, name, restricted, entry)
+				res.Selected = selected
 				if info.Shorthand == tcgListingsStore {
 					res.Listings, res.ListingsTitle = tcgListingsFor(cardID, conditions)
 					res.Secondary = tcgItemLowFor(itemLow[cardID], entry.InstanceID)
@@ -2539,6 +2553,42 @@ func searchSellers(p *prices, cardIDs []string, config SearchConfig) (foundSelle
 	}
 
 	return
+}
+
+// sellerSearchEntry is the one place a seller's inventory entry becomes a
+// search entry, name the store's display name. An auction seller's also gets
+// its bids, end and buyer's premium from ExtraValues (internal/auctionlots).
+func sellerSearchEntry(info mtgban.ScraperInfo, name string, restricted bool, entry mtgban.InventoryEntry) SearchEntry {
+	res := SearchEntry{
+		ScraperName: name,
+		Shorthand:   info.Shorthand,
+		Price:       entry.Price,
+		Quantity:    entry.Quantity,
+		URL:         entry.URL,
+		NoQuantity:  info.NoQuantityInventory || info.MetadataOnly,
+		BundleIcon:  Config().ScraperConfig.Icons[info.Shorthand],
+		PriceUnit:   quantityUnit(info.QuantityPriority),
+		Country:     Country2flag[info.CountryFlag],
+		ExtraValues: entry.ExtraValues,
+		Restricted:  restricted,
+		Grade:       entry.Conditions,
+		Slab:        entry.Slab,
+	}
+	if info.CreditMultiplier > 0 {
+		res.Credit = entry.Price / info.CreditMultiplier
+	}
+	if auctionSeller(info) {
+		res.Bids = int(entry.ExtraValues[auctionlots.ExtraBids])
+		res.EndsAt = time.Unix(int64(entry.ExtraValues[auctionlots.ExtraEndsAt]), 0).UTC()
+		res.PremiumPct = entry.ExtraValues[auctionlots.ExtraPremiumPct]
+	}
+	return res
+}
+
+// auctionLive reports whether an auction entry is still open for bids at now,
+// so a lot that ended since the crawl read it is never shown.
+func auctionLive(e SearchEntry, now time.Time) bool {
+	return e.EndsAt.After(now)
 }
 
 // tcgItemLowStore is TCGplayer's lowest listing per sku without its
@@ -2839,7 +2889,7 @@ func customBuylistFallback(p *prices, rule customBuylistRule) mtgban.InventoryRe
 		inventory, _ := p.sellerInventory(rule.fallback)
 		return inventory
 	}
-	seller, found := p.index.sellerFold[strings.ToLower(rule.fallback)]
+	seller, found := p.storeSellerFold(rule.fallback)
 	if !found || !seller.Info().SealedMode {
 		return nil
 	}
@@ -3290,7 +3340,7 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 		uuids = append(uuids, cardID)
 	}
 	if !f.OnlyForVendor {
-		for _, seller := range p.sellers {
+		for _, seller := range p.storeSellers() {
 			if !slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) {
 				continue
 			}

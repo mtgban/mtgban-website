@@ -128,3 +128,17 @@ func TestGuideBeforeTheFirstLoad(t *testing.T) {
 		t.Error("page lacks an empty promo list")
 	}
 }
+
+// The store pickers: the palette and the guide.
+func TestAuctionSellerLeftOutOfStoreLists(t *testing.T) {
+	auctionStores(t)
+	p := currentPrices()
+	notAuction(t, "the guide", string(guideStoresJSON(p)))
+
+	rec := httptest.NewRecorder()
+	testSite.palette.Stores(rec, httptest.NewRequest(http.MethodGet, "/api/stores", nil))
+	if !strings.Contains(rec.Body.String(), rawShorthand) {
+		t.Fatalf("the palette lists no store: %.200s", rec.Body.String())
+	}
+	notAuction(t, "the palette", rec.Body.String())
+}

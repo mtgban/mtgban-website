@@ -237,6 +237,11 @@ var ServerContext, stopServerContext = context.WithCancel(context.Background())
 
 var NewNewspaperDB *sql.DB
 
+// AuctionMatchDB is the one login allowed to write auction verdicts, nil
+// without new_auction_match_sql_config. Only the matching job uses it, and it
+// never falls back to NewNewspaperDB.
+var AuctionMatchDB *sql.DB
+
 var PricesArchiveDB *timeseries.Client
 
 var UserStateDB *userstate.Client
@@ -412,6 +417,10 @@ func loadVars(port, datastorePath, aclPath, grantsPath string) error {
 	config := ConfigType{Game: DefaultGame, sourcePath: Config().sourcePath}
 	err = json.NewDecoder(reader).Decode(&config)
 	if err != nil && !DevMode {
+		return err
+	}
+	err = checkLiveSettings(&config)
+	if err != nil {
 		return err
 	}
 	applyOverrides(&config, port, datastorePath, aclPath, grantsPath)
@@ -595,7 +604,30 @@ func (s *site) openDBs() (err error) {
 		log.Println("no DB address set, Newspaper won't be loaded")
 	}
 
+	// The matching job's login is optional and its failure never stops the
+	// site: a failed open is logged once and leaves the job out.
+	AuctionMatchDB = openAuctionMatchDB(infra.NewAuctionMatchSQLConfig)
+
 	return nil
+}
+
+// openAuctionMatchDB opens the matching job's login: nil without one, on a
+// failure (logged once), and always in dev mode, where a developer's instance
+// reads the shared infrastructure file and must never write its newspaper.
+func openAuctionMatchDB(config *timeseries.SQLConfig) *sql.DB {
+	if config == nil {
+		return nil
+	}
+	if DevMode {
+		log.Println("dev mode: the auction match login is not opened, matching never runs")
+		return nil
+	}
+	db, err := config.OpenDB()
+	if err != nil {
+		log.Println("error opening the new_auction_match SQL client, auction matching is off:", err)
+		return nil
+	}
+	return db
 }
 
 func loadGoogleCredentials() (*http.Client, error) {

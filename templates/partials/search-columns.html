@@ -1,7 +1,7 @@
-{{/* A result's Sellers and Buyers columns: the desktop search's table and
-     the lists of a phone's Cards (docs/adr/0010-mobile-card-view.md), styled
-     by css/search-rows.css. Called with dict "Page" $ "Card" $card "CardID"
-     $cardId. */}}
+{{/* A result's Sellers and Buyers columns, and the Graded page's Live
+     Auctions: the desktop search's table and the lists of a phone's Cards
+     (docs/adr/0010-mobile-card-view.md), styled by css/search-rows.css.
+     Called with dict "Page" $ "Card" $card "CardID" $cardId. */}}
 
 {{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 <div class="result-col">
@@ -154,6 +154,51 @@
 </div>
 {{end}}
 
+{{/* The Graded page's Live Auctions column: the auction houses' lots of the
+     card still open, under the slab headers the Sellers use, each its bid,
+     its count and the time left, never an ask (docs/adr/0015-auction-lots-seller.md).
+     A lot links to its own page. Each row carries its end, a locked one
+     that alone, and the column the time it was drawn: js/search-auctions.js
+     counts the end down and hides a lot that ends while the page is open. Called with dict "Page"
+     $ "CardID" $cardId, for a card with lots. */}}
+{{define "result-auctions"}}{{$page := .Page}}{{$lots := (index $page.FoundAuctions .CardID)}}
+<div class="result-col auctions-col" data-now="{{$page.AuctionsAt}}">
+    <div class="result-col-header">Live Auctions</div>
+    <div class="rows-main">
+    {{range $slab := $page.CondKeys}}
+        {{$entries := (index $lots $slab)}}
+        {{if $entries}}
+            <div class="price-cond-header auction-group">{{$slab}}</div>
+        {{end}}
+        {{range $entries}}
+            {{if .Locked}}
+                <div class="price-row price-row-locked auction-locked" data-ends="{{.EndsISO}}" title="Join BAN to unlock additional buylists and tools!">
+                    <span class="store-name dim">{{.ScraperName}}</span>
+                    <span class="locked-cta">
+                        <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
+                        {{range $ref, $id := $page.PatreonIDs}}
+                            <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
+                        {{end}}
+                    </span>
+                </div>
+            {{else}}
+                <div class="price-row auction-row" data-ends="{{.EndsISO}}">
+                    {{if eq .URL ""}}
+                        <a class="store-name dim">{{.ScraperName}}</a>
+                    {{else}}
+                        <a class="store-name" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.graded.lot" data-track-value="{{.Shorthand}}">{{.ScraperName}}</a>
+                    {{end}}
+                    <span class="auction-bid"><span class="price">{{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span></span> <span class="auction-kind">{{.BidWord}}</span></span>
+                    <span class="auction-meta">{{with .BidCount}}<span>{{.}}</span>{{end}}<time class="auction-ends" datetime="{{.EndsISO}}" title="{{.EndsText}}">{{.EndsText}}</time>{{with .PremiumNote}}<span>{{.}}</span>{{end}}</span>
+                </div>
+            {{end}}
+        {{end}}
+    {{end}}
+    </div>
+    <div class="no-offers auction-none" hidden><i>No live lots</i></div>
+</div>
+{{end}}
+
 {{/* The Sales Velocity row atop a card's Buyers or Last Sold: how fast it
      sells, opening to what the rate counts (docs/search-sales-velocity.md).
      Fixed draws it always open, for the Graded page's sidebar */}}
@@ -181,8 +226,9 @@
 
 {{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 {{/* No store buys slabs, so the Graded page shows what they last sold for,
-     never the raw copies' sales: each listed grade's eBay and Fanatics sales
-     (docs/adr/0012-graded-sales.md). The slabs' Sales Velocity heads them
+     never the raw copies' sales: each listed grade's sales on eBay and
+     auction houses (docs/adr/0012-graded-sales.md,
+     docs/adr/0013-auction-sales.md). The slabs' Sales Velocity heads them
      where the desktop sidebar is hidden, and sits in that sidebar elsewhere */}}
 {{if $page.IsGraded}}
 <div class="result-col">

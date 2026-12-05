@@ -763,7 +763,7 @@ func (s *site) adminKeyOverrides(r *http.Request, b *matcher.Backend, p *prices,
 
 	// -- Key overrides: store list for the builder dropdown --
 	storeSet := map[string]struct{}{}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		storeSet[seller.Info().Shorthand] = struct{}{}
 	}
 	for _, v := range p.vendors {
@@ -861,7 +861,13 @@ func adminScraperTable(p *prices, kind string, now time.Time, pageVars *PageVars
 			session = kind
 		}
 
-		badge := staleBadge(scraper.updated, now)
+		// An auction seller has its own rule (12 hours, auctionlots_job.go) and
+		// is removed by it, so a row shown is never stale by the store rules;
+		// its time is the crawl's last sighting.
+		badge := ""
+		if !auctionSeller(scraper.info) {
+			badge = staleBadge(scraper.updated, now)
+		}
 		if scraper.dropped {
 			badge = "dropped " + staleAge(*scraper.updated, now)
 		}
@@ -1423,10 +1429,19 @@ func storeConfigFile(ctx context.Context, config ConfigType) error {
 // saveConfig writes config to the config file and, once it is there, makes
 // it the live one: the admin editor's save.
 func saveConfig(ctx context.Context, config ConfigType) error {
+	err := auctionSalesLive.check(config.AuctionSalesLive)
+	if err != nil {
+		return err
+	}
+	err = auctionLotsLive.check(config.AuctionLotsLive)
+	if err != nil {
+		return err
+	}
+
 	configMu.Lock()
 	defer configMu.Unlock()
 
-	err := storeConfigFile(ctx, config)
+	err = storeConfigFile(ctx, config)
 	if err != nil {
 		return err
 	}

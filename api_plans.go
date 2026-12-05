@@ -128,7 +128,7 @@ func (s *site) APIStores(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	// A cold start would serve a partial list, so the gateway keeps its last good one.
 	p := s.prices()
-	if len(p.sellers) == 0 || len(p.vendors) == 0 {
+	if len(p.storeSellers()) == 0 || len(p.vendors) == 0 {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := json.NewEncoder(w).Encode(map[string]string{"error": "Stores are still loading."}); err != nil {
@@ -281,7 +281,7 @@ func storeFamilies(p *prices) (implied, selectable, sealed []StoreFamily) {
 			f.Base = true
 		}
 	}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		add(seller.Info(), Config().Stores.SearchRetailBlockList)
 	}
 	for _, vendor := range p.vendors {
@@ -398,7 +398,7 @@ func extendsName(name, prefix string) bool {
 func wantedStores(p *prices, query []string) []string {
 	keyOf := familyKeys(p)
 	served := map[string]bool{}
-	for _, seller := range p.sellers {
+	for _, seller := range p.storeSellers() {
 		served[strings.ToLower(seller.Info().Shorthand)] = true
 	}
 	for _, vendor := range p.vendors {

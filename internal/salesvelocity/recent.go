@@ -277,7 +277,7 @@ type recentBuilder struct {
 // sealed order's product through the sealed products, since only Magic's
 // datastore matches a sealed id, and any other as the velocity does.
 func recentMatcher(b *matcher.Backend) func(row recentRow) string {
-	card := cardMatcher(b)
+	card := CardMatcher(b)
 	sealed := b.BuildSealedProductMap("tcgplayerProductId")
 	return func(row recentRow) string {
 		if row.Condition != unopened {
