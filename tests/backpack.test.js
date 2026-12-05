@@ -35,7 +35,7 @@ function el(tag) {
         click() { (this.listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); },
         focus() { if (currentDoc) currentDoc.activeElement = this; },
         closest(sel) { let n = this; while (n) { if (n.matches(sel)) return n; n = n.parentNode; } return null; },
-        matches(sel) { return sel.split(',').some((s) => { s = s.trim(); return s.startsWith('.') ? this.classes.has(s.slice(1)) : s.startsWith('#') ? this.attrs.id === s.slice(1) : s.includes('[') ? this.tag === s.split('[')[0] && s.slice(s.indexOf('[') + 1, -1) in this.attrs : this.tag === s; }); },
+        matches(sel) { return sel.split(',').some((s) => { s = s.trim(); return s.startsWith('.') && s.includes('[') ? this.classes.has(s.slice(1, s.indexOf('['))) && s.slice(s.indexOf('[') + 1, -1) in this.attrs : s.startsWith('.') ? this.classes.has(s.slice(1)) : s.startsWith('#') ? this.attrs.id === s.slice(1) : s.includes('[') ? this.tag === s.split('[')[0] && s.slice(s.indexOf('[') + 1, -1) in this.attrs : this.tag === s; }); },
         querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
         querySelectorAll(sel) { const out = []; const walk = (n) => { n.children.forEach((c) => { if (c.matches(sel)) out.push(c); walk(c); }); }; walk(this); return out; },
         submit() { submitted.push(this); if (submitHook) submitHook(); },
@@ -2122,6 +2122,63 @@ describe('moving an Upload store section to another backpack', () => {
         q.window.moveRowsToPack(q.optSections[0].move, 2);
         expect(live(q)).toEqual([[1, 'a', 'NM', 2], [3, 'b', 'NM', 1]]);
         expect(ids['backpack-toast'].textContent).toBe('Backpacks are full (2 products in all)');
+    });
+});
+
+describe('moving an Upload row to another backpack', () => {
+    const live = (p) => p.stored().filter((e) => !e.del).map((e) => [e.pack || 1, e.id, e.cond || 'NM', e.qty]).sort();
+    const tabList = [{ pack: 1 }, { pack: 2, name: 'Trades' }, { pack: 3 }];
+    // packOnly gives each row the Move to button a row with no other store has.
+    const packOnly = (p) => p.optSections[0].rows.map((tr) => {
+        const b = p.document.createElement('button'); b.classes.add('opt-move-btn'); b.setAttribute('data-pack-only', '');
+        tr.appendChild(b);
+        return b;
+    });
+
+    test('its menu lists the other backpacks while its card is in the open one', () => {
+        const store = [{ id: 'a', name: 'A', qty: 2, t: 1, m: 1 }, { id: 'b', name: 'B', cond: 'SP', qty: 1, t: 1, m: 1 }];
+        const p = page({ store, tabs: 3, tabList, active: 2, sections: [[['a', 1], ['b', 1, false, 'SP']]] });
+        expect(p.optSections[0].rows.map((tr) => p.window.rowPackMoves(tr))).toEqual([[], []]);
+        const q = page({ store, tabs: 3, tabList, sections: [[['a', 1], ['b', 1, false, 'SP'], ['b', 1, false, 'NM'], ['x', 1]]] });
+        expect(q.optSections[0].rows.map((tr) => q.window.rowPackMoves(tr).map((t) => t.pack))).toEqual([[2, 3], [2, 3], [], []]);
+        const one = page({ store, sections: [[['a', 1]]] });
+        expect(one.window.rowPackMoves(one.optSections[0].rows[0])).toEqual([]);
+    });
+
+    test('a row with no other store shows its button only then', () => {
+        const store = [{ id: 'a', name: 'A', qty: 2, t: 1, m: 1 }, { id: 'b', name: 'B', cond: 'SP', qty: 1, t: 1, m: 1 }];
+        const p = page({ store, tabs: 3, tabList, sections: [[['a', 1], ['b', 1, false, 'SP'], ['b', 1, false, 'NM'], ['x', 1]]] });
+        const btns = packOnly(p);
+        p.window.renderBackpack();
+        expect(btns.map((b) => b.hidden)).toEqual([false, false, true, true]);
+        const one = page({ store, sections: [[['a', 1]]] });
+        const lone = packOnly(one);
+        one.window.renderBackpack();
+        expect(lone[0].hidden).toBe(true);
+    });
+
+    test('a row edited down to no copies has nothing to move', () => {
+        const p = page({ store: [{ id: 'a', name: 'A', qty: 2, t: 1, m: 1 }], tabs: 3, tabList, sections: [[['a', 1]]] });
+        const [b] = packOnly(p);
+        p.optSections[0].rows[0].setAttribute('data-qty-edited', '');
+        p.window.renderBackpack();
+        expect(b.hidden).toBe(true);
+        expect(p.window.rowPackMoves(p.optSections[0].rows[0])).toEqual([]);
+    });
+
+    test("moves the row's copies alone, as one undo step", () => {
+        const store = [{ id: 'a', name: 'A', qty: 4, t: 2, m: 2 }, { id: 'b', name: 'B', qty: 1, t: 1, m: 1 }];
+        const p = page({ store, tabs: 3, tabList, sections: [[['a', 3], ['b', 1]]] });
+        const btns = packOnly(p);
+        p.window.moveRowToPack(p.optSections[0].rows[0], 2);
+        expect(live(p)).toEqual([[1, 'a', 'NM', 1], [1, 'b', 'NM', 1], [2, 'a', 'NM', 3]]);
+        expect(ids['backpack-toast'].textContent).toBe('Moved 3 copies to Trades');
+        expect(p.tracked).toContainEqual(['ui.optimizer', 'row_pack_move']);
+        p.window.moveRowToPack(p.optSections[0].rows[1], 3);
+        expect(btns[1].hidden).toBe(true);
+        p.window.Backpack.undo();
+        p.window.Backpack.undo();
+        expect(live(p)).toEqual([[1, 'a', 'NM', 4], [1, 'b', 'NM', 1]]);
     });
 });
 

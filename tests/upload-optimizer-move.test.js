@@ -66,7 +66,7 @@ function loadOptimizer(rows, mode = 'true', sections) {
         optimizer + '\nreturn {moveOptRow, fillMoveMenu, landOptMove};')(
         window, fakeDocument(rows, mode, sections), () => {}, sessionStorage, () => { calls.reprocessed++; });
     window.reprocessUploadResults = true;
-    return { ...fns, calls };
+    return { ...fns, calls, window };
 }
 
 function packOptMoves(rows, mode) {
@@ -183,6 +183,33 @@ test('on a buylist the menu leads to Not bought, and out of it once there', () =
     expect(items(row('a', 'NM', 'SCG:4.00', '-'))).toEqual([
         ['Star City Games', 'SCG'],
         ['Let the optimizer place it', ''],
+    ]);
+});
+
+test('the other backpacks follow the stores apart, or stand alone', () => {
+    const { fillMoveMenu, window } = loadOptimizer([]);
+    window.rowPackMoves = (r) => (r.dataset.optId === 'a' ? [{ pack: 2, name: 'Trades' }, { pack: 3, name: 'Backpack 3' }] : []);
+    const menu = element('div');
+    const items = (r) => {
+        fillMoveMenu(menu, r);
+        return menu.children.map((b) => b.className ? [b.className, b.text] : [b.children[0].text, b.dataset.pack || '']);
+    };
+    expect(items(row('a', 'NM', 'SCG:4.00'))).toEqual([
+        ['opt-move-title', 'Move to'],
+        ['Star City Games', ''],
+        ['Not bought', ''],
+        ['opt-move-title opt-move-group', 'Move to backpack'],
+        ['Trades', '2'],
+        ['Backpack 3', '3'],
+    ]);
+    // A Not bought row with no store to go to has the backpacks alone
+    fillMoveMenu(menu, row('a', 'NM', ''), true);
+    expect(menu.children.map((b) => b.className || b.children[0].text)).toEqual(['opt-move-title', 'Trades', 'Backpack 3']);
+    expect(menu.children[0].text).toBe('Move to backpack');
+    expect(items(row('b', 'NM', 'SCG:4.00'))).toEqual([
+        ['opt-move-title', 'Move to'],
+        ['Star City Games', ''],
+        ['Not bought', ''],
     ]);
 });
 

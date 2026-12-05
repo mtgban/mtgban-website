@@ -21,7 +21,8 @@ import (
 // empty menu the script fills from the row, at retail as on a buylist, and
 // on a buylist every row does; a moved row is marked with the store it was
 // moved to. The button is green where another store pays as much or
-// more, or at retail asks as little or less.
+// more, or at retail asks as little or less. A row with no store to go to
+// gets one hidden, for backpack.js to show, unless the page has no backpack.
 func TestOptimizerMoveMenu(t *testing.T) {
 	for _, buylist := range []bool{true, false} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
@@ -39,14 +40,17 @@ func TestOptimizerMoveMenu(t *testing.T) {
 		}})
 		// On a buylist b can still go to Not bought; d's stores tie, and
 		// c's SCG asks less but pays less
-		buttons, green, tip := 3, 3, "&#10;Another store asks as little or less"
+		buttons, packOnly, green, tip := 3, 1, 3, "&#10;Another store asks as little or less"
 		moved := `title="Moved here by you` + tip + `"`
 		if buylist {
-			buttons, green, tip = 4, 1, "&#10;Another store pays as much or more"
+			buttons, packOnly, green, tip = 4, 0, 1, "&#10;Another store pays as much or more"
 			moved = `title="Moved here by you"`
 		}
-		if got := strings.Count(out, `class="opt-move-btn`); got != buttons {
+		if got := strings.Count(out, `class="opt-move-btn`) - packOnly; got != buttons {
 			t.Errorf("buylist %v: %d buttons, want %d", buylist, got, buttons)
+		}
+		if got := strings.Count(out, `class="opt-move-btn" hidden data-pack-only popovertarget="opt-move-CK-1" title="Move to another backpack"`); got != packOnly {
+			t.Errorf("buylist %v: %d hidden backpack buttons, want %d", buylist, got, packOnly)
 		}
 		if got := strings.Count(out, `class="opt-move-btn opt-move-no-loss"`); got != green {
 			t.Errorf("buylist %v: %d green buttons, want %d", buylist, got, green)
@@ -72,9 +76,10 @@ func TestOptimizerMoveMenu(t *testing.T) {
 }
 
 // A card moved to Not bought is marked as moved there, with a Move to
-// button that leads back out; a card no store buys has none.
+// button that leads back out; a card no store buys has one only for
+// backpack.js to show, and none on a page without the backpack.
 func TestNotBoughtMoveMenu(t *testing.T) {
-	out := renderUpload(t, PageVars{UploadVars: UploadVars{
+	vars := PageVars{UploadVars: UploadVars{
 		IsBuylist:     true,
 		ScraperKeys:   []string{"CK", "SCG"},
 		UploadEntries: []UploadEntry{{CardID: "a"}, {CardID: "b"}},
@@ -83,10 +88,17 @@ func TestNotBoughtMoveMenu(t *testing.T) {
 			{CardID: "a", Quantity: 1, Moved: true, LoadedPrice: 4, LoadedIsMarket: true},
 			{CardID: "b", Quantity: 1},
 		},
-	}})
-	section := leftoverRows(out, "opt-not-bought")
-	if strings.Count(section, `class="opt-move-btn"`) != 1 {
+	}}
+	section := leftoverRows(renderUpload(t, vars), "opt-not-bought")
+	if strings.Count(section, `class="opt-move-btn" popovertarget`) != 1 {
 		t.Errorf("want a button on a alone: %s", section)
+	}
+	if strings.Count(section, `class="opt-move-btn" hidden data-pack-only popovertarget="opt-not-bought-move-1"`) != 1 {
+		t.Errorf("want a hidden backpack button on b: %s", section)
+	}
+	vars.NoBackpack = true
+	if got := strings.Count(leftoverRows(renderUpload(t, vars), "opt-not-bought"), `data-pack-only`); got != 0 {
+		t.Errorf("%d backpack buttons on a page without the backpack, want 0", got)
 	}
 	for _, want := range []string{
 		`data-opt-id="a" data-opt-cond="" class="opt-moved" data-opt-moved="-" data-move="CK:5.00"`,
