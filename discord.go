@@ -386,7 +386,7 @@ func manapoolCard(b *matcher.Backend, u *url.URL) *matcher.CardObject {
 
 	cards := printingsAt(b, fields[1], fields[2])
 	if len(cards) == 0 {
-		cards = manapoolSheet(b, fields[1], fields[2])
+		cards = manapoolSheet(b, fields[1], fields[2], u.Query().Get("finish") == "foil")
 	}
 	for _, card := range cards {
 		co, err := b.GetUUID(card.UUID)
@@ -414,7 +414,9 @@ func manapoolCard(b *matcher.Backend, u *url.URL) *matcher.CardObject {
 // manapoolSheet names the two-sided token sheet a dashed number points at:
 // tm21/10-14 is Beast // Construct, whose faces the set numbers 10 and 14.
 // A face's own number can hold a dash, so each one is tried as the join.
-func manapoolSheet(b *matcher.Backend, set, number string) []matcher.Card {
+// In foil it is the sheet's one foil treatment where its foil is sold only as
+// one, and nothing where there are two, as the Mana Pool scraper reads it.
+func manapoolSheet(b *matcher.Backend, set, number string, foil bool) []matcher.Card {
 	for i := range number {
 		if number[i] != '-' {
 			continue
@@ -432,6 +434,16 @@ func manapoolSheet(b *matcher.Backend, set, number string) []matcher.Card {
 		co, err := b.GetUUID(uuid)
 		if err != nil {
 			continue
+		}
+		treated := co.Identifiers["tokenPairFoilTreatments"]
+		if foil && strings.Contains(treated, ",") {
+			return nil
+		}
+		if foil && treated != "" {
+			co, err = b.GetUUID(treated)
+			if err != nil {
+				return nil
+			}
 		}
 		return []matcher.Card{co.Card}
 	}
