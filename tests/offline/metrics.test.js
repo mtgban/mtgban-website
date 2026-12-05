@@ -74,7 +74,7 @@ test('the unreachable toast marks Browse offline and its dismiss button', async 
     const localStorage = { getItem: (k) => (k === 'offline_mode' ? 'true' : null) };
     const fetch = () => Promise.reject(new Error('offline'));
     new Function('self', 'window', 'document', 'location', 'localStorage', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', read('js/offline/offline-watch.js'))(
-        {}, window, document, { pathname: '/search', search: '' }, localStorage, fetch, () => 0, () => {}, () => 0);
+        {}, window, document, { pathname: '/search', search: '' }, localStorage, fetch, (fn) => { fn(); return 0; }, () => {}, () => 0);
     winListeners.offline();
     await new Promise((resolve) => setImmediate(resolve));
     const marked = made.filter((e) => e.attrs['data-track']).map((e) => [e.attrs['data-track'], e.attrs['data-track-value']]);

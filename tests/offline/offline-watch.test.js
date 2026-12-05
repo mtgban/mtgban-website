@@ -332,3 +332,77 @@ test('offline href encodes special chars in q', () => {
 test('offline href with simple q passes through', () => {
     expect(buildOfflineHref('/search', '?q=opt')).toBe('/offline?q=opt');
 });
+
+// ---------------------------------------------------------------------------
+// The production script under fake timers, fetch and DOM
+// ---------------------------------------------------------------------------
+
+function runWatch(answers) {
+    var timers = [];
+    var listeners = {};
+    var toast = null;
+    var el = function () {
+        var classes = new Set();
+        return {
+            classList: { add: function (c) { classes.add(c); }, remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } },
+            setAttribute: function () {}, appendChild: function () {}, addEventListener: function () {},
+        };
+    };
+    var env = {
+        self: {},
+        location: { pathname: '/search', search: '' },
+        window: { addEventListener: function (n, f) { listeners[n] = f; } },
+        document: {
+            hidden: false,
+            getElementById: function () { return null; },
+            createElement: function () { var e = el(); if (!toast) toast = e; return e; },
+            body: { appendChild: function () {} },
+        },
+        localStorage: { getItem: function () { return 'true'; } },
+        fetch: function () { return Promise.resolve({ ok: answers.shift() }); },
+        AbortController: function () { this.abort = function () {}; this.signal = null; },
+        setTimeout: function (f, ms) { timers.push({ f: f, ms: ms }); return timers.length; },
+        clearTimeout: function () {},
+        setInterval: function () {},
+    };
+    new Function(...Object.keys(env), offlineWatchSrc)(...Object.values(env));
+    return {
+        fire: function (name) { listeners[name](); },
+        // Runs the pending CONFIRM_MS wait, skipping the probe timeouts.
+        wait: function () { timers.filter(function (t) { return t.ms > 5000; }).forEach(function (t) { t.f(); }); timers = []; },
+        get shown() { return !!toast && toast.classList.contains('show'); },
+    };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('a probe failing on wake and passing on retry shows no toast', async () => {
+    var w = runWatch([false, true]);
+    w.fire('online');
+    await settle();
+    expect(w.shown).toBe(false);
+    w.wait();
+    await settle();
+    expect(w.shown).toBe(false);
+});
+
+test('two failed probes in a row show the toast', async () => {
+    var w = runWatch([false, false]);
+    w.fire('offline');
+    await settle();
+    expect(w.shown).toBe(false);
+    w.wait();
+    await settle();
+    expect(w.shown).toBe(true);
+});
+
+test('a failure confirmed after a newer check saw the site keeps the toast shut', async () => {
+    var w = runWatch([false, true, false]);
+    w.fire('offline');
+    await settle();
+    w.fire('online');
+    await settle();
+    w.wait();
+    await settle();
+    expect(w.shown).toBe(false);
+});
