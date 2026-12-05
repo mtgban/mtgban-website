@@ -982,8 +982,9 @@
 
     // picked adds up the copies of each entry in rows, in backpack p, by
     // each row's grade. A row without one, from an upload that ignored
-    // grades, takes the card's copies in any grade, best first.
-    function picked(rows, p) {
+    // grades, takes the card's copies in any grade, best first. entries,
+    // when given, are p's, read once for many calls.
+    function picked(rows, p, entries) {
         var counts = {}, any = {};
         rows.forEach(function (tr) {
             var c = rowCard(tr);
@@ -991,7 +992,7 @@
             var k = key({ id: c.id, cond: c.cond, pack: p });
             counts[k] = (counts[k] || 0) + c.qty;
         });
-        inPack(p).sort(function (a, b) { return CONDS.indexOf(a.cond) - CONDS.indexOf(b.cond); }).forEach(function (e) {
+        (entries || inPack(p)).slice().sort(function (a, b) { return CONDS.indexOf(a.cond) - CONDS.indexOf(b.cond); }).forEach(function (e) {
             var k = key(e);
             var n = Math.min(any[e.id] || 0, e.qty - (counts[k] || 0));
             if (n <= 0) return;
@@ -1027,6 +1028,16 @@
         document.querySelectorAll(".pack-move-btn").forEach(function (b) {
             var rows = several && !empty ? rowsFor(b) : null;
             b.hidden = !rows || !Object.keys(picked(rows, active())).some(function (k) { return by[k]; });
+        });
+        markRowMoves(several && !empty);
+    }
+
+    // markRowMoves shows the Move to button of an optimizer row with no
+    // other store to go to while its menu has a backpack to list.
+    function markRowMoves(any) {
+        var p = active(), entries = any ? inPack(p) : [];
+        document.querySelectorAll(".opt-move-btn[data-pack-only]").forEach(function (b) {
+            b.hidden = !any || !holdsRow(b.closest("tr"), p, entries);
         });
     }
 
@@ -1208,13 +1219,35 @@
     // rows list from the active backpack to backpack p, as one undo step.
     window.moveRowsToPack = function (btn, p) {
         var rows = rowsFor(btn);
-        if (!rows) return;
+        if (rows) moveRows(rows, p, "pack_move");
+    };
+
+    // rowPackMoves is the backpacks an optimizer row's Move to menu lists:
+    // the others, while the row's card is in the active one.
+    window.rowPackMoves = function (tr) {
+        var p = active();
+        if (!holdsRow(tr, p, inPack(p))) return [];
+        return tabs().filter(function (t) { return t.pack !== p; });
+    };
+
+    // holdsRow says whether backpack p, whose entries are given, holds
+    // copies an optimizer row lists.
+    function holdsRow(tr, p, entries) {
+        var held = picked([tr], p, entries);
+        return entries.some(function (e) { return held[key(e)] > 0; });
+    }
+
+    // moveRowToPack moves one optimizer row's copies from the active
+    // backpack to backpack p, as one undo step.
+    window.moveRowToPack = function (tr, p) { moveRows([tr], p, "row_pack_move"); };
+
+    function moveRows(rows, p, what) {
         var copies = shift(picked(rows, active()), p);
         if (!copies) return;
-        if (window.BAN && window.BAN.track) window.BAN.track("ui.optimizer", "pack_move");
+        if (window.BAN && window.BAN.track) window.BAN.track("ui.optimizer", what);
         render();
         toast("Moved " + copies + (copies === 1 ? " copy" : " copies") + " to " + packName(p));
-    };
+    }
 
     // ---- sorting the panel ----
 

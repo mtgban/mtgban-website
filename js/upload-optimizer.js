@@ -134,8 +134,11 @@ function restoreOptUnticked() {
 
 // A row's Move to menu is built when it opens, from the row's data-move:
 // the page's other stores that offer for the card, best first, then Not
-// bought on a buylist, which has that section. It opens
-// under its button, or over it in the lower part of the window, and closes
+// bought on a buylist, which has that section, then, apart, the other
+// backpacks while the card is in the open one. It opens
+// under its button, or over it in the lower part of the window, reaching
+// toward the middle of the window, which keeps the menu of a card on the
+// left of the phone's Cards view on the screen, and closes
 // on a pick or on a scroll, which would leave it behind its row. A store's
 // backpack menu is placed the same way and filled by backpack.js.
 document.addEventListener('beforetoggle', function(e) {
@@ -146,10 +149,16 @@ document.addEventListener('beforetoggle', function(e) {
     if (menu.classList.contains('pack-move-menu')) {
         if (window.fillPackMoveMenu) fillPackMoveMenu(menu);
     } else {
-        fillMoveMenu(menu, btn.closest('tr'));
+        fillMoveMenu(menu, btn.closest('tr'), btn.hasAttribute('data-pack-only'));
     }
     var r = btn.getBoundingClientRect();
-    menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    if (r.left < window.innerWidth / 2) {
+        menu.style.left = Math.max(8, r.left) + 'px';
+        menu.style.right = 'auto';
+    } else {
+        menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+        menu.style.left = 'auto';
+    }
     if (r.bottom > window.innerHeight * 0.6) {
         menu.style.top = 'auto';
         menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
@@ -159,26 +168,44 @@ document.addEventListener('beforetoggle', function(e) {
     }
 }, true);
 
-function fillMoveMenu(menu, row) {
+// fillMoveMenu fills a row's Move to menu; packOnly is a row with no store
+// to go to, whose button is there for the backpacks alone.
+function fillMoveMenu(menu, row, packOnly) {
     var names = window.BAN_OPT_STORE_NAMES || {};
+    var items = [];
     menu.textContent = '';
-    var title = document.createElement('div');
-    title.className = 'opt-move-title';
-    title.textContent = 'Move to';
-    menu.appendChild(title);
     (row.dataset.move || '').split(',').forEach(function(pair) {
         var at = pair.lastIndexOf(':');
         if (at <= 0) return;
         var store = pair.slice(0, at);
-        menu.appendChild(moveMenuItem(names[store] || store, BanCurrency.money(parseFloat(pair.slice(at + 1))), store));
+        items.push(moveMenuItem(names[store] || store, BanCurrency.money(parseFloat(pair.slice(at + 1))), store));
     });
     var mode = document.getElementById('res_mode');
-    if (mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
-        menu.appendChild(moveMenuItem('Not bought', '', '-'));
+    if (!packOnly && mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
+        items.push(moveMenuItem('Not bought', '', '-'));
     }
     if (row.hasAttribute('data-opt-moved')) {
-        menu.appendChild(moveMenuItem('Let the optimizer place it', '', ''));
+        items.push(moveMenuItem('Let the optimizer place it', '', ''));
     }
+    var packs = window.rowPackMoves ? window.rowPackMoves(row) : [];
+    if (items.length || !packs.length) {
+        menu.appendChild(moveMenuTitle('Move to', ''));
+        items.forEach(function(item) { menu.appendChild(item); });
+    }
+    if (!packs.length) return;
+    menu.appendChild(moveMenuTitle('Move to backpack', items.length ? ' opt-move-group' : ''));
+    packs.forEach(function(t) {
+        var item = moveMenuItem(t.name, '', '');
+        item.dataset.pack = String(t.pack);
+        menu.appendChild(item);
+    });
+}
+
+function moveMenuTitle(text, extra) {
+    var title = document.createElement('div');
+    title.className = 'opt-move-title' + extra;
+    title.textContent = text;
+    return title;
 }
 
 function moveMenuItem(label, price, store) {
@@ -287,6 +314,8 @@ document.addEventListener('click', function(e) {
         menu.hidePopover();
         if (btn && menu.classList.contains('pack-move-menu')) {
             if (window.moveRowsToPack) moveRowsToPack(btn, parseInt(pick.dataset.pack, 10));
+        } else if (btn && pick.dataset.pack) {
+            if (window.moveRowToPack) moveRowToPack(btn.closest('tr'), parseInt(pick.dataset.pack, 10));
         } else if (btn) {
             moveOptRow(btn.closest('tr'), pick.dataset.store);
         }
