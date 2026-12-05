@@ -59,7 +59,7 @@ datastore load, one that met a load running within 15 minutes
    ("10/10/10") and a TAG rank are not read as numbers.
 7. A card with 20 sales or more, under a fifth of whose titles carry its
    number outside the grade, is dropped whole.
-8. A grader the Graded page has no group for (SGC, ACE) is left out.
+8. A grader the Graded page has no group for (ACE) is left out.
 
 Outliers stay: about 0.24% of sales are ten times off their median, and
 dropping one would mean deciding a real sale is wrong.
