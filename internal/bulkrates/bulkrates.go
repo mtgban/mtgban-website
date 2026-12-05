@@ -98,7 +98,7 @@ var organizedPlay = []string{
 	"G22880",  // Prize Pack Series Cards
 	"PR-1539", // League & Championship Cards
 	"PPP",     // Professor Program Promos
-	"G24529",  // Player Placement Trainer Promos
+	"PP",      // Player Placement Trainer Promos
 }
 
 // Rates prices cards at the bulk shelf of the backend's game.
