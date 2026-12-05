@@ -30,6 +30,7 @@
     if (!enabled) return;
 
     var PROBE_TIMEOUT_MS = 5000;
+    var CONFIRM_MS = 20000;
     var INTERVAL_MS = 60000;
     var dismissed = false;
     var toast = null;
@@ -42,6 +43,15 @@
             .then(function (res) { return res.ok; })
             .catch(function () { return false; })
             .then(function (ok) { clearTimeout(timer); return ok; });
+    }
+
+    // A laptop waking from sleep fails its first probes until Wi-Fi is
+    // back, so a failure counts only when a second probe agrees.
+    function confirmedProbe() {
+        return probe().then(function (ok) {
+            if (ok) return true;
+            return new Promise(function (r) { setTimeout(r, CONFIRM_MS); }).then(probe);
+        });
     }
 
     function buildToast() {
@@ -88,8 +98,14 @@
         if (toast) toast.classList.remove('show');
     }
 
+    var latest = 0;
+
     function check() {
-        probe().then(function (ok) {
+        // Only the newest check decides, so a slow failure cannot
+        // reopen the toast after a later probe saw the site back.
+        var id = ++latest;
+        confirmedProbe().then(function (ok) {
+            if (id !== latest) return;
             if (ok) {
                 // Recovery re-arms the toast for the next outage.
                 dismissed = false;
