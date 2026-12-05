@@ -30,16 +30,6 @@ const (
 	catchAllShare = 0.2
 )
 
-// gradedLabels are the source's slab tiers, as the stores' slabs spell them;
-// a Gem Mint 10 is the plain score.
-var gradedLabels = map[string]string{
-	"":           "",
-	"gemMint":    "",
-	"pristine":   "Pristine",
-	"blackLabel": "Black Label",
-	"perfect":    "Perfect",
-}
-
 // SaleSource is the marketplace or auction house a slab sold on.
 type SaleSource uint8
 
@@ -387,14 +377,6 @@ func namesNumber(title, digits string) bool {
 // slabGraders are the graders a Slab may name.
 var slabGraders = mtgban.Graders()
 
-// SlabLabel is the label a slab carries in the stores' wording for the tier a
-// verdict or sale names ("pristine" is "Pristine", "gemMint" and none are ""),
-// false for a tier the site does not know.
-func SlabLabel(tier string) (string, bool) {
-	label, found := gradedLabels[tier]
-	return label, found
-}
-
 // SlabGrader is the grader as the stores spell it for the company a sale or
 // verdict names, any case, false for one the Graded page does not list: "PSA/DNA"
 // is a signed item's authentication, not a PSA grade.
@@ -411,7 +393,7 @@ func SlabGrader(company string) (string, bool) {
 // gradedSlab is the slab a sale was of, as the stores list it, and whether
 // the Graded page lists that grader.
 func gradedSlab(company string, grade float64, label string) (mtgban.Slab, bool) {
-	tier, found := SlabLabel(label)
+	tier, found := mtgban.SlabLabel(label)
 	grader, listed := SlabGrader(company)
 	if !found || !listed {
 		return mtgban.Slab{}, false

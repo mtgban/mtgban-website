@@ -178,7 +178,7 @@ func addLot(inventory mtgban.InventoryRecord, match func(int64, string) string, 
 	if !listed {
 		return skipGrader
 	}
-	label, known := salesvelocity.SlabLabel(lot.Label)
+	label, known := mtgban.SlabLabel(lot.Label)
 	if !known {
 		return skipLabel
 	}
