@@ -155,8 +155,8 @@ func TestGradedSlab(t *testing.T) {
 		{"BGS", 9.5, "", mtgban.Slab{Grader: "BGS", Score: 9.5}, true},
 		{"tag", 8, "", mtgban.Slab{Grader: "TAG", Score: 8}, true},
 		{"AIGRADING", 9.5, "", mtgban.Slab{Grader: "AiGrading", Score: 9.5}, true},
+		{"sgc", 10, "", mtgban.Slab{Grader: "SGC", Score: 10}, true},
 		// No group on the Graded page for these.
-		{"SGC", 10, "", mtgban.Slab{}, false},
 		{"ACE", 10, "", mtgban.Slab{}, false},
 		{"PSA", 10, "someNewTier", mtgban.Slab{}, false},
 	}
@@ -249,7 +249,7 @@ func TestGradedBuilderDropsCatchAllCard(t *testing.T) {
 func TestGradedBuilderSkipsUnlistedAndUnmatched(t *testing.T) {
 	gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 	gb.add(gradedSale(9, "PSA", 10, "", 1, 10000, "Unknown card"))
-	gb.add(gradedSale(1, "SGC", 10, "", 1, 10000, "Charizard 4/102 SGC 10"))
+	gb.add(gradedSale(1, "ACE", 10, "", 1, 10000, "Charizard 4/102 ACE 10"))
 	gb.add(gradedSale(1, "PSA", 10, "", 1, 0, "Charizard 4/102 PSA 10"))
 
 	snap := gb.snapshot()
