@@ -184,6 +184,54 @@ Boot sequence (`main()`):
      `-nonews`; two writers on different matcher versions overwrite each
      other every run. An older build's infrastructure editor rejects or drops
      the key on save (`docs/adr/0014-auction-match-writer.md`)
+   - `10,40 * * * *` — `ebayMatchJob.run()` (ebaymatch_job.go), and
+     once after every datastore load: on the same instance and under the
+     same conditions as the auction match job (`new_auction_match_sql_config`,
+     outside `-nonews`, never in dev mode: no job, and the login is not
+     opened), in a game with a marketplace reading. Matches the eBay
+     listings and the products without a verdict, through go-mtgban's
+     `ebaymatch.Run` on the datastore the site holds, and writes them to
+     `ebaymatchmodel` through the same login as the auction match job; it
+     reads the crawl's tables and writes nothing else. It runs whether or
+     not the game's eBay listings are shown to readers. One run at a time
+     (a start that finds one running notes "still running"); a run before
+     the datastore loads does nothing; a datastore that reloads mid-run gets
+     one more pass on the new backend. A run stops after 25 minutes, and a
+     run cut short by the server stopping is noted, not a failure. Its
+     result line on the jobs page ("eBay match") reads `listings read N: N
+     matched, N ambiguous, N rejected, N unmatched; products read N: N
+     matched (N by record, N by listings); N pruned`, with the error beside
+     it when the run failed. A run that finds an eBay table missing
+     (PostgreSQL's undefined table, 42P01), as before the newspaper first
+     creates them, reads "the eBay tables are not there yet" and is no
+     problem. The eBay listings job reads them, below
+   - `20,50 * * * *` - `ebayListingsJob.run()` (ebaylistings_job.go), and
+     once after every datastore load, dev mode included (it only reads the
+     newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
+     a newspaper name and a marketplace reading): where `ebay_listings_live`
+     names the game, reads its live, dollar-priced eBay listings seen within
+     `ebay_listing_max_age_hours` (default 72) with their verdicts, and
+     publishes them as the snapshot of `internal/ebaylistings`, whose one
+     reader, `Store.For`, the Graded page's eBay block calls (ADR-0016).
+     A listing is held only for a card, printing and slab its verdicts agree
+     on, with a listed grader, a label the stores' wording has, a price above
+     zero, an https link on ebay.com and an https image on ebayimg.com; the
+     rest is counted by reason. A key empty, or not naming the game, leaves
+     the database unasked and the held snapshot cleared.
+     A read that fails keeps the snapshot until its newest listing passes the
+     maximum age or the datastore is replaced, then drops it with a problem;
+     a read that finds an eBay table missing (42P01), as before the
+     newspaper first creates them, reads "the eBay tables are not there yet"
+     and is no problem.
+     A crawl with no listing of the game seen in 12 hours, or no full cycle
+     in twice the maximum age, is a problem. A game the build has no
+     marketplace reading for is dropped from the key and noted on the row,
+     not refused; the admin editors refuse a save that adds one, and an age
+     below 0 or above 168 (a larger one is read as 168), as they check
+     `auction_lots_live`. Result line ("eBay listings"): `read N, shown N in N
+     slabs`, with the counts left out beside it, and `; no full cycle yet`
+     after it while the crawl has finished no cycle of the game. One run at a
+     time; a run stopped by the server stopping is noted, not a failure
    - `7,22,37,52 * * * *` - `auctionLotsJob.run()` (auctionlots_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
@@ -764,6 +812,20 @@ override; phone UA detection via `mileusna/useragent`).
   offers or a house has a lot of open, the lots in a Live Auctions column of
   their own between Sellers and Last Sold, never among the offers
   (`liveLots`, `gradedGroups`, `js/search-auctions.js`; ADR-0015 decision 7),
+  and, where `ebay_listings_live` names the game, each slab's fixed-price
+  eBay listings in a block of their own headed "eBay" (a frame after the
+  columns on a desktop, a pane between Live Auctions and Last Sold on a
+  phone; `ebayBlocks`, `ebayBlock`, `result-ebay`; ADR-0016): five listings
+  per slab and the rest of its up to 25 under "N more", each with its price,
+  shipping, a Best Offer mark and how long ago it was seen, linking to eBay
+  (`rel="sponsored nofollow noopener noreferrer"`, counted as
+  `ui.graded.ebay`), shown
+  to the readers entitled to Live Auctions and, to the others, as a locked
+  row with no price, image or link in the markup. They are display only: no
+  figure is computed across them, one never orders slabs or is a slab's
+  price, a card with only eBay listings is not brought onto the page, and
+  nothing but `ebaylistings.Store.For` reads them, so they are in no
+  seller, search result, price, API, export, feed, alert or upload,
   and lists each card's offers
   under their slabs' grades (`groupBySlab`: "PSA 10", "CGC 10 Pristine",
   a grader's unscored labels, then the other slabs) in place of the
@@ -1387,7 +1449,7 @@ staleness alarm's map and messages, from 15 minutes after startup.
 | `fuzzy/` | Edit-distance string similarity (adjacent swaps count once) powering "did you mean" suggestions |
 | `observability/` | Postgres page-visit recorder backing the admin usage dashboard, plus the search-votes table behind the popular-searches ranking, and the feature metrics: the registry of names and settings, the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
 | `userstate/` | Postgres-backed cross-device sync of per-user favorites/recents/prefs/backpack (`/api/userstate/`), keyed by a hash of the login email; a PUT or PATCH body may come with `Content-Encoding: gzip`, held to 1 MB as sent and 8 MB unpacked; also the upload share rows (`upload_shares`), minted by `POST /api/upload/share` and reopened by `/upload?share=` (or, for a reader the uploader refuses, by `/upload/shared?share=`, read-only and retail), whole whatever the reader's row cap, with the share's own CSV for any logged-in reader (from `/upload?share=&download=true` at the reader's own stores, or `/upload/shared?share=&download=true` at the public page's), kept seven days; a reader gets the rows without the owner's notes column. The `favorites_shares` table holds each owner's one live favorites share link per game, made, shown and revoked through `/api/userstate/share`. The `invites` and `invite_redemptions` tables hold the admin's invite links and each acceptance of them, who minted each and from where, pruned 90 days after an invite expires or is revoked (ADR-0011). Startup adds the `backpack` column only when it is missing, and adding it needs the table owner, so a deployment whose app role does not own `user_state` runs `addBackpackSQL`'s statement (`userstate/schema.go`) as the owner before deploying |
-| `internal/` | Packages only this module imports: `invites` (an invite link's code, the bounds of what an admin may mint, which tiers, pages and options an invite may sign, and its state), `dailycap` (the fixed-size sketches capping what one client address adds to the feature metrics a UTC day), `alerts` (price alerts: the model, its Postgres store on the userstate pool, the debounced evaluator, the Discord DM and the `/api/alerts/` JSON API; `docs/adr/0005-price-alerts.md`), `jobs` (what each background job last did, for the admin dashboard and the staleness alarm), `infrastructure` (the shared infrastructure file's settings), `metricsreport` (the admin Metrics section's rules, its digest and the cache of its queries), `dsreload` (single-flight datastore reload that queues one request behind a running one, remembers the outcome for late askers), `bucketstore` (atomic in-memory snapshot of a bucket JSON doc — key overrides, chart checkpoints), `access` (tier ACL table + Patreon grant list), `pledge` (a Patreon login's identity lookup and the site tier its pledge or grant entitles; `Auth` calls it), `poke` (the readers Patreon's webhook or a grant edit poked and the moment the access table last changed, each rounded up to the second, and the signatures re-signed since; a signature issued before either renews or is re-signed on its next request, §3.2), `siteorigin` (the public origin a request reached the site at behind the proxy, and whether a host is the site's own), `tmplparse` (indentation-stripping template parser used by all template loading, see §7), `docparse` (CSV/XLS/decklist row → matched card entry, used by `upload.go`), `offline` (offline-mode binary payload format, per-user watermarking, per-set fingerprints), `offlineapi` (serves the offline PWA data endpoints), `palette` (command-palette data endpoints + nav-target lists), `mkmidparser` (Cardmarket product id → the card it names, for uploads that carry one), `tcgskuparser` (TCGplayer SKU → the card it names and the condition it encodes, for uploads that carry one), `sessionstore` (an admin's upload published as a store for the running process), `embed` (oEmbed link-unfurl panels + Discord embed field lists), `salesvelocity` (TCGplayer's copies sold a day per card and its recent orders per grade, from the newspaper's sales table, the last loads, the median sale Arbitrage compares with, and the check on the pull behind them; and the slabs' sales on eBay and auction houses, from the newspaper's pokemonpricetracker pull or, for a house `auction_sales_live` names, our own auction crawl, filtered, for the Graded page, ADR-0012 and ADR-0013), `auctionlots` (the auction houses' live, freshly matched lots of a game read from the newspaper into the in-memory seller the lots job installs, the houses' table and the `auction_lots_live` check, ADR-0015), `bulkrates` (the rates of Cool Stuff Inc's bulk shelf and the cards it refuses, per game), `suggest` (the names the browser's suggestion bar offers through OpenSearch, and "did you mean" hints for empty search results), `uploadtie` (which store wins an upload row when several offer its best price, by the reader's tie rule), `uploadsort` (each printing's card-property sort keys, written on the upload's rows), `notify` (Discord webhook one-liners), `diskusage` (platform-specific disk stats, isolates build tags), `debounce` (shared burst-coalescing run loop for background refreshers), `tcgcatalog` (parses `tcgdumper`/go-tcgplayer catalog dumps), `xlsread` (the cell text of a legacy .xls upload, BIFF8 or BIFF5, with every allocation bounded by the file's size; `xlstest` writes small .xls files for the tests), `storeorder` (the order a buylist store's invoice lists cards in, for Card Kingdom, ABU Games, Cool Stuff Inc and MTG Mint Card, read from the store's own fields on an offer; an optimizer table sorts by it), `natcmp` (a string compare that reads digit runs by value; the collector-number sort and `storeorder` use it), `phyrexian` (respells a Phyrexian name from the fan encoding MTGJSON carries to the official orthography the Phyrexian font draws, see §7) |
+| `internal/` | Packages only this module imports: `invites` (an invite link's code, the bounds of what an admin may mint, which tiers, pages and options an invite may sign, and its state), `dailycap` (the fixed-size sketches capping what one client address adds to the feature metrics a UTC day), `alerts` (price alerts: the model, its Postgres store on the userstate pool, the debounced evaluator, the Discord DM and the `/api/alerts/` JSON API; `docs/adr/0005-price-alerts.md`), `jobs` (what each background job last did, for the admin dashboard and the staleness alarm), `infrastructure` (the shared infrastructure file's settings), `metricsreport` (the admin Metrics section's rules, its digest and the cache of its queries), `dsreload` (single-flight datastore reload that queues one request behind a running one, remembers the outcome for late askers), `bucketstore` (atomic in-memory snapshot of a bucket JSON doc — key overrides, chart checkpoints), `access` (tier ACL table + Patreon grant list), `pledge` (a Patreon login's identity lookup and the site tier its pledge or grant entitles; `Auth` calls it), `poke` (the readers Patreon's webhook or a grant edit poked and the moment the access table last changed, each rounded up to the second, and the signatures re-signed since; a signature issued before either renews or is re-signed on its next request, §3.2), `siteorigin` (the public origin a request reached the site at behind the proxy, and whether a host is the site's own), `tmplparse` (indentation-stripping template parser used by all template loading, see §7), `docparse` (CSV/XLS/decklist row → matched card entry, used by `upload.go`), `offline` (offline-mode binary payload format, per-user watermarking, per-set fingerprints), `offlineapi` (serves the offline PWA data endpoints), `palette` (command-palette data endpoints + nav-target lists), `mkmidparser` (Cardmarket product id → the card it names, for uploads that carry one), `tcgskuparser` (TCGplayer SKU → the card it names and the condition it encodes, for uploads that carry one), `sessionstore` (an admin's upload published as a store for the running process), `embed` (oEmbed link-unfurl panels + Discord embed field lists), `salesvelocity` (TCGplayer's copies sold a day per card and its recent orders per grade, from the newspaper's sales table, the last loads, the median sale Arbitrage compares with, and the check on the pull behind them; and the slabs' sales on eBay and auction houses, from the newspaper's pokemonpricetracker pull or, for a house `auction_sales_live` names, our own auction crawl, filtered, for the Graded page, ADR-0012 and ADR-0013), `auctionlots` (the auction houses' live, freshly matched lots of a game read from the newspaper into the in-memory seller the lots job installs, the houses' table and the `auction_lots_live` check, ADR-0015), `ebaylistings` (the matched fixed-price eBay listings of a game, held per card and slab in a snapshot with one reader, `Store.For`, the loader's checks and counts, and the `ebay_listings_live` key and `ebay_listing_max_age_hours` age, ADR-0016), `bulkrates` (the rates of Cool Stuff Inc's bulk shelf and the cards it refuses, per game), `suggest` (the names the browser's suggestion bar offers through OpenSearch, and "did you mean" hints for empty search results), `uploadtie` (which store wins an upload row when several offer its best price, by the reader's tie rule), `uploadsort` (each printing's card-property sort keys, written on the upload's rows), `notify` (Discord webhook one-liners), `diskusage` (platform-specific disk stats, isolates build tags), `debounce` (shared burst-coalescing run loop for background refreshers), `tcgcatalog` (parses `tcgdumper`/go-tcgplayer catalog dumps), `xlsread` (the cell text of a legacy .xls upload, BIFF8 or BIFF5, with every allocation bounded by the file's size; `xlstest` writes small .xls files for the tests), `storeorder` (the order a buylist store's invoice lists cards in, for Card Kingdom, ABU Games, Cool Stuff Inc and MTG Mint Card, read from the store's own fields on an offer; an optimizer table sorts by it), `natcmp` (a string compare that reads digit runs by value; the collector-number sort and `storeorder` use it), `phyrexian` (respells a Phyrexian name from the fan encoding MTGJSON carries to the official orthography the Phyrexian font draws, see §7) |
 
 ## 7. Frontend
 
