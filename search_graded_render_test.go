@@ -18,6 +18,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
+	"github.com/mtgban/mtgban-website/internal/ebaylistings"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -76,40 +77,114 @@ func TestGradedPageGolden(t *testing.T) {
 		"desktop.html": "",
 		"phone.html":   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148",
 	} {
-		path := filepath.Join("testdata", "graded-golden", name)
-		// The goldens are LF. A checkout with CRLF line endings renders CRLF
-		// inside the elements the templates' collapse leaves as written
-		// (script, style), and reads the golden back as CRLF, so both sides
-		// are compared with LF line endings and nothing else is changed.
-		got := strings.ReplaceAll(gradedGoldenPage(t, agent), "\r\n", "\n")
-		if *updateGolden {
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(path)
-		if err != nil {
+		compareGolden(t, filepath.Join("testdata", "graded-golden", name), gradedGoldenPage(t, agent))
+	}
+}
+
+// compareGolden fails where page is not the golden render at path, naming
+// the first line that differs; with -update-golden it writes page there.
+func compareGolden(t *testing.T, path, page string) {
+	t.Helper()
+	// The goldens are LF. A checkout with CRLF line endings renders CRLF
+	// inside the elements the templates' collapse leaves as written
+	// (script, style), and reads the golden back as CRLF, so both sides
+	// are compared with LF line endings and nothing else is changed.
+	got := strings.ReplaceAll(page, "\r\n", "\n")
+	if *updateGolden {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
-			gotLines, wantLines := strings.Split(got, "\n"), strings.Split(strings.ReplaceAll(string(want), "\r\n", "\n"), "\n")
-			for i := range max(len(gotLines), len(wantLines)) {
-				var g, w string
-				if i < len(gotLines) {
-					g = gotLines[i]
-				}
-				if i < len(wantLines) {
-					w = wantLines[i]
-				}
-				if g != w {
-					t.Fatalf("%s differs at line %d\n- want: %q\n+ got:  %q", path, i+1, w, g)
-				}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+		gotLines, wantLines := strings.Split(got, "\n"), strings.Split(strings.ReplaceAll(string(want), "\r\n", "\n"), "\n")
+		for i := range max(len(gotLines), len(wantLines)) {
+			var g, w string
+			if i < len(gotLines) {
+				g = gotLines[i]
+			}
+			if i < len(wantLines) {
+				w = wantLines[i]
+			}
+			if g != w {
+				t.Fatalf("%s differs at line %d\n- want: %q\n+ got:  %q", path, i+1, w, g)
 			}
 		}
+	}
+}
+
+// What differs between two renders of a page with eBay listings that is not
+// the page: the time the block was drawn and the times the listings were
+// seen, which follow the clock. The ages the rows say are kept: each
+// listing is seen well inside its hour or day, so they do not move.
+var (
+	goldenEbayNow  = regexp.MustCompile(`data-now="[^"]*"`)
+	goldenEbaySeen = regexp.MustCompile(`<time datetime="[^"]*">`)
+)
+
+// gradedGoldenPageWithEbay is gradedGoldenPage's page with the site's game
+// switched on for eBay and a snapshot of two slabs of the first card: a PSA 10
+// the store also lists, with seven listings (one with Best Offer and its
+// shipping, one with free shipping, one whose shipping is unknown), and a BGS
+// 9.5 Black Label nobody else has, with one. A locked reader is one the
+// listings are not shown to.
+func gradedGoldenPageWithEbay(t *testing.T, agent string, locked bool) string {
+	t.Helper()
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	if locked {
+		withSigMode(t, true, true)
+	}
+	offer := ebayListing(1, 1234.5, 3*time.Hour+10*time.Minute)
+	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
+	free := ebayListing(2, 1300, 2*24*time.Hour+6*time.Hour)
+	free.ShippingKnown = true
+	unknown := ebayListing(3, 1400, 20*time.Minute)
+	psa10 := []ebaylistings.Listing{offer, free, unknown}
+	for i := range 4 {
+		known := ebayListing(4+i, float64(1500+100*i), 5*time.Hour+30*time.Minute)
+		known.Shipping, known.ShippingKnown = 12, true
+		psa10 = append(psa10, known)
+	}
+	black := ebayListing(8, 8800, 30*time.Hour)
+	black.ShippingKnown = true
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+		ebayPSA10: ebayGroup(7, psa10...),
+		ebayBGS95: ebayGroup(1, black),
+	})
+	body := renderGraded(t, s, agent)
+	body = goldenHash.ReplaceAllString(body, "hash${1}HASH")
+	body = goldenYear.ReplaceAllString(body, "2019${1}YEAR")
+	body = goldenEbayNow.ReplaceAllString(body, `data-now="NOW"`)
+	return goldenEbaySeen.ReplaceAllString(body, `<time datetime="SEEN">`)
+}
+
+// The Graded page with eBay listings, for a reader the listings are shown
+// to: the golden page above with the block in it and, outside the block,
+// only what the block brings; and for a locked reader, the block's rows
+// locked. -update-golden rewrites these renders:
+//
+//	go test -run TestGradedPageGoldenWithEbay -update-golden .
+func TestGradedPageGoldenWithEbay(t *testing.T) {
+	for name, page := range map[string]struct {
+		agent  string
+		locked bool
+	}{
+		"desktop-ebay.html":        {"", false},
+		"phone-ebay.html":          {iPhone, false},
+		"desktop-ebay-locked.html": {"", true},
+		"phone-ebay-locked.html":   {iPhone, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			compareGolden(t, filepath.Join("testdata", "graded-golden", name), gradedGoldenPageWithEbay(t, page.agent, page.locked))
+		})
 	}
 }
 

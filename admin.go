@@ -1442,6 +1442,14 @@ func saveConfig(ctx context.Context, config ConfigType) error {
 	if err != nil {
 		return err
 	}
+	err = ebayListingsLive.check(config.EbayListingsLive)
+	if err != nil {
+		return err
+	}
+	err = checkEbayMaxAge(config.EbayListingMaxAgeHours)
+	if err != nil {
+		return err
+	}
 
 	configMu.Lock()
 	defer configMu.Unlock()

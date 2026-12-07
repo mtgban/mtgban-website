@@ -15,11 +15,14 @@
 
 {{define "m-edge-buy"}}<button type="button" class="m-edge m-edge-buy" data-pane="{{.Pane}}" aria-label="{{.Title}}" data-track="ui.cards.pane" data-track-value="{{.Pane}}" data-track-scope="tap"><span class="m-edge-label">{{.Title}}</span>{{with .Price}}<span class="m-edge-price">{{.}}</span>{{end}}{{template "m-chevron-right"}}</button>{{end}}
 
-{{/* A list's name, centred between the arrows to the panes beside it */}}
+{{/* A list's name, centred between the arrows to the panes beside it. An
+     arrow names its pane by the pane's id, the eBay pane by eBay's name */}}
 {{define "m-pane-head"}}
 <div class="m-pane-head">
-    {{with .Prev}}<button type="button" class="m-pane-prev" data-pane="{{.}}" aria-label="Back to the {{.}}" data-track="ui.cards.pane" data-track-value="{{.}}" data-track-scope="arrow">{{template "m-chevron-left"}}</button>{{end}}
+    {{with .Prev}}<button type="button" class="m-pane-prev" data-pane="{{.}}" aria-label="Back to {{template "m-pane-name" .}}" data-track="ui.cards.pane" data-track-value="{{.}}" data-track-scope="arrow">{{template "m-chevron-left"}}</button>{{end}}
     <span class="m-pane-side">{{.Title}}</span>
-    {{with .Next}}<button type="button" class="m-pane-next" data-pane="{{.}}" aria-label="On to the {{.}}" data-track="ui.cards.pane" data-track-value="{{.}}" data-track-scope="arrow">{{template "m-chevron-right"}}</button>{{end}}
+    {{with .Next}}<button type="button" class="m-pane-next" data-pane="{{.}}" aria-label="On to {{template "m-pane-name" .}}" data-track="ui.cards.pane" data-track-value="{{.}}" data-track-scope="arrow">{{template "m-chevron-right"}}</button>{{end}}
 </div>
 {{end}}
+
+{{define "m-pane-name"}}{{if eq . "ebay"}}eBay{{else}}the {{.}}{{end}}{{end}}

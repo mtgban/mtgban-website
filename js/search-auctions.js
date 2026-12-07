@@ -6,6 +6,11 @@
 // carry their end and nothing else), a slab left with no open lot loses its
 // header, and a column left with none says so.
 //
+// The Graded page's eBay block too: each listing's time element says how
+// long ago it was last seen ("seen 3 h ago"), and this keeps it current in
+// the server's words. A listing past the maximum age stays until the next
+// page: the server, not the reader, decides what is shown.
+//
 // Time is the server's: the column says when it was drawn (data-now), and the
 // gap between that and the reader's clock, taken once when the script first
 // runs, corrects every count after it, so a clock set fast or slow shows what
@@ -38,6 +43,16 @@
     function label(ms) {
         var words = left(ms);
         return words === 'ending' ? words : 'ends in ' + words;
+    }
+
+    // ago is how long ago something was seen, ms before now, in the words
+    // the server writes: minutes, hours, then days, never under a minute.
+    function ago(ms) {
+        var minutes = Math.floor(ms / MINUTE);
+        var hours = Math.floor(minutes / 60);
+        if (hours >= 24) return 'seen ' + Math.floor(hours / 24) + ' d ago';
+        if (hours > 0) return 'seen ' + hours + ' h ago';
+        return 'seen ' + Math.max(minutes, 1) + ' min ago';
     }
 
     // offset is what to add to the reader's clock to get the server's, from
@@ -76,8 +91,9 @@
     }
 
     // tick brings every lot under root up to now, the server's time: the
-    // time left on each, and hidden once its end has passed. An end the page
-    // cannot read is left as the server wrote it.
+    // time left on each, and hidden once its end has passed; and every eBay
+    // listing's age. A time the page cannot read is left as the server wrote
+    // it.
     function tick(root, now) {
         var cols = root.querySelectorAll('.auctions-col');
         for (var c = 0; c < cols.length; c++) {
@@ -98,6 +114,16 @@
             }
             tidy(cols[c]);
         }
+        var ebay = root.querySelectorAll('.ebay-col');
+        for (var e = 0; e < ebay.length; e++) {
+            var times = ebay[e].querySelectorAll('time[datetime]');
+            for (var t = 0; t < times.length; t++) {
+                var seen = Date.parse(times[t].getAttribute('datetime'));
+                if (isNaN(seen)) continue;
+                var said = ago(now - seen);
+                if (times[t].textContent !== said) times[t].textContent = said;
+            }
+        }
     }
 
     // restoredFromHistory says whether the page was read again on a history
@@ -108,7 +134,8 @@
         return !!nav && nav.type === 'back_forward';
     }
 
-    var first = typeof document !== 'undefined' && document.querySelector && document.querySelector('.auctions-col');
+    var first = typeof document !== 'undefined' && document.querySelector &&
+        (document.querySelector('.auctions-col') || document.querySelector('.ebay-col'));
     if (first) {
         var gap = offset(Date.parse(first.getAttribute('data-now')), Date.now(), restoredFromHistory());
         var run = function () {
@@ -126,5 +153,5 @@
         });
     }
 
-    self.SearchAuctions = { left: left, label: label, offset: offset, tick: tick };
+    self.SearchAuctions = { left: left, label: label, ago: ago, offset: offset, tick: tick };
 })();
