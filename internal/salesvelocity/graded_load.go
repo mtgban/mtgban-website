@@ -48,10 +48,11 @@ const auctionGradedSales = `
 
 // auctionGradedQuery is auctionGradedSales in GradedQuery's columns: grader
 // and grade the verdict's first, the house's as fallback, the label the
-// sale's first (docs/adr/0013-auction-sales.md).
+// sale's first, an empty one being none, as the lots read takes them
+// (docs/adr/0013-auction-sales.md).
 const auctionGradedQuery = `
-	SELECT m.tcgplayer_product_id, m.printing, 'matched', coalesce(m.grader, nullif(s.grader,''), ''),
-	       coalesce(m.grade, s.grade), coalesce(s.grade_label, m.grade_label, ''), round(s.price*100)::bigint,
+	SELECT m.tcgplayer_product_id, m.printing, 'matched', coalesce(nullif(m.grader, ''), nullif(s.grader, ''), ''),
+	       coalesce(m.grade, s.grade), coalesce(nullif(s.grade_label, ''), m.grade_label, ''), round(s.price*100)::bigint,
 	       s.sold_at, s.source, s.sale_id, false, coalesce(s.title, ''), coalesce(s.price_basis, '')` + auctionGradedSales
 
 // auctionGradedAnyQuery says whether auctionGradedQuery has a row.

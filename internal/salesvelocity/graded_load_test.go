@@ -109,8 +109,8 @@ func TestGradedQueries(t *testing.T) {
 
 	// The auction read's columns in the order scanGraded reads both reads'.
 	columns := []string{
-		"m.tcgplayer_product_id", "m.printing", "'matched'", "coalesce(m.grader, nullif(s.grader,''), '')",
-		"coalesce(m.grade, s.grade)", "coalesce(s.grade_label, m.grade_label, '')", "round(s.price*100)::bigint",
+		"m.tcgplayer_product_id", "m.printing", "'matched'", "coalesce(nullif(m.grader, ''), nullif(s.grader, ''), '')",
+		"coalesce(m.grade, s.grade)", "coalesce(nullif(s.grade_label, ''), m.grade_label, '')", "round(s.price*100)::bigint",
 		"s.sold_at", "s.source", "s.sale_id", "false", "coalesce(s.title, '')", "coalesce(s.price_basis, '')", "FROM",
 	}
 	at := 0
