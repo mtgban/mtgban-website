@@ -23,6 +23,7 @@ const (
 	jobGradedSales     = "Graded sales"
 	jobAuctionMatch    = "Auction match"
 	jobAuctionLots     = "Auction lots"
+	jobEbayMatch       = "eBay match"
 	jobNewspaperSales  = "Newspaper sales"
 	jobOffline         = "Offline refresh"
 	jobCheckpoints     = "Checkpoints"
@@ -148,6 +149,12 @@ func (s *site) scheduleCrons() *cron.Cron {
 	match := s.auctionMatch()
 	if match != nil {
 		addJob(auctionMatchSchedule, jobAuctionMatch, match.run)
+	}
+
+	// Match the eBay listings the newspaper stores to cards, on the same
+	// instance (ebaymatch_job.go).
+	if job := s.ebayMatch(); job != nil {
+		addJob(ebayMatchSchedule, jobEbayMatch, job.run)
 	}
 
 	// Build the live lots of the auction houses auction_lots_live names into
