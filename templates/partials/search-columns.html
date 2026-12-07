@@ -199,6 +199,65 @@
 </div>
 {{end}}
 
+{{/* The Graded page's eBay block: the fixed-price eBay listings of the
+     card's slabs, in a frame of its own after its other columns, never
+     among the stores' asks or the lots. Each slab's first listings, then
+     "N more" opening the rest held and naming how many others eBay has,
+     or, with none held past those drawn, the others named plainly.
+     A row is eBay's image, the price, the shipping apart from it, a Best
+     Offer, when it was last seen and its link; no figure is worked out
+     across listings. The column carries the time it was drawn and each age
+     its own: js/search-auctions.js keeps the ages current. A phone closes
+     each slab to its name and count (Phone). Called with dict "Page" $
+     "CardID" $cardId "Phone" bool, for a card with listings. */}}
+{{define "result-ebay"}}{{$page := .Page}}{{$phone := .Phone}}{{$blocks := (index $page.FoundEbay .CardID)}}
+<div class="result-col ebay-col" data-now="{{$page.EbayAt}}">
+    <div class="result-col-header">eBay</div>
+    {{range $slab := $page.CondKeys}}{{$block := (index $blocks $slab)}}{{if $block.Shown}}
+        {{if $phone}}<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>{{$slab}}</span> <span class="ebay-count">{{$block.TotalText}}</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>
+        {{else}}<div class="ebay-slab">
+            <div class="price-cond-header ebay-group">{{$slab}}</div>
+        {{end}}
+            {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
+            {{if $block.More}}<details class="ebay-more"><summary>{{$block.MoreCount}} more</summary>
+                {{range $block.More}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
+                {{template "ebay-others" $block.Others}}
+            </details>{{else}}{{template "ebay-others" $block.Others}}{{end}}
+        {{if $phone}}</details>{{else}}</div>{{end}}
+    {{end}}{{end}}
+</div>
+{{end}}
+
+{{/* How many listings eBay had past those held, named, not drawn; nothing
+     for none. Called with the count. */}}
+{{define "ebay-others"}}{{with .}}<div class="ebay-others">and {{.}} {{if eq . 1}}other{{else}}others{{end}} on eBay</div>{{end}}{{end}}
+
+{{/* One eBay listing. A locked row shows what a locked lot shows, and its
+     age: the name, the age and the invitation to join; its data holds
+     nothing else of the listing. The link names the slab and the price for
+     a screen reader. Called with dict "Page" $ "Slab" $slab "Row" $row. */}}
+{{define "ebay-row"}}{{$page := .Page}}{{$slab := .Slab}}{{with .Row}}
+{{if .Locked}}<div class="price-row ebay-row price-row-locked" title="Join BAN to unlock additional buylists and tools!">
+    <span class="store-name dim">eBay</span>
+    <span class="ebay-meta"><time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
+{{else}}<div class="price-row ebay-row">
+    <img class="ebay-img" src="{{.Image}}" alt="" width="48" height="48" loading="lazy">
+    <span class="ebay-price"><span class="price"><span class="cur">{{cur $page.Currency}}</span><span class="amt">{{.Price}}</span></span>{{if .BestOffer}} <span class="ebay-offer">or Best Offer</span>{{end}}</span>
+    <span class="ebay-meta">{{with .Shipping}}<span>{{.}}</span>{{end}}<time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
+{{end}}
+    {{if .Locked}}
+        <span class="locked-cta">
+            <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
+            {{range $ref, $id := $page.PatreonIDs}}
+                <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
+            {{end}}
+        </span>
+    {{else}}
+        <a class="ebay-link" href="{{.Link}}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the {{$slab}} listing on eBay at {{cur $page.Currency}}{{.Price}}">View on eBay</a>
+    {{end}}
+</div>
+{{end}}{{end}}
+
 {{/* The Sales Velocity row atop a card's Buyers or Last Sold: how fast it
      sells, opening to what the rate counts (docs/search-sales-velocity.md).
      Fixed draws it always open, for the Graded page's sidebar */}}

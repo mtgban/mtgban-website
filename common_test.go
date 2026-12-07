@@ -936,3 +936,70 @@ func TestAuctionLotsLiveSaveKeepsUnknownEntries(t *testing.T) {
 		}
 	}
 }
+
+// ebay_listings_live and ebay_listing_max_age_hours are checked wherever a
+// config is saved, as auction_lots_live is: a game this build shows no eBay
+// listings for is refused naming it unless the file it replaces already held
+// it, and an age below zero or above a week is refused.
+func TestEbayListingsSettingsRefusedAtSave(t *testing.T) {
+	// The infrastructure file, saved.
+	for _, value := range []infrastructure.Config{
+		{EbayListingsLive: []string{"Pokemon", "Some Future Game"}},
+		{EbayListingsLive: []string{"pokemon"}},
+	} {
+		err := validateInfrastructure(value, infrastructure.Config{})
+		if err == nil || !strings.Contains(err.Error(), "ebay_listings_live") {
+			t.Errorf("%v: a save would pass, err %v", value.EbayListingsLive, err)
+		}
+	}
+	for _, hours := range []int{-1, 169} {
+		err := validateInfrastructure(infrastructure.Config{EbayListingMaxAgeHours: hours}, infrastructure.Config{})
+		if err == nil || !strings.Contains(err.Error(), "ebay_listing_max_age_hours") {
+			t.Errorf("an age of %d hours: a save would pass, err %v", hours, err)
+		}
+	}
+	for _, good := range []infrastructure.Config{
+		{EbayListingsLive: []string{"Pokemon"}, EbayListingMaxAgeHours: 168},
+		{EbayListingMaxAgeHours: 0},
+	} {
+		if err := validateInfrastructure(good, infrastructure.Config{}); err != nil {
+			t.Errorf("%+v: a good setting was refused: %v", good, err)
+		}
+	}
+
+	// A game a newer build added is kept, as often as the file held it, and
+	// not added to
+	running := infrastructure.Config{EbayListingsLive: []string{"Pokemon", "Some Future Game"}}
+	if err := validateInfrastructure(running, running); err != nil {
+		t.Errorf("a save keeping the file's entries was refused: %v", err)
+	}
+	for _, added := range [][]string{
+		{"Pokemon", "Some Future Game", "Another Game"},
+		{"Pokemon", "Some Future Game", "Some Future Game"},
+	} {
+		err := validateInfrastructure(infrastructure.Config{EbayListingsLive: added}, running)
+		if err == nil || !strings.Contains(err.Error(), "ebay_listings_live") {
+			t.Errorf("%v: saved, err %v; want what it adds refused", added, err)
+		}
+	}
+
+	// The config file, saved: refused before anything is written.
+	withConfigCopy(t)
+	for _, body := range []string{
+		`{"game": "pokemon", "ebay_listings_live": ["Some Future Game"]}`,
+		`{"game": "pokemon", "ebay_listing_max_age_hours": 169}`,
+		`{"game": "pokemon", "ebay_listing_max_age_hours": -1}`,
+	} {
+		var config ConfigType
+		if err := json.Unmarshal([]byte(body), &config); err != nil {
+			t.Fatal(err)
+		}
+		err := saveConfig(context.Background(), config)
+		if err == nil || !strings.Contains(err.Error(), "ebay_listing") {
+			t.Errorf("%s: config save err %v, want one naming the key", body, err)
+		}
+		if Config().EbayListingsLive != nil || Config().EbayListingMaxAgeHours != 0 {
+			t.Errorf("%s: live config took the setting", body)
+		}
+	}
+}

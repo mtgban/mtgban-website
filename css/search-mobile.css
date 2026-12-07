@@ -2159,6 +2159,20 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         content: attr(aria-label);
     }
 
+    /* The Graded page's eBay listings: a row of their own across the foot
+       of the card, under its lists; each rule outranks the panel rules
+       above */
+    .m-card:has(> [id^="ebay"]) > .m-tab-panel[id^="ebay"]:not([id^="sales"]):not([id^="buyers"]) {
+        grid-area: auto;
+        grid-column: 1 / -1;
+        border-left: 0;
+        border-top: 1px solid var(--border);
+    }
+
+    .m-card:has(> [id^="ebay"]) > .m-tab-panel[id^="ebay"]:not([id^="sales"]):not([id^="buyers"])::before {
+        content: attr(aria-label);
+    }
+
     /* Tighter vertical spacing in landscape */
     .m-card-header {
         padding: 0.35em 0.75em;

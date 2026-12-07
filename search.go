@@ -23,12 +23,14 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 
+	"github.com/mtgban/go-mtgban/auctionmatch"
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
+	"github.com/mtgban/mtgban-website/internal/ebaylistings"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
@@ -786,6 +788,13 @@ type SearchVars struct {
 	// AuctionsAt is when the Live Auctions were drawn, in UTC, for the
 	// script to set its clock by.
 	AuctionsAt string
+	// FoundEbay is the Graded page's eBay block: each card's fixed-price eBay
+	// listings by slab, under the keys CondKeys uses, never among the
+	// stores' offers or the lots; nil where no card shown has one.
+	FoundEbay map[string]map[mtgban.Condition]EbayBlock
+	// EbayAt is when the eBay block was drawn, in UTC, for the script to
+	// keep the listings' ages by.
+	EbayAt string
 	// VelocityNotice says a velocity filter needs a higher tier, for the phone's
 	// empty page, which quotes the query instead of listing the notices.
 	VelocityNotice string
@@ -1123,7 +1132,18 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 		}
 		gateLots(lots, Affiliates().List, Config().SearchHideNonAffiliates)
 	}
-	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice)
+	// The eBay listings, in a block of their own, for the readers the Live
+	// Auctions are shown to; a slab with listings has its group though no
+	// store or house has it
+	var ebayFound []mtgban.Slab
+	if config.GradedLots {
+		game, _ := auctionmatch.StoredName(datastoreGame())
+		infra := Infrastructure()
+		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, infra.EbayListingsLive,
+			ebaylistings.MaxAge(infra.EbayListingMaxAgeHours), shown.keys, pageVars.Currency, pageVars.ListingLocked, drawn)
+		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
+	}
+	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice, ebayFound...)
 	pageVars.FoundAuctions = lots
 	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
