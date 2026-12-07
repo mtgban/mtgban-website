@@ -203,11 +203,13 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		wantPPT    bool
 		wantOurs   bool
 		wantHammer bool
+		// Fanatics is live with no sale of ours: the problem names it.
+		wantQuiet bool
 	}{
 		{name: "both", ppt: true, ours: true, want: 3, wantReads: 4, wantPPT: true, wantOurs: true, wantHammer: true},
 		{name: "ours alone", ours: true, want: 2, wantReads: 3, wantOurs: true, wantHammer: true},
-		{name: "theirs alone", ppt: true, want: 1, wantReads: 3, wantPPT: true},
-		{name: "neither", wantReads: 2},
+		{name: "theirs alone", ppt: true, want: 1, wantReads: 3, wantPPT: true, wantQuiet: true},
+		{name: "neither", wantReads: 2, wantQuiet: true},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
@@ -226,7 +228,7 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 		found, problem, err := readGraded(context.Background(), sqlDB, "Pokemon", fanaticsLive, gb)
 		sqlDB.Close()
-		if err != nil || problem != "" || found != (c.want > 0) {
+		if err != nil || (problem != "") != c.wantQuiet || found != (c.want > 0) {
 			t.Fatalf("%s: found %v, problem %q, err %v", c.name, found, problem, err)
 		}
 		if len(db.seen) != c.wantReads {
@@ -395,6 +397,8 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 	fanatics.Source, fanatics.ListingID = "fanatics", "fanatics:1"
 	crawled := gradedSale(1, "PSA", 10, "", 3, 70000, title)
 	crawled.Source, crawled.ListingID, crawled.PrintingSource = "fanatics", "auction-1", "matched"
+	stale := crawled
+	stale.At, stale.ListingID = gradedNow.AddDate(0, 0, -9), "auction-2"
 	everyPPT := [][]driver.Value{rowValues(ebay, ""), rowValues(fanatics, "")}
 	// What the database returns for pokemonpricetracker with Fanatics
 	// excluded.
@@ -406,6 +410,8 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		wantArg   string
 		wantReads []string
 		wantSales []string
+		// The note on a live house with no recent sale of ours.
+		wantProblem string
 	}{
 		{name: "none live", ppt: everyPPT, wantArg: "{}", wantReads: []string{GradedAnyQuery, GradedQuery},
 			wantSales: []string{"ebay", "fanatics"}},
@@ -416,7 +422,11 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 			wantSales: []string{"ebay", "fanatics ours"}},
 		{name: "fanatics live, none crawled", live: fanaticsLive, ppt: ebayOnly,
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, GradedAnyQuery, GradedQuery},
-			wantSales: []string{"ebay"}},
+			wantSales: []string{"ebay"}, wantProblem: "matched auction sales, fanatics none: the crawl or the matching may have stopped"},
+		{name: "fanatics live, crawled long ago", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(stale, "with_premium")},
+			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
+			wantSales:   []string{"ebay", "fanatics ours"},
+			wantProblem: "matched auction sales, fanatics none since " + stale.At.UTC().Format(time.DateOnly) + ": the crawl or the matching may have stopped"},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
@@ -435,7 +445,7 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 		found, problem, err := readGraded(context.Background(), sqlDB, "Pokemon", c.live, gb)
 		sqlDB.Close()
-		if err != nil || problem != "" || !found {
+		if err != nil || problem != c.wantProblem || !found {
 			t.Fatalf("%s: found %v, problem %q, err %v", c.name, found, problem, err)
 		}
 		if !slices.Equal(db.seen, c.wantReads) {
@@ -502,7 +512,7 @@ func TestReadGradedAuctionGameName(t *testing.T) {
 			}
 			continue
 		}
-		if problem != "" || !slices.Equal(db.seen, []string{auctionGradedAnyQuery, GradedAnyQuery}) {
+		if problem != "matched auction sales, fanatics none: the crawl or the matching may have stopped" || !slices.Equal(db.seen, []string{auctionGradedAnyQuery, GradedAnyQuery}) {
 			t.Fatalf("%s: problem %q, ran %q", c.game, problem, db.seen)
 		}
 		if db.args[0][0] != c.auction || db.args[1][0] != c.game {

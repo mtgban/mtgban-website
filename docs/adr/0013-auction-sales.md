@@ -44,7 +44,9 @@ different prices.
    pokemonpricetracker for that load and the job's problem says so; a house
    still comes from one origin. After a fallback the auction side is tried
    again at the next six-hourly load, or at once when `auction_sales_live`
-   changes. An `auction_sales_live` entry this build does not know is left
+   changes. A read that works but holds no sale of a live house in the last
+   eight days is named in the problem too, since that house's sales are then
+   missing from both origins. An `auction_sales_live` entry this build does not know is left
    out of the settings in effect when the shared infrastructure file loads,
    and reported, rather than stopping the site; the file keeps it as
    written, so an older build's editor does not erase what a newer build

@@ -81,6 +81,11 @@ func AuctionGame(game string) (string, bool) {
 	return name, found
 }
 
+// auctionSalesStaleAfter is how old a live house's newest matched sale may be:
+// the houses close auctions every week, so a longer gap means our crawl or its
+// matching stopped, which the fallback to pokemonpricetracker does not catch.
+const auctionSalesStaleAfter = 8 * 24 * time.Hour
+
 // GradedSince is the oldest sale read, where the site's price history starts.
 var GradedSince = time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC)
 
@@ -149,7 +154,8 @@ func gradedProblem(st gradedStats, cards int, unavailable string) string {
 
 // readGraded reads game's graded sales into gb: the houses live from our
 // crawl, the rest from pokemonpricetracker. Where our read fails, every house
-// comes from pokemonpricetracker and unavailable says why.
+// comes from pokemonpricetracker and unavailable says why; where it reads no
+// recent sale of a live house, unavailable names it.
 func readGraded(ctx context.Context, q salesQuerier, game string, live []string, gb *gradedBuilder) (found bool, unavailable string, err error) {
 	var ours []gradedRow
 	if len(live) > 0 {
@@ -161,6 +167,7 @@ func readGraded(ctx context.Context, q salesQuerier, game string, live []string,
 			unavailable = auctionsUnavailable(err)
 			ours, live = nil, nil
 		}
+		unavailable += quietHouses(live, ours, gb.now)
 	}
 	// Never NULL, which <> ALL would read as excluding every source.
 	houses := pq.StringArray(append([]string{}, live...))
@@ -200,6 +207,31 @@ func readAuctionGraded(ctx context.Context, q salesQuerier, game string, live pq
 		return nil, err
 	}
 	return rows, nil
+}
+
+// quietHouses is the note on the houses live with no sale in ours within
+// auctionSalesStaleAfter of now, empty where each has one.
+func quietHouses(live []string, ours []gradedRow, now time.Time) string {
+	newest := map[string]time.Time{}
+	for _, row := range ours {
+		if row.At.After(newest[row.Source]) {
+			newest[row.Source] = row.At
+		}
+	}
+	var quiet []string
+	for _, house := range live {
+		at, found := newest[house]
+		switch {
+		case !found:
+			quiet = append(quiet, house+" none")
+		case now.Sub(at) > auctionSalesStaleAfter:
+			quiet = append(quiet, house+" none since "+at.UTC().Format(time.DateOnly))
+		}
+	}
+	if len(quiet) == 0 {
+		return ""
+	}
+	return "matched auction sales, " + strings.Join(quiet, ", ") + ": the crawl or the matching may have stopped"
 }
 
 // auctionsUnavailable is the note for our auction read failing with err: the
