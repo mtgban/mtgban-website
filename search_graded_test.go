@@ -672,8 +672,11 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 	t.Cleanup(func() { gradedSalesStore.Publish(previous) })
 	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{
 		cards[0]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
-			psa9:  {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 99900, BestOffer: true}, {At: at(5), Cents: 12300}}},
-			bgs10: {Sales: []salesvelocity.GradedSale{{At: at(3), Cents: 45600, Source: salesvelocity.SourceFanatics}}},
+			psa9: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 99900, BestOffer: true}, {At: at(5), Cents: 12300}}},
+			bgs10: {Sales: []salesvelocity.GradedSale{
+				{At: at(1), Cents: 33300, Source: salesvelocity.SourceFanatics, Hammer: true},
+				{At: at(3), Cents: 45600, Source: salesvelocity.SourceFanatics},
+			}},
 		}},
 		cards[1]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{
 			psa9: {Sales: []salesvelocity.GradedSale{{At: at(2), Cents: 7800}}},
@@ -697,8 +700,8 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 			t.Errorf("the sold carousel is missing %q", want)
 		}
 	}
-	if strings.Contains(body, "999.00") || strings.Contains(body, "123.00") {
-		t.Error("the sold carousel shows a best offer, or a card's older sale")
+	if strings.Contains(body, "999.00") || strings.Contains(body, "333.00") || strings.Contains(body, "123.00") {
+		t.Error("the sold carousel shows a best offer, a hammer price, or a card's older sale")
 	}
 	if strings.Index(body, `href="/graded?q=`+cards[1]+`"`) > strings.Index(body, `href="/graded?q=`+cards[0]+`"`) {
 		t.Error("the sold carousel is not newest first")
