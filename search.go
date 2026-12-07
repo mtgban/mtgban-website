@@ -1131,7 +1131,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	graded := gradedSalesStore.Snapshot()
-	pageVars.GradedSales = gradedSales(graded, result.sellers, shown.keys, pageVars.CondKeys, pageVars.Currency)
+	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, pageVars.CondKeys, pageVars.Currency)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

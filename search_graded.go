@@ -163,9 +163,9 @@ func gradedSearch(config *SearchConfig) {
 }
 
 // gradedSales is each card's Last Sold groups, as the Sales pane draws them:
-// the sales of the grades a store lists it in, in the page's order of grades,
-// or of every grade it sold in where no store lists it.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, d currency.Display) map[string][]salesvelocity.Group {
+// the sales of the grades a store lists it in or a house has a lot of, in the
+// page's order of grades, or of every grade it sold in where no store lists it.
+func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, d currency.Display) map[string][]salesvelocity.Group {
 	out := map[string][]salesvelocity.Group{}
 	for _, cardID := range cardIDs {
 		sales := snap.For(cardID)
@@ -195,7 +195,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found map[string]map[mtgban
 		}
 		for _, key := range keys {
 			grade, found := byGrade[key]
-			if found && len(listed[key]) > 0 {
+			if found && (len(listed[key]) > 0 || len(lots[cardID][key]) > 0) {
 				out[cardID] = append(out[cardID], grade.Group(string(key), d))
 			}
 		}
