@@ -421,6 +421,21 @@ func TestGradedPageLastSold(t *testing.T) {
 		t.Error("the sidebar does not carry the velocity, always open, in place of the products")
 	}
 
+	// A grade only a house's lot has gets its sales too.
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+			cards[0]: {{Conditions: "NM", Price: 40, URL: "u", Slab: &psa9}},
+		}, mtgban.ScraperInfo{Name: "SLABSHOP", Shorthand: "SLABSHOP", GradedMode: true}),
+		house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cards[0]: {
+			lot("https://lots.example/open", 5, 3, mtgban.Slab{Grader: "PSA", Score: 10}, now.Add(time.Hour), 20),
+		}}),
+	}, nil)
+	rec = httptest.NewRecorder()
+	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
+	if body = rec.Body.String(); !strings.Contains(body, "ebay.com/itm/333") || strings.Contains(body, "items/W1") {
+		t.Error("Last Sold leaves out the grade of a lot, or keeps one no store or lot has")
+	}
+
 	// Without the sales, the column says how to get them.
 	withSigMode(t, true, true)
 	rec = httptest.NewRecorder()
