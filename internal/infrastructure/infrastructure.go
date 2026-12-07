@@ -44,6 +44,12 @@ type Config struct {
 	// site builds into a seller of bids, by auctionlots.Live's rules. Empty
 	// builds none, and removes any built.
 	AuctionLotsLive map[string][]string `json:"auction_lots_live,omitempty"`
+	// EbayListingsLive names the games whose fixed-price eBay listings the Graded page
+	// shows in a block of their own, by ebaylistings.Known's rules. Empty shows none.
+	EbayListingsLive []string `json:"ebay_listings_live,omitempty"`
+	// EbayListingMaxAgeHours is how old a listing may be and still be shown; zero or
+	// less means ebaylistings.DefaultMaxAge.
+	EbayListingMaxAgeHours int `json:"ebay_listing_max_age_hours,omitempty"`
 }
 
 // HandoffOrigin is how the results of a list one handoff origin sent are
@@ -154,6 +160,12 @@ func (own Config) Over(base Config) Config {
 	}
 	if own.AuctionLotsLive != nil {
 		base.AuctionLotsLive = own.AuctionLotsLive
+	}
+	if own.EbayListingsLive != nil {
+		base.EbayListingsLive = own.EbayListingsLive
+	}
+	if own.EbayListingMaxAgeHours != 0 {
+		base.EbayListingMaxAgeHours = own.EbayListingMaxAgeHours
 	}
 	return base
 }
