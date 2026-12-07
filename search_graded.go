@@ -14,6 +14,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
+	"github.com/mtgban/mtgban-website/internal/ebaylistings"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
@@ -301,19 +302,172 @@ func offerOrder(byPrice bool) func(a, b SearchEntry) int {
 }
 
 // gradedGroups is groupBySlab over the stores' offers and the lots, each kept
-// in its own map, and returns the grades of both in the page's order; a
-// grade's lots end soonest first.
-func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool) []mtgban.Condition {
+// in its own map, and returns the grades of both in the page's order, with
+// the slabs of ebay among them, which have eBay listings and maybe nothing
+// else; a grade's lots end soonest first.
+func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool, ebay ...mtgban.Slab) []mtgban.Condition {
 	set := regroupBySlab(sellers, offerOrder(byPrice))
-	if len(lots) == 0 {
-		return set.keys()
+	if len(lots) > 0 {
+		bids := regroupBySlab(lots, func(a, b SearchEntry) int {
+			return cmp.Or(a.EndsAt.Compare(b.EndsAt), strings.Compare(a.Shorthand, b.Shorthand))
+		})
+		maps.Copy(set.slabs, bids.slabs)
+		set.other = set.other || bids.other
 	}
-	bids := regroupBySlab(lots, func(a, b SearchEntry) int {
-		return cmp.Or(a.EndsAt.Compare(b.EndsAt), strings.Compare(a.Shorthand, b.Shorthand))
-	})
-	maps.Copy(set.slabs, bids.slabs)
-	set.other = set.other || bids.other
+	for _, slab := range ebay {
+		group, graded := slabGroup(&slab)
+		if _, found := set.slabs[group]; graded && !found {
+			set.slabs[group] = slab
+		}
+	}
 	return set.keys()
+}
+
+// ebayShown is how many of a slab's eBay listings are drawn before "N more".
+const ebayShown = 5
+
+// EbayBlock is the eBay listings of one card's slab as the Graded page draws
+// them: the first ebayShown, the rest held under "N more", and how many eBay
+// had when the snapshot was loaded. Nothing in it is worked out across the
+// listings: no lowest, no average, and none of it is ever the slab's price.
+type EbayBlock struct {
+	Shown, More []EbayRow
+	Total       int
+}
+
+// EbayRow is one listing as its row draws it.
+type EbayRow struct {
+	// Price is the amount in the display currency, without its sign;
+	// Shipping "" where the listing states none, "free shipping" or
+	// "+ $4.99 shipping".
+	Price, Shipping string
+	BestOffer       bool
+	// Image and Link are eBay's, as the snapshot holds them.
+	Image, Link string
+	// SeenISO is when the listing was last seen, in UTC, and SeenText how
+	// long before the page was drawn: "seen 3 h ago".
+	SeenISO, SeenText string
+	// Locked is a row an open-mode reader sees: as a locked lot's, the
+	// invitation to join in place of the listing, and its age; every other
+	// field is empty.
+	Locked bool
+}
+
+// MoreCount is how many listings past those drawn the slab has: the ones
+// "N more" opens, and those eBay has past them. Zero where there is none.
+func (b EbayBlock) MoreCount() int {
+	return max(b.Total-len(b.Shown), 0)
+}
+
+// Others is how many listings eBay had past those held, which the page
+// names and does not draw. Zero where there is none.
+func (b EbayBlock) Others() int {
+	return max(b.Total-len(b.Shown)-len(b.More), 0)
+}
+
+// TotalText is how many listings eBay had, in words: what a phone's closed
+// slab says.
+func (b EbayBlock) TotalText() string {
+	if b.Total == 1 {
+		return "1 listing"
+	}
+	return strconv.Itoa(b.Total) + " listings"
+}
+
+// ebayBlocks is the eBay block of each of cardIDs' slabs with a listing seen
+// within maxAge of now, by card and by the slab's group (slabGroup, as a
+// lot's), in the display currency d, each row locked where locked; the slabs
+// found, for the page to give them groups; and how many slabs it could not
+// file, having no grader to list them under (the loader keeps none such).
+// The blocks and slabs are nil where game is not among live or no card has a
+// listing.
+func ebayBlocks(store *ebaylistings.Store, game string, live []string, maxAge time.Duration, cardIDs []string,
+	d currency.Display, locked bool, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab, unfiled int) {
+	if game == "" || !slices.Contains(live, game) {
+		return nil, nil, 0
+	}
+	for _, cardID := range dedupeKeys(cardIDs) {
+		for held, group := range store.For(game, live, cardID, maxAge, now) {
+			slab := mtgban.Slab{Grader: held.Grader, Score: held.Grade, Label: held.Label}
+			key, graded := slabGroup(&slab)
+			if !graded {
+				unfiled++
+				continue
+			}
+			if blocks == nil {
+				blocks = map[string]map[mtgban.Condition]EbayBlock{}
+			}
+			if blocks[cardID] == nil {
+				blocks[cardID] = map[mtgban.Condition]EbayBlock{}
+			}
+			blocks[cardID][key] = ebayBlock(group, d, locked, now)
+			if !slices.Contains(slabs, slab) {
+				slabs = append(slabs, slab)
+			}
+		}
+	}
+	return blocks, slabs, unfiled
+}
+
+// ebayBlock is one slab's listings as its block draws them: ebayShown, then
+// at most as many more as the snapshot holds of a slab.
+func ebayBlock(group ebaylistings.Group, d currency.Display, locked bool, now time.Time) EbayBlock {
+	listings := ebayOrder(group.Listings)
+	listings = listings[:min(len(listings), ebaylistings.PerSlab)]
+	block := EbayBlock{Total: max(group.Total, len(listings))}
+	for i, listing := range listings {
+		row := EbayRow{
+			SeenISO:  listing.SeenAt.UTC().Format(time.RFC3339),
+			SeenText: seenText(now.Sub(listing.SeenAt)),
+			Locked:   locked,
+		}
+		if !locked {
+			row.Price = d.Amount(listing.Price)
+			row.Shipping = ebayShipping(listing, d)
+			row.BestOffer = listing.BestOffer
+			row.Image = listing.ImageURL
+			row.Link = listing.URL
+		}
+		if i < ebayShown {
+			block.Shown = append(block.Shown, row)
+		} else {
+			block.More = append(block.More, row)
+		}
+	}
+	return block
+}
+
+// ebayOrder is the one place the order of a slab's eBay listings is decided:
+// as the snapshot holds them, cheapest first by price and shipping. eBay's
+// rules for its Buy API bar a partner from sorting items, and whether this
+// order may stand is waiting on eBay's answer; if it may not, the order
+// becomes eBay's own, newest listed first, here and nowhere else.
+func ebayOrder(listings []ebaylistings.Listing) []ebaylistings.Listing {
+	return listings
+}
+
+// ebayShipping is what a row says of a listing's shipping, in the display
+// currency d: nothing where the listing states none.
+func ebayShipping(listing ebaylistings.Listing, d currency.Display) string {
+	switch {
+	case !listing.ShippingKnown:
+		return ""
+	case listing.Shipping == 0:
+		return "free shipping"
+	}
+	return "+ " + d.Symbol() + d.Amount(listing.Shipping) + " shipping"
+}
+
+// seenText is how long ago a listing was seen, in words, age before the page
+// was drawn; js/search-auctions.js keeps it current in the same words.
+func seenText(age time.Duration) string {
+	switch {
+	case age < time.Hour:
+		return fmt.Sprintf("seen %d min ago", max(int(age/time.Minute), 1))
+	case age < 24*time.Hour:
+		return fmt.Sprintf("seen %d h ago", int(age/time.Hour))
+	}
+	return fmt.Sprintf("seen %d d ago", int(age/(24*time.Hour)))
 }
 
 // slabSet is the slabs some offers were grouped under, by their grades, and

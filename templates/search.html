@@ -531,7 +531,7 @@
                                 <!-- Sellers column -->
                                 {{template "result-sellers" dict "Page" $ "Card" $card "CardID" $cardId}}{{if $lots}}{{template "result-auctions" dict "Page" $ "CardID" $cardId}}{{end}}
                                 <!-- Buyers column -->
-                                {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId "Switch" $.HasSales}}
+                                {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId "Switch" $.HasSales}}{{if index $.FoundEbay $cardId}}{{template "result-ebay" dict "Page" $ "CardID" $cardId "Phone" false}}{{end}}
                             </div>
                             <!-- Last sold placeholder (feature currently disabled) -->
                             <div id="{{$cardId}}" style="display:none"></div>
@@ -571,7 +571,7 @@
 <script type="text/javascript" src="/js/search-quick-icons.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-track.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-velocity.js?hash={{.Hash}}" defer></script>
-{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if .FoundAuctions}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}
+{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if or .FoundAuctions .FoundEbay}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}
 
 <!-- Lightbox for the card image, used when the screen is too narrow to show
      the sidebar preview (see .qi-view-image / .card-image-modal). -->

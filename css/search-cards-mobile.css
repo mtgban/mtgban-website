@@ -517,6 +517,11 @@ html:has(.m-landing) {
         --panes: 4;
     }
 
+    /* The Graded page's sellers, live auctions, eBay listings and Last Sold */
+    .m-layout-cards .m-card:has(> .m-tab-panel + .m-tab-panel + .m-tab-panel + .m-tab-panel) {
+        --panes: 5;
+    }
+
     /* The header spans every column and sticks to the slide's left edge, so
        it stays put while the picture and the lists move under it */
     .m-layout-cards .m-card > .m-card-header {

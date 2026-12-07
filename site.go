@@ -51,6 +51,9 @@ type site struct {
 	auctionLots  func() *auctionLotsJob
 	// ebayMatch is the eBay matching job, built once likewise.
 	ebayMatch func() *ebayMatchJob
+	// ebayListings is the job that reads the eBay listings the Graded page
+	// shows, built once likewise.
+	ebayListings func() *ebayListingsJob
 
 	// alerts is the price alerts service; openDBs attaches its store.
 	alerts *alerts.Service
@@ -83,6 +86,7 @@ func newSite() *site {
 	s.auctionMatch = sync.OnceValue(s.newAuctionMatchJob)
 	s.auctionLots = sync.OnceValue(s.newAuctionLotsJob)
 	s.ebayMatch = sync.OnceValue(s.newEbayMatchJob)
+	s.ebayListings = sync.OnceValue(s.newEbayListingsJob)
 
 	// Pre-stored before the first load, so s.ds is never nil: nil numbers,
 	// names and palette keep the pre-load answers scan, 204 and no-store.
@@ -319,6 +323,10 @@ func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	}
 	if job := s.ebayMatch(); job != nil {
 		go tracked(jobEbayMatch, job.run)()
+	}
+	// Listings are matched to cards of the new backend likewise.
+	if job := s.ebayListings(); job != nil {
+		go tracked(jobEbayListings, job.run)()
 	}
 	// Live lots resolve their cards against the new backend too; a dev site,
 	// where nothing is scheduled, builds them here once.

@@ -206,3 +206,46 @@ test('a page without lots starts nothing', () => {
     expect(doc.listeners).toHaveLength(0);
     expect(win.listeners).toHaveLength(0);
 });
+
+// ebayCol is an eBay block drawn at now holding time elements, as the server writes them.
+function ebayCol(times, now = iso(0)) {
+    return {
+        getAttribute: (k) => (k === 'data-now' ? now : null),
+        querySelectorAll: (sel) => (sel === 'time[datetime]' ? times : []),
+    };
+}
+
+// seenAt is a listing's time element, seen ms before the page was drawn.
+const seenAt = (ms, said) => node([], { datetime: ms === null ? 'not a time' : iso(-ms) }, { textContent: said });
+
+const ebayPage = (cols) => ({
+    listeners: [],
+    hidden: false,
+    querySelectorAll: (sel) => (sel === '.ebay-col' ? cols : []),
+    querySelector: (sel) => (sel === '.ebay-col' ? cols[0] || null : null),
+    addEventListener(type, fn) { this.listeners.push({ type, fn }); },
+});
+
+test('an age reads in minutes, hours, then days, as the server writes it', () => {
+    const { api } = load(page([]));
+    expect(api.ago(0)).toBe('seen 1 min ago');
+    expect(api.ago(-5 * minute)).toBe('seen 1 min ago');
+    expect(api.ago(59 * minute + 59 * 1000)).toBe('seen 59 min ago');
+    expect(api.ago(hour)).toBe('seen 1 h ago');
+    expect(api.ago(3 * hour + 10 * minute)).toBe('seen 3 h ago');
+    expect(api.ago(day - 1)).toBe('seen 23 h ago');
+    expect(api.ago(2 * day + 5 * hour)).toBe('seen 2 d ago');
+});
+
+test('a page with eBay listings and no lots keeps their ages current by the server clock', () => {
+    const recent = seenAt(20 * minute, 'seen 20 min ago'), old = seenAt(2 * day, 'seen 2 d ago'), odd = seenAt(null, 'seen 3 h ago');
+    const doc = ebayPage([ebayCol([recent, old, odd])]);
+    // The reader's clock an hour slow: the server's is what counts
+    const { timers } = load(doc, { clock: at - hour });
+    expect(recent.textContent).toBe('seen 20 min ago');
+    expect(timers).toHaveLength(1);
+    withClock(at - hour + 2 * hour, () => timers[0].fn());
+    expect(recent.textContent).toBe('seen 2 h ago');
+    expect(old.textContent).toBe('seen 2 d ago');
+    expect(odd.textContent).toBe('seen 3 h ago');
+});
