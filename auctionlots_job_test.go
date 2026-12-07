@@ -278,11 +278,17 @@ func TestAuctionLotsJobReportsASettingOfUnknownHousesOnly(t *testing.T) {
 	if !strings.Contains(rig.problem, "sothebys") || !strings.Contains(rig.problem, "Pokemon") || !strings.Contains(rig.problem, "infrastructure x") {
 		t.Errorf("problem %q, want the unknown house, the game and the file's note", rig.problem)
 	}
-	// With nothing named at all the run says nothing.
-	rig.named, rig.problem = []string{}, ""
+	// With nothing named at all the run clears the houses' problem once,
+	// keeping the file's note, and then says nothing.
+	rig.named = []string{}
 	rig.job.run()
-	if rig.problem != "" {
-		t.Errorf("problem %q for an empty setting", rig.problem)
+	if strings.Contains(rig.problem, "sothebys") || rig.problem != note {
+		t.Errorf("problem %q for an empty setting, want the file's note alone", rig.problem)
+	}
+	rig.result, rig.problem = "", ""
+	rig.job.run()
+	if rig.result != "" || rig.problem != "" {
+		t.Errorf("a run after the clearing one reported %q, %q", rig.result, rig.problem)
 	}
 }
 
@@ -407,6 +413,26 @@ func TestAuctionLotsJobTakesDownAHouseSwitchedOff(t *testing.T) {
 	rig.job.run()
 	if rig.result != "" {
 		t.Errorf("a second run reported %q", rig.result)
+	}
+
+	// A house that failed to read, switched off, clears its problem once.
+	rig.live = []string{"fanatics"}
+	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
+		return nil, time.Time{}, nil, errors.New("the read broke")
+	}
+	rig.job.run()
+	if !strings.Contains(rig.problem, "the read broke") {
+		t.Fatalf("a failed read reported %q", rig.problem)
+	}
+	rig.live = nil
+	rig.job.run()
+	if rig.problem != "" || rig.result == "" {
+		t.Errorf("switching the house off left %q, %q", rig.result, rig.problem)
+	}
+	rig.result = ""
+	rig.job.run()
+	if rig.result != "" {
+		t.Errorf("a run after the clearing one reported %q", rig.result)
 	}
 }
 

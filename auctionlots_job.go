@@ -57,6 +57,9 @@ type auctionLotsJob struct {
 	note   func(result string)
 	// running is held for a whole run: one at a time.
 	running sync.Mutex
+	// troubled is whether the last report named a problem, which a pass with
+	// nothing else to say reports cleared; held under running.
+	troubled bool
 }
 
 // newAuctionLotsJob is the site's lots job, nil, and logging nothing, where
@@ -109,7 +112,8 @@ func (j *auctionLotsJob) run() {
 
 // pass refreshes each house the setting names and takes down the others, on
 // the datastore as it is now, reporting once and only when it had a house to
-// read or take down. It answers whether the datastore was replaced meanwhile.
+// read or take down, or a problem reported before to clear. It answers whether
+// the datastore was replaced meanwhile.
 func (j *auctionLotsJob) pass() (replaced bool) {
 	b := j.datastore()
 	if len(b.GetUUIDs()) == 0 {
@@ -146,9 +150,13 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 		return replaced
 	}
 	if len(results) == 0 && len(problems) == 0 {
-		return replaced
+		if !j.troubled {
+			return replaced
+		}
+		results = append(results, "no house switched on for "+j.gameName)
 	}
 	j.report(strings.Join(results, "; "), auctionLotsLive.withDropped(strings.Join(problems, "; ")))
+	j.troubled = len(problems) > 0
 	return replaced
 }
 
