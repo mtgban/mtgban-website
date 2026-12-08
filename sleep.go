@@ -160,7 +160,16 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 
 	sleepers, err := sleepersLayout(b, p, tiers)
 	if err != nil {
-		ServerNotify("sleep", "unable to generate sleepers: "+err.Error())
+		msg := "unable to generate sleepers: " + err.Error()
+		// A gap pair or a store or edition list the reader chose can leave
+		// nothing to rank; only an empty page they did not shape is news.
+		nothingToRank := errors.Is(err, errNoSleeperResults) || errors.Is(err, errFlatSleeperRange)
+		readerShaped := page == "gap" || skipSellersOpt != "" || skipVendorsOpt != "" || skipEditionsOpt != ""
+		if nothingToRank && readerShaped {
+			log.Println(msg)
+		} else {
+			ServerNotify("sleep", msg)
+		}
 
 		pageVars.Title = "Errors have been made"
 		pageVars.InfoMessage = ErrNoSleepers
@@ -577,6 +586,13 @@ func noOversize(co *matcher.CardObject) (float64, bool) {
 	return 1, false
 }
 
+// The errors sleepersLayout returns when the tiers leave nothing to rank:
+// no card scored above 1, or every card scored the same.
+var (
+	errNoSleeperResults = errors.New("empty results")
+	errFlatSleeperRange = errors.New("invalid range")
+)
+
 // Return a map of letter : []cardId from a map of cardId : amount
 func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[string][]string, error) {
 	results := []Sleeper{}
@@ -594,7 +610,7 @@ func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[st
 	}
 
 	if len(results) == 0 {
-		return nil, errors.New("empty results")
+		return nil, errNoSleeperResults
 	}
 
 	sort.Slice(results, func(i, j int) bool {
@@ -614,7 +630,7 @@ func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[st
 
 	// Avoid a division by 0
 	if maxLevel == minLevel {
-		return nil, errors.New("invalid range")
+		return nil, errFlatSleeperRange
 	}
 
 	sleepers := map[string][]string{}
