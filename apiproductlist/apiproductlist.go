@@ -3,9 +3,9 @@
 // from it and the gateway seeds Stripe from it, so both read this one
 // embedded file.
 //
-// The list carries structure (package keys, scopes, modes, the implied store
-// family's key and name, intervals) and the amounts Stripe is seeded with. The selectable
-// store families are not listed: each game site serves its own. Stripe holds the live
+// The list carries structure (package keys, scopes, modes, the bundled store,
+// intervals) and the amounts Stripe is seeded with. The selectable store
+// families are not listed: each game site serves its own. Stripe holds the live
 // Prices, keyed by LookupKey; the gateway looks them up by key and never
 // parses a key. The gateway pins this module by commit, so an edit here
 // reaches customers when the gateway bumps its dependency. The Patreon bundle
@@ -51,9 +51,9 @@ var Modes = []string{"retail", "buylist", "sealed", "graded", ModeNewspaper, Mod
 var Currencies = []string{"usd"}
 
 var (
-	keyPattern       = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	familyKeyPattern = regexp.MustCompile(`^[a-z0-9]+$`)
-	validIntervals   = []string{"month"}
+	keyPattern     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	familyPattern  = regexp.MustCompile(`^[A-Z0-9]+$`)
+	validIntervals = []string{"month"}
 )
 
 // Package is one price-data tier.
@@ -63,9 +63,13 @@ type Package struct {
 	// Monthly is the price per month in the smallest unit of the currency (cents for usd).
 	Monthly    int64  `json:"monthly"`
 	StoreScope string `json:"store_scope"`
-	// IncludedStores is how many selectable stores the price includes beyond the implied ones.
-	IncludedStores int      `json:"included_stores"`
-	Modes          []string `json:"modes"`
+	// IncludedStores is how many selectable stores the price includes beyond the bundled one.
+	IncludedStores int `json:"included_stores"`
+	// BundledStore is the Family code of the store an explicit package
+	// always includes, as the scrapers spell it ("TCG"); set on an explicit
+	// package only.
+	BundledStore string   `json:"bundled_store,omitempty"`
+	Modes        []string `json:"modes"`
 	// LookbackDays is how far back a history package reads; 0 on a price package.
 	LookbackDays int `json:"lookback_days,omitempty"`
 	// Icon, Subtitle, and Bullets are the pricing page copy. Icon names one
@@ -111,14 +115,14 @@ type ProductList struct {
 	Intervals []Interval `json:"intervals"`
 	// IncludedGames is how many games the base price covers; the buyer picks which.
 	IncludedGames int `json:"included_games"`
-	// Implied is the store family every explicit package includes.
-	Implied ImpliedStore `json:"implied"`
 }
 
-// ImpliedStore names a store family by its key, the scrapers' ScraperInfo.Family lowercased.
-type ImpliedStore struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+// Bundles reports whether an explicit package bundles the store family,
+// whose Family code is compared without case.
+func (c *ProductList) Bundles(family string) bool {
+	return slices.ContainsFunc(c.Packages, func(p Package) bool {
+		return p.BundledStore != "" && strings.EqualFold(p.BundledStore, family)
+	})
 }
 
 // Load parses the embedded list.
@@ -167,7 +171,6 @@ func (c *ProductList) Validate() error {
 		seen[key] = true
 		return nil
 	}
-	explicit := false
 	for _, p := range c.Packages {
 		if err := claim(p.Key); err != nil {
 			return err
@@ -200,6 +203,9 @@ func (c *ProductList) Validate() error {
 		if err := validateModes(p.Key, p.Modes); err != nil {
 			return err
 		}
+		if p.StoreScope != StoreScopeExplicit && p.BundledStore != "" {
+			return fmt.Errorf("package %s: bundled_store applies to an explicit scope only", p.Key)
+		}
 		if p.IsHistory() {
 			if len(p.Modes) != 1 {
 				return fmt.Errorf("package %s: history is a package of its own, not a mode beside prices", p.Key)
@@ -227,7 +233,9 @@ func (c *ProductList) Validate() error {
 		if p.StoreScope != StoreScopeExplicit && p.IncludedStores != 0 {
 			return fmt.Errorf("package %s: included_stores applies to an explicit scope only", p.Key)
 		}
-		explicit = explicit || p.StoreScope == StoreScopeExplicit
+		if p.StoreScope == StoreScopeExplicit && !familyPattern.MatchString(p.BundledStore) {
+			return fmt.Errorf("package %s: bundled_store %q must be a Family code, capital letters and digits", p.Key, p.BundledStore)
+		}
 	}
 	for _, a := range c.Addons {
 		if err := claim(a.Key); err != nil {
@@ -280,17 +288,6 @@ func (c *ProductList) Validate() error {
 	}
 	if c.IncludedGames < 1 {
 		return errors.New("included_games must be at least 1")
-	}
-	if explicit || c.Implied != (ImpliedStore{}) {
-		if c.Implied.Key == "" {
-			return errors.New("an explicit package needs an implied store")
-		}
-		if !familyKeyPattern.MatchString(c.Implied.Key) {
-			return fmt.Errorf("implied key %q must be lowercase letters and digits", c.Implied.Key)
-		}
-		if c.Implied.Name == "" {
-			return fmt.Errorf("implied %s: name is empty", c.Implied.Key)
-		}
 	}
 	return c.checkLookupKeyCollisions()
 }

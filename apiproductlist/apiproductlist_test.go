@@ -115,8 +115,11 @@ func TestEmbeddedListMatchesIssue230(t *testing.T) {
 	if c.IncludedGames != 1 {
 		t.Errorf("included games %v", c.IncludedGames)
 	}
-	if c.Implied.Key != "tcg" || c.Implied.Name != "TCGplayer" {
-		t.Errorf("implied %+v", c.Implied)
+	if p, _ := c.Package("starter"); p.BundledStore != "TCG" {
+		t.Errorf("starter bundles %q", p.BundledStore)
+	}
+	if !c.Bundles("tcg") || !c.Bundles("TCG") || c.Bundles("ck") {
+		t.Error("Bundles does not answer for the TCG family alone")
 	}
 }
 
@@ -134,14 +137,13 @@ const minimal = `{
   "included_games": 1
 }`
 
-// explicit is minimal with a store-picking package, which needs an implied store.
+// explicit is minimal with a store-picking package, which needs a bundled store.
 const explicit = `{
   "currency": "usd",
-  "packages": [{"key": "p", "name": "P", "monthly": 100, "store_scope": "explicit", "included_stores": 1, "modes": ["retail"], "icon": "globe", "subtitle": "S", "bullets": ["B"]}],
+  "packages": [{"key": "p", "name": "P", "monthly": 100, "store_scope": "explicit", "included_stores": 1, "bundled_store": "TCG", "modes": ["retail"], "icon": "globe", "subtitle": "S", "bullets": ["B"]}],
   "addons": [],
   "intervals": [{"key": "monthly", "interval": "month", "count": 1, "public": true}],
-  "included_games": 1,
-  "implied": {"key": "tcg", "name": "TCGplayer"}
+  "included_games": 1
 }`
 
 const history = `{
@@ -258,12 +260,11 @@ func TestValidateRejects(t *testing.T) {
 		{"year interval", rep(minimal, `"interval": "month"`, `"interval": "year"`), "interval monthly: interval must be one of [month]"},
 		{"zero count", rep(minimal, `"count": 1`, `"count": 0`), "interval monthly: count must be at least 1"},
 		{"zero included games", rep(minimal, `"included_games": 1`, `"included_games": 0`), "included_games must be at least 1"},
-		{"explicit without implied store", rep(explicit, `,
-  "implied": {"key": "tcg", "name": "TCGplayer"}`, ``), "an explicit package needs an implied store"},
-		{"explicit with empty implied key", rep(explicit, `"key": "tcg"`, `"key": ""`), "an explicit package needs an implied store"},
-		{"uppercase implied key", rep(explicit, `"key": "tcg"`, `"key": "TCG"`), `implied key "TCG" must be lowercase letters and digits`},
-		{"implied key with underscore", rep(explicit, `"key": "tcg"`, `"key": "tcg_index"`), `implied key "tcg_index" must be lowercase letters and digits`},
-		{"implied without name", rep(explicit, `"name": "TCGplayer"`, `"name": ""`), "implied tcg: name is empty"},
+		{"explicit without bundled store", rep(explicit, `"bundled_store": "TCG", `, ``), `package p: bundled_store "" must be a Family code`},
+		{"lowercase bundled store", rep(explicit, `"TCG"`, `"tcg"`), `package p: bundled_store "tcg" must be a Family code`},
+		{"bundled store with underscore", rep(explicit, `"TCG"`, `"TCG_INDEX"`), `package p: bundled_store "TCG_INDEX" must be a Family code`},
+		{"bundled store on a preset", rep(minimal, `"store_scope": "ALL_ACCESS"`, `"store_scope": "ALL_ACCESS", "bundled_store": "TCG"`), "package p: bundled_store applies to an explicit scope only"},
+		{"bundled store on history", rep(history, `"store_scope": ""`, `"store_scope": "", "bundled_store": "TCG"`), "package h: bundled_store applies to an explicit scope only"},
 		{"history with a scope", rep(minimal, `"store_scope": "ALL_ACCESS", "modes": ["retail"]`, `"store_scope": "ALL_ACCESS", "modes": ["history"], "lookback_days": 30`), "package p: a history package has no store_scope"},
 		{"history with stores", rep(minimal, `"store_scope": "ALL_ACCESS", "modes": ["retail"]`, `"store_scope": "", "included_stores": 1, "modes": ["history"], "lookback_days": 30`), "package p: included_stores applies to an explicit scope only"},
 		{"history without lookback", rep(minimal, `"store_scope": "ALL_ACCESS", "modes": ["retail"]`, `"store_scope": "", "modes": ["history"]`), "package p: lookback_days must be at least 1"},

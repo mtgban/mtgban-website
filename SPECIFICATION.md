@@ -1184,8 +1184,8 @@ carries `base` per family (true when Base Access covers at least one of
 its singles scrapers)
 and a top-level `sealed` list of the families selling sealed, both ignored
 by the gateway. It shows the Singles and Sealed store rows on every
-package, TCGplayer locked, the chips lit by the package's scope and picked
-by hand on À la carte.
+package, the family À la carte's `bundled_store` names (TCGplayer) locked,
+the chips lit by the package's scope and picked by hand on À la carte.
 `docs/api-v2-newspaper.md` has the design and the read-cost table.
 
 `/api/v2/history/` (`HistoryAPI`, `api_history.go`), one route, serves

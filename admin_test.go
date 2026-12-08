@@ -525,7 +525,7 @@ func TestAdminDemoKeyPerPackage(t *testing.T) {
 	}{
 		{"all_data", "", "ALL_ACCESS", "retail,buylist,sealed,graded,newspaper"},
 		{"all_stores", "", "BASE_ACCESS", "retail,buylist,graded"},
-		{"starter", "ck", "CK,CKBLLast,CKGraded,SYP,TCGLow,TCGMarket", "retail,buylist,graded"},
+		{"starter", "ck", "CK,CKBLLast,CKGraded,SYP,TCGLow,TCGMarket,TCGPlayer", "retail,buylist,graded"},
 	}
 	for _, c := range cases {
 		form := url.Values{"tool": {"demokey"}, "package": {c.pkg}, "store": {c.store}}
@@ -544,7 +544,7 @@ func TestAdminDemoKeyPerPackage(t *testing.T) {
 		}
 	}
 
-	// A store the package cannot pick, the implied family among them, mints nothing.
+	// A store the package cannot pick, the bundled family among them, mints nothing.
 	for _, form := range []url.Values{
 		{"tool": {"demokey"}, "package": {"starter"}, "store": {"tcg"}},
 		{"tool": {"demokey"}, "package": {"starter"}},
@@ -560,11 +560,11 @@ func TestAdminDemoKeyPerPackage(t *testing.T) {
 
 // With TCGplayer not served, an explicit package's key would sign the picked
 // store alone, so none is minted.
-func TestAdminDemoKeyNeedsTheImpliedFamily(t *testing.T) {
+func TestAdminDemoKeyNeedsTheBundledFamily(t *testing.T) {
 	withSigMode(t, true, false)
 	withAPIUserSecret(t, DefaultAPIDemoUser, goldenSecret)
 	stub := magicStub
-	stub.retailBlock = []string{"TCGLow", "TCGDirectLow", "TCGMarket"}
+	stub.retailBlock = []string{"TCGLow", "TCGDirectLow", "TCGMarket", "TCGPlayer"}
 	stub.buylistBlock = []string{"SYP"}
 	stubScrapers(t, stub)
 
@@ -597,7 +597,7 @@ func TestAdminDemoKeyButtonsFollowThePriceList(t *testing.T) {
 		t.Error("the explicit package is offered as a plain button")
 	}
 	if strings.Contains(body, `<option value="tcg">`) {
-		t.Error("the implied family is offered as a pick")
+		t.Error("the bundled family is offered as a pick")
 	}
 }
 

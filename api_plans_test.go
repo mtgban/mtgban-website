@@ -306,7 +306,7 @@ func stubScrapers(t *testing.T, s scraperStub) {
 var magicStub = scraperStub{
 	config: map[string]map[string][]string{
 		"tcg_index":          {"retail": {"TCGLow", "TCGDirectLow"}},
-		"tcg_market":         {"retail": {"TCGMarket"}},
+		"tcg_market":         {"retail": {"TCGMarket", "TCGPlayer"}},
 		"tcg_syplist":        {"buylist": {"SYP"}},
 		"cardkingdom":        {"retail": {"CK"}, "buylist": {"CKBLLast"}},
 		"cardkingdom_graded": {"retail": {"CKGraded"}},
@@ -321,11 +321,11 @@ var magicStub = scraperStub{
 		"cardmarket":         {"retail": {"MKM", "MKMPS", "MKMLow", "MKMTrend"}},
 		"tcg_sealed":         {"retail": {"TCGSealed"}},
 	},
-	sellers: []string{"TCGLow", "TCGDirectLow", "TCGMarket", "CK", "CKGraded", "ABU", "SCG", "SZ", "MP", "MC", "CKSealed", "CKEV", "GN", "MKM", "MKMPS", "MKMLow", "MKMTrend", "TCGSealed", "CKBox"},
+	sellers: []string{"TCGLow", "TCGDirectLow", "TCGMarket", "TCGPlayer", "CK", "CKGraded", "ABU", "SCG", "SZ", "MP", "MC", "CKSealed", "CKEV", "GN", "MKM", "MKMPS", "MKMLow", "MKMTrend", "TCGSealed", "CKBox"},
 	vendors: []string{"SYP", "CKBLLast", "ABUCredit", "SCGBL"},
 	sealed:  []string{"CKEV", "CKSealed", "TCGSealed", "CKBox"},
 	names: map[string]string{
-		"TCGLow": "TCG Low", "TCGDirectLow": "TCG Direct Low", "TCGMarket": "TCG Market", "SYP": "TCG SYP List",
+		"TCGLow": "TCG Low", "TCGDirectLow": "TCG Direct Low", "TCGMarket": "TCG Market", "TCGPlayer": "TCGplayer", "SYP": "TCGplayer SYP",
 		"CK": "Card Kingdom", "CKBLLast": "Card Kingdom", "CKGraded": "card kingdom Graded",
 		"CKSealed": "Card Kingdom Sealed", "CKEV": "Card Kingdom EV",
 		"ABU": "ABU Games", "ABUCredit": "ABU Credit",
@@ -336,11 +336,11 @@ var magicStub = scraperStub{
 		"TCGSealed": "TCG Sealed", "CKBox": "Card Kingdom Box",
 	},
 	family: map[string]string{
-		"TCGLow": "TCG", "TCGDirectLow": "TCG", "TCGMarket": "TCG", "SYP": "TCG", "TCGSealed": "TCG",
+		"TCGLow": "TCG", "TCGDirectLow": "TCG", "TCGMarket": "TCG", "TCGPlayer": "TCG", "SYP": "TCG", "TCGSealed": "TCG",
 		"CK": "CK", "CKBLLast": "CK", "CKGraded": "CK", "CKSealed": "CK", "CKBox": "CK",
 		"ABU": "ABU", "ABUCredit": "ABU", "SCG": "SCG", "SCGBL": "SCG", "SZ": "SZ", "MP": "MP", "MC": "MC",
 		"CKEV": "EV", "CSI": "CSI", "MKM": "MKM", "MKMPS": "MKM", "MKMLow": "MKM", "MKMTrend": "MKM",
-		// A session upload whose free-text Event names the implied family.
+		// A session upload whose free-text Event names the bundled family.
 		"GN": "TCG",
 	},
 	country:  map[string]string{"MKM": "EU", "MKMPS": "EU", "MKMLow": "EU", "MKMTrend": "EU", "MC": "IT"},
@@ -353,10 +353,10 @@ var magicStub = scraperStub{
 
 func TestStoreFamiliesFromTheServedScrapers(t *testing.T) {
 	stubScrapers(t, magicStub)
-	implied, selectable, sealed := storeFamilies(currentPrices())
-	// The TCG family's scrapers merge into one family, named by the price list.
-	if len(implied) != 1 || implied[0].Key != "tcg" || implied[0].Name != "TCGplayer" || !slices.Equal(implied[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket"}) || !implied[0].Base {
-		t.Errorf("implied %+v", implied)
+	bundled, selectable, sealed := storeFamilies(currentPrices())
+	// The TCG family's scrapers merge into one family, named from their names.
+	if len(bundled) != 1 || bundled[0].Key != "tcg" || bundled[0].Name != "TCGplayer" || !slices.Equal(bundled[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket", "TCGPlayer"}) || !bundled[0].Base {
+		t.Errorf("bundled %+v", bundled)
 	}
 	want := []StoreFamily{
 		{Key: "abu", Name: "ABU Games", Shorthands: []string{"ABU", "ABUCredit"}, Base: true},
@@ -422,9 +422,9 @@ func TestFamilyName(t *testing.T) {
 
 func TestStoreFamiliesEmptyWithNothingServed(t *testing.T) {
 	stubScrapers(t, scraperStub{config: magicStub.config})
-	implied, selectable, sealed := storeFamilies(currentPrices())
-	if len(implied) != 0 || len(selectable) != 0 || len(sealed) != 0 {
-		t.Errorf("implied %+v selectable %+v sealed %+v", implied, selectable, sealed)
+	bundled, selectable, sealed := storeFamilies(currentPrices())
+	if len(bundled) != 0 || len(selectable) != 0 || len(sealed) != 0 {
+		t.Errorf("bundled %+v selectable %+v sealed %+v", bundled, selectable, sealed)
 	}
 }
 
@@ -432,7 +432,7 @@ func TestAPIPlansStoreRowComesFromTheServedScrapers(t *testing.T) {
 	stubScrapers(t, magicStub)
 	body := apiPlansPage(t, "")
 	if !strings.Contains(body, "TCGplayer always included, your first store is on us, the next is $150/month and each after it $50/month") {
-		t.Error("legend lacks the implied family")
+		t.Error("legend lacks the bundled family")
 	}
 	for _, want := range []string{`name="stores" value="abu" checked disabled> ABU Games`, `name="stores" value="ck" checked disabled> Card Kingdom`, `name="stores" value="scg" checked disabled> Star City Games`} {
 		if !strings.Contains(body, want) {
@@ -637,7 +637,7 @@ func TestAPIPlansKeepsAStoreTheCustomerPaysFor(t *testing.T) {
 		t.Error("an offered family was rendered twice")
 	}
 	if strings.Contains(body, `name="stores" value="tcg"`) {
-		t.Error("the implied family became a checkbox")
+		t.Error("the bundled family became a checkbox")
 	}
 	// Outside a change request the query names nothing to keep.
 	plain := apiPlansPageAt(t, "", "/api-plans?package=starter&stores=retired")
@@ -685,7 +685,7 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 	if doc.Game != "magic" {
 		t.Errorf("game %q", doc.Game)
 	}
-	if len(doc.Implied) != 1 || doc.Implied[0].Key != "tcg" || doc.Implied[0].Name != "TCGplayer" || !slices.Equal(doc.Implied[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket"}) {
+	if len(doc.Implied) != 1 || doc.Implied[0].Key != "tcg" || doc.Implied[0].Name != "TCGplayer" || !slices.Equal(doc.Implied[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket", "TCGPlayer"}) {
 		t.Errorf("implied %+v", doc.Implied)
 	}
 	if len(doc.Stores) != 6 || doc.Stores[0].Name != "ABU Games" || doc.Stores[1].Name != "Card Kingdom" || doc.Stores[2].Name != "Cardmarket" || doc.Stores[3].Name != "mana pool" || doc.Stores[4].Name != "Star City Games" {
@@ -989,9 +989,9 @@ func TestAuctionSellerLeftOutOfAdminAndAPIPlans(t *testing.T) {
 		t.Errorf("key override stores = %v, want the raw store and not the auction house", pageVars.OverrideStores)
 	}
 
-	implied, selectable, sealed := storeFamilies(p)
+	bundled, selectable, sealed := storeFamilies(p)
 	var keys []string
-	for _, family := range slices.Concat(implied, selectable, sealed) {
+	for _, family := range slices.Concat(bundled, selectable, sealed) {
 		keys = append(keys, family.Key)
 		if slices.Contains(family.Shorthands, auctionShorthand) {
 			t.Errorf("family %s offers the auction house", family.Key)

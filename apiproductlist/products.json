@@ -7,6 +7,7 @@
       "monthly": 19900,
       "store_scope": "explicit",
       "included_stores": 1,
+      "bundled_store": "TCG",
       "modes": ["retail", "buylist", "graded"],
       "icon": "sliders",
       "subtitle": "Entry level access",
@@ -93,6 +94,5 @@
     { "key": "monthly", "interval": "month", "count": 1, "public": true },
     { "key": "quarterly", "interval": "month", "count": 3, "public": false }
   ],
-  "included_games": 1,
-  "implied": { "key": "tcg", "name": "TCGplayer" }
+  "included_games": 1
 }
