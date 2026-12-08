@@ -525,7 +525,7 @@ func TestAdminDemoKeyPerPackage(t *testing.T) {
 	}{
 		{"all_data", "", "ALL_ACCESS", "retail,buylist,sealed,graded,newspaper"},
 		{"all_stores", "", "BASE_ACCESS", "retail,buylist,graded"},
-		{"starter", "cardkingdom", "CK,CKBLLast,CKGraded,SYP,TCGLow,TCGMarket", "retail,buylist,graded"},
+		{"starter", "ck", "CK,CKBLLast,CKGraded,SYP,TCGLow,TCGMarket", "retail,buylist,graded"},
 	}
 	for _, c := range cases {
 		form := url.Values{"tool": {"demokey"}, "package": {c.pkg}, "store": {c.store}}
@@ -569,7 +569,7 @@ func TestAdminDemoKeyNeedsTheImpliedFamily(t *testing.T) {
 	stubScrapers(t, stub)
 
 	rec := httptest.NewRecorder()
-	testSite.Admin(rec, adminRequest(http.MethodPost, url.Values{"tool": {"demokey"}, "package": {"starter"}, "store": {"cardkingdom"}}))
+	testSite.Admin(rec, adminRequest(http.MethodPost, url.Values{"tool": {"demokey"}, "package": {"starter"}, "store": {"ck"}}))
 	if strings.Contains(rec.Body.String(), "New key: <input") || !strings.Contains(rec.Body.String(), "not served") {
 		t.Error("minted a key without TCGplayer, or said nothing")
 	}
@@ -587,7 +587,7 @@ func TestAdminDemoKeyButtonsFollowThePriceList(t *testing.T) {
 		`name="package" value="all_data"`,
 		`name="package" value="all_stores"`,
 		`<input type="hidden" name="package" value="starter"/>`,
-		`<option value="cardkingdom">Card Kingdom</option>`,
+		`<option value="ck">Card Kingdom</option>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("tools tab lacks %s", want)

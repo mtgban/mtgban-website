@@ -2338,7 +2338,7 @@ func (cache chartTargetCache) series(ctx context.Context, b *matcher.Backend, id
 // price, which is a seller's to give.
 func marketplaceLoaded(p *prices, family string) bool {
 	for _, seller := range p.storeSellers() {
-		if seller.Info().Family == family {
+		if p.familyKey(seller.Info()) == strings.ToLower(family) {
 			return true
 		}
 	}

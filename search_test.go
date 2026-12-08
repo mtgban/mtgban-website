@@ -1228,35 +1228,47 @@ func TestSearchLinksOnlyTheMarketplacesItCarries(t *testing.T) {
 	stock := mtgban.InventoryRecord{}
 	stock.Add(uuid, &mtgban.InventoryEntry{Conditions: "NM", Price: 1.5, Quantity: 1, URL: "https://example.test"})
 
-	search := func(t *testing.T, families ...string) string {
+	search := func(t *testing.T, configured bool, families ...string) string {
 		t.Helper()
 
 		// One stocked seller so the search has a result to render, plus a
-		// reference seller per marketplace under test.
+		// reference seller per marketplace under test, listed in the dumps
+		// bucket when configured.
 		sellers := []mtgban.Seller{mtgban.NewSellerFromInventory(stock,
 			mtgban.ScraperInfo{Name: "CK", Shorthand: "CK"})}
+		idx := newScraperIndex()
 		for _, family := range families {
 			sellers = append(sellers, mtgban.NewSellerFromInventory(mtgban.InventoryRecord{},
 				mtgban.ScraperInfo{Name: family, Shorthand: family, Family: family, MetadataOnly: true}))
+			if configured {
+				idx.add(strings.ToLower(family), "retail", family)
+			}
 		}
 		withPrices(t, sellers, currentPrices().vendors)
+		withScraperIndex(t, idx)
 
 		rec := httptest.NewRecorder()
 		testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/search?q="+url.QueryEscape(uuid), nil))
 		return rec.Body.String()
 	}
 
-	out := search(t)
+	out := search(t, true)
 	if strings.Contains(out, ">TCGplayer<") || strings.Contains(out, ">CardMarket<") {
 		t.Error("a site carrying neither marketplace linked one anyway")
 	}
 
-	out = search(t, "TCG")
+	out = search(t, true, "TCG")
 	if !strings.Contains(out, ">TCGplayer<") {
 		t.Error("a site carrying TCGplayer did not link it")
 	}
 	if strings.Contains(out, ">CardMarket<") {
 		t.Error("a site carrying no Cardmarket linked it anyway")
+	}
+
+	// An uploaded store whose free-text family reads TCG is not TCGplayer.
+	out = search(t, false, "TCG")
+	if strings.Contains(out, ">TCGplayer<") {
+		t.Error("a seller the dumps bucket does not list counted as TCGplayer")
 	}
 }
 

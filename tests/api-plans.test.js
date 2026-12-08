@@ -147,7 +147,7 @@ const packageKeys = ['starter', 'all_stores', 'all_data'];
 
 // opts.defaultPackage is the package checked at load (starter otherwise);
 // opts.addonApplies, when present, replaces the newspaper's applies list.
-function buildFakeForm(storesChecked, gameChecked, search, storeKeys, opts) {
+function buildFakeForm(storesChecked, gameChecked, search, opts) {
     opts = opts || {};
     storesChecked = storesChecked || [true, true, false];
     if (gameChecked === undefined) gameChecked = true;
@@ -155,8 +155,8 @@ function buildFakeForm(storesChecked, gameChecked, search, storeKeys, opts) {
     const ctas = [fakeCta('starter', 'Choose Starter'), fakeCta('all_stores', 'Choose Base Access'), fakeCta('all_data', 'Choose All Access')];
     const cards = packages.map(fakeCard);
     const stores = [
-        inRow(fakeInput('stores', 'cardkingdom', storesChecked[0]), {family: 'cardkingdom', base: 'true'}),
-        inRow(fakeInput('stores', 'starcitygames', storesChecked[1]), {family: 'starcitygames', base: 'true'}),
+        inRow(fakeInput('stores', 'ck', storesChecked[0]), {family: 'ck', base: 'true'}),
+        inRow(fakeInput('stores', 'scg', storesChecked[1]), {family: 'scg', base: 'true'}),
         inRow(fakeInput('stores', 'magiccorner', storesChecked[2]), {family: 'magiccorner', base: 'false'}),
     ];
     const sealed = [
@@ -222,7 +222,6 @@ function buildFakeForm(storesChecked, gameChecked, search, storeKeys, opts) {
         addon_applies: {newspaper: 'addonApplies' in opts ? opts.addonApplies : ['starter', 'all_stores']},
         intervals: [{key: 'monthly', count: 1}],
         includedGames: 1,
-        storeKeys: storeKeys,
     };
     const document = {getElementById: function (id) { return elements[id]; }};
     const window = {__BAN_API_PLANS: planData, location: {search: search || ''}};
@@ -263,7 +262,7 @@ test('switching off an explicit package disables the stale store checkboxes', ()
 });
 
 test('a preset package disables every store box and lights what it includes', () => {
-    const {stores, sealed, pick} = buildFakeForm(null, true, '', undefined, {defaultPackage: 'all_data'});
+    const {stores, sealed, pick} = buildFakeForm(null, true, '', {defaultPackage: 'all_data'});
     expect(stores.every(function (s) { return s.checked && s.disabled && !isOff(s); })).toBe(true);
     expect(sealed.every(function (s) { return s.checked && !isOff(s); })).toBe(true);
 
@@ -309,7 +308,7 @@ test('a store picked on an explicit package survives a trip to a preset one', ()
 });
 
 test('a preset default seeds no picks from its lit boxes', () => {
-    const {stores, pick} = buildFakeForm([true, true, true], true, '', undefined, {defaultPackage: 'all_stores'});
+    const {stores, pick} = buildFakeForm([true, true, true], true, '', {defaultPackage: 'all_stores'});
 
     pick('starter');
 
@@ -319,7 +318,7 @@ test('a preset default seeds no picks from its lit boxes', () => {
 });
 
 test('switching to an explicit package with no picks checks the first store', () => {
-    const {stores, submitButton, pick} = buildFakeForm([false, false, false], true, '', undefined, {defaultPackage: 'all_data'});
+    const {stores, submitButton, pick} = buildFakeForm([false, false, false], true, '', {defaultPackage: 'all_data'});
     expect(submitButton.disabled).toBe(false);
 
     pick('starter');
@@ -371,7 +370,7 @@ test('switching to a package the add-on does not apply to disables its box and d
 // A nil applies_to on the backend serializes as null, not an empty array.
 test('an add-on with a missing or null applies list stays disabled and adds nothing', () => {
     [null, undefined].forEach(function (applies) {
-        const {addons, total, change} = buildFakeForm(null, true, '', undefined, {addonApplies: applies});
+        const {addons, total, change} = buildFakeForm(null, true, '', {addonApplies: applies});
         expect(addons.every(function (a) { return a.disabled; })).toBe(true);
 
         addons[0].checked = true;
@@ -438,25 +437,19 @@ test('the total row names the selected package', () => {
 });
 
 test('a change link prefills the store boxes from comma-joined family keys', () => {
-    const joined = buildFakeForm([false, false], true, '?change=1&package=starter&stores=cardkingdom,starcitygames');
+    const joined = buildFakeForm([false, false], true, '?change=1&package=starter&stores=ck,scg');
     expect(joined.stores[0].checked).toBe(true);
     expect(joined.stores[1].checked).toBe(true);
 
-    const one = buildFakeForm([true, false], true, '?change=1&package=starter&stores=starcitygames');
+    const one = buildFakeForm([true, false], true, '?change=1&package=starter&stores=scg');
     expect(one.stores[0].checked).toBe(false);
     expect(one.stores[1].checked).toBe(true);
 });
 
 test('store prefill matches family keys whatever their case', () => {
-    const {stores} = buildFakeForm([false, false], true, '?change=1&package=starter&stores=CardKingdom,STARCITYGAMES');
+    const {stores} = buildFakeForm([false, false], true, '?change=1&package=starter&stores=Ck,SCG');
     expect(stores[0].checked).toBe(true);
     expect(stores[1].checked).toBe(true);
-});
-
-test('store prefill prefers the keys the server resolved from legacy shorthands', () => {
-    const {stores} = buildFakeForm([false, true], true, '?change=1&package=starter&stores=CK', ['cardkingdom']);
-    expect(stores[0].checked).toBe(true);
-    expect(stores[1].checked).toBe(false);
 });
 
 test('checking the newspaper box adds its monthly to the total', () => {

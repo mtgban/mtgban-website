@@ -256,6 +256,7 @@ type scraperStub struct {
 	vendors      []string
 	sealed       []string
 	names        map[string]string
+	family       map[string]string
 	country      map[string]string
 	metadata     []string
 	overrides    map[string]string
@@ -281,6 +282,7 @@ func stubScrapers(t *testing.T, s scraperStub) {
 		return mtgban.ScraperInfo{
 			Shorthand:    sh,
 			Name:         name,
+			Family:       s.family[sh],
 			SealedMode:   slices.Contains(s.sealed, sh),
 			CountryFlag:  s.country[sh],
 			MetadataOnly: slices.Contains(s.metadata, sh),
@@ -300,7 +302,7 @@ func stubScrapers(t *testing.T, s scraperStub) {
 	Config().Stores.SearchRetailBlockList, Config().Stores.SearchBuylistBlockList = s.retailBlock, s.buylistBlock
 }
 
-// magicStub mirrors the live magic config: split tcg_* and cardkingdom_* keys, blocklists, sealed scrapers, a session store.
+// magicStub mirrors the live magic config: split tcg_* and cardkingdom_* keys, each scraper's Family, blocklists, sealed scrapers, a session store.
 var magicStub = scraperStub{
 	config: map[string]map[string][]string{
 		"tcg_index":          {"retail": {"TCGLow", "TCGDirectLow"}},
@@ -333,6 +335,14 @@ var magicStub = scraperStub{
 		"MKM": "Cardmarket", "MKMPS": "Cardmarket Powersellers", "MKMLow": "MKM Low", "MKMTrend": "MKM Trend",
 		"TCGSealed": "TCG Sealed", "CKBox": "Card Kingdom Box",
 	},
+	family: map[string]string{
+		"TCGLow": "TCG", "TCGDirectLow": "TCG", "TCGMarket": "TCG", "SYP": "TCG", "TCGSealed": "TCG",
+		"CK": "CK", "CKBLLast": "CK", "CKGraded": "CK", "CKSealed": "CK", "CKBox": "CK",
+		"ABU": "ABU", "ABUCredit": "ABU", "SCG": "SCG", "SCGBL": "SCG", "SZ": "SZ", "MP": "MP", "MC": "MC",
+		"CKEV": "EV", "CSI": "CSI", "MKM": "MKM", "MKMPS": "MKM", "MKMLow": "MKM", "MKMTrend": "MKM",
+		// A session upload whose free-text Event names the implied family.
+		"GN": "TCG",
+	},
 	country:  map[string]string{"MKM": "EU", "MKMPS": "EU", "MKMLow": "EU", "MKMTrend": "EU", "MC": "IT"},
 	metadata: []string{"MKMLow", "MKMTrend"},
 	// The second entry renames a family, not a scraper.
@@ -344,26 +354,26 @@ var magicStub = scraperStub{
 func TestStoreFamiliesFromTheServedScrapers(t *testing.T) {
 	stubScrapers(t, magicStub)
 	implied, selectable, sealed := storeFamilies(currentPrices())
-	// The tcg_* keys merge into one family, named by the price list.
+	// The TCG family's scrapers merge into one family, named by the price list.
 	if len(implied) != 1 || implied[0].Key != "tcg" || implied[0].Name != "TCGplayer" || !slices.Equal(implied[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket"}) || !implied[0].Base {
 		t.Errorf("implied %+v", implied)
 	}
 	want := []StoreFamily{
-		{Key: "abugames", Name: "ABU Games", Shorthands: []string{"ABU", "ABUCredit"}, Base: true},
-		{Key: "cardkingdom", Name: "Card Kingdom", Shorthands: []string{"CK", "CKBLLast", "CKGraded"}, Base: true},
+		{Key: "abu", Name: "ABU Games", Shorthands: []string{"ABU", "ABUCredit"}, Base: true},
+		{Key: "ck", Name: "Card Kingdom", Shorthands: []string{"CK", "CKBLLast", "CKGraded"}, Base: true},
 		// Its two indexes are metadata-only, so Base Access covers part of it.
-		{Key: "cardmarket", Name: "Cardmarket", Shorthands: []string{"MKM", "MKMLow", "MKMPS", "MKMTrend"}, Base: true},
-		{Key: "manapool", Name: "mana pool", Shorthands: []string{"MP"}, Base: true},
-		{Key: "starcitygames", Name: "Star City Games", Shorthands: []string{"SCG"}, Base: true},
-		{Key: "strikezone", Name: "Strike Zone", Shorthands: []string{"SZ"}, Base: true},
+		{Key: "mkm", Name: "Cardmarket", Shorthands: []string{"MKM", "MKMLow", "MKMPS", "MKMTrend"}, Base: true},
+		{Key: "mp", Name: "mana pool", Shorthands: []string{"MP"}, Base: true},
+		{Key: "scg", Name: "Star City Games", Shorthands: []string{"SCG"}, Base: true},
+		{Key: "sz", Name: "Strike Zone", Shorthands: []string{"SZ"}, Base: true},
 	}
 	if !slices.EqualFunc(selectable, want, sameFamily) {
 		t.Errorf("selectable %+v, want %+v", selectable, want)
 	}
-	// The sealed_ev key is the EV estimate, not a store, so no family is keyed sealed.
+	// The EV family is the sealed EV estimate, not a store.
 	wantSealed := []StoreFamily{
 		{Key: "tcg", Name: "TCGplayer", Shorthands: []string{"TCGSealed"}},
-		{Key: "cardkingdom", Name: "Card Kingdom", Shorthands: []string{"CKBox", "CKSealed"}},
+		{Key: "ck", Name: "Card Kingdom", Shorthands: []string{"CKBox", "CKSealed"}},
 	}
 	if !slices.EqualFunc(sealed, wantSealed, sameFamily) {
 		t.Errorf("sealed %+v, want %+v", sealed, wantSealed)
@@ -374,9 +384,9 @@ func TestStoreFamiliesFromTheServedScrapers(t *testing.T) {
 	stub.retailBlock = []string{"TCGDirectLow"}
 	stubScrapers(t, stub)
 	_, selectable, _ = storeFamilies(currentPrices())
-	i := slices.IndexFunc(selectable, func(f StoreFamily) bool { return f.Key == "magiccorner" })
+	i := slices.IndexFunc(selectable, func(f StoreFamily) bool { return f.Key == "mc" })
 	if i < 0 || selectable[i].Base {
-		t.Errorf("magiccorner %+v", selectable)
+		t.Errorf("mc %+v", selectable)
 	}
 }
 
@@ -424,12 +434,12 @@ func TestAPIPlansStoreRowComesFromTheServedScrapers(t *testing.T) {
 	if !strings.Contains(body, "TCGplayer always included, your first store is on us, the next is $150/month and each after it $50/month") {
 		t.Error("legend lacks the implied family")
 	}
-	for _, want := range []string{`name="stores" value="abugames" checked disabled> ABU Games`, `name="stores" value="cardkingdom" checked disabled> Card Kingdom`, `name="stores" value="starcitygames" checked disabled> Star City Games`} {
+	for _, want := range []string{`name="stores" value="abu" checked disabled> ABU Games`, `name="stores" value="ck" checked disabled> Card Kingdom`, `name="stores" value="scg" checked disabled> Star City Games`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	for _, absent := range []string{"tcg", "tcg_index", "magiccorner", "cardkingdom_graded", "cardkingdom_sealed", "sealed", "sealed_ev", "coolstuffinc", "GN", "CK"} {
+	for _, absent := range []string{"tcg", "tcg_index", "mc", "cardkingdom_graded", "cardkingdom_sealed", "sealed", "sealed_ev", "csi", "GN", "CK"} {
 		if strings.Contains(body, `name="stores" value="`+absent+`"`) {
 			t.Errorf("page offers %s", absent)
 		}
@@ -442,7 +452,7 @@ func TestAPIPlansStoreRowComesFromTheServedScrapers(t *testing.T) {
 		t.Error("a preset package hides the stores fieldset")
 	}
 	explicit := apiPlansPageAt(t, "", "/api-plans?package=starter")
-	if !strings.Contains(explicit, `name="stores" value="abugames" checked>`) {
+	if !strings.Contains(explicit, `name="stores" value="abu" checked>`) {
 		t.Error("an explicit package should leave the store boxes enabled")
 	}
 	if strings.Contains(explicit, `id="api-stores" hidden`) {
@@ -479,12 +489,12 @@ func TestAPIPlansStoreRowsLitByThePackage(t *testing.T) {
 	if !strings.Contains(tcg, `class="api-choice api-choice-locked"`) || !strings.Contains(tcg, `<input type="checkbox" checked disabled> TCGplayer`) || strings.Contains(tcg, "name=") {
 		t.Errorf("tcg chip %s", tcg)
 	}
-	for _, want := range []string{`name="stores" value="cardkingdom" checked disabled`, `data-family="cardmarket" data-base="true"`} {
+	for _, want := range []string{`name="stores" value="ck" checked disabled`, `data-family="mkm" data-base="true"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("All Access lacks %s", want)
 		}
 	}
-	for _, family := range []string{"tcg", "cardkingdom"} {
+	for _, family := range []string{"tcg", "ck"} {
 		if l := chipIn(t, body, "api-stores-sealed", `data-family="`+family+`"`); !strings.Contains(l, "checked") {
 			t.Errorf("All Access sealed %s unchecked: %s", family, l)
 		}
@@ -501,14 +511,14 @@ func TestAPIPlansStoreRowsLitByThePackage(t *testing.T) {
 	stub.retailBlock = []string{"TCGDirectLow"}
 	stubScrapers(t, stub)
 	base := apiPlansPageAt(t, "", "/api-plans?package=all_stores")
-	if ck := chipIn(t, base, "api-stores-singles", `data-family="cardkingdom"`); strings.Contains(ck, "api-choice-off") || !strings.Contains(ck, `value="cardkingdom" checked disabled`) {
-		t.Errorf("Base Access cardkingdom %s", ck)
+	if ck := chipIn(t, base, "api-stores-singles", `data-family="ck"`); strings.Contains(ck, "api-choice-off") || !strings.Contains(ck, `value="ck" checked disabled`) {
+		t.Errorf("Base Access ck %s", ck)
 	}
-	mc := chipIn(t, base, "api-stores-singles", `data-family="magiccorner"`)
-	if !strings.Contains(mc, `class="api-choice api-choice-off"`) || !strings.Contains(mc, `data-base="false"`) || !strings.Contains(mc, `value="magiccorner" disabled>`) || strings.Contains(mc, "checked") {
-		t.Errorf("Base Access magiccorner %s", mc)
+	mc := chipIn(t, base, "api-stores-singles", `data-family="mc"`)
+	if !strings.Contains(mc, `class="api-choice api-choice-off"`) || !strings.Contains(mc, `data-base="false"`) || !strings.Contains(mc, `value="mc" disabled>`) || strings.Contains(mc, "checked") {
+		t.Errorf("Base Access mc %s", mc)
 	}
-	for _, family := range []string{"tcg", "cardkingdom"} {
+	for _, family := range []string{"tcg", "ck"} {
 		if l := chipIn(t, base, "api-stores-sealed", `data-family="`+family+`"`); !strings.Contains(l, "api-choice-off") || strings.Contains(l, "checked") {
 			t.Errorf("Base Access sealed %s lit: %s", family, l)
 		}
@@ -516,10 +526,10 @@ func TestAPIPlansStoreRowsLitByThePackage(t *testing.T) {
 
 	stubScrapers(t, magicStub)
 	starter := apiPlansPageAt(t, "", "/api-plans?package=starter")
-	if !strings.Contains(starter, `name="stores" value="abugames" checked>`) || !strings.Contains(starter, `name="stores" value="cardkingdom">`) {
+	if !strings.Contains(starter, `name="stores" value="abu" checked>`) || !strings.Contains(starter, `name="stores" value="ck">`) {
 		t.Error("starter boxes are not live with the first checked")
 	}
-	if l := chipIn(t, starter, "api-stores-sealed", `data-family="cardkingdom"`); !strings.Contains(l, "api-choice-off") {
+	if l := chipIn(t, starter, "api-stores-sealed", `data-family="ck"`); !strings.Contains(l, "api-choice-off") {
 		t.Errorf("starter sealed lit: %s", l)
 	}
 	if !strings.Contains(starter, `<span class="api-legend-note" data-when="explicit">`) || !strings.Contains(starter, `<span class="api-legend-note" data-when="preset" hidden>Lit stores are included in the package</span>`) {
@@ -546,7 +556,7 @@ func TestAPIPlansSealedRowOnlyWhenServed(t *testing.T) {
 // A preset package submits no stores: every box is disabled and no paid box is kept.
 func TestAPIPlansPresetPackageSubmitsNoStores(t *testing.T) {
 	stubScrapers(t, magicStub)
-	body := apiPlansPageAt(t, "", "/api-plans?change=1&package=all_stores&stores=cardkingdom,retired")
+	body := apiPlansPageAt(t, "", "/api-plans?change=1&package=all_stores&stores=ck,retired")
 	boxes := strings.Split(body, `name="stores"`)[1:]
 	if len(boxes) == 0 {
 		t.Fatal("no store boxes")
@@ -577,7 +587,7 @@ func TestAPIPlansHistoryScopeLightsNoStore(t *testing.T) {
 			t.Errorf("history lights a store: %s name=\"stores\"%s", label, box)
 		}
 	}
-	for _, family := range []string{"tcg", "cardkingdom"} {
+	for _, family := range []string{"tcg", "ck"} {
 		if l := chipIn(t, body, "api-stores-sealed", `data-family="`+family+`"`); !strings.Contains(l, "api-choice-off") {
 			t.Errorf("history sealed %s lit: %s", family, l)
 		}
@@ -614,8 +624,8 @@ func TestAPIPlansSaysWhenNoStoresAreLoaded(t *testing.T) {
 
 func TestAPIPlansKeepsAStoreTheCustomerPaysFor(t *testing.T) {
 	stubScrapers(t, magicStub)
-	body := apiPlansPageAt(t, "", "/api-plans?change=1&package=starter&stores=cardkingdom,Retired&stores=tcg")
-	for _, want := range []string{`name="stores" value="abugames">`, `name="stores" value="cardkingdom" checked>`, `name="stores" value="starcitygames">`, `name="stores" value="retired" checked> retired`} {
+	body := apiPlansPageAt(t, "", "/api-plans?change=1&package=starter&stores=ck,Retired&stores=tcg")
+	for _, want := range []string{`name="stores" value="abu">`, `name="stores" value="ck" checked>`, `name="stores" value="scg">`, `name="stores" value="retired" checked> retired`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -623,24 +633,11 @@ func TestAPIPlansKeepsAStoreTheCustomerPaysFor(t *testing.T) {
 	if !strings.Contains(body, `name="stores" value="retired" checked>`) || strings.Contains(body, `value="retired" checked disabled`) {
 		t.Error("the paid store box is not checked and live on starter")
 	}
-	if strings.Count(body, `value="cardkingdom"`) != 1 {
+	if strings.Count(body, `value="ck"`) != 1 {
 		t.Error("an offered family was rendered twice")
 	}
 	if strings.Contains(body, `name="stores" value="tcg"`) {
 		t.Error("the implied family became a checkbox")
-	}
-	// A legacy change link names shorthands; each maps to its family.
-	legacy := apiPlansPageAt(t, "", "/api-plans?change=1&package=starter&stores=CK,sz")
-	for _, want := range []string{`name="stores" value="abugames">`, `name="stores" value="cardkingdom" checked>`, `name="stores" value="strikezone" checked>`} {
-		if !strings.Contains(legacy, want) {
-			t.Errorf("legacy link: page lacks %q", want)
-		}
-	}
-	if strings.Contains(legacy, `value="ck"`) || strings.Contains(legacy, `value="sz"`) {
-		t.Error("a legacy shorthand became its own box")
-	}
-	if !strings.Contains(legacy, `"storeKeys":["cardkingdom","strikezone"]`) {
-		t.Error("the configurator data lacks the resolved store keys")
 	}
 	// Outside a change request the query names nothing to keep.
 	plain := apiPlansPageAt(t, "", "/api-plans?package=starter&stores=retired")
@@ -696,7 +693,7 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 	}
 	wantSealed := []StoreFamily{
 		{Key: "tcg", Name: "TCGplayer", Shorthands: []string{"TCGSealed"}},
-		{Key: "cardkingdom", Name: "Card Kingdom", Shorthands: []string{"CKBox", "CKSealed"}},
+		{Key: "ck", Name: "Card Kingdom", Shorthands: []string{"CKBox", "CKSealed"}},
 	}
 	if !slices.EqualFunc(doc.Sealed, wantSealed, sameFamily) {
 		t.Errorf("sealed %+v, want %+v", doc.Sealed, wantSealed)
@@ -706,7 +703,7 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 			t.Errorf("key %q is not lowercase", f.Key)
 		}
 	}
-	if !strings.Contains(rec.Body.String(), `{"key":"cardkingdom","name":"Card Kingdom","shorthands":["CK","CKBLLast","CKGraded"],"base":true}`) {
+	if !strings.Contains(rec.Body.String(), `{"key":"ck","name":"Card Kingdom","shorthands":["CK","CKBLLast","CKGraded"],"base":true}`) {
 		t.Errorf("body %s", rec.Body.String())
 	}
 }
@@ -976,8 +973,8 @@ func TestStepTotalsMatchGatewayFormula(t *testing.T) {
 	}
 }
 
-// The admin key-override builder, the API plans' families and a legacy
-// store link: none lists or resolves the auction house.
+// Neither the admin key-override builder nor the API plans' families list
+// the auction house.
 func TestAuctionSellerLeftOutOfAdminAndAPIPlans(t *testing.T) {
 	auctionStores(t)
 	idx := newScraperIndex()
@@ -1008,11 +1005,5 @@ func TestAuctionSellerLeftOutOfAdminAndAPIPlans(t *testing.T) {
 	notAuction(t, "the API plans' stores", rec.Body.String())
 	if !strings.Contains(rec.Body.String(), "zzrawfamily") {
 		t.Errorf("the API plans' stores list no family: %.200s", rec.Body.String())
-	}
-
-	// A legacy link naming a served shorthand becomes its family; the auction house is not served
-	got := wantedStores(p, []string{strings.ToLower(rawShorthand), strings.ToLower(auctionShorthand)})
-	if want := []string{"zzrawfamily", strings.ToLower(auctionShorthand)}; !slices.Equal(got, want) {
-		t.Errorf("wantedStores = %v, want %v: the auction house is not resolved to a family", got, want)
 	}
 }

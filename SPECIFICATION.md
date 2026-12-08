@@ -357,7 +357,7 @@ read, or its workflow state's names.
   `scraperIndex`: store → kind → shorthands, and the reverse shorthand →
   store, published on the prices snapshot (`publishScrapers`) before any
   dump loads; the admin dashboard,
-  `familyKeys()` and `isConfiguredScraper` all read it. A bucket that cannot
+  the API plans' store families and `isConfiguredScraper` all read it. A bucket that cannot
   be opened or listed is a startup error.
 
   **`/api/load/<store>`** (`LoadFromCloud`, api.go): store must match
@@ -1177,8 +1177,11 @@ and `Last-Modified` from the refresh. The mode is sold as the
 `newspaper` add-on in `apiproductlist` (`grants_mode`), which the plans
 page shows only with `api_gateway.show_newspaper_addon`. It is $200 a month, a
 checkbox on the À la carte and Base Access cards and included in All
-Access. The page reads a `stores.json` of its own, which carries `base` per
-family (true when Base Access covers at least one of its singles scrapers)
+Access. The page reads a `stores.json` of its own: one family per
+`ScraperInfo.Family`, keyed by it lowercased, counting only scrapers the
+dumps bucket lists, so an uploaded session store never joins one. It
+carries `base` per family (true when Base Access covers at least one of
+its singles scrapers)
 and a top-level `sealed` list of the families selling sealed, both ignored
 by the gateway. It shows the Singles and Sealed store rows on every
 package, TCGplayer locked, the chips lit by the package's scope and picked

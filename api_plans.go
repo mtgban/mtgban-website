@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"html/template"
 	"log"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -74,7 +73,7 @@ type APIPlansVars struct {
 	TrialDays int
 }
 
-// StoreFamily is the config keys sharing a prefix and the shorthands of them this site serves.
+// StoreFamily is one store's Family, lowercased as its key, and the shorthands of it this site serves.
 type StoreFamily struct {
 	Key        string   `json:"key"`
 	Name       string   `json:"name"`
@@ -190,7 +189,7 @@ func apiPlansVars(p *prices, r *http.Request, sig string) *APIPlansVars {
 	}
 	v.ImpliedStores, v.Stores, v.SealedStores = storeFamilies(p)
 	if change {
-		v.WantedStores = wantedStores(p, r.URL.Query()["stores"])
+		v.WantedStores = wantedStores(r.URL.Query()["stores"])
 		v.PaidStores = paidStores(v.WantedStores, v.Stores)
 	}
 	v.Default = apiProducts.Packages[0]
@@ -234,34 +233,27 @@ func modeAddonShown(a apiproductlist.Addon) bool {
 	return a.GrantsMode == apiproductlist.ModeNewspaper && Config().APIGateway.ShowNewspaperAddon
 }
 
-// familyKeys maps each lowercased configured shorthand to its family key, the config key up to its first underscore.
-func familyKeys(p *prices) map[string]string {
-	keyOf := map[string]string{}
-	config := p.scrapers.byStore
-	for _, key := range slices.Sorted(maps.Keys(config)) {
-		// tcg_index and tcg_market are both the tcg family, and tcg_sealed its sealed one.
-		family, _, _ := strings.Cut(strings.ToLower(key), "_")
-		for _, list := range config[key] {
-			for _, sh := range list {
-				if _, taken := keyOf[strings.ToLower(sh)]; !taken {
-					keyOf[strings.ToLower(sh)] = family
-				}
-			}
-		}
+// sealedEVFamily is the family of the sealed EV estimates, which price no store.
+const sealedEVFamily = "ev"
+
+// familyKey is the lowercased Family of a scraper the dumps bucket lists,
+// else empty: an uploaded session store fills Family from free text.
+func (p *prices) familyKey(info mtgban.ScraperInfo) string {
+	_, configured := p.storeOf(info.Shorthand)
+	if !configured {
+		return ""
 	}
-	return keyOf
+	return strings.ToLower(info.Family)
 }
 
-// storeFamilies groups the served scrapers by config key prefix, minus what
-// the search blocklists hide, into singles and sealed families.
+// storeFamilies groups the served scrapers by their Family, minus what the
+// search blocklists hide, into singles and sealed families.
 func storeFamilies(p *prices) (implied, selectable, sealed []StoreFamily) {
-	keyOf := familyKeys(p)
 	var singles, sealedFamilies []*StoreFamily
 	add := func(info mtgban.ScraperInfo, blocklist []string) {
 		shorthand := info.Shorthand
-		key, ok := keyOf[strings.ToLower(shorthand)]
-		// The sealed_ev key is the EV estimate, not a store.
-		if !ok || key == "sealed" || !storeEligible(shorthand, nil, blocklist) {
+		key := p.familyKey(info)
+		if key == "" || key == sealedEVFamily || !storeEligible(shorthand, nil, blocklist) {
 			return
 		}
 		families := &singles
@@ -394,28 +386,12 @@ func extendsName(name, prefix string) bool {
 	return true
 }
 
-// wantedStores resolves a change request's stores query to family keys; the implied family is left out.
-func wantedStores(p *prices, query []string) []string {
-	keyOf := familyKeys(p)
-	served := map[string]bool{}
-	for _, seller := range p.storeSellers() {
-		served[strings.ToLower(seller.Info().Shorthand)] = true
-	}
-	for _, vendor := range p.vendors {
-		served[strings.ToLower(vendor.Info().Shorthand)] = true
-	}
-	families := map[string]bool{}
-	for _, key := range keyOf {
-		families[key] = true
-	}
+// wantedStores reads a change request's stores query as family keys; the implied family is left out.
+func wantedStores(query []string) []string {
 	var out []string
 	for _, field := range query {
 		for _, key := range strings.Split(field, ",") {
 			key = strings.ToLower(strings.TrimSpace(key))
-			// A legacy link names a served shorthand rather than its family.
-			if family, ok := keyOf[key]; ok && served[key] && !families[key] {
-				key = family
-			}
 			if key == "" || key == apiProducts.Implied.Key || slices.Contains(out, key) {
 				continue
 			}
@@ -489,8 +465,7 @@ func apiPlansJSON(v *APIPlansVars) template.JS {
 		AddonApplies  map[string][]string `json:"addon_applies,omitempty"`
 		Intervals     []interval          `json:"intervals"`
 		IncludedGames int                 `json:"includedGames"`
-		StoreKeys     []string            `json:"storeKeys,omitempty"`
-	}{Addons: map[string]int64{}, AddonApplies: map[string][]string{}, IncludedGames: v.Products.IncludedGames, StoreKeys: v.WantedStores}
+	}{Addons: map[string]int64{}, AddonApplies: map[string][]string{}, IncludedGames: v.Products.IncludedGames}
 	for _, p := range v.Products.Packages {
 		// Hidden, history stays out of the page source as well as off the page.
 		if p.IsHistory() && !Config().APIGateway.ShowHistoryPackage {

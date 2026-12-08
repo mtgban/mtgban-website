@@ -115,7 +115,7 @@ type ProductList struct {
 	Implied ImpliedStore `json:"implied"`
 }
 
-// ImpliedStore names a store family by its key, the scraper config key up to its first underscore.
+// ImpliedStore names a store family by its key, the scrapers' ScraperInfo.Family lowercased.
 type ImpliedStore struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`

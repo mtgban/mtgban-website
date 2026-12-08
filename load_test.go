@@ -941,7 +941,7 @@ func auctionSellerOf(cardID string, ts time.Time) mtgban.Seller {
 		Slab:        &mtgban.Slab{Grader: "PSA", Score: 10},
 		ExtraValues: map[string]float64{"bids": 2, "endsAt": float64(time.Now().Add(48 * time.Hour).Unix()), "premiumPct": 20},
 	}}}, mtgban.ScraperInfo{
-		Name: auctionName, Shorthand: auctionShorthand, GradedMode: true, AuctionMode: true, InventoryTimestamp: &ts,
+		Name: auctionName, Shorthand: auctionShorthand, Family: "ZZAUCTIONFAMILY", GradedMode: true, AuctionMode: true, InventoryTimestamp: &ts,
 	})
 }
 
@@ -963,14 +963,14 @@ func auctionStores(t *testing.T) string {
 	now := time.Now()
 	withPrices(t, []mtgban.Seller{
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{Conditions: "NM", Price: 500, Quantity: 1, URL: "u"}}},
-			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, InventoryTimestamp: &now}),
+			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, Family: "ZZRAWFAMILY", InventoryTimestamp: &now}),
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{
 			Conditions: "NM", Price: 900, Quantity: 1, URL: "u", Slab: &mtgban.Slab{Grader: "PSA", Score: 10},
 		}}}, mtgban.ScraperInfo{Name: slabShorthand, Shorthand: slabShorthand, GradedMode: true, InventoryTimestamp: &now}),
 		auctionSellerOf(cardID, now),
 	}, []mtgban.Vendor{
 		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{cardID: {{Conditions: "NM", BuyPrice: 300, URL: "u"}}},
-			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, BuylistTimestamp: &now}),
+			mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, Family: "ZZRAWFAMILY", BuylistTimestamp: &now}),
 	})
 	withConfigCopy(t)
 	Config().Stores.APIDemoStores = []string{rawShorthand, slabShorthand, auctionShorthand}
@@ -1087,7 +1087,7 @@ func TestAuctionSellerAloneIsNotReady(t *testing.T) {
 	cardID := auctionStores(t)
 	now := time.Now()
 	vendor := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{cardID: {{Conditions: "NM", BuyPrice: 300, URL: "u"}}},
-		mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, BuylistTimestamp: &now})
+		mtgban.ScraperInfo{Name: rawShorthand, Shorthand: rawShorthand, Family: "ZZRAWFAMILY", BuylistTimestamp: &now})
 	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, []mtgban.Vendor{vendor})
 	p := currentPrices()
 
