@@ -122,7 +122,7 @@ type AdminVars struct {
 	DemoKeyPackages []apiproductlist.Package
 	DemoKeyExplicit []apiproductlist.Package
 	DemoKeyStores   []StoreFamily
-	DemoKeyImplied  string
+	DemoKeyBundled  string
 }
 
 func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
@@ -219,8 +219,13 @@ func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 			pageVars.DemoKeyPackages = append(pageVars.DemoKeyPackages, pkg)
 		}
 	}
-	_, pageVars.DemoKeyStores, _ = storeFamilies(p)
-	pageVars.DemoKeyImplied = apiProducts.Implied.Name
+	bundled, stores, _ := storeFamilies(p)
+	pageVars.DemoKeyStores = stores
+	names := make([]string, 0, len(bundled))
+	for _, f := range bundled {
+		names = append(names, f.Name)
+	}
+	pageVars.DemoKeyBundled = strings.Join(names, ", ")
 	pageVars.Uptime = uptime()
 	pageVars.DiskStatus = disk()
 	pageVars.MemoryStatus = mem()
@@ -1454,7 +1459,7 @@ func saveConfig(ctx context.Context, config ConfigType) error {
 }
 
 // demoKeyScope is the store scope and modes the price list's package sells,
-// as the gateway signs them: an explicit package's stores are the implied
+// as the gateway signs them: an explicit package's stores are its bundled
 // family's shorthands plus those of the store family picked. A demo key
 // carries no lookback, so a history one reads the 30-day default.
 func demoKeyScope(p *prices, pkgKey, family string) (scope, modes string, err error) {
@@ -1467,19 +1472,16 @@ func demoKeyScope(p *prices, pkgKey, family string) (scope, modes string, err er
 		return pkg.StoreScope, modes, nil
 	}
 
-	implied, stores, _ := storeFamilies(p)
-	if len(implied) == 0 {
-		return "", "", fmt.Errorf("implied store %q not served", apiProducts.Implied.Name)
+	bundled, stores, _ := storeFamilies(p)
+	b := slices.IndexFunc(bundled, func(f StoreFamily) bool { return strings.EqualFold(f.Key, pkg.BundledStore) })
+	if b < 0 {
+		return "", "", fmt.Errorf("bundled store %q not served", pkg.BundledStore)
 	}
 	i := slices.IndexFunc(stores, func(f StoreFamily) bool { return f.Key == family })
 	if i < 0 {
 		return "", "", fmt.Errorf("unknown store %q", family)
 	}
-	var shorthands []string
-	for _, f := range implied {
-		shorthands = append(shorthands, f.Shorthands...)
-	}
-	shorthands = append(shorthands, stores[i].Shorthands...)
+	shorthands := slices.Concat(bundled[b].Shorthands, stores[i].Shorthands)
 	slices.Sort(shorthands)
 	return strings.Join(slices.Compact(shorthands), ","), modes, nil
 }

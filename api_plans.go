@@ -56,9 +56,9 @@ type APIPlansVars struct {
 	HandoffOn bool
 	// Stores are the selectable families this site serves, sorted by name.
 	Stores []StoreFamily
-	// ImpliedStores are the families every explicit package includes.
-	ImpliedStores []StoreFamily
-	// SealedStores are the families selling sealed product, the implied one first.
+	// BundledStores are the families every explicit package includes.
+	BundledStores []StoreFamily
+	// SealedStores are the families selling sealed product, the bundled one first.
 	SealedStores []StoreFamily
 	// WantedStores are the family keys a change request names, checked on arrival.
 	WantedStores []string
@@ -136,13 +136,14 @@ func (s *site) APIStores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Game    matcher.Game  `json:"game"`
+		Game matcher.Game `json:"game"`
+		// Implied are the bundled families, under the key the gateway reads.
 		Implied []StoreFamily `json:"implied"`
 		Stores  []StoreFamily `json:"stores"`
 		Sealed  []StoreFamily `json:"sealed"`
 	}{Game: Config().Game, Implied: []StoreFamily{}, Stores: []StoreFamily{}, Sealed: []StoreFamily{}}
-	implied, stores, sealed := storeFamilies(p)
-	out.Implied = append(out.Implied, implied...)
+	bundled, stores, sealed := storeFamilies(p)
+	out.Implied = append(out.Implied, bundled...)
 	out.Stores = append(out.Stores, stores...)
 	out.Sealed = append(out.Sealed, sealed...)
 	w.Header().Set("Cache-Control", "public, max-age=300")
@@ -187,7 +188,7 @@ func apiPlansVars(p *prices, r *http.Request, sig string) *APIPlansVars {
 	if Config().APIGateway.ShowHistoryPackage {
 		v.HistoryCards = history
 	}
-	v.ImpliedStores, v.Stores, v.SealedStores = storeFamilies(p)
+	v.BundledStores, v.Stores, v.SealedStores = storeFamilies(p)
 	if change {
 		v.WantedStores = wantedStores(r.URL.Query()["stores"])
 		v.PaidStores = paidStores(v.WantedStores, v.Stores)
@@ -248,7 +249,7 @@ func (p *prices) familyKey(info mtgban.ScraperInfo) string {
 
 // storeFamilies groups the served scrapers by their Family, minus what the
 // search blocklists hide, into singles and sealed families.
-func storeFamilies(p *prices) (implied, selectable, sealed []StoreFamily) {
+func storeFamilies(p *prices) (bundled, selectable, sealed []StoreFamily) {
 	var singles, sealedFamilies []*StoreFamily
 	add := func(info mtgban.ScraperInfo, blocklist []string) {
 		shorthand := info.Shorthand
@@ -284,8 +285,8 @@ func storeFamilies(p *prices) (implied, selectable, sealed []StoreFamily) {
 	}
 	for _, f := range singles {
 		f.Name = p.familyDisplayName(f)
-		if f.Key == apiProducts.Implied.Key {
-			implied = append(implied, *f)
+		if apiProducts.Bundles(f.Key) {
+			bundled = append(bundled, *f)
 		} else {
 			selectable = append(selectable, *f)
 		}
@@ -301,15 +302,11 @@ func storeFamilies(p *prices) (implied, selectable, sealed []StoreFamily) {
 	}
 	slices.SortFunc(selectable, compareFamilies)
 	slices.SortFunc(sealed, compareFamilies)
-	return implied, selectable, sealed
+	return bundled, selectable, sealed
 }
 
-// familyDisplayName is the price list's name for the implied family, else
-// one from its scrapers' names.
+// familyDisplayName is a family's name from its scrapers' names.
 func (p *prices) familyDisplayName(f *StoreFamily) string {
-	if f.Key == apiProducts.Implied.Key {
-		return apiProducts.Implied.Name
-	}
 	names := make([]string, 0, len(f.Shorthands))
 	for _, sh := range f.Shorthands {
 		if name := p.scraperName(sh); name != "" {
@@ -323,11 +320,11 @@ func (p *prices) familyDisplayName(f *StoreFamily) string {
 	return cmp.Or(name, f.Key)
 }
 
-// compareFamilies orders families by name, the implied family first.
+// compareFamilies orders families by name, a bundled family first.
 func compareFamilies(a, b StoreFamily) int {
-	implied := apiProducts.Implied.Key
-	if (a.Key == implied) != (b.Key == implied) {
-		if a.Key == implied {
+	aBundled, bBundled := apiProducts.Bundles(a.Key), apiProducts.Bundles(b.Key)
+	if aBundled != bBundled {
+		if aBundled {
 			return -1
 		}
 		return 1
@@ -386,13 +383,13 @@ func extendsName(name, prefix string) bool {
 	return true
 }
 
-// wantedStores reads a change request's stores query as family keys; the implied family is left out.
+// wantedStores reads a change request's stores query as family keys; a bundled family is left out.
 func wantedStores(query []string) []string {
 	var out []string
 	for _, field := range query {
 		for _, key := range strings.Split(field, ",") {
 			key = strings.ToLower(strings.TrimSpace(key))
-			if key == "" || key == apiProducts.Implied.Key || slices.Contains(out, key) {
+			if key == "" || apiProducts.Bundles(key) || slices.Contains(out, key) {
 				continue
 			}
 			out = append(out, key)

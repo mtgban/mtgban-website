@@ -136,7 +136,7 @@
                     <input type="hidden" name="tool" value="demokey"/>
                     <input type="hidden" name="package" value="{{.Key}}"/>
                     <select name="store" onchange="if (this.value) { this.form.submit() }">
-                        <option disabled selected value="">{{.Name}}: {{$.DemoKeyImplied}} + ...</option>
+                        <option disabled selected value="">{{.Name}}: {{$.DemoKeyBundled}} + ...</option>
                         {{range $.DemoKeyStores}}
                             <option value="{{.Key}}">{{.Name}}</option>
                         {{end}}
