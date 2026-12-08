@@ -188,8 +188,7 @@
             }
         }
         ['games', 'stores', 'addons'].forEach(function (name) {
-            // The server resolves legacy store shorthands to family keys.
-            var wanted = name === 'stores' && data.storeKeys ? data.storeKeys : params.getAll(name).join(',').split(',');
+            var wanted = params.getAll(name).join(',').split(',');
             wanted = wanted.map(function (w) { return w.trim().toLowerCase(); }).filter(Boolean);
             if (!wanted.length) return;
             var boxes = form.querySelectorAll('input[name="' + name + '"]');
