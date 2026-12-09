@@ -57,9 +57,9 @@ type auctionLotsJob struct {
 	note   func(result string)
 	// running is held for a whole run: one at a time.
 	running sync.Mutex
-	// troubled is whether the last report named a problem, which a pass with
-	// nothing else to say reports cleared; held under running.
-	troubled bool
+	// reported is the problem the last report named, which a pass with nothing
+	// else to say reports again only once it changed; held under running.
+	reported string
 }
 
 // newAuctionLotsJob is the site's lots job, nil, and logging nothing, where
@@ -150,14 +150,15 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 		// The server is stopping: the reads cut short are no problem of the job's.
 		return replaced
 	}
+	problem := auctionLotsLive.withDropped(strings.Join(problems, "; "))
 	if len(results) == 0 && len(problems) == 0 {
-		if !j.troubled {
+		if problem == j.reported {
 			return replaced
 		}
 		results = append(results, "no house switched on for "+j.gameName)
 	}
-	j.report(strings.Join(results, "; "), auctionLotsLive.withDropped(strings.Join(problems, "; ")))
-	j.troubled = len(problems) > 0
+	j.report(strings.Join(results, "; "), problem)
+	j.reported = problem
 	return replaced
 }
 
