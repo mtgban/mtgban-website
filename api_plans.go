@@ -136,15 +136,13 @@ func (s *site) APIStores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Game matcher.Game `json:"game"`
-		// Implied are the bundled families, under the key the gateway reads.
-		Implied []StoreFamily `json:"implied"`
-		Stores  []StoreFamily `json:"stores"`
-		Sealed  []StoreFamily `json:"sealed"`
-	}{Game: Config().Game, Implied: []StoreFamily{}, Stores: []StoreFamily{}, Sealed: []StoreFamily{}}
+		Game   matcher.Game  `json:"game"`
+		Stores []StoreFamily `json:"stores"`
+		Sealed []StoreFamily `json:"sealed"`
+	}{Game: Config().Game, Stores: []StoreFamily{}, Sealed: []StoreFamily{}}
+	// The bundled family comes first; the price list's bundled_store names it.
 	bundled, stores, sealed := storeFamilies(p)
-	out.Implied = append(out.Implied, bundled...)
-	out.Stores = append(out.Stores, stores...)
+	out.Stores = append(append(out.Stores, bundled...), stores...)
 	out.Sealed = append(out.Sealed, sealed...)
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	if err := json.NewEncoder(w).Encode(out); err != nil {

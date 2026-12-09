@@ -1179,11 +1179,12 @@ page shows only with `api_gateway.show_newspaper_addon`. It is $200 a month, a
 checkbox on the À la carte and Base Access cards and included in All
 Access. The page reads a `stores.json` of its own: one family per
 `ScraperInfo.Family`, keyed by it lowercased, counting only scrapers the
-dumps bucket lists, so an uploaded session store never joins one. It
-carries `base` per family (true when Base Access covers at least one of
-its singles scrapers)
-and a top-level `sealed` list of the families selling sealed, both ignored
-by the gateway. It shows the Singles and Sealed store rows on every
+dumps bucket lists, so an uploaded session store never joins one. Every
+singles family is under `stores`, the bundled one first; the gateway knows
+it from the price list's `bundled_store`. It carries `base` per family
+(true when Base Access covers at least one of its singles scrapers) and a
+top-level `sealed` list of the families selling sealed, both ignored by
+the gateway. It shows the Singles and Sealed store rows on every
 package, the family À la carte's `bundled_store` names (TCGplayer) locked,
 the chips lit by the package's scope and picked by hand on À la carte.
 `docs/api-v2-newspaper.md` has the design and the read-cost table.
