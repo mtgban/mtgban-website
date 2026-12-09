@@ -983,7 +983,7 @@
     // picked adds up the copies of each entry in rows, in backpack p, by
     // each row's grade. A row without one, from a list that named none,
     // takes the card's copies in any grade, best first. entries,
-    // when given, are p's, read once for many calls.
+    // when given, are p's in bestFirst's order, read once for many calls.
     function picked(rows, p, entries) {
         var counts = {}, any = {};
         rows.forEach(function (tr) {
@@ -992,7 +992,7 @@
             var k = key({ id: c.id, cond: c.cond, pack: p });
             counts[k] = (counts[k] || 0) + c.qty;
         });
-        (entries || inPack(p)).slice().sort(function (a, b) { return CONDS.indexOf(a.cond) - CONDS.indexOf(b.cond); }).forEach(function (e) {
+        (entries || bestFirst(inPack(p))).forEach(function (e) {
             var k = key(e);
             var n = Math.min(any[e.id] || 0, e.qty - (counts[k] || 0));
             if (n <= 0) return;
@@ -1000,6 +1000,11 @@
             any[e.id] -= n;
         });
         return counts;
+    }
+
+    // bestFirst is entries, a copy, best grade first.
+    function bestFirst(entries) {
+        return entries.slice().sort(byGrade);
     }
 
     // markSections shows an add and take pair's take button while one of
@@ -1035,7 +1040,7 @@
     // markRowMoves shows the Move to button of an optimizer row with no
     // other store to go to while its menu has a backpack to list.
     function markRowMoves(any) {
-        var p = active(), entries = any ? inPack(p) : [];
+        var p = active(), entries = any ? bestFirst(inPack(p)) : [];
         document.querySelectorAll(".opt-move-btn[data-pack-only]").forEach(function (b) {
             b.hidden = !any || !holdsRow(b.closest("tr"), p, entries);
         });
@@ -1226,12 +1231,12 @@
     // the others, while the row's card is in the active one.
     window.rowPackMoves = function (tr) {
         var p = active();
-        if (!holdsRow(tr, p, inPack(p))) return [];
+        if (!holdsRow(tr, p, bestFirst(inPack(p)))) return [];
         return tabs().filter(function (t) { return t.pack !== p; });
     };
 
-    // holdsRow says whether backpack p, whose entries are given, holds
-    // copies an optimizer row lists.
+    // holdsRow says whether backpack p, whose entries are given in bestFirst's
+    // order, holds copies an optimizer row lists.
     function holdsRow(tr, p, entries) {
         var held = picked([tr], p, entries);
         return entries.some(function (e) { return held[key(e)] > 0; });
