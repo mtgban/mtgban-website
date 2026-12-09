@@ -481,7 +481,7 @@ func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 		"coalesce(nullif(m.grader, ''), nullif(l.grader, ''), '')": "GRADER",
 		"m.grade": 9.5,
 		"l.grade": 9.0,
-		"coalesce(nullif(l.grade_label, ''), m.grade_label, '')": "LABEL",
+		"coalesce(CASE WHEN m.grade IS NULL OR m.grade = l.grade THEN nullif(l.grade_label, '') END, m.grade_label, '')": "LABEL",
 		"l.current_bid":            12.5,
 		"l.starting_bid":           7.5,
 		"coalesce(l.bid_count, 0)": int64(4),

@@ -42,10 +42,10 @@ const StaleAfter = 12 * time.Hour
 // lotsQuery is house $1's lots in game $2 (the newspaper's name) open for
 // bids at $3 and seen since $4, with a verdict newer than the lot's last
 // change. Grader and grade are the verdict's first, the label the house's
-// (ADR-0015, 4).
+// where its grade is the one used, else the verdict's (ADR-0015, 4).
 const lotsQuery = `
 	SELECT l.lot_id, coalesce(l.url, ''), coalesce(nullif(m.grader, ''), nullif(l.grader, ''), ''),
-	       m.grade, l.grade, coalesce(nullif(l.grade_label, ''), m.grade_label, ''),
+	       m.grade, l.grade, coalesce(CASE WHEN m.grade IS NULL OR m.grade = l.grade THEN nullif(l.grade_label, '') END, m.grade_label, ''),
 	       l.current_bid, l.starting_bid, coalesce(l.bid_count, 0), l.ends_at, l.starts_at,
 	       l.buyer_premium_pct, m.tcgplayer_product_id, m.printing, l.currency
 	  FROM auctionlotmodel l

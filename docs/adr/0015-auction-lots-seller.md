@@ -65,8 +65,11 @@ places that compare or serve store prices must never see one, and
    scale ("Gem Mint 9.5") that the house's structured field converted to "CGC
    10", confirmed on three slab photographs (2026-12-01, the owner's decision).
    The matcher settles the disagreement in the verdict, which stores the title's
-   grade, so the lot is shown at 9.5, not left out. Last Sold takes the same
-   rule for the sales it reads. A lot with bids but no current
+   grade, so the lot is shown at 9.5, not left out. The label is the house's
+   only where its grade is the one shown, and otherwise the verdict's, so a
+   corrected grade never takes a label from the grade it replaced ("BGS 9.5
+   Pristine", which no slab carries). Last Sold takes the same rules for the
+   sales it reads. A lot with bids but no current
    bid stated is skipped under `price`, not shown at its starting bid, which
    would be below what it has reached; a negative bid count or buyer's
    premium is skipped under `negative`.
