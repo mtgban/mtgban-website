@@ -288,11 +288,11 @@ type gradedRow struct {
 	ListingID      string
 	BestOffer      bool
 	Title          string
-	// "hammer" for a price before the buyer's premium; only our auction
-	// crawl's rows give one.
+	// "hammer" for a price before the buyer's premium, "unknown" for one the
+	// house does not say; only our auction crawl's rows give one.
 	PriceBasis string
-	// Ours and Hammer are GradedSale's.
-	Ours, Hammer bool
+	// Ours, Hammer and BasisUnknown are GradedSale's.
+	Ours, Hammer, BasisUnknown bool
 }
 
 // scan reads rows' current row, from our auction crawl if ours.
@@ -303,11 +303,13 @@ func (row *gradedRow) scan(rows *sql.Rows, ours bool) error {
 	return err
 }
 
-// setOrigin marks row as our auction crawl's if ours, and a hammer price
-// where its price basis says so; pokemonpricetracker's rows are neither.
+// setOrigin marks row as our auction crawl's if ours, and a hammer price or a
+// price of unknown basis where its price basis says so; pokemonpricetracker's
+// rows are none of these.
 func (row *gradedRow) setOrigin(ours bool) {
 	row.Ours = ours
 	row.Hammer = ours && row.PriceBasis == "hammer"
+	row.BasisUnknown = ours && row.PriceBasis == "unknown"
 }
 
 // scanGraded reads game's graded sales from query, GradedQuery or

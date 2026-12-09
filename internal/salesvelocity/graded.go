@@ -189,7 +189,15 @@ type GradedSale struct {
 	// BestOffer is an eBay sale whose offer was accepted: Cents is then the
 	// asking price, more than the buyer paid.
 	BestOffer bool
-	ListingID string
+	// BasisUnknown is a price the house does not say includes its premium.
+	BasisUnknown bool
+	ListingID    string
+}
+
+// Paid is whether Cents is what the buyer paid: not a best offer's ask, a
+// hammer price or a price of unknown basis.
+func (s GradedSale) Paid() bool {
+	return !s.BestOffer && !s.Hammer && !s.BasisUnknown
 }
 
 // GradeSales is one grade's newest sales of a card, newest first, as many as
@@ -630,13 +638,14 @@ func (gb *gradedBuilder) add(row gradedRow) {
 	}
 
 	sale := GradedSale{
-		At:        uint32(row.At.Unix()),
-		Cents:     uint32(min(row.Cents, int64(^uint32(0)))),
-		Source:    source,
-		Ours:      row.Ours,
-		Hammer:    row.Hammer,
-		BestOffer: row.BestOffer,
-		ListingID: row.ListingID,
+		At:           uint32(row.At.Unix()),
+		Cents:        uint32(min(row.Cents, int64(^uint32(0)))),
+		Source:       source,
+		Ours:         row.Ours,
+		Hammer:       row.Hammer,
+		BestOffer:    row.BestOffer,
+		BasisUnknown: row.BasisUnknown,
+		ListingID:    row.ListingID,
 	}
 	origin := &card.theirs
 	if row.Ours {
@@ -717,6 +726,8 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 		last += "offer · "
 	case c.Last.Hammer:
 		last += "hammer · "
+	case c.Last.BasisUnknown:
+		last += basisUnknownMark + " · "
 	}
 	last += when
 	if c.Sales == 0 {
@@ -751,13 +762,14 @@ func sourceCounts(bySource [sourceCount]int) string {
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the
 // slab's grade: their average, best offers left out, the newest RecentShown,
-// then the rest, each linking to its listing. Hammer prices are left out of
-// the average too: they are before the buyer's premium.
+// then the rest, each linking to its listing. Hammer prices and prices of
+// unknown basis are left out of the average too: they may be before the
+// buyer's premium.
 func (g *GradeSales) Group(grade string, d currency.Display) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	var cents, sales uint64
 	for i, sale := range g.Sales {
-		if !sale.BestOffer && !sale.Hammer {
+		if sale.Paid() {
 			cents += uint64(sale.Cents)
 			sales++
 		}
@@ -775,8 +787,9 @@ func (g *GradeSales) Group(grade string, d currency.Display) Group {
 }
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
-// on a best offer, whose price is the ask, or a hammer price, before the
-// buyer's premium. Only eBay and Fanatics sales link to their listing.
+// on a best offer, whose price is the ask, a hammer price, before the buyer's
+// premium, or a price whose basis the house does not state. Only eBay and
+// Fanatics sales link to their listing.
 func gradedLine(sale GradedSale, d currency.Display) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
@@ -800,6 +813,12 @@ func gradedLine(sale GradedSale, d currency.Display) Line {
 	case sale.Hammer:
 		line.Qty = "hammer"
 		line.Note = "Hammer price, before buyer's premium: the buyer paid more"
+	case sale.BasisUnknown:
+		line.Qty = basisUnknownMark
+		line.Note = "The house does not say whether this includes its buyer's premium"
 	}
 	return line
 }
+
+// basisUnknownMark marks a price whose basis the house does not state.
+const basisUnknownMark = "premium?"
