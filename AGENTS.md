@@ -257,14 +257,7 @@ the pages match it with `=`: keep them in step with MTGBan_Newspaper's
 Rarity badges (the colour and, for a few games, a drawn shape standing in for
 Magic's keyrune glyph) are a separate system with its own recipe and its own
 per-game history: `img/setsymbol/README.md`. Read it before touching
-`colorRarityMap` or adding a ninth game.
-
-`gundam` and `palworld` have their badges, card backs, and deploy workflow
-all set up as of 2026-09-15 — see below — but neither has a DigitalOcean App
-Platform app or its `DO_<GAME>_APP_ID`/`DO_API_TOKEN` secret provisioned
-yet, which is not something committing code can do. Pushing a
-`gundam-*`/`palworld-*` tag before that exists just fails the workflow's
-`doctl apps create-deployment` step with an unknown-app error.
+`colorRarityMap` or adding a tenth game.
 
 ### Deploying a new game
 
