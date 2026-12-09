@@ -399,11 +399,11 @@ func SlabGrader(company string) (string, bool) {
 }
 
 // gradedSlab is the slab a sale was of, as the stores list it, and whether
-// the Graded page lists that grader.
+// the Graded page lists it: a grader it names, at a score from 1 to 10.
 func gradedSlab(company string, grade float64, label string) (mtgban.Slab, bool) {
 	tier, found := mtgban.SlabLabel(label)
 	grader, listed := SlabGrader(company)
-	if !found || !listed {
+	if !found || !listed || grade < 1 || grade > 10 {
 		return mtgban.Slab{}, false
 	}
 	return mtgban.Slab{Grader: grader, Score: grade, Label: tier}, true
@@ -414,7 +414,7 @@ type gradedStats struct {
 	rows, unmatched, ungraded, otherNumber int
 	foreign, lots, guessed                 int
 	catchAllCards, catchAllSales           int
-	kept, unknownSource                    int
+	kept, unknownSource, unpriced          int
 	// crawled is crawledLine's, empty with no house live or our read failed.
 	crawled string
 }
@@ -436,7 +436,10 @@ func (st gradedStats) report(cards int) string {
 		dropped = append(dropped, fmt.Sprintf("%d unmatched", st.unmatched))
 	}
 	if st.ungraded > 0 {
-		dropped = append(dropped, fmt.Sprintf("%d of other graders", st.ungraded))
+		dropped = append(dropped, fmt.Sprintf("%d of other graders or grades", st.ungraded))
+	}
+	if st.unpriced > 0 {
+		dropped = append(dropped, fmt.Sprintf("%d with no price or date", st.unpriced))
 	}
 	if st.foreign > 0 {
 		dropped = append(dropped, fmt.Sprintf("%d in another language", st.foreign))
@@ -599,7 +602,7 @@ func (gb *gradedBuilder) add(row gradedRow) {
 		return
 	}
 	if row.Cents <= 0 || row.At.IsZero() {
-		gb.st.unmatched++
+		gb.st.unpriced++
 		return
 	}
 
