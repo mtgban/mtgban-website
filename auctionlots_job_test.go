@@ -291,6 +291,13 @@ func TestAuctionLotsJobReportsASettingOfUnknownHousesOnly(t *testing.T) {
 	if rig.result != "" || rig.problem != "" {
 		t.Errorf("a run after the clearing one reported %q, %q", rig.result, rig.problem)
 	}
+	// The file fixed, the note it left is cleared once.
+	auctionLotsLive.dropped.Store(nil)
+	rig.problem = note
+	rig.job.run()
+	if rig.result == "" || rig.problem != "" {
+		t.Errorf("reported %q, %q once the file dropped nothing, want the note cleared", rig.result, rig.problem)
+	}
 }
 
 // A datastore that reloads while a run is going is gone round once more on the
