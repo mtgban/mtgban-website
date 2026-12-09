@@ -44,8 +44,8 @@ places that compare or serve store prices must never see one, and
    from a house's index before its end, at a house with no other open lot,
    reads as a stale crawl until that end, as the newspaper's own empty-lots
    alert reads it. A read that
-   fails keeps the seller while its lots were read within 12 hours, and takes
-   it down with a problem after that. The
+   fails keeps the seller while the crawl saw its open lots within 12 hours,
+   and takes it down with a problem after that. The
    Graded page hides a lot whose end has passed by the clock, not by the
    crawl's age: at render (`auctionLive`) and, while the page is open, in the
    reader's browser (decision 7).

@@ -58,7 +58,8 @@ func lastLotEnd(auctions []mtgban.Seller) time.Time {
 	for _, seller := range auctions {
 		for _, entries := range seller.Inventory() {
 			for _, entry := range entries {
-				if end := time.Unix(int64(entry.ExtraValues[auctionlots.ExtraEndsAt]), 0); end.After(last) {
+				end := time.Unix(int64(entry.ExtraValues[auctionlots.ExtraEndsAt]), 0)
+				if end.After(last) {
 					last = end
 				}
 			}
