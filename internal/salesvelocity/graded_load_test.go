@@ -192,8 +192,8 @@ func rowValues(row gradedRow, basis string) []driver.Value {
 }
 
 // TestReadGradedBothOrigins reads each origin's sales where its check finds
-// some, marking ours and their hammer prices; a live house with no sale of
-// ours is no problem.
+// some, marking ours, their hammer prices and the prices whose basis the house
+// does not state; a live house with no sale of ours is no problem.
 func TestReadGradedBothOrigins(t *testing.T) {
 	title := "Charizard 4/102 Base Set PSA 10"
 	ppt := gradedSale(1, "PSA", 10, "", 1, 50000, title)
@@ -202,6 +202,8 @@ func TestReadGradedBothOrigins(t *testing.T) {
 	ours.Source, ours.PrintingSource = "fanatics", "matched"
 	hammer := ours
 	hammer.At, hammer.Cents, hammer.ListingID = gradedNow.AddDate(0, 0, -3), 40000, "auction-hammer"
+	unknown := ours
+	unknown.At, unknown.Cents, unknown.ListingID = gradedNow.AddDate(0, 0, -4), 45000, "auction-unknown"
 	for _, c := range []struct {
 		name       string
 		ppt, ours  bool
@@ -211,8 +213,8 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		wantOurs   bool
 		wantHammer bool
 	}{
-		{name: "both", ppt: true, ours: true, want: 3, wantReads: 4, wantPPT: true, wantOurs: true, wantHammer: true},
-		{name: "ours alone", ours: true, want: 2, wantReads: 3, wantOurs: true, wantHammer: true},
+		{name: "both", ppt: true, ours: true, want: 4, wantReads: 4, wantPPT: true, wantOurs: true, wantHammer: true},
+		{name: "ours alone", ours: true, want: 3, wantReads: 3, wantOurs: true, wantHammer: true},
 		{name: "theirs alone", ppt: true, want: 1, wantReads: 3, wantPPT: true},
 		{name: "neither", wantReads: 2},
 	} {
@@ -225,7 +227,7 @@ func TestReadGradedBothOrigins(t *testing.T) {
 			case GradedQuery:
 				return &gradedRows{cols: 13, vals: [][]driver.Value{rowValues(ppt, "")}}, nil
 			case auctionGradedQuery:
-				return &gradedRows{cols: 13, vals: [][]driver.Value{rowValues(ours, "with_premium"), rowValues(hammer, "hammer")}}, nil
+				return &gradedRows{cols: 13, vals: [][]driver.Value{rowValues(ours, "with_premium"), rowValues(hammer, "hammer"), rowValues(unknown, "unknown")}}, nil
 			}
 			return nil, fmt.Errorf("unexpected query %q", query)
 		}}
@@ -246,10 +248,11 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		if len(sales) != c.want {
 			t.Fatalf("%s: kept %d sales, want %d", c.name, len(sales), c.want)
 		}
-		gotPPT := slices.ContainsFunc(sales, func(s GradedSale) bool { return !s.Ours && !s.Hammer })
-		gotOurs := slices.ContainsFunc(sales, func(s GradedSale) bool { return s.Ours && !s.Hammer })
-		gotHammer := slices.ContainsFunc(sales, func(s GradedSale) bool { return s.Ours && s.Hammer && s.Cents == 40000 })
-		if gotPPT != c.wantPPT || gotOurs != c.wantOurs || gotHammer != c.wantHammer {
+		gotPPT := slices.ContainsFunc(sales, func(s GradedSale) bool { return !s.Ours && s.Paid() })
+		gotOurs := slices.ContainsFunc(sales, func(s GradedSale) bool { return s.Ours && s.Paid() })
+		gotHammer := slices.ContainsFunc(sales, func(s GradedSale) bool { return s.Ours && s.Hammer && !s.BasisUnknown && s.Cents == 40000 })
+		gotUnknown := slices.ContainsFunc(sales, func(s GradedSale) bool { return s.Ours && s.BasisUnknown && !s.Hammer && s.Cents == 45000 })
+		if gotPPT != c.wantPPT || gotOurs != c.wantOurs || gotHammer != c.wantHammer || gotUnknown != c.wantOurs {
 			t.Errorf("%s: sales %+v", c.name, sales)
 		}
 	}

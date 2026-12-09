@@ -658,7 +658,8 @@ func TestGradedLastSoldCards(t *testing.T) {
 }
 
 // A reader who may see the slabs' sales gets the newest slab sold of each card,
-// newest first and never a best offer; no other reader gets the carousel.
+// newest first and never a best offer, a hammer price or a price of unknown
+// basis; no other reader gets the carousel.
 func TestGradedLandingSoldSlabs(t *testing.T) {
 	skipWithoutDatastore(t)
 	withSigMode(t, true, false)
@@ -675,6 +676,7 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 			psa9: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 99900, BestOffer: true}, {At: at(5), Cents: 12300}}},
 			bgs10: {Sales: []salesvelocity.GradedSale{
 				{At: at(1), Cents: 33300, Source: salesvelocity.SourceFanatics, Hammer: true},
+				{At: at(2), Cents: 22200, Source: salesvelocity.SourceFanatics, BasisUnknown: true},
 				{At: at(3), Cents: 45600, Source: salesvelocity.SourceFanatics},
 			}},
 		}},
@@ -700,8 +702,8 @@ func TestGradedLandingSoldSlabs(t *testing.T) {
 			t.Errorf("the sold carousel is missing %q", want)
 		}
 	}
-	if strings.Contains(body, "999.00") || strings.Contains(body, "333.00") || strings.Contains(body, "123.00") {
-		t.Error("the sold carousel shows a best offer, a hammer price, or a card's older sale")
+	if strings.Contains(body, "999.00") || strings.Contains(body, "333.00") || strings.Contains(body, "222.00") || strings.Contains(body, "123.00") {
+		t.Error("the sold carousel shows a best offer, a hammer price, a price of unknown basis, or a card's older sale")
 	}
 	if strings.Index(body, `href="/graded?q=`+cards[1]+`"`) > strings.Index(body, `href="/graded?q=`+cards[0]+`"`) {
 		t.Error("the sold carousel is not newest first")

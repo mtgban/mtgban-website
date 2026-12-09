@@ -783,7 +783,8 @@ override; phone UA detection via `mileusna/useragent`).
   used to show as eBay. Each line is labelled with its source
   and links to its listing where the site can build one (eBay, Fanatics); a
   hammer price, before the buyer's premium, is marked as one and left out of
-  the grade's average, as a best offer is. On desktop
+  the grade's average, as a best offer is, and so is a price whose basis the
+  house does not state, marked `premium?`. On desktop
   that row is in the sidebar in place of Available In, which no slab has,
   and follows the card on show; below 900px and on the phone it heads Last
   Sold. Charts,

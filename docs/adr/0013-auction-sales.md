@@ -29,7 +29,9 @@ different prices.
    without stays display-only on the site's own pages, as ADR-0012 rules;
    anything that passes graded sales on has to check `Ours` on each one.
 3. A hammer price is shown marked as one and left out of the grade's
-   average, as a best offer is.
+   average, as a best offer is. So is a price whose basis the house does not
+   state (`unknown`: every Alt sale, Fanatics' sales outside its auctions),
+   marked `premium?`, since it may be either.
 4. Where our crawl covers a house for a game, pokemonpricetracker's rows for
    that house are dropped for that game, by configuration, so a sale is not
    listed twice and the house's sales come from one origin.

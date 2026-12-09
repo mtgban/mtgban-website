@@ -342,12 +342,20 @@ func TestGradeSalesGroup(t *testing.T) {
 	if allHammer.Avg != "" {
 		t.Errorf("avg of hammer prices alone %q, want none", allHammer.Avg)
 	}
+	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", currency.Display{})
+	if allUnknown.Avg != "" {
+		t.Errorf("avg of prices of unknown basis alone %q, want none", allUnknown.Avg)
+	}
 }
 
-func TestGradedLineHammer(t *testing.T) {
+func TestGradedLineMarks(t *testing.T) {
 	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{})
 	if hammer.Qty != "hammer" || !strings.Contains(hammer.Note, "before buyer's premium") {
 		t.Errorf("hammer price marked %q, %q; want hammer, before buyer's premium", hammer.Qty, hammer.Note)
+	}
+	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{})
+	if unknown.Qty != "premium?" || !strings.Contains(unknown.Note, "does not say") {
+		t.Errorf("price of unknown basis marked %q, %q; want premium?, the house does not say", unknown.Qty, unknown.Note)
 	}
 	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{})
 	if plain.Qty != "" || plain.Note != "" {
@@ -489,6 +497,12 @@ func TestGradedVelocity(t *testing.T) {
 	// A hammer price is marked, as the Sales pane marks it.
 	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
 		t.Errorf("detail %q, want %q", detail, want)
+	}
+
+	unknown := &GradedCard{Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000, Source: SourceAlt, BasisUnknown: true}, LastSlab: psa10}
+	_, detail = unknown.Velocity(gradedNow, name, currency.Display{})
+	if !strings.HasSuffix(detail, "|last sale|$ 50.00 PSA 10  · premium? · Nov 26") {
+		t.Errorf("detail %q, want the last sale marked premium?", detail)
 	}
 
 	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000, BestOffer: true}, LastSlab: psa10}
