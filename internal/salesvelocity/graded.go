@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -767,8 +768,9 @@ func sourceCounts(bySource [sourceCount]int) string {
 // slab's grade: their average, best offers left out, the newest RecentShown,
 // then the rest, each linking to its listing. Hammer prices and prices of
 // unknown basis are left out of the average too: they may be before the
-// buyer's premium.
-func (g *GradeSales) Group(grade string, d currency.Display) Group {
+// buyer's premium. An eBay link carries campaign, the eBay Partner Network
+// campaign id, where it is not empty.
+func (g *GradeSales) Group(grade string, d currency.Display, campaign string) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	var cents, sales uint64
 	for i, sale := range g.Sales {
@@ -776,7 +778,7 @@ func (g *GradeSales) Group(grade string, d currency.Display) Group {
 			cents += uint64(sale.Cents)
 			sales++
 		}
-		line := gradedLine(sale, d)
+		line := gradedLine(sale, d, campaign)
 		if i < RecentShown {
 			group.Shown = append(group.Shown, line)
 		} else {
@@ -793,7 +795,7 @@ func (g *GradeSales) Group(grade string, d currency.Display) Group {
 // on a best offer, whose price is the ask, a hammer price, before the buyer's
 // premium, or a price whose basis the house does not state. Only eBay and
 // Fanatics sales link to their listing.
-func gradedLine(sale GradedSale, d currency.Display) Line {
+func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
@@ -806,6 +808,11 @@ func gradedLine(sale GradedSale, d currency.Display) Line {
 		// nordt keeps eBay on the sold item rather than redirecting an
 		// ended listing to similar live ones.
 		line.Link = "https://www.ebay.com/itm/" + sale.ListingID + "?nordt=true"
+		if campaign != "" {
+			// An eBay Partner Network click on ebay.com, in the order eBay's
+			// tracking-link reference gives.
+			line.Link += "&mkevt=1&mkcid=1&mkrid=711-53200-19255-0&campid=" + url.QueryEscape(campaign) + "&toolid=10001"
+		}
 	case SourceFanatics:
 		line.Link = "https://sales-history.fanaticscollect.com/items/" + strings.TrimPrefix(sale.ListingID, sourceKeys[SourceFanatics]+":")
 	}

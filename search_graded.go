@@ -168,6 +168,7 @@ func gradedSearch(config *SearchConfig) {
 // page's order of grades, or of every grade it sold in where no store lists it.
 func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, d currency.Display) map[string][]salesvelocity.Group {
 	out := map[string][]salesvelocity.Group{}
+	campaign := Affiliates().Codes["EBAY"]
 	for _, cardID := range cardIDs {
 		sales := snap.For(cardID)
 		if sales == nil || out[cardID] != nil {
@@ -183,7 +184,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 			}
 			slices.SortFunc(sold, slabOrder)
 			for _, slab := range sold {
-				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), d))
+				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), d, campaign))
 			}
 			continue
 		}
@@ -197,7 +198,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		for _, key := range keys {
 			grade, found := byGrade[key]
 			if found && (len(listed[key]) > 0 || len(lots[cardID][key]) > 0) {
-				out[cardID] = append(out[cardID], grade.Group(string(key), d))
+				out[cardID] = append(out[cardID], grade.Group(string(key), d, campaign))
 			}
 		}
 	}

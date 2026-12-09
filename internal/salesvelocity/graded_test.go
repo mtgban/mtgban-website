@@ -318,7 +318,7 @@ func TestGradeSalesGroup(t *testing.T) {
 	// A hammer price is before the buyer's premium: listed, not in the average.
 	sales[3].Hammer, sales[3].Cents = true, 100
 
-	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{})
+	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}, "")
 	if group.Grade != "PSA 10" || !group.Slab || group.Link != "" {
 		t.Errorf("group %+v", group)
 	}
@@ -339,30 +339,30 @@ func TestGradeSalesGroup(t *testing.T) {
 		t.Errorf("best offer marked %q, plain sale marked %q", offer.Qty, ebay.Qty)
 	}
 
-	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", currency.Display{})
+	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", currency.Display{}, "")
 	if allOffers.Avg != "" {
 		t.Errorf("avg of best offers alone %q, want none", allOffers.Avg)
 	}
-	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", currency.Display{})
+	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", currency.Display{}, "")
 	if allHammer.Avg != "" {
 		t.Errorf("avg of hammer prices alone %q, want none", allHammer.Avg)
 	}
-	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", currency.Display{})
+	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", currency.Display{}, "")
 	if allUnknown.Avg != "" {
 		t.Errorf("avg of prices of unknown basis alone %q, want none", allUnknown.Avg)
 	}
 }
 
 func TestGradedLineMarks(t *testing.T) {
-	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{})
+	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{}, "")
 	if hammer.Qty != "hammer" || !strings.Contains(hammer.Note, "before buyer's premium") {
 		t.Errorf("hammer price marked %q, %q; want hammer, before buyer's premium", hammer.Qty, hammer.Note)
 	}
-	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{})
+	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{}, "")
 	if unknown.Qty != "premium?" || !strings.Contains(unknown.Note, "does not say") {
 		t.Errorf("price of unknown basis marked %q, %q; want premium?, the house does not say", unknown.Qty, unknown.Note)
 	}
-	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{})
+	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{}, "")
 	if plain.Qty != "" || plain.Note != "" {
 		t.Errorf("price with the premium marked %q, %q", plain.Qty, plain.Note)
 	}
@@ -385,10 +385,21 @@ func TestGradedLineLinks(t *testing.T) {
 		{GradedSale{Source: SourceHeritage, Ours: true, ListingID: "h1"}, ""},
 	}
 	for _, c := range cases {
-		line := gradedLine(c.sale, currency.Display{})
+		line := gradedLine(c.sale, currency.Display{}, "")
 		if line.Link != c.want || line.Source != c.sale.Source.String() || line.Source == "" {
 			t.Errorf("%v %q: source %q, link %q; want %q", c.sale.Source, c.sale.ListingID, line.Source, line.Link, c.want)
 		}
+	}
+
+	// A campaign id tags the eBay link alone.
+	tagged := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, "1234567890")
+	want := "https://www.ebay.com/itm/357409617632?nordt=true&mkevt=1&mkcid=1&mkrid=711-53200-19255-0&campid=1234567890&toolid=10001"
+	if tagged.Link != want {
+		t.Errorf("tagged eBay link %q, want %q", tagged.Link, want)
+	}
+	fanatics := gradedLine(GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, currency.Display{}, "1234567890")
+	if fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY6917095" {
+		t.Errorf("Fanatics link tagged: %q", fanatics.Link)
 	}
 }
 
@@ -631,7 +642,7 @@ func TestGradedBuilderBothOrigins(t *testing.T) {
 	if gb.st.ungraded != 1 {
 		t.Errorf("dropped %d of other graders, want the ACE auction sale", gb.st.ungraded)
 	}
-	if avg := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}).Avg; avg != "550.00" {
+	if avg := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}, "").Avg; avg != "550.00" {
 		t.Errorf("avg %q, want 550.00 without the hammer price", avg)
 	}
 }
