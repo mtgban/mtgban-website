@@ -55,9 +55,13 @@ func TestGradedStoreReloadsWhenLiveChanges(t *testing.T) {
 	defer sqlDB.Close()
 	soon := gradedNow.Add(time.Minute)
 
-	s.Load(context.Background(), sqlDB, b, "Pokemon", []string{"fanatics", "goldin"}, soon)
+	result, _ := s.Load(context.Background(), sqlDB, b, "Pokemon", []string{"fanatics", "goldin"}, soon)
 	if len(db.seen) == 0 {
 		t.Fatal("did not read again with a house turned live")
+	}
+	// With no sale read, the result still gives each live house's newest.
+	if result != "newest matched sale: fanatics none, goldin none" {
+		t.Errorf("result %q for a read of nothing, want each live house's newest sale", result)
 	}
 	if got := s.Snapshot().Live; !slices.Equal(got, []string{"fanatics", "goldin"}) {
 		t.Errorf("snapshot read with %q, want fanatics and goldin", got)
@@ -188,7 +192,8 @@ func rowValues(row gradedRow, basis string) []driver.Value {
 }
 
 // TestReadGradedBothOrigins reads each origin's sales where its check finds
-// some, marking ours and their hammer prices.
+// some, marking ours and their hammer prices; a live house with no sale of
+// ours is no problem.
 func TestReadGradedBothOrigins(t *testing.T) {
 	title := "Charizard 4/102 Base Set PSA 10"
 	ppt := gradedSale(1, "PSA", 10, "", 1, 50000, title)
@@ -205,13 +210,11 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		wantPPT    bool
 		wantOurs   bool
 		wantHammer bool
-		// Fanatics is live with no sale of ours: the problem names it.
-		wantQuiet bool
 	}{
 		{name: "both", ppt: true, ours: true, want: 3, wantReads: 4, wantPPT: true, wantOurs: true, wantHammer: true},
 		{name: "ours alone", ours: true, want: 2, wantReads: 3, wantOurs: true, wantHammer: true},
-		{name: "theirs alone", ppt: true, want: 1, wantReads: 3, wantPPT: true, wantQuiet: true},
-		{name: "neither", wantReads: 2, wantQuiet: true},
+		{name: "theirs alone", ppt: true, want: 1, wantReads: 3, wantPPT: true},
+		{name: "neither", wantReads: 2},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
@@ -230,7 +233,7 @@ func TestReadGradedBothOrigins(t *testing.T) {
 		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 		found, problem, err := readGraded(context.Background(), sqlDB, "Pokemon", fanaticsLive, gb)
 		sqlDB.Close()
-		if err != nil || (problem != "") != c.wantQuiet || found != (c.want > 0) {
+		if err != nil || problem != "" || found != (c.want > 0) {
 			t.Fatalf("%s: found %v, problem %q, err %v", c.name, found, problem, err)
 		}
 		if len(db.seen) != c.wantReads {
@@ -412,9 +415,8 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		wantArg   string
 		wantReads []string
 		wantSales []string
-		// The note on a live house with no recent sale of ours, and the
-		// result's line on each one's newest.
-		wantProblem string
+		// The result's line on each live house's newest sale of ours, which
+		// however old is no problem.
 		wantCrawled string
 	}{
 		{name: "none live", ppt: everyPPT, wantArg: "{}", wantReads: []string{GradedAnyQuery, GradedQuery},
@@ -423,16 +425,14 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 			wantSales: []string{"ebay", "fanatics"}},
 		{name: "fanatics live", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(crawled, "with_premium")},
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
-			wantSales: []string{"ebay", "fanatics ours"}, wantCrawled: "newest crawled sale: fanatics " + crawled.At.UTC().Format(time.DateOnly)},
+			wantSales: []string{"ebay", "fanatics ours"}, wantCrawled: "newest matched sale: fanatics " + crawled.At.UTC().Format(time.DateOnly)},
 		{name: "fanatics live, none crawled", live: fanaticsLive, ppt: ebayOnly,
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, GradedAnyQuery, GradedQuery},
-			wantSales: []string{"ebay"}, wantProblem: "matched auction sales, fanatics none: the crawl or the matching may have stopped",
-			wantCrawled: "newest crawled sale: fanatics none"},
+			wantSales: []string{"ebay"}, wantCrawled: "newest matched sale: fanatics none"},
 		{name: "fanatics live, crawled long ago", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(stale, "with_premium")},
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
 			wantSales:   []string{"ebay", "fanatics ours"},
-			wantProblem: "matched auction sales, fanatics none since " + stale.At.UTC().Format(time.DateOnly) + ": the crawl or the matching may have stopped",
-			wantCrawled: "newest crawled sale: fanatics " + stale.At.UTC().Format(time.DateOnly)},
+			wantCrawled: "newest matched sale: fanatics " + stale.At.UTC().Format(time.DateOnly)},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
@@ -451,7 +451,7 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 		found, problem, err := readGraded(context.Background(), sqlDB, "Pokemon", c.live, gb)
 		sqlDB.Close()
-		if err != nil || problem != c.wantProblem || !found {
+		if err != nil || problem != "" || !found {
 			t.Fatalf("%s: found %v, problem %q, err %v", c.name, found, problem, err)
 		}
 		if gb.st.crawled != c.wantCrawled {
@@ -521,7 +521,7 @@ func TestReadGradedAuctionGameName(t *testing.T) {
 			}
 			continue
 		}
-		if problem != "matched auction sales, fanatics none: the crawl or the matching may have stopped" || !slices.Equal(db.seen, []string{auctionGradedAnyQuery, GradedAnyQuery}) {
+		if problem != "" || !slices.Equal(db.seen, []string{auctionGradedAnyQuery, GradedAnyQuery}) {
 			t.Fatalf("%s: problem %q, ran %q", c.game, problem, db.seen)
 		}
 		if db.args[0][0] != c.auction || db.args[1][0] != c.game {

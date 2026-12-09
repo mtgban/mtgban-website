@@ -81,11 +81,6 @@ func AuctionGame(game string) (string, bool) {
 	return name, found
 }
 
-// auctionSalesStaleAfter is how old a live house's newest matched sale may be:
-// the houses close auctions every week, so a longer gap means our crawl or its
-// matching stopped, which the fallback to pokemonpricetracker does not catch.
-const auctionSalesStaleAfter = 8 * 24 * time.Hour
-
 // GradedSince is the oldest sale read, where the site's price history starts.
 var GradedSince = time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC)
 
@@ -119,14 +114,14 @@ func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 		if unavailable != "" {
 			log.Println("graded sales:", unavailable)
 		}
-		return "", unavailable
+		return gb.st.crawled, unavailable
 	}
 
 	snap := gb.snapshot()
 	problem = gradedProblem(gb.st, len(snap.Cards), unavailable)
 	if len(snap.Cards) == 0 && gb.st.rows > 0 {
 		log.Println("graded sales:", problem)
-		return "", problem
+		return gb.st.crawled, problem
 	}
 	snap.Backend, snap.Live = weak.Make(b), live
 	s.current.Store(snap)
@@ -154,8 +149,7 @@ func gradedProblem(st gradedStats, cards int, unavailable string) string {
 
 // readGraded reads game's graded sales into gb: the houses live from our
 // crawl, the rest from pokemonpricetracker. Where our read fails, every house
-// comes from pokemonpricetracker and unavailable says why; where it reads no
-// recent sale of a live house, unavailable names it.
+// comes from pokemonpricetracker and unavailable says why.
 func readGraded(ctx context.Context, q salesQuerier, game string, live []string, gb *gradedBuilder) (found bool, unavailable string, err error) {
 	var ours []gradedRow
 	if len(live) > 0 {
@@ -167,9 +161,7 @@ func readGraded(ctx context.Context, q salesQuerier, game string, live []string,
 			unavailable = auctionsUnavailable(err)
 			ours, live = nil, nil
 		}
-		newest := newestByHouse(ours)
-		unavailable += quietHouses(live, newest, gb.now)
-		gb.st.crawled = crawledLine(live, newest)
+		gb.st.crawled = crawledLine(live, newestByHouse(ours))
 	}
 	// Never NULL, which <> ALL would read as excluding every source.
 	houses := pq.StringArray(append([]string{}, live...))
@@ -222,8 +214,9 @@ func newestByHouse(ours []gradedRow) map[string]time.Time {
 	return newest
 }
 
-// crawledLine is the result's word on each live house's newest crawled sale,
-// as "newest crawled sale: fanatics 2026-12-07, goldin none".
+// crawledLine is the result's word on each live house's newest matched sale of
+// our crawl, as "newest matched sale: fanatics 2026-12-07, goldin none". It is
+// a note, not a problem: a house may sell a game too seldom for any window.
 func crawledLine(live []string, newest map[string]time.Time) string {
 	if len(live) == 0 {
 		return ""
@@ -236,26 +229,7 @@ func crawledLine(live []string, newest map[string]time.Time) string {
 			houses[i] = house + " " + at.UTC().Format(time.DateOnly)
 		}
 	}
-	return "newest crawled sale: " + strings.Join(houses, ", ")
-}
-
-// quietHouses is the note on the houses live with no sale in newest within
-// auctionSalesStaleAfter of now, empty where each has one.
-func quietHouses(live []string, newest map[string]time.Time, now time.Time) string {
-	var quiet []string
-	for _, house := range live {
-		at, found := newest[house]
-		switch {
-		case !found:
-			quiet = append(quiet, house+" none")
-		case now.Sub(at) > auctionSalesStaleAfter:
-			quiet = append(quiet, house+" none since "+at.UTC().Format(time.DateOnly))
-		}
-	}
-	if len(quiet) == 0 {
-		return ""
-	}
-	return "matched auction sales, " + strings.Join(quiet, ", ") + ": the crawl or the matching may have stopped"
+	return "newest matched sale: " + strings.Join(houses, ", ")
 }
 
 // auctionsUnavailable is the note for our auction read failing with err: the
