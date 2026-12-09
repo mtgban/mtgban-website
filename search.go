@@ -1878,6 +1878,17 @@ func sortOfferRows(r *http.Request, allKeys []string, result searchResults) {
 				}
 			}
 		}
+		// Poor offers keep the stores' order, those the store filter names
+		// first: the ones hidden behind NM and SP then trail the rows shown.
+		slices.SortStableFunc(result.sellers[cardID][mtgban.PO], func(a, b SearchEntry) int {
+			if a.Selected == b.Selected {
+				return 0
+			}
+			if a.Selected {
+				return -1
+			}
+			return 1
+		})
 	}
 }
 
