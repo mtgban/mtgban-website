@@ -54,8 +54,10 @@ neither. The site's newspaper login only reads (ADR-0009, ADR-0012).
    when the lookup fails or times out (logged once), it is the UTC day of the
    load. A datastore replaced while a run is going is matched by one more
    pass of that run, on the new backend, and never when the server is
-   stopping. A restart or a reload of the same object keeps the day; a new day makes the
-   rows that matched nothing pending again, once.
+   stopping. A restart or a reload of the same object keeps the day; a later
+   day makes every row pending again, matched or not, once: a full re-match.
+   go-mtgban counts a verdict stamped one day ahead of a run's as the run's
+   own, so a day that ran ahead does not hold its rows for good.
 6. One writer per game. Two writers whose matcher versions differ overwrite
    each other's verdicts on every run. The key sits in the shared
    infrastructure file that every instance reads, and an instance's own config

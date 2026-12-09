@@ -111,7 +111,7 @@ func (j *auctionMatchJob) pass() (replaced bool) {
 		j.built, j.matcher = b, m
 	}
 	// The verdicts carry the datastore's day: a datastore of a later day
-	// makes the rows that matched nothing pending again.
+	// makes every row pending again, matched or not.
 	ctx, cancel := context.WithTimeout(j.ctx, auctionMatchTimeout)
 	defer cancel()
 	result, err := j.match(ctx, j.db, j.game, j.matcher, day, auctionmatch.Options{})
