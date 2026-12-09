@@ -539,8 +539,9 @@ html.admin-fix-mode .raw-record { display: inline-block; }
    data stays in the DOM, and the sellers walk no longer filters it). Only
    seller rows carry cond-* classes, so the buyers column is unaffected.
    PO renders last in the column, keeping the nth-child zebra stripes of
-   the visible rows stable. */
-.rows-main:has(.cond-NM):has(.cond-SP) .cond-PO {
+   the visible rows stable. A store the search's store filter names keeps
+   them shown, since its Poor offer may be why the card matched. */
+.rows-main:has(.cond-NM):has(.cond-SP):not(:has(.cond-PO .store-selected)) .cond-PO {
     display: none;
 }
 
