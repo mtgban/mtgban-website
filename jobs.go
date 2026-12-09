@@ -145,14 +145,16 @@ func (s *site) scheduleCrons() *cron.Cron {
 
 	// Match the auction rows the newspaper stores to cards, on the instance
 	// that holds the write login (auctionmatch_job.go).
-	if job := s.auctionMatch(); job != nil {
-		addJob(auctionMatchSchedule, jobAuctionMatch, job.run)
+	match := s.auctionMatch()
+	if match != nil {
+		addJob(auctionMatchSchedule, jobAuctionMatch, match.run)
 	}
 
 	// Build the live lots of the auction houses auction_lots_live names into
 	// sellers, where the newspaper is read (auctionlots_job.go).
-	if job := s.auctionLots(); job != nil {
-		addJob(auctionLotsSchedule, jobAuctionLots, job.run)
+	lots := s.auctionLots()
+	if lots != nil {
+		addJob(auctionLotsSchedule, jobAuctionLots, lots.run)
 	}
 
 	// Alarm on the newspaper's sales pull signing out or stopping. Every site reads

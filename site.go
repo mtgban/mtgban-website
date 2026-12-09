@@ -310,13 +310,15 @@ func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	go tracked(jobGradedSales, s.loadGradedSales)()
 	// Matching builds its matcher on the new backend at once, which drops the
 	// old one, instead of waiting for the next half hour.
-	if job := s.auctionMatch(); job != nil {
-		go tracked(jobAuctionMatch, job.run)()
+	match := s.auctionMatch()
+	if match != nil {
+		go tracked(jobAuctionMatch, match.run)()
 	}
 	// Live lots resolve their cards against the new backend too; a dev site,
 	// where nothing is scheduled, builds them here once.
-	if job := s.auctionLots(); job != nil {
-		go tracked(jobAuctionLots, job.run)()
+	lots := s.auctionLots()
+	if lots != nil {
+		go tracked(jobAuctionLots, lots.run)()
 	}
 	// The landing strip's ranking resolves its tiles against the datastore,
 	// only where the observability database holds the votes.

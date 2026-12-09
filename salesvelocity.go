@@ -123,8 +123,9 @@ func (l *liveSetting) known(path string, live map[string][]string) map[string][]
 // holds it.
 func (l *liveSetting) withDropped(problem string) string {
 	note := ""
-	if p := l.dropped.Load(); p != nil {
-		note = *p
+	dropped := l.dropped.Load()
+	if dropped != nil {
+		note = *dropped
 	}
 	if problem == "" || note == "" {
 		return problem + note

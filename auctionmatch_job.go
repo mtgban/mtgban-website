@@ -115,7 +115,8 @@ func (j *auctionMatchJob) pass() (replaced bool) {
 	ctx, cancel := context.WithTimeout(j.ctx, auctionMatchTimeout)
 	defer cancel()
 	result, err := j.match(ctx, j.db, j.game, j.matcher, day, auctionmatch.Options{})
-	if current, _ := j.datastore(); current != b {
+	current, _ := j.datastore()
+	if current != b {
 		// The datastore reloaded meanwhile: let go of the old backend now.
 		j.built, j.matcher = nil, nil
 		replaced = true
