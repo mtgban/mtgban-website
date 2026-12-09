@@ -428,11 +428,12 @@ func ebayBlock(group ebaylistings.Group, d currency.Display, locked bool, now ti
 }
 
 // ebayShipping is what a row says of a listing's shipping, in the display
-// currency d: nothing where the listing states none.
+// currency d. A listing whose shipping eBay calculates at checkout, or which
+// names none, states none, and says so.
 func ebayShipping(listing ebaylistings.Listing, d currency.Display) string {
 	switch {
 	case !listing.ShippingKnown:
-		return ""
+		return "shipping not stated"
 	case listing.Shipping == 0:
 		return "free shipping"
 	}

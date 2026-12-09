@@ -818,7 +818,8 @@ override; phone UA detection via `mileusna/useragent`).
   columns on a desktop, a pane between Live Auctions and Last Sold on a
   phone; `ebayBlocks`, `ebayBlock`, `result-ebay`; ADR-0016): five listings
   per slab and the rest of its up to 25 under "N more", each with its price,
-  shipping, a Best Offer mark and how long ago it was seen, linking to eBay
+  shipping ("shipping not stated" where the listing names none), a Best
+  Offer mark and how long ago it was seen, linking to eBay
   (`rel="sponsored nofollow noopener noreferrer"`, counted as
   `ui.graded.ebay`), shown
   to the readers entitled to Live Auctions and, to the others, as a locked

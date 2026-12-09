@@ -43,7 +43,8 @@ shape was considered for eBay and is not used.
    which answers a card's slabs and is the only way to the listings. It is
    card-level and returns copies. A slab is a grader, a grade and a label
    (the stores' wording, as `mtgban.SlabLabel` spells it). Per slab at most 25
-   listings are held, cheapest first by price plus shipping, with the count
+   listings are held, cheapest first by price plus shipping, a listing that
+   states no shipping counted as shipping nothing, with the count
    the load saw before the cap (`Total`); `For` leaves out held listings
    older than the maximum age and takes them off `Total`. No seller, search
    result, price, upload, export or alert code reads it.
@@ -70,8 +71,9 @@ shape was considered for eBay and is not used.
    Sellers use. Each slab draws five
    listings and holds the rest of its up to 25 under "N more", which also
    says how many others eBay had. A row is eBay's image, the price in the
-   reader's display currency, the shipping apart from it, a Best Offer mark
-   and how long ago the listing was seen, kept current in the reader's
+   reader's display currency, the shipping apart from it ("shipping not
+   stated" where eBay calculates it at checkout or names none), a Best Offer
+   mark and how long ago the listing was seen, kept current in the reader's
    browser by `js/search-auctions.js`. The link goes to the listing, carries
    the affiliate parameters where the crawl stored them, has
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
