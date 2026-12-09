@@ -302,20 +302,24 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 		json.NewEncoder(w).Encode(&out)
 		return
 	}
-	qty, err := apiFlag(r, "qty")
-	if err != nil {
-		out.Error = err.Error()
-		json.NewEncoder(w).Encode(&out)
-		return
-	}
-	conds, err := apiFlag(r, "conds")
-	if err != nil {
-		out.Error = err.Error()
-		json.NewEncoder(w).Encode(&out)
-		return
-	}
-	// Both options apply where v1's output is served: v1, and v2's CSV.
-	if version != APIVersionV2 || !strings.HasSuffix(urlPath, ".json") {
+	// v2 serves v1's CSV, which already has one row per uuid with its finish
+	isV2 := version == APIVersionV2 && strings.HasSuffix(urlPath, ".json")
+	// Both options apply where v1's output is served: v1, and v2's CSV. v2's
+	// JSON always carries both, so it reads neither and refuses no value.
+	var qty, conds bool
+	if !isV2 {
+		qty, err = apiFlag(r, "qty")
+		if err != nil {
+			out.Error = err.Error()
+			json.NewEncoder(w).Encode(&out)
+			return
+		}
+		conds, err = apiFlag(r, "conds")
+		if err != nil {
+			out.Error = err.Error()
+			json.NewEncoder(w).Encode(&out)
+			return
+		}
 		if qty {
 			observe(r, "api.option", "quantities")
 		}
@@ -392,8 +396,6 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 		dumpType += "graded"
 	}
 
-	// v2 serves v1's CSV, which already has one row per uuid with its finish
-	isV2 := version == APIVersionV2 && strings.HasSuffix(urlPath, ".json")
 	var retailV2, buylistV2 *v2Section
 
 	if isGraded && canAccessMode(enabledModes, "graded") {
@@ -706,11 +708,17 @@ func apiLanguage(v string) (string, error) {
 	return "", fmt.Errorf("unknown language %q", v)
 }
 
-// apiFlag reads an on/off option of a request: none is off, and a value
-// strconv.ParseBool does not read is refused rather than taken as off.
+// apiFlag reads an on/off option of a request: none is off; on/off, as a
+// form's checkbox sends it, yes/no and strconv.ParseBool's spellings are read;
+// anything else is refused rather than taken as off.
 func apiFlag(r *http.Request, name string) (bool, error) {
 	v := r.FormValue(name)
-	if v == "" {
+	switch strings.ToLower(v) {
+	case "":
+		return false, nil
+	case "on", "yes":
+		return true, nil
+	case "off", "no":
 		return false, nil
 	}
 	on, err := strconv.ParseBool(v)

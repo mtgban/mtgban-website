@@ -262,21 +262,22 @@ func TestPriceAPIv2Route(t *testing.T) {
 		t.Errorf("v1 id=tcgplayer: error %q, %d cards", fallback.Error, len(fallback.Retail))
 	}
 
-	// An on/off option that reads as neither is refused, on v1 and v2 alike
-	for _, q := range []string{"qty=yes", "conds=on"} {
+	// An on/off option that reads as neither is refused on v1, and v2's JSON,
+	// which carries quantities and conditions always, reads neither option
+	for _, q := range []string{"qty=maybe", "conds=2"} {
 		var v1 PriceAPIOutput
 		var v2 PriceAPIOutputV2
 		get(s.PriceAPI, "/api/mtgban/retail.json?"+q, &v1)
 		get(s.PriceAPIv2, "/api/v2/retail.json?"+q, &v2)
 		if !strings.Contains(v1.Error, "must be true or false") || v1.Retail != nil ||
-			!strings.Contains(v2.Error, "must be true or false") || v2.Retail != nil {
+			v2.Error != "" || len(v2.Retail) == 0 {
 			t.Errorf("%s: v1 %q with %d cards, v2 %q with %d", q, v1.Error, len(v1.Retail), v2.Error, len(v2.Retail))
 		}
 	}
 	var flagged PriceAPIOutput
-	get(s.PriceAPI, "/api/mtgban/retail.json?qty=1&conds=true", &flagged)
+	get(s.PriceAPI, "/api/mtgban/retail.json?qty=on&conds=yes", &flagged)
 	if flagged.Error != "" || len(flagged.Retail) == 0 {
-		t.Errorf("qty=1&conds=true: error %q, %d cards", flagged.Error, len(flagged.Retail))
+		t.Errorf("qty=on&conds=yes: error %q, %d cards", flagged.Error, len(flagged.Retail))
 	}
 
 	// v2 keys prices by shorthand whatever tag asks for
@@ -1005,8 +1006,8 @@ func TestAPILanguage(t *testing.T) {
 	}
 }
 
-// TestAPIFlag reads an on/off option: none is off, ParseBool's spellings
-// are read, and anything else is refused.
+// TestAPIFlag reads an on/off option: none is off, on/off, yes/no and
+// ParseBool's spellings are read, and anything else is refused.
 func TestAPIFlag(t *testing.T) {
 	for _, tc := range []struct {
 		query string
@@ -1020,8 +1021,12 @@ func TestAPIFlag(t *testing.T) {
 		{"qty=T", true, false},
 		{"qty=false", false, false},
 		{"qty=0", false, false},
-		{"qty=yes", false, true},
-		{"qty=on", false, true},
+		{"qty=yes", true, false},
+		{"qty=on", true, false},
+		{"qty=YES", true, false},
+		{"qty=no", false, false},
+		{"qty=Off", false, false},
+		{"qty=maybe", false, true},
 	} {
 		on, err := apiFlag(httptest.NewRequest(http.MethodGet, "/api/mtgban/retail.json?"+tc.query, nil), "qty")
 		if on != tc.on || (err != nil) != tc.err {
