@@ -561,3 +561,28 @@ func TestGetGap(t *testing.T) {
 		}
 	}
 }
+
+// An empty page is the reader's doing only where a choice of theirs reaches
+// it: a gap pair, the edition list anywhere, the store lists on Market
+// Mismatch alone, so a saved store list mutes no other page's alert.
+func TestSleepersShaped(t *testing.T) {
+	for _, tc := range []struct {
+		page, sellers, vendors, editions string
+		want                             bool
+	}{
+		{page: "gap", want: true},
+		{page: "mismatch", sellers: "CK", want: true},
+		{page: "mismatch", vendors: "CK", want: true},
+		{page: "mismatch"},
+		{page: "hotlist", editions: "LEA", want: true},
+		{page: "hotlist", sellers: "CK", vendors: "CK"},
+		{page: "reprint", sellers: "CK"},
+		{page: "velocity", vendors: "CK"},
+		{page: "velocity"},
+	} {
+		got := sleepersShaped(tc.page, tc.sellers, tc.vendors, tc.editions)
+		if got != tc.want {
+			t.Errorf("%s with sellers %q, vendors %q, editions %q: %v, want %v", tc.page, tc.sellers, tc.vendors, tc.editions, got, tc.want)
+		}
+	}
+}

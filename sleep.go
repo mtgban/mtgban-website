@@ -164,8 +164,7 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 		// A gap pair or a store or edition list the reader chose can leave
 		// nothing to rank; only an empty page they did not shape is news.
 		nothingToRank := errors.Is(err, errNoSleeperResults) || errors.Is(err, errFlatSleeperRange)
-		readerShaped := page == "gap" || skipSellersOpt != "" || skipVendorsOpt != "" || skipEditionsOpt != ""
-		if nothingToRank && readerShaped {
+		if nothingToRank && sleepersShaped(page, skipSellersOpt, skipVendorsOpt, skipEditionsOpt) {
 			log.Println(msg)
 		} else {
 			ServerNotify("sleep", msg)
@@ -210,6 +209,20 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	if DevMode {
 		log.Println("Sleepers render took", time.Since(start))
 	}
+}
+
+// sleepersShaped reports whether the reader's choices can have emptied page:
+// a gap pair, or a saved list the page reads. Every page reads the edition
+// list, Market Mismatch the seller and vendor lists too; Ocean Gap's sellers
+// are its pair.
+func sleepersShaped(page, sellers, vendors, editions string) bool {
+	switch {
+	case page == "gap", editions != "":
+		return true
+	case page == "mismatch":
+		return sellers != "" || vendors != ""
+	}
+	return false
 }
 
 func getHotlist(b *matcher.Backend, p *prices, skipEditions []string) map[string]int {
