@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -245,16 +246,25 @@ func TestLeftoverOfferLinkWithPricesIgnored(t *testing.T) {
 	}
 }
 
-// Every results row holds a grade, empty for a row with no condition, so a
-// condition picked for it reaches its Optimizer row, the key of its move.
+// Every results row holds a grade, empty for a row with no condition or one
+// the settings ignore, so a condition picked for it reaches its Optimizer
+// row, the key of its move; its data-cond and cell keep the loaded grade.
 func TestResultsRowGrade(t *testing.T) {
-	for _, cond := range []mtgban.Condition{"", "SP"} {
-		entries := []UploadEntry{{CardID: "a", OriginalCondition: cond}}
+	for _, tc := range []struct {
+		entry UploadEntry
+		want  []string
+	}{
+		{UploadEntry{CardID: "a"}, []string{` data-grade=""`, ` data-cond=""`}},
+		{UploadEntry{CardID: "a", OriginalCondition: mtgban.SP}, []string{` data-grade="SP"`, ` data-cond="SP"`, `title="Change the condition">SP</button>`}},
+		{UploadEntry{CardID: "a", IgnoredCondition: mtgban.SP}, []string{` data-grade=""`, ` data-cond="SP"`, `data-k-cond="` + strconv.Itoa(slices.Index(mtgban.FullGradeTags, mtgban.SP)) + `"`, `class="ures-edit-btn cond-badge ignored" data-edit="cond" title="SP (ignored)">SP</button>`}},
+	} {
+		entries := []UploadEntry{tc.entry}
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{UploadEntries: entries, SinglesEntries: entries}})
-		row := regexp.MustCompile(`<tr data-hash="a"[^>]*>`).FindString(out)
-		want := ` data-grade="` + string(cond) + `"`
-		if !strings.Contains(row, want) {
-			t.Errorf("condition %q: row %q lacks%s", cond, row, want)
+		row := regexp.MustCompile(`(?s)<tr data-hash="a".*?</tr>`).FindString(out)
+		for _, want := range tc.want {
+			if !strings.Contains(row, want) {
+				t.Errorf("%+v: row lacks %s", tc.entry, want)
+			}
 		}
 	}
 }
@@ -400,7 +410,8 @@ func TestOptimizerSortsSetsByEdition(t *testing.T) {
 }
 
 // TestOptimizerShowsTheLoadedQuantity puts the grade and quantity beside
-// the loaded price, with no price too, and sorts the cell on the price alone.
+// the loaded price, with no price too, and sorts the cell on the price alone;
+// a grade the settings ignore shows dimmed, said in the tooltip.
 func TestOptimizerShowsTheLoadedQuantity(t *testing.T) {
 	for _, tc := range []struct {
 		entry OptimizedUploadEntry
@@ -410,6 +421,8 @@ func TestOptimizerShowsTheLoadedQuantity(t *testing.T) {
 		{OptimizedUploadEntry{CardID: "a", Price: 5, Quantity: 3}, `5.00</button></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"><button type="button" class="ures-edit-btn opt-qty-btn" data-edit="qty" title="Change the copies in your list">&times;3</button></span>`},
 		{OptimizedUploadEntry{CardID: "a", Quantity: 4}, `<span class="loaded"></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"><button type="button" class="ures-edit-btn opt-qty-btn" data-edit="qty" title="Change the copies in your list">&times;4</button></span>`},
 		{OptimizedUploadEntry{CardID: "a"}, `<span class="loaded"></span><button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">NM</button><span class="loaded-qty"></span>`},
+		{OptimizedUploadEntry{CardID: "a", LoadedCondition: mtgban.SP}, `<button type="button" class="ures-edit-btn opt-cond-btn ignored" data-edit="cond" title="SP (ignored)">SP</button>`},
+		{OptimizedUploadEntry{CardID: "a", Condition: mtgban.MP, LoadedCondition: mtgban.MP}, `<button type="button" class="ures-edit-btn opt-cond-btn" data-edit="cond" title="Change the condition">MP</button>`},
 	} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			Optimized:     map[string][]OptimizedUploadEntry{"CK": {tc.entry}},
@@ -417,6 +430,29 @@ func TestOptimizerShowsTheLoadedQuantity(t *testing.T) {
 		}})
 		if !strings.Contains(out, tc.want) {
 			t.Errorf("%+v: no %s", tc.entry, tc.want)
+		}
+	}
+}
+
+// A Not bought row names a grade other than NM after the card, dimmed with
+// its tooltip where the settings ignored it in pricing.
+func TestLeftoverRowGrade(t *testing.T) {
+	for _, tc := range []struct {
+		entry LeftoverEntry
+		want  string
+	}{
+		{LeftoverEntry{CardID: "a", Condition: mtgban.SP, LoadedCondition: mtgban.SP}, `</a> (SP)</div>`},
+		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.SP}, `</a> <span class="cond-ignored" title="SP (ignored)">(SP)</span></div>`},
+		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.NM}, `</a> </div>`},
+		{LeftoverEntry{CardID: "a"}, `</a> </div>`},
+	} {
+		out := renderUpload(t, PageVars{UploadVars: UploadVars{
+			UploadEntries: []UploadEntry{{CardID: "a"}},
+			NotBought:     []LeftoverEntry{tc.entry},
+		}})
+		section := regexp.MustCompile(`\s+`).ReplaceAllString(leftoverRows(out, "opt-not-bought"), " ")
+		if !strings.Contains(section, tc.want) {
+			t.Errorf("%+v: no %s in %s", tc.entry, tc.want, section)
 		}
 	}
 }

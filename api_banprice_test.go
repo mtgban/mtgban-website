@@ -1164,8 +1164,9 @@ func TestAPIReadsALanguageCopySetInItsLanguage(t *testing.T) {
 }
 
 // TestSimplePrice2CSVTCGSKU checks that an upload export carries the SKU of
-// the condition each row was loaded with, and that the price API export (no
-// upload data, so no condition either) keeps its original columns.
+// the condition each row was priced at and the condition it was loaded with,
+// and that the price API export (no upload data, so no condition either)
+// keeps its original columns.
 func TestSimplePrice2CSVTCGSKU(t *testing.T) {
 	skipWithoutDatastore(t)
 	uuids := backend().GetUUIDs()
@@ -1202,6 +1203,15 @@ func TestSimplePrice2CSVTCGSKU(t *testing.T) {
 	}
 	if row[1] != "222" {
 		t.Errorf("got SKU %q for a SP row, want 222 (row %v)", row[1], row)
+	}
+
+	// A grade the settings ignore prices the row as NM and is still exported
+	header, row = runPrice2CSV(t, pm, []UploadEntry{
+		{CardID: id, IgnoredCondition: "SP"},
+	})
+	cond := row[slices.Index(header, "Loaded Condition")]
+	if row[1] != "111" || cond != "SP" {
+		t.Errorf("got SKU %q and condition %q for an ignored SP row, want 111 and SP (row %v)", row[1], cond, row)
 	}
 
 	header, _ = runPrice2CSV(t, pm, nil)

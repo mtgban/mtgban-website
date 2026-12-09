@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -1361,7 +1362,8 @@ func SimplePrice2CSV(b *matcher.Backend, p *prices, w *csv.Writer, pm map[string
 			if uploadedData[j].OriginalPrice != 0 {
 				ogPrice = fmt.Sprintf("%0.2f", uploadedData[j].OriginalPrice)
 			}
-			record = append(record, ogPrice, string(condition))
+			// A grade the upload ignored is not priced, but stays the row's
+			record = append(record, ogPrice, string(cmp.Or(condition, uploadedData[j].IgnoredCondition)))
 
 			qty := ""
 			if uploadedData[j].HasQuantity {
