@@ -122,7 +122,8 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 	}
 	live := j.live()
 	var results, problems []string
-	if named := j.named(); len(live) == 0 && len(named) > 0 {
+	named := j.named()
+	if len(live) == 0 && len(named) > 0 {
 		// The file names houses, none of them known to this build: the
 		// drop note says which, but rides on a report only.
 		problems = append(problems, fmt.Sprintf("%s names no house this build builds lots for under %s: %s",
