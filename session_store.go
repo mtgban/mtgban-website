@@ -51,7 +51,7 @@ func (s *site) dropSessionScraper(kind, shorthand string) {
 	p := s.prices()
 	if kind == sessionstore.Retail {
 		next := slices.DeleteFunc(slices.Clone(p.sellers), func(seller mtgban.Seller) bool {
-			return seller.Info().Shorthand == shorthand
+			return seller.Info().Shorthand == shorthand && !auctionSeller(seller.Info())
 		})
 		s.pricesPtr.Store(newPrices(p, next, p.vendors, p.scrapers))
 		return

@@ -386,9 +386,9 @@ func buildStoreIndex(sellers []mtgban.Seller, vendors []mtgban.Vendor) storeInde
 		if _, dup := idx.sellerExact[key]; !dup {
 			idx.sellerExact[key] = seller
 		}
-		// The first of two shorthands equal in any case wins here too. None of
-		// the houses' differs from a store's by case alone, and an equal one
-		// is refused by installAuctionSeller and updateSellers.
+		// The first of two shorthands equal in any case wins here too. A
+		// house's and a store's never are: installAuctionSeller and
+		// updateSellers refuse the second.
 		key = strings.ToLower(key)
 		if _, dup := idx.sellerLower[key]; !dup {
 			idx.sellerLower[key] = seller
@@ -856,10 +856,10 @@ func (s *site) updateSellers(scraper mtgban.Scraper) error {
 		return errDroppedDump
 	}
 
-	// A store's dump never replaces an auction seller of its shorthand, and is
-	// never filed beside it either, where the exact index would hide one of
-	// the two: the auction seller is built by its own job.
-	if sellerIndex >= 0 && auctionSeller(current[sellerIndex].Info()) && !auctionSeller(seller.Info()) {
+	// A store's dump never replaces an auction seller of its shorthand, in
+	// any case, and is never filed beside it either, where the index would
+	// hide one of the two: the auction seller is built by its own job.
+	if p.auctionShorthand(seller.Info().Shorthand) && !auctionSeller(seller.Info()) {
 		return fmt.Errorf("%s is an auction seller's shorthand, not replaced by a store's dump", seller.Info().Shorthand)
 	}
 
@@ -899,6 +899,10 @@ func (s *site) installAuctionSeller(seller mtgban.Seller) error {
 	defer s.scrapersMu.Unlock()
 
 	p := s.prices()
+	_, store := p.storeSellerFold(info.Shorthand)
+	if store {
+		return fmt.Errorf("%s is a store's shorthand", info.Shorthand)
+	}
 	at := slices.IndexFunc(p.sellers, func(held mtgban.Seller) bool {
 		return held.Info().Shorthand == info.Shorthand
 	})
@@ -906,11 +910,7 @@ func (s *site) installAuctionSeller(seller mtgban.Seller) error {
 	if at < 0 {
 		next = sellersWith(p.sellers, seller)
 	} else {
-		held := p.sellers[at].Info()
-		switch {
-		case !auctionSeller(held):
-			return fmt.Errorf("%s is a store's shorthand", info.Shorthand)
-		case info.InventoryTimestamp.Before(*held.InventoryTimestamp):
+		if info.InventoryTimestamp.Before(*p.sellers[at].Info().InventoryTimestamp) {
 			return errors.New("new inventory is older than current one")
 		}
 		next = slices.Clone(p.sellers)
