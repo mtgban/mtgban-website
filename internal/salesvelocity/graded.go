@@ -407,6 +407,8 @@ type gradedStats struct {
 	foreign, lots, guessed                 int
 	catchAllCards, catchAllSales           int
 	kept, unknownSource                    int
+	// crawled is crawledLine's, empty with no house live or our read failed.
+	crawled string
 }
 
 // problem is the load's problem: the sales dropped for a source the site does
@@ -445,6 +447,9 @@ func (st gradedStats) report(cards int) string {
 	}
 	if len(dropped) > 0 {
 		line += "; dropped " + strings.Join(dropped, ", ")
+	}
+	if st.crawled != "" {
+		line += "; " + st.crawled
 	}
 	return line
 }
