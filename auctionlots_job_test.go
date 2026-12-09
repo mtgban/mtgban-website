@@ -238,8 +238,8 @@ func TestAuctionLotsJobHouseBetweenAuctionsIsNoProblem(t *testing.T) {
 	}
 }
 
-// A failed read keeps a fresh seller and takes down one whose lots were read
-// over auctionLotsStaleAfter ago, saying so.
+// A failed read keeps a fresh seller and takes down one built from a sighting
+// over auctionLotsStaleAfter old, saying so.
 func TestAuctionLotsJobAFailedReadKeepsOnlyAFreshSeller(t *testing.T) {
 	boom := func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
 		return nil, time.Time{}, nil, errors.New("connection refused")

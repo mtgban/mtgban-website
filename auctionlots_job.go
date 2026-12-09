@@ -44,7 +44,8 @@ type auctionLotsJob struct {
 	datastore func() *matcher.Backend
 	live      func() []string
 	named     func() []string
-	// heldAt is when the lots of the seller served under shorthand were read.
+	// heldAt is when the crawl last saw an open lot of the seller served under
+	// shorthand, as of its build.
 	heldAt  func(shorthand string) (time.Time, bool)
 	load    auctionLotsLoad
 	install func(mtgban.Seller) error
@@ -129,8 +130,9 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 		problems = append(problems, fmt.Sprintf("%s names no house this build builds lots for under %s: %s",
 			auctionlots.Setting, j.gameName, strings.Join(named, ", ")))
 	}
-	for _, source := range slices.Sorted(maps.Keys(auctionlots.Houses())) {
-		house := auctionlots.Houses()[source]
+	houses := auctionlots.Houses()
+	for _, source := range slices.Sorted(maps.Keys(houses)) {
+		house := houses[source]
 		if !slices.Contains(live, source) {
 			if j.remove(house.Shorthand) {
 				results = append(results, house.Name+": taken down, not switched on for "+j.gameName)
@@ -176,7 +178,7 @@ func (j *auctionLotsJob) refresh(b *matcher.Backend, house auctionlots.House) (r
 		held, installed := j.heldAt(house.Shorthand)
 		if installed && now.Sub(held) > auctionLotsStaleAfter {
 			j.remove(house.Shorthand)
-			problem += fmt.Sprintf("; taken down, its lots were read at %s, over %s ago", held.UTC().Format(time.RFC3339), auctionLotsStaleAfter)
+			problem += fmt.Sprintf("; taken down, the crawl last saw its open lots at %s, over %s ago", held.UTC().Format(time.RFC3339), auctionLotsStaleAfter)
 		}
 		return "", problem
 	}
