@@ -88,9 +88,9 @@
                         {{range .BundledStores}}
                         <label class="api-choice api-choice-locked" data-family="{{.Key}}"><input type="checkbox" checked disabled> {{.Name}}</label>
                         {{end}}
-                        {{range $i, $s := .Stores}}
+                        {{range $s := .Stores}}
                         {{$lit := or (eq $.API.DefaultScope "ALL_ACCESS") (and (eq $.API.DefaultScope "BASE_ACCESS") $s.Base)}}
-                        <label class="api-choice{{if not (or $.API.DefaultExplicit $lit)}} api-choice-off{{end}}" data-family="{{$s.Key}}" data-base="{{$s.Base}}"><input type="checkbox" name="stores" value="{{$s.Key}}"{{if $.API.DefaultExplicit}}{{if $.API.WantedStores}}{{if slice_has $.API.WantedStores $s.Key}} checked{{end}}{{else if eq $i 0}} checked{{end}}{{else}}{{if $lit}} checked{{end}} disabled{{end}}> {{$s.Name}}</label>
+                        <label class="api-choice{{if not (or $.API.DefaultExplicit $lit)}} api-choice-off{{end}}" data-family="{{$s.Key}}" data-base="{{$s.Base}}"><input type="checkbox" name="stores" value="{{$s.Key}}"{{if $.API.DefaultExplicit}}{{if $.API.WantedStores}}{{if slice_has $.API.WantedStores $s.Key}} checked{{end}}{{end}}{{else}}{{if $lit}} checked{{end}} disabled{{end}}> {{$s.Name}}</label>
                         {{end}}
                         {{if .DefaultExplicit}}{{range .PaidStores}}
                         <label class="api-choice"><input type="checkbox" name="stores" value="{{.}}" checked> {{.}}</label>
@@ -136,6 +136,7 @@
             <div class="api-total-row">
                 <p class="api-total"><span id="api-total-package">{{.Default.Name}}</span> <strong id="api-total">{{usd .Default.Monthly}}</strong><span id="api-total-period">/month</span></p>
                 <button type="submit" class="api-btn" data-track="ui.apiplans" data-track-value="checkout">{{if .Change}}Review the change{{else}}Continue to checkout{{end}}</button>
+                <p class="api-note" id="api-store-hint"{{if or (not .DefaultExplicit) .WantedStores}} hidden{{end}}>Pick a store to continue: the first one is on us.</p>
                 <p class="api-note">Confirmed at checkout before anything is charged. Promotion codes are entered there.</p>
             </div>
         </section>

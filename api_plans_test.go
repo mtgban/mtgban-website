@@ -452,8 +452,8 @@ func TestAPIPlansStoreRowComesFromTheServedScrapers(t *testing.T) {
 		t.Error("a preset package hides the stores fieldset")
 	}
 	explicit := apiPlansPageAt(t, "", "/api-plans?package=starter")
-	if !strings.Contains(explicit, `name="stores" value="abu" checked>`) {
-		t.Error("an explicit package should leave the store boxes enabled")
+	if !strings.Contains(explicit, `name="stores" value="abu">`) {
+		t.Error("an explicit package should leave the store boxes enabled and unpicked")
 	}
 	if strings.Contains(explicit, `id="api-stores" hidden`) {
 		t.Error("an explicit package should show the stores fieldset")
@@ -526,8 +526,14 @@ func TestAPIPlansStoreRowsLitByThePackage(t *testing.T) {
 
 	stubScrapers(t, magicStub)
 	starter := apiPlansPageAt(t, "", "/api-plans?package=starter")
-	if !strings.Contains(starter, `name="stores" value="abu" checked>`) || !strings.Contains(starter, `name="stores" value="ck">`) {
-		t.Error("starter boxes are not live with the first checked")
+	if !strings.Contains(starter, `name="stores" value="abu">`) || !strings.Contains(starter, `name="stores" value="ck">`) {
+		t.Error("starter boxes are not live with none checked")
+	}
+	if !strings.Contains(starter, `<p class="api-note" id="api-store-hint">Pick a store to continue`) {
+		t.Error("starter does not ask for a store")
+	}
+	if strings.Contains(base, `<p class="api-note" id="api-store-hint">`) {
+		t.Error("a preset package asks for a store")
 	}
 	if l := chipIn(t, starter, "api-stores-sealed", `data-family="ck"`); !strings.Contains(l, "api-choice-off") {
 		t.Errorf("starter sealed lit: %s", l)
