@@ -349,8 +349,9 @@ html.admin-fix-mode .raw-record { display: inline-block; }
 }
 .price-row:hover { background: var(--search-row-hover); }
 
-/* Alternating row background. */
-:where(.rows-main, .rows-index) > .price-row:where(:nth-child(even of .price-row)) {
+/* Alternating row background, over the rows shown: a lot hidden as it ends
+   leaves the stripes of the rest alternating. */
+:where(.rows-main, .rows-index) > .price-row:where(:nth-child(even of .price-row:not([hidden]))) {
     background: var(--search-surface-1);
 }
 
