@@ -159,6 +159,11 @@ func TestGradedSlab(t *testing.T) {
 		// No group on the Graded page for these.
 		{"ACE", 10, "", mtgban.Slab{}, false},
 		{"PSA", 10, "someNewTier", mtgban.Slab{}, false},
+		// A score off the 1-10 scale is no slab: Alt stores word grades down to 0.
+		{"PSA", 0, "", mtgban.Slab{}, false},
+		{"PSA", 0.5, "", mtgban.Slab{}, false},
+		{"PSA", 11, "", mtgban.Slab{}, false},
+		{"PSA", 1, "", mtgban.Slab{Grader: "PSA", Score: 1}, true},
 	}
 	// SGC is listed when go-mtgban's Graders names it (its ADR-0008), and not before.
 	sgc := mtgban.Slab{Grader: "SGC", Score: 10}
@@ -287,12 +292,12 @@ func TestGradedBuilderSkipsUnlistedAndUnmatched(t *testing.T) {
 	if len(snap.Cards) != 0 {
 		t.Errorf("kept %d cards, want none", len(snap.Cards))
 	}
-	if gb.st.unmatched != 2 || gb.st.ungraded != 1 {
-		t.Errorf("unmatched %d, ungraded %d; want 2, 1", gb.st.unmatched, gb.st.ungraded)
+	if gb.st.unmatched != 1 || gb.st.ungraded != 1 || gb.st.unpriced != 1 {
+		t.Errorf("unmatched %d, ungraded %d, unpriced %d; want 1 each", gb.st.unmatched, gb.st.ungraded, gb.st.unpriced)
 	}
 	report := gb.st.report(0)
-	if !strings.Contains(report, "1 of other graders") {
-		t.Errorf("report %q does not name the other graders", report)
+	if !strings.Contains(report, "1 unmatched, 1 of other graders or grades, 1 with no price or date") {
+		t.Errorf("report %q does not name each drop", report)
 	}
 	gb.st.crawled = "newest matched sale: fanatics none"
 	report = gb.st.report(0)
