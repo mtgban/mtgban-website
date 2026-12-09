@@ -483,16 +483,17 @@ func TestGradedVelocity(t *testing.T) {
 	// eBay and Fanatics always, another house only where it sold.
 	houses := &GradedCard{
 		Sales: 3, Days: 1, BySource: [len(card.BySource)]int{SourceEBay: 1, SourceGoldin: 2},
-		Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000}, LastSlab: psa10,
+		Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000, Source: SourceGoldin, Hammer: true}, LastSlab: psa10,
 	}
 	_, detail = houses.Velocity(gradedNow, name, currency.Display{})
-	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · Nov 26"; detail != want {
+	// A hammer price is marked, as the Sales pane marks it.
+	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
 		t.Errorf("detail %q, want %q", detail, want)
 	}
 
-	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000}, LastSlab: psa10}
+	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000, BestOffer: true}, LastSlab: psa10}
 	rate, detail = quiet.Velocity(gradedNow, name, currency.Display{})
-	if rate != "0/day" || detail != "no sale in 30 days\n|last sale|$ 50.00 PSA 10  · Nov 26, 2025" {
+	if rate != "0/day" || detail != "no sale in 30 days\n|last sale|$ 50.00 PSA 10  · offer · Nov 26, 2025" {
 		t.Errorf("quiet card: rate %q, detail %q", rate, detail)
 	}
 	var none *GradedCard

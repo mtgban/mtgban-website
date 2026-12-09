@@ -700,7 +700,8 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 
 // Velocity is the card's Sales Velocity row as the TCGplayer one reads, for
 // day: its rate and the details its drawer opens to, with the last sale under
-// name's spelling of its slab. Both are empty for nil.
+// name's spelling of its slab, marked as the Sales pane marks a hammer price or
+// a best offer. Both are empty for nil.
 func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d currency.Display) (rate, detail string) {
 	if c == nil {
 		return "", ""
@@ -710,7 +711,14 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 	if date.Year() != day.Year() {
 		when = date.Format("Jan 2, 2006")
 	}
-	last := "|last sale|" + d.Format(float64(c.Last.Cents)/100) + " " + name(c.LastSlab) + " · " + when
+	last := "|last sale|" + d.Format(float64(c.Last.Cents)/100) + " " + name(c.LastSlab) + " · "
+	switch {
+	case c.Last.BestOffer:
+		last += "offer · "
+	case c.Last.Hammer:
+		last += "hammer · "
+	}
+	last += when
 	if c.Sales == 0 {
 		return "0/day", fmt.Sprintf("no sale in %d days\n%s", Window, last)
 	}
