@@ -197,12 +197,14 @@ func TestAuctionLotsJobReplacesAndEmptiesTheSeller(t *testing.T) {
 }
 
 // A crawl that stopped leaves its lots live until their end times with bids
-// frozen: the seller is taken down and the problem says why.
+// frozen, and the read leaves them out: no lots, and an open lot last seen
+// long ago. The seller is taken down and the problem says why.
 func TestAuctionLotsJobTakesDownASellerOfAStaleCrawl(t *testing.T) {
 	rig := newLotsRig(t, lotsSeller(10, lotsNow.Add(-time.Hour)))
 	read := lotsNow.Add(-auctionLotsStaleAfter - time.Hour)
+	lots := 0
 	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		return lotsSeller(10, read), read, nil, nil
+		return lotsSeller(lots, read), read, nil, nil
 	}
 	rig.job.run()
 	if lotsServedCount() != -1 {
@@ -213,28 +215,26 @@ func TestAuctionLotsJobTakesDownASellerOfAStaleCrawl(t *testing.T) {
 	}
 
 	// Just inside the limit it is served.
-	read = lotsNow.Add(-auctionLotsStaleAfter + time.Minute)
+	read, lots = lotsNow.Add(-auctionLotsStaleAfter+time.Minute), 10
 	rig.job.run()
 	if lotsServedCount() != 10 || rig.problem != "" {
 		t.Errorf("served %d, problem %q for a crawl just inside the limit", lotsServedCount(), rig.problem)
 	}
 }
 
-// A house between auctions is no stale crawl: with no lots returned, the seller
-// is taken down and the run says so plainly, however old the last sighting of
-// a lot is, because the crawl's timestamp moves only on lots it sees.
-func TestAuctionLotsJobNoLotsIsNoProblemWhateverTheAge(t *testing.T) {
+// A house between auctions is no stale crawl: it has no open lot to have seen,
+// so the seller is taken down and the run says so plainly.
+func TestAuctionLotsJobHouseBetweenAuctionsIsNoProblem(t *testing.T) {
 	rig := newLotsRig(t, lotsSeller(10, lotsNow.Add(-time.Hour)))
-	read := lotsNow.Add(-13 * time.Hour)
 	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		return lotsSeller(0, read), read, nil, nil
+		return lotsSeller(0, time.Time{}), time.Time{}, nil, nil
 	}
 	rig.job.run()
 	if lotsServedCount() != -1 {
 		t.Errorf("served %d, want the seller taken down", lotsServedCount())
 	}
 	if rig.problem != "" || !strings.Contains(rig.result, "no live lots") {
-		t.Errorf("reported %q, %q: a house with no lots 13 hours after its last one is not a problem", rig.result, rig.problem)
+		t.Errorf("reported %q, %q: a house with no open lot is not a problem", rig.result, rig.problem)
 	}
 }
 

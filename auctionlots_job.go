@@ -22,9 +22,9 @@ const (
 	// auctionLotsTimeout stops a read that has lost its way; one house's
 	// lots are a few hundred to a few thousand rows.
 	auctionLotsTimeout = 2 * time.Minute
-	// auctionLotsStaleAfter is how old the lots crawl's last sight of a house
-	// may be before the seller is taken down: a crawl that stopped leaves
-	// every lot "live" until its end time, with bids frozen at that moment.
+	// auctionLotsStaleAfter is how old the lots crawl's last sight of a house's
+	// open lots may be before the seller is taken down: a crawl that stopped
+	// leaves every lot "live" until its end time, with bids frozen at that moment.
 	auctionLotsStaleAfter = auctionlots.StaleAfter
 )
 
@@ -162,7 +162,7 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 }
 
 // refresh reads one house's lots and installs the seller built from them, or
-// takes it down (no lots, a stale crawl, a failed read past
+// takes it down (a stale crawl, no lots, a failed read past
 // auctionLotsStaleAfter), answering its result line and problem (ADR-0015, 3).
 func (j *auctionLotsJob) refresh(b *matcher.Backend, house auctionlots.House) (result, problem string) {
 	ctx, cancel := context.WithTimeout(j.ctx, auctionLotsTimeout)
@@ -185,14 +185,16 @@ func (j *auctionLotsJob) refresh(b *matcher.Backend, house auctionlots.House) (r
 	}
 	left := skippedNote(skipped)
 
+	// Lots the crawl last saw over auctionLotsStaleAfter ago are not read, so
+	// a stopped crawl shows as open lots and none returned.
+	if !read.IsZero() && now.Sub(read) > auctionLotsStaleAfter {
+		j.remove(house.Shorthand)
+		return house.Name + ": taken down, the lots crawl is stale", fmt.Sprintf("%s: the lots crawl is stale, it last saw an open lot at %s, over %s ago",
+			house.Name, read.UTC().Format(time.RFC3339), auctionLotsStaleAfter)
+	}
 	if lots == 0 {
 		j.remove(house.Shorthand)
 		return house.Name + ": no live lots" + left, ""
-	}
-	if now.Sub(read) > auctionLotsStaleAfter {
-		j.remove(house.Shorthand)
-		return house.Name + ": taken down, the lots crawl is stale", fmt.Sprintf("%s: the lots crawl is stale, it last saw the house at %s, over %s ago",
-			house.Name, read.UTC().Format(time.RFC3339), auctionLotsStaleAfter)
 	}
 	err = j.install(seller)
 	if err != nil {

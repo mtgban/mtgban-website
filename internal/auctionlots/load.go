@@ -55,9 +55,12 @@ const lotsQuery = `
 	   AND m.status = 'matched' AND m.matched_at >= l.updated_at
 	   AND m.tcgplayer_product_id IS NOT NULL AND m.printing IS NOT NULL`
 
-// seenQuery is the newest time the lots crawl saw house $1 in game $2, of any
-// lot, live or ended: a house between auctions still has a crawl running.
-const seenQuery = `SELECT max(last_seen_at) FROM auctionlotmodel WHERE source = $1 AND game = $2`
+// seenQuery is the newest time the lots crawl saw a lot of house $1 in game $2
+// still open by its end time at $3, null where the house has none. The
+// newspaper ends a lot a run did not see on a complete read, and otherwise at
+// its end time, so a crawl that stopped leaves its open lots' sightings aging,
+// and a house between auctions has none open.
+const seenQuery = `SELECT max(last_seen_at) FROM auctionlotmodel WHERE source = $1 AND game = $2 AND status = 'live' AND ends_at > $3`
 
 // Lot is one row of lotsQuery.
 type Lot struct {
@@ -86,8 +89,9 @@ type Source interface {
 	// Lots is lotsQuery's rows, for the newspaper's name of a game and a
 	// house's source.
 	Lots(ctx context.Context, source, newspaperGame string, now time.Time) ([]Lot, error)
-	// LastSeen is seenQuery's answer, the zero time for a house never seen.
-	LastSeen(ctx context.Context, source, newspaperGame string) (time.Time, error)
+	// LastSeen is seenQuery's answer at now, the zero time for a house with no
+	// lot open.
+	LastSeen(ctx context.Context, source, newspaperGame string, now time.Time) (time.Time, error)
 }
 
 // Database is a Source read from the newspaper database.
@@ -114,15 +118,16 @@ func (d Database) Lots(ctx context.Context, source, newspaperGame string, now ti
 }
 
 // LastSeen reads seenQuery.
-func (d Database) LastSeen(ctx context.Context, source, newspaperGame string) (time.Time, error) {
+func (d Database) LastSeen(ctx context.Context, source, newspaperGame string, now time.Time) (time.Time, error) {
 	var seen sql.NullTime
-	err := d.DB.QueryRowContext(ctx, seenQuery, source, newspaperGame).Scan(&seen)
+	err := d.DB.QueryRowContext(ctx, seenQuery, source, newspaperGame, now).Scan(&seen)
 	return seen.Time, err
 }
 
 // LoadFrom builds one house's live, matched lots of the game, gameName as
-// gameMap spells it, into a seller. read is when the lots crawl last saw the
-// house, zero for never; skipped counts the lots left out, by reason.
+// gameMap spells it, into a seller. read is when the lots crawl last saw one
+// of the house's open lots, zero for none open; skipped counts the lots left
+// out, by reason.
 func LoadFrom(ctx context.Context, src Source, b *matcher.Backend, game matcher.Game, gameName string, house House, now time.Time) (seller mtgban.Seller, read time.Time, skipped map[string]int, err error) {
 	return loadWith(ctx, src, salesvelocity.CardMatcher(b), game, gameName, house, now)
 }
@@ -134,13 +139,15 @@ func loadWith(ctx context.Context, src Source, match func(int64, string) string,
 	if !named {
 		return nil, time.Time{}, nil, fmt.Errorf("no newspaper name for %q", gameName)
 	}
-	read, err = src.LastSeen(ctx, house.Source, newspaperGame)
-	if err != nil {
-		return nil, time.Time{}, nil, fmt.Errorf("reading when %s was last seen: %w", house.Source, err)
-	}
 	lots, err := src.Lots(ctx, house.Source, newspaperGame, now)
 	if err != nil {
 		return nil, time.Time{}, nil, fmt.Errorf("reading %s lots: %w", house.Source, err)
+	}
+	// Read after the lots, so a crawl that runs between the two reads is no
+	// older here than the lots it wrote.
+	read, err = src.LastSeen(ctx, house.Source, newspaperGame, now)
+	if err != nil {
+		return nil, time.Time{}, nil, fmt.Errorf("reading when %s was last seen: %w", house.Source, err)
 	}
 
 	skipped = map[string]int{}
