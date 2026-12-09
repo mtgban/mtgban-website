@@ -210,7 +210,8 @@ Boot sequence (`main()`):
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
      a newspaper name and a marketplace reading): where `ebay_listings_live`
      names the game, reads its live, dollar-priced eBay listings seen within
-     `ebay_listing_max_age_hours` (default 72) with their verdicts, and
+     `ebay_listing_max_age_hours` (default 72) with their verdicts, only
+     those one of whose verdicts is a match, and
      publishes them as the snapshot of `internal/ebaylistings`, whose one
      reader, `Store.For`, the Graded page's eBay block calls (ADR-0016).
      A listing is held only for a card, printing and slab its verdicts agree
