@@ -89,6 +89,8 @@ func TestGradedQueries(t *testing.T) {
 		// prints, and judged since the sale last changed: the matcher
 		// re-matches a sale changed after its verdict on its next run.
 		"m.tcgplayer_product_id IS NOT NULL", "m.printing IS NOT NULL", "s.currency = 'USD'",
+		// A NULL price would fail the scan, and with it every house's read.
+		"s.price IS NOT NULL",
 		"m.matched_at >= s.updated_at",
 	}
 	for name, c := range map[string]struct {

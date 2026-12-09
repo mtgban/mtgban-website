@@ -39,12 +39,12 @@ const GradedAnyQuery = `
 
 // auctionGradedSales is our crawl's sales of game $1 since $2 of the houses $3,
 // filed by a verdict newer than the sale under one product and printing, not
-// unpaid nor removed, graded and in dollars.
+// unpaid nor removed, graded, priced and in dollars.
 const auctionGradedSales = `
 	  FROM auctionsalemodel s JOIN auctionmatchmodel m ON m.kind = 'sale' AND m.source = s.source AND m.item_id = s.sale_id
 	 WHERE s.game = $1 AND s.sold_at >= $2 AND s.source = ANY($3) AND m.status = 'matched' AND s.removed_at IS NULL
 	   AND m.tcgplayer_product_id IS NOT NULL AND m.printing IS NOT NULL AND m.matched_at >= s.updated_at
-	   AND s.payment_status IS DISTINCT FROM 'unpaid' AND coalesce(m.grade, s.grade) IS NOT NULL AND s.currency = 'USD'`
+	   AND s.payment_status IS DISTINCT FROM 'unpaid' AND coalesce(m.grade, s.grade) IS NOT NULL AND s.price IS NOT NULL AND s.currency = 'USD'`
 
 // auctionGradedQuery is auctionGradedSales in GradedQuery's columns: grader
 // and grade the verdict's first, the house's as fallback, the label the
