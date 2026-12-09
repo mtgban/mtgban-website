@@ -434,25 +434,28 @@ func TestOptimizerShowsTheLoadedQuantity(t *testing.T) {
 	}
 }
 
-// A Not bought row names a grade other than NM after the card, dimmed with
-// its tooltip where the settings ignored it in pricing.
+// A Not bought row names a grade other than NM after the card, and its card
+// view's note names every grade; a grade the settings ignored in pricing is
+// marked, with its tooltip.
 func TestLeftoverRowGrade(t *testing.T) {
 	for _, tc := range []struct {
 		entry LeftoverEntry
-		want  string
+		want  []string
 	}{
-		{LeftoverEntry{CardID: "a", Condition: mtgban.SP, LoadedCondition: mtgban.SP}, `</a> (SP)</div>`},
-		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.SP}, `</a> <span class="cond-ignored" title="SP (ignored)">(SP)</span></div>`},
-		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.NM}, `</a> </div>`},
-		{LeftoverEntry{CardID: "a"}, `</a> </div>`},
+		{LeftoverEntry{CardID: "a", Condition: mtgban.SP, LoadedCondition: mtgban.SP}, []string{`</a> (SP)</div>`, `<span class="opt-cond-note">SP</span>`}},
+		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.SP}, []string{`</a> <span class="cond-ignored" title="SP (ignored)">(SP)</span></div>`, `<span class="opt-cond-note ignored" title="SP (ignored)">SP</span>`}},
+		{LeftoverEntry{CardID: "a", LoadedCondition: mtgban.NM}, []string{`</a> </div>`, `<span class="opt-cond-note ignored" title="NM (ignored)">NM</span>`}},
+		{LeftoverEntry{CardID: "a"}, []string{`</a> </div>`, `<span class="opt-cond-note">NM</span>`}},
 	} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			UploadEntries: []UploadEntry{{CardID: "a"}},
 			NotBought:     []LeftoverEntry{tc.entry},
 		}})
 		section := regexp.MustCompile(`\s+`).ReplaceAllString(leftoverRows(out, "opt-not-bought"), " ")
-		if !strings.Contains(section, tc.want) {
-			t.Errorf("%+v: no %s in %s", tc.entry, tc.want, section)
+		for _, want := range tc.want {
+			if !strings.Contains(section, want) {
+				t.Errorf("%+v: no %s in %s", tc.entry, want, section)
+			}
 		}
 	}
 }

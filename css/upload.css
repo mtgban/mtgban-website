@@ -1384,6 +1384,8 @@
 .ures-edit-btn.ignored, .cond-badge.ignored, .cond-ignored { color: var(--text-dim); }
 .ures-edit-btn.edited { color: var(--awarning); box-shadow: inset 0 0 0 1px var(--awarning); }
 .opt-cond-btn { margin-left: 4px; padding: 0 4px !important; font-size: var(--text-xs) !important; font-family: var(--font-mono); color: var(--text-dim); }
+/* Already dim, so a grade the pricing ignored is struck instead */
+.opt-cond-btn.ignored, .opt-cond-note.ignored { text-decoration: line-through; }
 .opt-loaded .loaded-qty .opt-qty-btn { padding: 0 3px; margin-left: -3px; color: inherit; }
 .opt-move-menu.ures-edit-menu { min-width: 0; }
 /* A Results store column: dragged by its header, dropped by its × */
