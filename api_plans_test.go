@@ -680,10 +680,9 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 		t.Errorf("Content-Type %q", got)
 	}
 	var doc struct {
-		Game    string        `json:"game"`
-		Implied []StoreFamily `json:"implied"`
-		Stores  []StoreFamily `json:"stores"`
-		Sealed  []StoreFamily `json:"sealed"`
+		Game   string        `json:"game"`
+		Stores []StoreFamily `json:"stores"`
+		Sealed []StoreFamily `json:"sealed"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
@@ -691,10 +690,17 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 	if doc.Game != "magic" {
 		t.Errorf("game %q", doc.Game)
 	}
-	if len(doc.Implied) != 1 || doc.Implied[0].Key != "tcg" || doc.Implied[0].Name != "TCGplayer" || !slices.Equal(doc.Implied[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket", "TCGPlayer"}) {
-		t.Errorf("implied %+v", doc.Implied)
+	if strings.Contains(rec.Body.String(), `"implied"`) {
+		t.Error("stores.json still has an implied list")
 	}
-	if len(doc.Stores) != 6 || doc.Stores[0].Name != "ABU Games" || doc.Stores[1].Name != "Card Kingdom" || doc.Stores[2].Name != "Cardmarket" || doc.Stores[3].Name != "mana pool" || doc.Stores[4].Name != "Star City Games" {
+	// The bundled family leads the stores, then the rest by name.
+	if len(doc.Stores) != 7 {
+		t.Fatalf("stores %+v", doc.Stores)
+	}
+	if doc.Stores[0].Key != "tcg" || doc.Stores[0].Name != "TCGplayer" || !slices.Equal(doc.Stores[0].Shorthands, []string{"SYP", "TCGLow", "TCGMarket", "TCGPlayer"}) {
+		t.Errorf("stores %+v", doc.Stores)
+	}
+	if doc.Stores[1].Name != "ABU Games" || doc.Stores[2].Name != "Card Kingdom" || doc.Stores[3].Name != "Cardmarket" || doc.Stores[4].Name != "mana pool" || doc.Stores[5].Name != "Star City Games" {
 		t.Errorf("stores %+v", doc.Stores)
 	}
 	wantSealed := []StoreFamily{
@@ -704,7 +710,7 @@ func TestAPIStoresServesTheFamilies(t *testing.T) {
 	if !slices.EqualFunc(doc.Sealed, wantSealed, sameFamily) {
 		t.Errorf("sealed %+v, want %+v", doc.Sealed, wantSealed)
 	}
-	for _, f := range append(append(doc.Implied, doc.Stores...), doc.Sealed...) {
+	for _, f := range slices.Concat(doc.Stores, doc.Sealed) {
 		if f.Key != strings.ToLower(f.Key) {
 			t.Errorf("key %q is not lowercase", f.Key)
 		}
@@ -719,7 +725,7 @@ func TestAPIStoresEmptyListsAreArrays(t *testing.T) {
 	stubScrapers(t, scraperStub{sellers: []string{"GN"}, vendors: []string{"GN"}})
 	rec := httptest.NewRecorder()
 	testSite.APIStores(rec, httptest.NewRequest(http.MethodGet, "/api-plans/stores.json", nil))
-	if body := rec.Body.String(); !strings.Contains(body, `"implied":[]`) || !strings.Contains(body, `"stores":[]`) || !strings.Contains(body, `"sealed":[]`) {
+	if body := rec.Body.String(); !strings.Contains(body, `"stores":[]`) || !strings.Contains(body, `"sealed":[]`) {
 		t.Errorf("body %s", body)
 	}
 }
