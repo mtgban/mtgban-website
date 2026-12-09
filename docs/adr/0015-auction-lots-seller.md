@@ -37,7 +37,10 @@ places that compare or serve store prices must never see one, and
    `last_seen_at` moves only on lots the crawl sees, with no heartbeat row per
    run, so a crawl that died after the last lot ended looks the same as a house
    between auctions, and this job cannot tell them apart. The newspaper's own
-   alerts cover a dead crawl. A read that fails keeps the seller while its lots
+   alerts cover a dead crawl. A lot the crawl last saw over 12 hours ago is left
+   out of the read (`auctionlots.StaleAfter`), so a page it stopped reaching
+   does not keep its bid frozen while the rest of the house moves on. A read
+   that fails keeps the seller while its lots
    were read within 12 hours, and takes it down with a problem after that. The
    Graded page hides a lot whose end has passed by the clock, not by the
    crawl's age: at render (`auctionLive`) and, while the page is open, in the
@@ -65,7 +68,8 @@ places that compare or serve store prices must never see one, and
    premium is skipped under `negative`.
 5. The job needs no write right, so it runs in dev mode too, where the
    scheduler does not: a datastore load starts it once, as it does the graded
-   sales.
+   sales. A dev server's seller is that one build: never refreshed, never
+   aged out, and its lots hidden by the page as they end.
 6. `auction_lots_live` (infrastructure file, by game, a list of house source
    names) switches it on. It is checked at config load and on the admin saves,
    and filtered from the shared file, as `auction_sales_live` is, by

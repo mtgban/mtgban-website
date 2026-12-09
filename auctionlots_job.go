@@ -25,7 +25,7 @@ const (
 	// auctionLotsStaleAfter is how old the lots crawl's last sight of a house
 	// may be before the seller is taken down: a crawl that stopped leaves
 	// every lot "live" until its end time, with bids frozen at that moment.
-	auctionLotsStaleAfter = 12 * time.Hour
+	auctionLotsStaleAfter = auctionlots.StaleAfter
 )
 
 // auctionLotsLoad is auctionlots.LoadFrom, so a test can stand in for it.

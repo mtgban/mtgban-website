@@ -34,9 +34,15 @@ const (
 	skipEntry    = "entry"    // refused by the inventory
 )
 
+// StaleAfter is how long ago the lots crawl may have last seen a lot, or a
+// house, for its bids to be served: a lot it stopped seeing keeps its bid
+// frozen at that moment.
+const StaleAfter = 12 * time.Hour
+
 // lotsQuery is house $1's lots in game $2 (the newspaper's name) open for
-// bids at $3, with a verdict newer than the lot's last change. Grader and
-// grade are the verdict's first, the label the house's (ADR-0015, 4).
+// bids at $3 and seen since $4, with a verdict newer than the lot's last
+// change. Grader and grade are the verdict's first, the label the house's
+// (ADR-0015, 4).
 const lotsQuery = `
 	SELECT l.lot_id, coalesce(l.url, ''), coalesce(nullif(m.grader, ''), nullif(l.grader, ''), ''),
 	       m.grade, l.grade, coalesce(nullif(l.grade_label, ''), m.grade_label, ''),
@@ -44,7 +50,7 @@ const lotsQuery = `
 	       l.buyer_premium_pct, m.tcgplayer_product_id, m.printing, l.currency
 	  FROM auctionlotmodel l
 	  JOIN auctionmatchmodel m ON m.kind = 'lot' AND m.source = l.source AND m.item_id = l.lot_id
-	 WHERE l.source = $1 AND l.game = $2 AND l.status = 'live' AND l.ends_at > $3
+	 WHERE l.source = $1 AND l.game = $2 AND l.status = 'live' AND l.ends_at > $3 AND l.last_seen_at >= $4
 	   AND (l.starts_at IS NULL OR l.starts_at <= $3)
 	   AND m.status = 'matched' AND m.matched_at >= l.updated_at
 	   AND m.tcgplayer_product_id IS NOT NULL AND m.printing IS NOT NULL`
@@ -89,7 +95,7 @@ type Database struct{ DB *sql.DB }
 
 // Lots reads lotsQuery.
 func (d Database) Lots(ctx context.Context, source, newspaperGame string, now time.Time) ([]Lot, error) {
-	rows, err := d.DB.QueryContext(ctx, lotsQuery, source, newspaperGame, now)
+	rows, err := d.DB.QueryContext(ctx, lotsQuery, source, newspaperGame, now, now.Add(-StaleAfter))
 	if err != nil {
 		return nil, err
 	}
