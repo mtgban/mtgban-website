@@ -211,6 +211,11 @@ test('the other backpacks follow the stores apart, or stand alone', () => {
         ['Star City Games', ''],
         ['Not bought', ''],
     ]);
+    // With the card gone from the backpack since the row was drawn, a row
+    // with no store has nothing to list, and says so
+    expect(fillMoveMenu(menu, row('b', 'NM', ''), true)).toBe(false);
+    expect(menu.children).toEqual([]);
+    expect(fillMoveMenu(menu, row('a', 'NM', ''), true)).toBe(true);
 });
 
 test('a move to Not bought goes with the others', () => {
