@@ -294,9 +294,9 @@ func TestGradedBuilderSkipsUnlistedAndUnmatched(t *testing.T) {
 	if !strings.Contains(report, "1 of other graders") {
 		t.Errorf("report %q does not name the other graders", report)
 	}
-	gb.st.crawled = "newest crawled sale: fanatics none"
+	gb.st.crawled = "newest matched sale: fanatics none"
 	report = gb.st.report(0)
-	if !strings.HasSuffix(report, "; newest crawled sale: fanatics none") {
+	if !strings.HasSuffix(report, "; newest matched sale: fanatics none") {
 		t.Errorf("report %q does not end on the crawled line", report)
 	}
 }
