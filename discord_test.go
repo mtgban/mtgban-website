@@ -618,6 +618,48 @@ func TestCheckForLinksAnswersOnlyTheStoresOwnHost(t *testing.T) {
 	}
 }
 
+// An eBay link comes back tagged with the campaign. An item link loses
+// everything but its variation, and a link already carrying a campaign is
+// someone's own and goes unanswered, as is every eBay link while no campaign
+// is set.
+func TestCheckForLinksTagsEbay(t *testing.T) {
+	saved := affiliatesPtr.Load()
+	t.Cleanup(func() { affiliatesPtr.Store(saved) })
+	affiliatesPtr.Store(&AffiliatesConfig{})
+	if reply := checkForLinks(backend(), discordGuildID(), "https://www.ebay.com/itm/357409617632"); reply != nil {
+		t.Errorf("answered with no campaign set: %s", reply.URL)
+	}
+	affiliatesPtr.Store(&AffiliatesConfig{Codes: map[string]string{"EBAY": "1234567890"}})
+
+	tag := "campid=1234567890&mkcid=1&mkevt=1&mkrid=711-53200-19255-0&toolid=10001"
+	for _, c := range []struct{ message, title, url string }{
+		{"https://www.ebay.com/itm/357409617632?_trksid=p1&ssuid=someone&var=42",
+			"Your listing at eBay", "https://www.ebay.com/itm/357409617632?" + tag + "&var=42"},
+		{"look https://www.ebay.com/itm/357409617632 here",
+			"Your listing at eBay", "https://www.ebay.com/itm/357409617632?" + tag},
+		{"https://www.ebay.com/sch/i.html?_nkw=charizard+psa+10",
+			"Your search at eBay", "https://www.ebay.com/sch/i.html?_nkw=charizard+psa+10&" + tag},
+	} {
+		reply := checkForLinks(backend(), discordGuildID(), c.message)
+		if reply == nil {
+			t.Errorf("%s went unanswered", c.message)
+			continue
+		}
+		if reply.Title != c.title || reply.URL != c.url {
+			t.Errorf("%s: %q %s, want %q %s", c.message, reply.Title, reply.URL, c.title, c.url)
+		}
+	}
+	for _, message := range []string{
+		"https://www.ebay.com/itm/357409617632?mkevt=1&campid=5555555555",
+		"https://i.ebayimg.com/images/g/x/s-l1600.jpg",
+		"https://evil.example/www.ebay.com/itm/357409617632",
+	} {
+		if reply := checkForLinks(backend(), discordGuildID(), message); reply != nil {
+			t.Errorf("%s was answered as %s", message, reply.URL)
+		}
+	}
+}
+
 // The bot speaks for one guild and one game. Everything below rides on
 // checkForLinks, so these are the gates that keep it off every other server.
 func TestCheckForLinksStaysOnItsOwnGuildAndGame(t *testing.T) {

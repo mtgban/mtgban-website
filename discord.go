@@ -282,6 +282,10 @@ type AffiliateConfig struct {
 	// Any custom query parameters to be set with the associated value
 	CustomFields map[string]string
 
+	// Answer only once the store's affiliate code is set, for a store whose
+	// reply is its tagged link alone: untagged, it earns nothing.
+	NeedsCode bool
+
 	// Function to build the displayed title
 	TitleFunc func(*url.URL) string
 
@@ -613,6 +617,39 @@ var AffiliateStores = []AffiliateConfig{
 		DefaultFields: []string{"tag"},
 		TitleFunc:     unknownTitle,
 	},
+	{
+		Trigger:   "ebay.com/",
+		Name:      "eBay",
+		Handle:    "EBAY",
+		NeedsCode: true,
+		// An item link keeps only its variation: the rest is eBay's tracking
+		// and, on a shared link, the sharer's own ids.
+		URLFunc: func(u *url.URL) *url.URL {
+			if strings.HasPrefix(u.Path, "/itm/") {
+				v := url.Values{}
+				if variation := u.Query().Get("var"); variation != "" {
+					v.Set("var", variation)
+				}
+				u.RawQuery = v.Encode()
+			}
+			return u
+		},
+		// The eBay Partner Network's click on ebay.com, as eBay's
+		// tracking-link reference spells it.
+		DefaultFields: []string{"campid"},
+		CustomFields: map[string]string{
+			"mkevt":  "1",
+			"mkcid":  "1",
+			"mkrid":  "711-53200-19255-0",
+			"toolid": "10001",
+		},
+		TitleFunc: func(u *url.URL) string {
+			if strings.HasPrefix(u.Path, "/itm/") {
+				return "Your listing"
+			}
+			return unknownTitle(u)
+		},
+	},
 }
 
 // onStore reports whether u is a link on the store trigger names: the store's
@@ -651,6 +688,9 @@ func matchStoreLink(b *matcher.Backend, mGuildID, mContent string) (*discordgo.M
 
 	for _, store := range AffiliateStores {
 		if !strings.Contains(mContent, store.Trigger) {
+			continue
+		}
+		if store.NeedsCode && Affiliates().Codes[store.Handle] == "" {
 			continue
 		}
 		shouldSkip := false
@@ -747,6 +787,8 @@ func discordStore(name string) string {
 		return "ct"
 	case "Amazon":
 		return "amzn"
+	case "eBay":
+		return "ebay"
 	}
 	return ""
 }
