@@ -1310,7 +1310,7 @@ var sellerReads = map[string]sellerRead{
 	"search.go|fillGradedResults":                         {3, searchResultsField},
 	"search.go|site.Search":                               {1, searchResultsField},
 	"search.go|site.SearchOEmbed":                         {1, searchResultsField},
-	"search.go|sortOfferRows":                             {4, searchResultsField},
+	"search.go|sortOfferRows":                             {5, searchResultsField},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
 	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},
 	"session_store.go|sessionHooks":                       {1, "which shorthand an uploaded store is served under, no price"},

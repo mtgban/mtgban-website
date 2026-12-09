@@ -541,8 +541,10 @@ html.admin-fix-mode .raw-record { display: inline-block; }
    seller rows carry cond-* classes, so the buyers column is unaffected.
    PO renders last in the column, keeping the nth-child zebra stripes of
    the visible rows stable. A store the search's store filter names keeps
-   them shown, since its Poor offer may be why the card matched. */
-.rows-main:has(.cond-NM):has(.cond-SP):not(:has(.cond-PO .store-selected)) .cond-PO {
+   its own Poor offer shown, since it may be why the card matched; its rows
+   come first among the Poor ones (sortOfferRows), so the stripes hold. */
+.rows-main:has(.cond-NM):has(.cond-SP) .price-row.cond-PO:not(:has(.store-selected)),
+.rows-main:has(.cond-NM):has(.cond-SP):not(:has(.cond-PO .store-selected)) .price-cond-header.cond-PO {
     display: none;
 }
 

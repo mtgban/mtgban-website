@@ -6379,3 +6379,22 @@ func TestGradedOEmbedNamesALotsCardWithoutItsBid(t *testing.T) {
 		t.Errorf("with the houses hidden, the unfurl = %d %.300s", code, body)
 	}
 }
+
+// Poor offers keep the stores' order with the ones the store filter names
+// first, so the hidden rest trail the rows shown and the stripes hold.
+func TestSortOfferRowsPutsTheNamedStoresPoorOffersFirst(t *testing.T) {
+	result := searchResults{
+		keys: []string{"card"},
+		sellers: map[string]map[mtgban.Condition][]SearchEntry{"card": {mtgban.PO: {
+			{Shorthand: "C", Price: 1}, {Shorthand: "D", Price: 9, Selected: true}, {Shorthand: "E", Price: 2},
+		}}},
+	}
+	sortOfferRows(httptest.NewRequest(http.MethodGet, "/search?q=x", nil), result.keys, result)
+	var got []string
+	for _, e := range result.sellers["card"][mtgban.PO] {
+		got = append(got, e.Shorthand)
+	}
+	if !slices.Equal(got, []string{"D", "C", "E"}) {
+		t.Errorf("Poor offers in order %v, want the named D first, then C and E as they came", got)
+	}
+}
