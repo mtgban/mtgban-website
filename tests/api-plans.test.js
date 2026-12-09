@@ -208,6 +208,7 @@ function buildFakeForm(storesChecked, gameChecked, search, opts) {
         'api-total-package': {textContent: ''},
         'api-total': {textContent: ''},
         'api-total-period': {textContent: ''},
+        'api-store-hint': {hidden: true, textContent: 'Pick a store to continue: the first one is on us.'},
     };
 
     const planData = {
@@ -237,6 +238,7 @@ function buildFakeForm(storesChecked, gameChecked, search, opts) {
         addons: addons,
         storesFieldset: storesFieldset,
         submitButton: submitButton,
+        hint: elements['api-store-hint'],
         ctas: ctas,
         cards: cards,
         totalPackage: elements['api-total-package'],
@@ -312,19 +314,29 @@ test('a preset default seeds no picks from its lit boxes', () => {
 
     pick('starter');
 
-    // Only the first store, never the lit boxes the preset left checked.
-    expect(stores.map(function (s) { return s.checked; })).toEqual([true, false, false]);
+    // None of the lit boxes the preset left checked.
+    expect(stores.map(function (s) { return s.checked; })).toEqual([false, false, false]);
     expect(stores.every(function (s) { return !s.disabled; })).toBe(true);
 });
 
-test('switching to an explicit package with no picks checks the first store', () => {
-    const {stores, submitButton, pick} = buildFakeForm([false, false, false], true, '', {defaultPackage: 'all_data'});
+test('an explicit package with no picks checks none and asks for one', () => {
+    const {stores, submitButton, hint, change, pick} = buildFakeForm([false, false, false], true, '', {defaultPackage: 'all_data'});
     expect(submitButton.disabled).toBe(false);
+    expect(hint.hidden).toBe(true);
 
     pick('starter');
 
-    expect(stores.map(function (s) { return s.checked; })).toEqual([true, false, false]);
+    expect(stores.map(function (s) { return s.checked; })).toEqual([false, false, false]);
+    expect(submitButton.disabled).toBe(true);
+    expect(hint.hidden).toBe(false);
+    expect(submitButton.title).toBe(hint.textContent);
+
+    stores[1].checked = true;
+    change(stores[1]);
+
     expect(submitButton.disabled).toBe(false);
+    expect(hint.hidden).toBe(true);
+    expect(submitButton.title).toBe('');
 });
 
 test('the legend note follows the package', () => {

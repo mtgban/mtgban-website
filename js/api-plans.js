@@ -96,8 +96,6 @@
         var stores = document.getElementById('api-stores');
         if (!stores) return;
         var storeBoxes = stores.querySelectorAll('input[name="stores"]');
-        // Entering an explicit package with no picks starts on the first store, as the server does.
-        if (explicit && !wasExplicit && pickedStores.size === 0 && storeBoxes.length) pickedStores.add(storeBoxes[0].value);
         for (var k = 0; k < storeBoxes.length; k++) {
             var box = storeBoxes[k];
             var row = choiceRow(box);
@@ -155,9 +153,13 @@
         var checkedStores = explicit ? checkedValues('stores').length : 0;
         var checkedGames = form.querySelectorAll('input[name="games"]:checked').length;
         // Checkout needs the included stores picked on an explicit package, and at least the included games.
+        var needsStores = explicit && checkedStores < pkg.includedStores;
+        var hint = document.getElementById('api-store-hint');
+        if (hint) hint.hidden = !needsStores;
         var submitButton = form.querySelector('button[type="submit"]');
         if (submitButton) {
-            submitButton.disabled = (explicit && checkedStores < pkg.includedStores) || checkedGames < data.includedGames;
+            submitButton.disabled = needsStores || checkedGames < data.includedGames;
+            submitButton.title = needsStores && hint ? hint.textContent : '';
         }
         var total = computeTotal(data, {
             package: pkg ? pkg.key : '',
