@@ -769,7 +769,8 @@ override; phone UA detection via `mileusna/useragent`).
   a grader's unscored labels, then the other slabs) in place of the
   conditions. The Buyers column is Last Sold, which shows no buylist and
   none of the raw copies' sales: for a signature carrying `SearchSales`,
-  each listed grade's newest sales on eBay and auction houses, drawn as the
+  each grade's newest sales on eBay and auction houses, a grade a store
+  lists or a house has a live lot of, drawn as the
   Sales pane draws the recent orders (`gradedSales`), under the slabs' Sales
   Velocity row (`gradedVelocity`, both from `gradedSalesStore`; ADR-0012).
   eBay's come from the newspaper's pokemonpricetracker pull; a house's come
