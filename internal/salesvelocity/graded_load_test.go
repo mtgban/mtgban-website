@@ -412,8 +412,10 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		wantArg   string
 		wantReads []string
 		wantSales []string
-		// The note on a live house with no recent sale of ours.
+		// The note on a live house with no recent sale of ours, and the
+		// result's line on each one's newest.
 		wantProblem string
+		wantCrawled string
 	}{
 		{name: "none live", ppt: everyPPT, wantArg: "{}", wantReads: []string{GradedAnyQuery, GradedQuery},
 			wantSales: []string{"ebay", "fanatics"}},
@@ -421,14 +423,16 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 			wantSales: []string{"ebay", "fanatics"}},
 		{name: "fanatics live", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(crawled, "with_premium")},
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
-			wantSales: []string{"ebay", "fanatics ours"}},
+			wantSales: []string{"ebay", "fanatics ours"}, wantCrawled: "newest crawled sale: fanatics " + crawled.At.UTC().Format(time.DateOnly)},
 		{name: "fanatics live, none crawled", live: fanaticsLive, ppt: ebayOnly,
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, GradedAnyQuery, GradedQuery},
-			wantSales: []string{"ebay"}, wantProblem: "matched auction sales, fanatics none: the crawl or the matching may have stopped"},
+			wantSales: []string{"ebay"}, wantProblem: "matched auction sales, fanatics none: the crawl or the matching may have stopped",
+			wantCrawled: "newest crawled sale: fanatics none"},
 		{name: "fanatics live, crawled long ago", live: fanaticsLive, ppt: ebayOnly, ours: [][]driver.Value{rowValues(stale, "with_premium")},
 			wantArg: `{"fanatics"}`, wantReads: []string{auctionGradedAnyQuery, auctionGradedQuery, GradedAnyQuery, GradedQuery},
 			wantSales:   []string{"ebay", "fanatics ours"},
-			wantProblem: "matched auction sales, fanatics none since " + stale.At.UTC().Format(time.DateOnly) + ": the crawl or the matching may have stopped"},
+			wantProblem: "matched auction sales, fanatics none since " + stale.At.UTC().Format(time.DateOnly) + ": the crawl or the matching may have stopped",
+			wantCrawled: "newest crawled sale: fanatics " + stale.At.UTC().Format(time.DateOnly)},
 	} {
 		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
 			switch query {
@@ -449,6 +453,9 @@ func TestReadGradedOneOriginPerHouse(t *testing.T) {
 		sqlDB.Close()
 		if err != nil || problem != c.wantProblem || !found {
 			t.Fatalf("%s: found %v, problem %q, err %v", c.name, found, problem, err)
+		}
+		if gb.st.crawled != c.wantCrawled {
+			t.Errorf("%s: crawled %q, want %q", c.name, gb.st.crawled, c.wantCrawled)
 		}
 		if !slices.Equal(db.seen, c.wantReads) {
 			t.Errorf("%s: ran %d queries, want %d: %q", c.name, len(db.seen), len(c.wantReads), db.seen)

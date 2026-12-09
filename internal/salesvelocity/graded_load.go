@@ -167,7 +167,9 @@ func readGraded(ctx context.Context, q salesQuerier, game string, live []string,
 			unavailable = auctionsUnavailable(err)
 			ours, live = nil, nil
 		}
-		unavailable += quietHouses(live, ours, gb.now)
+		newest := newestByHouse(ours)
+		unavailable += quietHouses(live, newest, gb.now)
+		gb.st.crawled = crawledLine(live, newest)
 	}
 	// Never NULL, which <> ALL would read as excluding every source.
 	houses := pq.StringArray(append([]string{}, live...))
@@ -209,15 +211,37 @@ func readAuctionGraded(ctx context.Context, q salesQuerier, game string, live pq
 	return rows, nil
 }
 
-// quietHouses is the note on the houses live with no sale in ours within
-// auctionSalesStaleAfter of now, empty where each has one.
-func quietHouses(live []string, ours []gradedRow, now time.Time) string {
+// newestByHouse is the time of the newest sale in ours of each house.
+func newestByHouse(ours []gradedRow) map[string]time.Time {
 	newest := map[string]time.Time{}
 	for _, row := range ours {
 		if row.At.After(newest[row.Source]) {
 			newest[row.Source] = row.At
 		}
 	}
+	return newest
+}
+
+// crawledLine is the result's word on each live house's newest crawled sale,
+// as "newest crawled sale: fanatics 2026-12-07, goldin none".
+func crawledLine(live []string, newest map[string]time.Time) string {
+	if len(live) == 0 {
+		return ""
+	}
+	houses := make([]string, len(live))
+	for i, house := range live {
+		at, found := newest[house]
+		houses[i] = house + " none"
+		if found {
+			houses[i] = house + " " + at.UTC().Format(time.DateOnly)
+		}
+	}
+	return "newest crawled sale: " + strings.Join(houses, ", ")
+}
+
+// quietHouses is the note on the houses live with no sale in newest within
+// auctionSalesStaleAfter of now, empty where each has one.
+func quietHouses(live []string, newest map[string]time.Time, now time.Time) string {
 	var quiet []string
 	for _, house := range live {
 		at, found := newest[house]
