@@ -1053,7 +1053,8 @@ unset or unrecognized falls back to the card's own internal uuid, not
 scryfall), `language` (a code or a name: a copy of another set's card in
 another language shares its original's `mtgjson` and `scryfall` ids, and
 answers them in place of the original only when it names the copy's
-language), `qty`, `conds`, `finish`, `vendor` filter (must be a subset of the
+language), `qty`, `conds` (on as true, 1, on or yes, off as false, 0, off or
+no or unset, another value refused), `finish`, `vendor` filter (must be a subset of the
 enabled stores), `tag=names` (full store names instead of shorthands), and
 `filter=singles|sealed` on the `/sets`/`/stores` endpoints. Access scoped by
 sig params `API` (an explicit store list, for both sides, or `ALL_ACCESS` —
@@ -1094,7 +1095,8 @@ absent for sealed, and for an index store unless `api_only_stores` names
 it, so a client reads it per entry rather than from `index`. A printing's
 whole stock is the sum of `available` over its conditions, where every
 condition has one.
-`qty` and `conds` do not apply as options: the list always carries both.
+`qty` and `conds` do not apply as options, and are not read: the list always
+carries both.
 v2's `stores.json` lists the caller's stores as objects, sellers and
 vendors apart (`banprice.Stores`): shorthand, name, country, and whether a
 store is sealed, an index (its prices quote a market, with or without a
