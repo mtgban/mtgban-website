@@ -18,8 +18,11 @@ var testNow = time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 
 // fakeSource hands LoadFrom the rows a test chooses.
 type fakeSource struct {
-	lots     []Lot
-	seen     time.Time
+	lots []Lot
+	seen time.Time
+	// lotsSeen, if set, is what seen becomes once the lots are read: a crawl
+	// landing between the two reads.
+	lotsSeen time.Time
 	lotsErr  error
 	seenErr  error
 	gotGame  string
@@ -28,10 +31,13 @@ type fakeSource struct {
 
 func (f *fakeSource) Lots(_ context.Context, source, newspaperGame string, _ time.Time) ([]Lot, error) {
 	f.gotHouse, f.gotGame = source, newspaperGame
+	if !f.lotsSeen.IsZero() {
+		f.seen = f.lotsSeen
+	}
 	return f.lots, f.lotsErr
 }
 
-func (f *fakeSource) LastSeen(context.Context, string, string) (time.Time, error) {
+func (f *fakeSource) LastSeen(context.Context, string, string, time.Time) (time.Time, error) {
 	return f.seen, f.seenErr
 }
 
@@ -338,6 +344,16 @@ func TestLoadAnswersAnEmptySellerForNoRows(t *testing.T) {
 	}
 }
 
+// The sighting is read after the lots, so a crawl landing between the two
+// reads is no older than the lots it wrote, and a fresh house is not stale.
+func TestLoadReadsTheSightingAfterTheLots(t *testing.T) {
+	src := &fakeSource{seen: testNow.Add(-2 * StaleAfter), lotsSeen: testNow.Add(-time.Minute)}
+	_, read, _ := load(t, src)
+	if !read.Equal(src.lotsSeen) {
+		t.Errorf("read %v, want %v, the sighting after the lots", read, src.lotsSeen)
+	}
+}
+
 func TestLoadReportsAReadThatFailed(t *testing.T) {
 	boom := errors.New("boom")
 	for _, src := range []*fakeSource{{lotsErr: boom}, {seenErr: boom}} {
@@ -362,6 +378,13 @@ func TestLotsQueryHoldsEachGuard(t *testing.T) {
 	} {
 		if !strings.Contains(lotsQuery, clause) {
 			t.Errorf("lotsQuery lacks %q", clause)
+		}
+	}
+	// A house's newest sighting is of a lot still open, so a house between
+	// auctions has none and a stopped crawl an aging one.
+	for _, clause := range []string{"source = $1", "game = $2", "status = 'live'", "ends_at > $3"} {
+		if !strings.Contains(seenQuery, clause) {
+			t.Errorf("seenQuery lacks %q", clause)
 		}
 	}
 }
@@ -501,14 +524,17 @@ func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 	if len(got) != 4 || got[0] != "fanatics" || got[1] != "Pokemon" || got[3] != testNow.Add(-StaleAfter) {
 		t.Errorf("args %v, want the house, the game, now and %v before it", got, StaleAfter)
 	}
-	seen, err := d.LastSeen(context.Background(), "fanatics", "Pokemon")
+	seen, err := d.LastSeen(context.Background(), "fanatics", "Pokemon", testNow)
 	if err != nil || !seen.Equal(testNow) {
 		t.Errorf("seen %v, %v", seen, err)
 	}
+	if got := db.args["seen"]; len(got) != 3 || got[0] != "fanatics" || got[1] != "Pokemon" || got[2] != testNow {
+		t.Errorf("seen args %v, want the house, the game and now", got)
+	}
 	db.seen = nil
-	seen, err = d.LastSeen(context.Background(), "fanatics", "Pokemon")
+	seen, err = d.LastSeen(context.Background(), "fanatics", "Pokemon", testNow)
 	if err != nil || !seen.IsZero() {
-		t.Errorf("a house never seen: %v, %v", seen, err)
+		t.Errorf("a house with no lot open: %v, %v", seen, err)
 	}
 }
 
