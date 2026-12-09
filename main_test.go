@@ -644,7 +644,8 @@ func TestUnreadableDatasetsPathChartsNothing(t *testing.T) {
 	}
 }
 
-// Dev mode never opens the matching login; elsewhere a configured one opens.
+// Dev mode never opens the matching login; elsewhere a configured one opens,
+// two connections at most unless the file sets its own.
 func TestOpenAuctionMatchDBStaysNilInDevMode(t *testing.T) {
 	savedDev := DevMode
 	t.Cleanup(func() { DevMode = savedDev })
@@ -661,6 +662,18 @@ func TestOpenAuctionMatchDBStaysNilInDevMode(t *testing.T) {
 	db := openAuctionMatchDB(config) // sql.Open does not connect
 	if db == nil {
 		t.Fatal("a configured login did not open")
+	}
+	got := db.Stats().MaxOpenConnections
+	if got != 2 {
+		t.Errorf("pool of %d, want 2", got)
+	}
+	db.Close()
+	own := *config
+	own.MaxOpenConns = 5
+	db = openAuctionMatchDB(&own)
+	got = db.Stats().MaxOpenConnections
+	if got != 5 {
+		t.Errorf("pool of %d, want the file's 5", got)
 	}
 	db.Close()
 }

@@ -622,7 +622,13 @@ func openAuctionMatchDB(config *timeseries.SQLConfig) *sql.DB {
 		log.Println("dev mode: the auction match login is not opened, matching never runs")
 		return nil
 	}
-	db, err := config.OpenDB()
+	// A run holds one connection at a time, so the writer's login keeps two
+	// open, not OpenDB's 25, unless the file sets its own.
+	pool := *config
+	if pool.MaxOpenConns <= 0 {
+		pool.MaxOpenConns = 2
+	}
+	db, err := pool.OpenDB()
 	if err != nil {
 		log.Println("error opening the new_auction_match SQL client, auction matching is off:", err)
 		return nil
