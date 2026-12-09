@@ -14,6 +14,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
+	"github.com/mtgban/mtgban-website/internal/sessionstore"
 )
 
 var lotsNow = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -336,9 +337,11 @@ func TestUpdateSellersRefusesAStoreDumpOnAnAuctionShorthand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = testSite.updateSellers(inventoryOf(fanatics, 5, lotsNow.Add(time.Hour)))
-	if err == nil || !strings.Contains(err.Error(), "auction seller") {
-		t.Errorf("err %v, want the store dump refused as an auction seller's shorthand", err)
+	for _, shorthand := range []string{fanatics, strings.ToLower(fanatics)} {
+		err = testSite.updateSellers(inventoryOf(shorthand, 5, lotsNow.Add(time.Hour)))
+		if err == nil || !strings.Contains(err.Error(), "auction seller") {
+			t.Errorf("%s: err %v, want the store dump refused as an auction seller's shorthand", shorthand, err)
+		}
 	}
 	if seller, found := lotsServed(); !found || !auctionSeller(seller.Info()) || lotsServedCount() != 3 {
 		t.Errorf("served %v after the refusal", found)
@@ -608,8 +611,9 @@ func TestInstallAuctionSellerPlacesAndRefuses(t *testing.T) {
 
 	before := currentPrices()
 	for name, seller := range map[string]mtgban.Seller{
-		"older":     lotsSeller(2, lotsNow.Add(-time.Second)),
-		"same name": mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "AASTORE", AuctionMode: true, InventoryTimestamp: &lotsNow}),
+		"older":                     lotsSeller(2, lotsNow.Add(-time.Second)),
+		"same name":                 mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "AASTORE", AuctionMode: true, InventoryTimestamp: &lotsNow}),
+		"same name in another case": mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "aastore", AuctionMode: true, InventoryTimestamp: &lotsNow}),
 	} {
 		err := testSite.installAuctionSeller(seller)
 		if err == nil {
@@ -634,7 +638,8 @@ func TestInstallAuctionSellerPlacesAndRefuses(t *testing.T) {
 	}
 }
 
-// removeAuctionSeller never removes a store, whatever its shorthand.
+// removeAuctionSeller never removes a store, whatever its shorthand, and
+// dropping a session store never removes an auction seller.
 func TestRemoveAuctionSellerLeavesStores(t *testing.T) {
 	withPrices(t, []mtgban.Seller{inventoryOf(fanatics, 2, lotsNow)}, nil)
 	if testSite.removeAuctionSeller(fanatics) {
@@ -642,6 +647,12 @@ func TestRemoveAuctionSellerLeavesStores(t *testing.T) {
 	}
 	if got, _ := servedShorthands(); !slices.Equal(got, []string{fanatics}) {
 		t.Errorf("served %v", got)
+	}
+
+	withPrices(t, []mtgban.Seller{lotsSeller(2, lotsNow)}, nil)
+	testSite.dropSessionScraper(sessionstore.Retail, fanatics)
+	if _, found := lotsServed(); !found {
+		t.Error("dropping a session store removed the auction seller")
 	}
 }
 
