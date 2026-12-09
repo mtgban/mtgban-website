@@ -17,7 +17,8 @@ import (
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
-// Skip reasons counted by Load, besides the four ebaymatch.NoMatch* values.
+// Skip reasons counted by Load, besides the four ebaymatch.NoMatch* values. A
+// row neither verdict matched is not read, so not counted.
 const (
 	SkipProduct = "product" // not in the site's catalog
 	SkipGrader  = "grader"
@@ -37,8 +38,9 @@ const (
 
 // rowsQuery is game $1's live dollar listings seen since $2, each with its
 // listing verdict, its eBay product's last record change and the product's
-// verdict, where there are any. No title, raw payload or product id is read:
-// the site shows none of them.
+// verdict, where there are any. Only a row one of whose verdicts is a match is
+// read: ebaymatch.Effective keeps no other. No title, raw payload or product
+// id is read: the site shows none of them.
 var rowsQuery = `
 	SELECT l.item_id, l.url, coalesce(l.affiliate_url, ''), coalesce(l.image_url, ''),
 	       l.price, l.shipping_cost, l.best_offer, l.last_seen_at, l.title_changed_at,
@@ -49,7 +51,8 @@ var rowsQuery = `
 	  LEFT JOIN ebaymatchmodel lm ON lm.kind = 'listing' AND lm.item_id = l.item_id
 	  LEFT JOIN ebayproductmodel p ON p.epid = l.epid
 	  LEFT JOIN ebaymatchmodel pm ON pm.kind = 'product' AND pm.item_id = l.epid
-	 WHERE l.game = $1 AND l.status = 'live' AND l.currency = 'USD' AND l.last_seen_at >= $2`
+	 WHERE l.game = $1 AND l.status = 'live' AND l.currency = 'USD' AND l.last_seen_at >= $2
+	   AND (lm.status = 'matched' OR pm.status = 'matched')`
 
 // cycleQuery is when the crawl last finished a clean cycle of game $1, NULL
 // for never; lastSeenQuery is when it last saw any listing of the game.

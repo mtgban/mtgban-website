@@ -52,10 +52,12 @@ shape was considered for eBay and is not used.
    as what the matcher reads, the grader is one the Graded page lists, the
    grade is above zero, the label is one the stores' wording has, the price is
    above zero, its link is https on `ebay.com` or a subdomain and its image
-   is https on `ebayimg.com` or a subdomain. The loader counts what it drops
-   by reason: the four no-match reasons of the library, then `product`,
-   `grader`, `label`, `grade`, `price`, `link` and `image`. A row the
-   database returns malformed fails the whole read, not that row.
+   is https on `ebayimg.com` or a subdomain. The query reads only listings
+   one of whose verdicts is a match, the only ones `Effective` can keep. The
+   loader counts what it drops of those by reason: the four no-match reasons
+   of the library, then `product`, `grader`, `label`, `grade`, `price`,
+   `link` and `image`. A row the database returns malformed fails the whole
+   read, not that row.
 4. A read that fails keeps the held snapshot, with the error as the job's
    problem, until its newest listing passes the maximum age or the card
    datastore it was matched against is replaced; then it is dropped and the

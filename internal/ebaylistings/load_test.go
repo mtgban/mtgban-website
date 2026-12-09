@@ -520,7 +520,7 @@ func TestRowsQueryReadsOnlyWhatTheSiteShows(t *testing.T) {
 	for _, column := range []string{
 		"l.item_id", "l.url", "l.affiliate_url", "l.image_url", "l.price", "l.shipping_cost", "l.best_offer",
 		"l.last_seen_at", "l.title_changed_at", "l.game = $1", "l.status = 'live'", "l.currency = 'USD'",
-		"l.last_seen_at >= $2", "p.record_changed_at", "p.epid = l.epid",
+		"l.last_seen_at >= $2", "(lm.status = 'matched' OR pm.status = 'matched')", "p.record_changed_at", "p.epid = l.epid",
 		"lm.kind = 'listing'", "lm.item_id = l.item_id", "pm.kind = 'product'", "pm.item_id = l.epid",
 		"FROM ebaylistingmodel l", "LEFT JOIN ebaymatchmodel lm", "LEFT JOIN ebayproductmodel p", "LEFT JOIN ebaymatchmodel pm",
 		ebaymatch.VerdictColumns("lm"), ebaymatch.VerdictColumns("pm"),
