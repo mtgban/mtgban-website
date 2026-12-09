@@ -77,8 +77,8 @@ the sales and days with one, eBay's and Fanatics's shares, and the last
 sale with its grade. On desktop it sits in the sidebar, in place of the
 products a card comes in, which no slab does, and follows the card on show;
 where the sidebar is hidden, below 900px wide and on the phone, it opens
-Last Sold. Last Sold lists the grades a store lists the card in, in the
-page's order. Both need a signature carrying
+Last Sold. Last Sold lists the grades a store lists the card in, and those
+an auction house has a live lot of, in the page's order. Both need a signature carrying
 `SearchSales`; a reader without one gets an upsell where the card has
 either, and "No sales on record" where it has neither.
 
