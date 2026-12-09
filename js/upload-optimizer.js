@@ -149,7 +149,10 @@ document.addEventListener('beforetoggle', function(e) {
     if (menu.classList.contains('pack-move-menu')) {
         if (window.fillPackMoveMenu) fillPackMoveMenu(menu);
     } else {
-        fillMoveMenu(menu, btn.closest('tr'), btn.hasAttribute('data-pack-only'));
+        if (!fillMoveMenu(menu, btn.closest('tr'), btn.hasAttribute('data-pack-only'))) {
+            e.preventDefault();
+            return;
+        }
     }
     var r = btn.getBoundingClientRect();
     if (r.left < window.innerWidth / 2) {
@@ -168,8 +171,9 @@ document.addEventListener('beforetoggle', function(e) {
     }
 }, true);
 
-// fillMoveMenu fills a row's Move to menu; packOnly is a row with no store
-// to go to, whose button is there for the backpacks alone.
+// fillMoveMenu fills a row's Move to menu, saying whether it has anything to
+// list; packOnly is a row with no store to go to, whose button is there for the
+// backpacks alone, which another tab may have changed since it was drawn.
 function fillMoveMenu(menu, row, packOnly) {
     var names = window.BAN_OPT_STORE_NAMES || {};
     var items = [];
@@ -188,17 +192,19 @@ function fillMoveMenu(menu, row, packOnly) {
         items.push(moveMenuItem('Let the optimizer place it', '', ''));
     }
     var packs = window.rowPackMoves ? window.rowPackMoves(row) : [];
-    if (items.length || !packs.length) {
+    if (!items.length && !packs.length) return false;
+    if (items.length) {
         menu.appendChild(moveMenuTitle('Move to', ''));
         items.forEach(function(item) { menu.appendChild(item); });
     }
-    if (!packs.length) return;
+    if (!packs.length) return true;
     menu.appendChild(moveMenuTitle('Move to backpack', items.length ? ' opt-move-group' : ''));
     packs.forEach(function(t) {
         var item = moveMenuItem(t.name, '', '');
         item.dataset.pack = String(t.pack);
         menu.appendChild(item);
     });
+    return true;
 }
 
 function moveMenuTitle(text, extra) {
