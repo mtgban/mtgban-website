@@ -352,12 +352,12 @@ func TestLoadReportsAReadThatFailed(t *testing.T) {
 	}
 }
 
-// The query's text is what keeps a stale verdict, a lot not open yet and a lot
-// of another game out; these are the clauses the fake source cannot test.
+// The query's text is what keeps a stale verdict, a lot not open yet, a lot
+// the crawl stopped seeing and a lot of another game out; these are the clauses the fake source cannot test.
 func TestLotsQueryHoldsEachGuard(t *testing.T) {
 	for _, clause := range []string{
 		"m.kind = 'lot'", "m.status = 'matched'", "m.matched_at >= l.updated_at", "l.status = 'live'",
-		"l.ends_at > $3", "l.starts_at <= $3", "l.source = $1", "l.game = $2",
+		"l.ends_at > $3", "l.starts_at <= $3", "l.source = $1", "l.game = $2", "l.last_seen_at >= $4",
 		"m.tcgplayer_product_id IS NOT NULL", "m.printing IS NOT NULL",
 	} {
 		if !strings.Contains(lotsQuery, clause) {
@@ -497,8 +497,9 @@ func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 	if len(lots) != 1 || lots[0] != want {
 		t.Errorf("lots %+v, want %+v", lots, want)
 	}
-	if got := db.args["lots"]; len(got) != 3 || got[0] != "fanatics" || got[1] != "Pokemon" {
-		t.Errorf("args %v", got)
+	got := db.args["lots"]
+	if len(got) != 4 || got[0] != "fanatics" || got[1] != "Pokemon" || got[3] != testNow.Add(-StaleAfter) {
+		t.Errorf("args %v, want the house, the game, now and %v before it", got, StaleAfter)
 	}
 	seen, err := d.LastSeen(context.Background(), "fanatics", "Pokemon")
 	if err != nil || !seen.Equal(testNow) {
