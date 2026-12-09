@@ -270,9 +270,12 @@ test('the rows of an opened product edit nothing, from either tab', () => {
 test('with conditions ignored an optimizer row edits its card whatever the grade', () => {
     const ring = resultRow('Ring', 'b', 'SP', 1, { grade: '' });
     const opt = optRow('b', '', 1);
+    // Both buttons show the grade the settings ignore until it is edited
+    [btn(ring, 'cond'), btn(opt, 'cond')].forEach((b) => { b.classList.add('ignored'); b.title = 'SP (ignored)'; });
     const { pick } = load({ results: [ring], opt: [opt] });
     pick(btn(opt, 'cond'), 'HP');
     expect([ring.dataset.cond, ring.dataset.grade, opt.dataset.optCond]).toEqual(['HP', 'HP', 'HP']);
+    [btn(ring, 'cond'), btn(opt, 'cond')].forEach((b) => expect([b.classList.contains('ignored'), b.title]).toEqual([false, 'Change the condition']));
 });
 
 test('a line without a grade gives its optimizer row the grade picked, the key its move is sent by', () => {

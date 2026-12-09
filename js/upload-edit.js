@@ -212,6 +212,15 @@
         });
     }
 
+    // unignore shows a grade button as an edit, not the grade the settings
+    // ignore; the tooltip may hold the title while the pointer is over it.
+    function unignore(b) {
+        if (!b.classList.contains('ignored')) return;
+        b.classList.remove('ignored');
+        if ('banTitle' in b.dataset) b.dataset.banTitle = 'Change the condition';
+        else b.title = 'Change the condition';
+    }
+
     function setCond(rows, cond) {
         rows.forEach(function(tr) {
             var was = tr.dataset.cond || '';
@@ -224,6 +233,7 @@
                 if (!b) return;
                 b.textContent = cond || 'NM';
                 b.classList.toggle('edited', cond !== tr.dataset.origCond);
+                unignore(b);
             });
             tr.dataset.cond = cond;
             tr.dataset.grade = cond;
@@ -232,7 +242,7 @@
             var b = tr.querySelector('.ures-edit-btn[data-edit="cond"]');
             if (b) {
                 b.textContent = cond;
-                b.classList.remove('ignored');
+                unignore(b);
                 b.parentNode.dataset.sort = rank;
             }
             mark(tr);
@@ -254,7 +264,7 @@
         tr.dataset.kCond = rank;
         var b = tr.querySelector('.ures-edit-btn[data-edit="cond"]');
         b.textContent = cond;
-        b.classList.remove('ignored');
+        unignore(b);
         b.parentNode.dataset.sort = rank;
         var q = tr.querySelector('.ures-edit-btn[data-edit="qty"]');
         if (q) q.textContent = '1';

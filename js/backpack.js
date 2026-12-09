@@ -926,22 +926,22 @@
     // ---- the Upload results and optimizer ----
 
     // rowCard reads an Upload row, an optimizer store's or a result's, into
-    // the card, grade, copies and loaded price it lists: no grade where the
-    // upload ignored grades, as the page shows it. A market price, marked
-    // with an "m", is not one that was paid.
+    // the card, grade, copies and loaded price it lists: the grade the row
+    // was loaded with, even where the upload ignored grades in pricing. A
+    // market price, marked with an "m", is not one that was paid.
     function rowCard(tr) {
         var attr = function (n) { return tr.getAttribute(n) || ""; };
         if (tr.getAttribute("data-opt-id") !== null) {
             var edited = tr.getAttribute("data-qty-edited") !== null;
             return {
-                id: attr("data-opt-id"), cond: attr("data-opt-cond"), qty: edited ? editedShare(tr, listedCopies(attr("data-opt-id"), attr("data-opt-cond"), tr.getAttribute("data-share-price"))) : parseInt(attr("data-load-qty"), 10) || 1,
+                id: attr("data-opt-id"), cond: attr("data-opt-cond") || attr("data-share-cond"), qty: edited ? editedShare(tr, listedCopies(attr("data-opt-id"), attr("data-opt-cond"), tr.getAttribute("data-share-price"))) : parseInt(attr("data-load-qty"), 10) || 1,
                 name: attr("data-load-name"), edition: attr("data-opt-edition"), set: attr("data-load-set"), number: attr("data-load-number"),
                 finishTag: attr("data-opt-finish-tag"), finishClass: attr("data-opt-finish-class"), img: attr("data-opt-img"), cw: attr("data-opt-cw") === "true",
                 paid: paidOf(attr("data-share-price"))
             };
         }
         return {
-            id: attr("data-hash"), cond: attr("data-grade"), qty: parseInt(attr("data-qtys"), 10) || 1,
+            id: attr("data-hash"), cond: attr("data-cond"), qty: parseInt(attr("data-qtys"), 10) || 1,
             name: attr("data-card-name"), edition: attr("data-edition"), set: attr("data-set-code"), number: attr("data-number"),
             finishTag: attr("data-finish-tag"), finishClass: attr("data-finish-class"), img: attr("data-image-url"), cw: attr("data-has-warning") === "true",
             paid: paidOf(attr("data-price"))
@@ -981,8 +981,8 @@
     }
 
     // picked adds up the copies of each entry in rows, in backpack p, by
-    // each row's grade. A row without one, from an upload that ignored
-    // grades, takes the card's copies in any grade, best first. entries,
+    // each row's grade. A row without one, from a list that named none,
+    // takes the card's copies in any grade, best first. entries,
     // when given, are p's, read once for many calls.
     function picked(rows, p, entries) {
         var counts = {}, any = {};

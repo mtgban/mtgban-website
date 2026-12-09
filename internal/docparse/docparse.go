@@ -50,7 +50,8 @@ type Entry struct {
 	OriginalCondition mtgban.Condition
 
 	// The condition a buylist run was told to ignore, which blanks
-	// OriginalCondition; kept so the page can post the row back as sent.
+	// OriginalCondition; kept so the page can show it, add it to the
+	// backpack and post the row back as sent.
 	IgnoredCondition mtgban.Condition
 
 	// Whether source data had Quantity information

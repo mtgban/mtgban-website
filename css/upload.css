@@ -1381,7 +1381,7 @@
 .ures-edit-btn:not(.cond-badge) { padding: 1px 6px; background: none; border-radius: var(--radius-sm); }
 .ures-edit-btn:hover, .ures-edit-btn:focus-visible { background: var(--surface-4); }
 .ures-edit-btn.cond-badge:empty::before { content: "\2013"; }
-.ures-edit-btn.ignored { color: var(--text-dim); }
+.ures-edit-btn.ignored, .cond-badge.ignored, .cond-ignored { color: var(--text-dim); }
 .ures-edit-btn.edited { color: var(--awarning); box-shadow: inset 0 0 0 1px var(--awarning); }
 .opt-cond-btn { margin-left: 4px; padding: 0 4px !important; font-size: var(--text-xs) !important; font-family: var(--font-mono); color: var(--text-dim); }
 .opt-loaded .loaded-qty .opt-qty-btn { padding: 0 3px; margin-left: -3px; color: inherit; }

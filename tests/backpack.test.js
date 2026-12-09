@@ -83,7 +83,9 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
         minus.push(less);
         return btn;
     });
-    // Upload optimizer sections, each an add and a take button and rows of [id, qty, unticked, cond, price].
+    // Upload optimizer sections, each an add and a take button and rows of
+    // [id, qty, unticked, cond, price, ignored], ignored the loaded grade the
+    // pricing left out.
     const optSections = sections.map((rows) => {
         const section = el('div'); section.classes.add('opt-store');
         const add = el('button'); add.classes.add('pack-add-btn'); add.setAttribute('title', 'Add to backpack'); add.hidden = true;
@@ -91,8 +93,9 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
         const move = el('button'); move.classes.add('pack-move-btn'); move.hidden = true;
         const fold = el('button'); fold.classes.add('section-fold');
         section.append(add, take, move, fold);
-        rows.forEach(([id, qty, unticked, cond = '', price = '0']) => {
+        rows.forEach(([id, qty, unticked, cond = '', price = '0', ignored = '']) => {
             const tr = el('tr'); tr.setAttribute('data-opt-id', id); tr.setAttribute('data-opt-cond', cond); tr.setAttribute('data-load-qty', String(qty)); tr.setAttribute('data-share-price', price);
+            tr.setAttribute('data-share-cond', cond || ignored);
             Object.entries({ 'data-load-name': 'Card ' + id, 'data-load-set': 'S', 'data-load-number': '7', 'data-opt-edition': 'Set', 'data-opt-img': 'img/' + id, 'data-opt-finish-tag': '', 'data-opt-finish-class': '', 'data-opt-cw': 'false' }).forEach(([k, v]) => tr.setAttribute(k, v));
             if (unticked) tr.classes.add('opt-removed');
             section.appendChild(tr);
@@ -101,15 +104,16 @@ function page({ store = [], mobile = false, ban, pending, max, tabs, active, tab
         return { section, add, take, move, fold, rows: section.children.filter((c) => c.tag === 'tr') };
     });
     // The results tab, when given: the toolbar's add and take pair, and its
-    // rows of [id, qty, cond, removed, price] that exportRows hands out by view.
+    // rows of [id, qty, cond, removed, price, ignored] that exportRows hands
+    // out by view, ignored the loaded grade the pricing left out.
     let res = null;
     if (results) {
         const bar = el('div');
         const add = el('button'); add.classes.add('pack-add-btn'); add.setAttribute('data-pack-rows', 'results'); add.hidden = true;
         const take = el('button'); take.classes.add('pack-take-btn'); take.setAttribute('data-pack-rows', 'results'); take.hidden = true;
         bar.append(add, take); body.appendChild(bar);
-        const rows = results.map(([id, qty, cond = '', removed, price = '0']) => {
-            const tr = el('tr'); tr.setAttribute('data-hash', id); tr.setAttribute('data-qtys', String(qty)); tr.setAttribute('data-cond', cond || 'SP'); tr.setAttribute('data-price', price);
+        const rows = results.map(([id, qty, cond = '', removed, price = '0', ignored = '']) => {
+            const tr = el('tr'); tr.setAttribute('data-hash', id); tr.setAttribute('data-qtys', String(qty)); tr.setAttribute('data-cond', cond || ignored); tr.setAttribute('data-price', price);
             if (cond) tr.setAttribute('data-grade', cond);
             Object.entries({ 'data-card-name': 'Card ' + id, 'data-edition': 'Set', 'data-set-code': 'S', 'data-number': '7', 'data-image-url': 'img/' + id, 'data-finish-tag': 'Foil', 'data-finish-class': 'foil', 'data-has-warning': 'false' }).forEach(([k, v]) => tr.setAttribute(k, v));
             if (removed) tr.classes.add('ures-removed-row');
@@ -2014,6 +2018,15 @@ describe('taking an Upload store section out', () => {
         expect(p.stored().filter((e) => !e.del).map((e) => [e.cond, e.qty]).sort()).toEqual([['HP', 1], ['NM', 2]]);
     });
 
+    test('a row whose grade the pricing ignored takes from that grade', () => {
+        const p = page({
+            store: [{ id: 'a', qty: 2, t: 2, m: 2 }, { id: 'a', cond: 'SP', qty: 2, t: 2, m: 2 }],
+            sections: [[['a', 1, false, '', '0', 'SP']]],
+        });
+        p.window.takeRowsFromBackpack(p.optSections[0].take);
+        expect(p.stored().filter((e) => !e.del).map((e) => [e.cond, e.qty]).sort()).toEqual([['NM', 2], ['SP', 1]]);
+    });
+
     test('rows without a grade take the card\'s copies in any grade, best first', () => {
         const p = page({
             store: [{ id: 'a', qty: 2, t: 2, m: 2 }, { id: 'a', cond: 'MP', qty: 1, t: 2, m: 2 }, { id: 'a', cond: 'SP', qty: 1, t: 2, m: 2 }, { id: 'b', cond: 'HP', qty: 1, t: 1, m: 1 }],
@@ -2302,10 +2315,10 @@ describe('the Upload results\' backpack pair', () => {
         expect(p.res.take.hidden).toBe(false);
     });
 
-    test('a row whose grade the upload ignored goes in ungraded, as NM', () => {
-        const p = page({ results: [['a', 2], ['a', 1, 'NM']] });
+    test('a row goes in the grade it was loaded with, NM where it named none', () => {
+        const p = page({ results: [['a', 2, '', false, '0', 'SP'], ['b', 1], ['a', 1, 'NM']] });
         p.window.addRowsToBackpack(p.res.add);
-        expect(live(p)).toEqual([['a', 'NM', 3]]);
+        expect(live(p)).toEqual([['a', 'SP', 2], ['b', 'NM', 1], ['a', 'NM', 1]]);
     });
 
     test('takes the tab\'s rows out once asked', () => {
