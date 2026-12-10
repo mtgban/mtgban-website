@@ -225,4 +225,12 @@ func TestDropIfStale(t *testing.T) {
 	if !s.DropIfStale(testNow, DefaultMaxAge, b) {
 		t.Error("kept a snapshot of no backend")
 	}
+	// A load that found nothing is cleared, but nothing shown was dropped.
+	s.Publish(&Snapshot{Game: "Pokemon", Backend: weak.Make(b), Cards: map[string]map[Slab]*Group{}})
+	if s.DropIfStale(testNow, DefaultMaxAge, b) {
+		t.Error("answered dropped for a snapshot of no cards")
+	}
+	if s.cur.Load() != nil {
+		t.Error("kept a stale snapshot of no cards")
+	}
 }
