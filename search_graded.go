@@ -339,8 +339,8 @@ type EbayBlock struct {
 // EbayRow is one listing as its row draws it.
 type EbayRow struct {
 	// Price is the amount in the display currency, without its sign;
-	// Shipping "" where the listing states none, "free shipping" or
-	// "+ $4.99 shipping".
+	// Shipping "shipping unknown" where the listing states none, "free
+	// shipping" or "+ $4.99 shipping".
 	Price, Shipping string
 	BestOffer       bool
 	// Image and Link are eBay's, as the snapshot holds them.
@@ -429,11 +429,11 @@ func ebayBlock(group ebaylistings.Group, d currency.Display, locked bool, now ti
 
 // ebayShipping is what a row says of a listing's shipping, in the display
 // currency d. A listing whose shipping eBay calculates at checkout, or which
-// names none, states none, and says so.
+// names none, says it is unknown.
 func ebayShipping(listing ebaylistings.Listing, d currency.Display) string {
 	switch {
 	case !listing.ShippingKnown:
-		return "shipping not stated"
+		return "shipping unknown"
 	case listing.Shipping == 0:
 		return "free shipping"
 	}

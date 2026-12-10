@@ -71,8 +71,8 @@ shape was considered for eBay and is not used.
    Sellers use. Each slab draws five
    listings and holds the rest of its up to 25 under "N more", which also
    says how many others eBay had. A row is eBay's image, the price in the
-   reader's display currency, the shipping apart from it ("shipping not
-   stated" where eBay calculates it at checkout or names none), a Best Offer
+   reader's display currency, the shipping apart from it ("shipping
+   unknown" where eBay calculates it at checkout or names none), a Best Offer
    mark and how long ago the listing was seen, kept current in the reader's
    browser by `js/search-auctions.js`. The link goes to the listing, carries
    the affiliate parameters where the crawl stored them, has
