@@ -627,7 +627,8 @@ var AffiliateStores = []AffiliateConfig{
 		URLFunc: func(u *url.URL) *url.URL {
 			if strings.HasPrefix(u.Path, "/itm/") {
 				v := url.Values{}
-				if variation := u.Query().Get("var"); variation != "" {
+				variation := u.Query().Get("var")
+				if variation != "" {
 					v.Set("var", variation)
 				}
 				u.RawQuery = v.Encode()
