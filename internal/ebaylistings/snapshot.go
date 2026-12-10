@@ -71,8 +71,8 @@ func (s *Store) Publish(snap *Snapshot) {
 // DropIfStale clears the store when it holds a snapshot that must no longer be
 // shown: its newest listing is older than maxAge at now, or it was matched
 // against a card index other than b, one that has since been collected
-// included. It answers whether it cleared one; with nothing held, or a
-// snapshot kept, it answers false.
+// included. It answers whether it cleared one that held listings; with
+// nothing held, a snapshot kept, or one of no cards cleared, it answers false.
 func (s *Store) DropIfStale(now time.Time, maxAge time.Duration, b *matcher.Backend) (dropped bool) {
 	snap := s.cur.Load()
 	if snap == nil {
@@ -81,7 +81,7 @@ func (s *Store) DropIfStale(now time.Time, maxAge time.Duration, b *matcher.Back
 	if now.Sub(snap.Newest) <= maxAge && snap.Backend.Value() == b {
 		return false
 	}
-	return s.cur.CompareAndSwap(snap, nil)
+	return s.cur.CompareAndSwap(snap, nil) && len(snap.Cards) > 0
 }
 
 // For is the only reader. It answers the slabs of cardID that have a listing
