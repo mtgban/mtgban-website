@@ -169,10 +169,10 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 				t.Errorf("%q: the eBay block lacks %q\n%s", agent, want, block)
 			}
 		}
-		// Unknown shipping says it is not stated, and names no cost
+		// Unknown shipping says so, and names no cost
 		row := block[strings.Index(block, "fixture00003"):]
 		row, _, _ = strings.Cut(row, "</time>")
-		if !strings.Contains(row, "shipping not stated") || strings.Contains(row, "+ ") || strings.Contains(row, "free shipping") {
+		if !strings.Contains(row, "shipping unknown") || strings.Contains(row, "+ ") || strings.Contains(row, "free shipping") {
 			t.Errorf("%q: a listing with unknown shipping does not say so: %s", agent, row)
 		}
 		if strings.Count(block, `class="price-row ebay-row"`) != 3 {
