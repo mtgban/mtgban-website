@@ -560,6 +560,13 @@ func TestGradedSaleLinesUnchanged(t *testing.T) {
 		}
 	}
 
+	// A link carrying an affiliate campaign is marked sponsored.
+	ebay.Sponsored = true
+	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "PSA 10", Slab: true, Symbol: "$", Shown: []salesvelocity.Line{ebay}}})
+	if !strings.Contains(body, `rel="sponsored nofollow" data-track="ui.graded.sale" data-track-value="eBay"`) {
+		t.Errorf("sponsored line not marked:\n%s", body)
+	}
+
 	tcg := salesvelocity.Line{Date: "2026-11-26", Source: "TCGplayer", Price: "5.00"}
 	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Link: "https://tcgplayer.com/x", Shown: []salesvelocity.Line{tcg}}})
 	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") {

@@ -812,6 +812,7 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 			// An eBay Partner Network click on ebay.com, in the order eBay's
 			// tracking-link reference gives.
 			line.Link += "&mkevt=1&mkcid=1&mkrid=711-53200-19255-0&campid=" + url.QueryEscape(campaign) + "&toolid=10001"
+			line.Sponsored = true
 		}
 	case SourceFanatics:
 		line.Link = "https://sales-history.fanaticscollect.com/items/" + strings.TrimPrefix(sale.ListingID, sourceKeys[SourceFanatics]+":")

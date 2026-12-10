@@ -425,6 +425,8 @@ type Line struct {
 	Price, Qty string
 	// A graded sale's own listing, and a note on its price.
 	Link, Note string
+	// Sponsored is a Link that carries an affiliate campaign.
+	Sponsored bool
 }
 
 // recentSource is where every order here was sold.
