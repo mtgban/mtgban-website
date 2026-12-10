@@ -394,12 +394,16 @@ func TestGradedLineLinks(t *testing.T) {
 	// A campaign id tags the eBay link alone.
 	tagged := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, "1234567890")
 	want := "https://www.ebay.com/itm/357409617632?nordt=true&mkevt=1&mkcid=1&mkrid=711-53200-19255-0&campid=1234567890&toolid=10001"
-	if tagged.Link != want {
-		t.Errorf("tagged eBay link %q, want %q", tagged.Link, want)
+	if tagged.Link != want || !tagged.Sponsored {
+		t.Errorf("tagged eBay link %q, sponsored %v; want %q, sponsored", tagged.Link, tagged.Sponsored, want)
+	}
+	plain := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, "")
+	if plain.Sponsored {
+		t.Error("an untagged eBay link is sponsored")
 	}
 	fanatics := gradedLine(GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, currency.Display{}, "1234567890")
-	if fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY6917095" {
-		t.Errorf("Fanatics link tagged: %q", fanatics.Link)
+	if fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY6917095" || fanatics.Sponsored {
+		t.Errorf("Fanatics link tagged: %q, sponsored %v", fanatics.Link, fanatics.Sponsored)
 	}
 }
 
