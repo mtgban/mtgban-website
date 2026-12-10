@@ -30,7 +30,8 @@ var ebayListingsLive = &ebayListingsLiveSetting{}
 func ebayListingsGames() []string {
 	var games []string
 	for _, game := range slabtitle.MarketplaceGames() {
-		if name, found := auctionmatch.StoredName(game); found {
+		name, found := auctionmatch.StoredName(game)
+		if found {
 			games = append(games, name)
 		}
 	}
@@ -72,7 +73,8 @@ func (l *ebayListingsLiveSetting) checkAdded(live, running []string) error {
 // checkEbayMaxAge refuses an ebay_listing_max_age_hours below zero or above
 // ebaylistings.MaxMaxAge; zero is the default age.
 func checkEbayMaxAge(hours int) error {
-	if most := int(ebaylistings.MaxMaxAge / time.Hour); hours < 0 || hours > most {
+	most := int(ebaylistings.MaxMaxAge / time.Hour)
+	if hours < 0 || hours > most {
 		return fmt.Errorf("ebay_listing_max_age_hours %d is not between 0 and %d", hours, most)
 	}
 	return nil
@@ -102,7 +104,8 @@ func (l *ebayListingsLiveSetting) known(path string, live []string) []string {
 // it.
 func (l *ebayListingsLiveSetting) withDropped(problem string) string {
 	note := ""
-	if p := l.dropped.Load(); p != nil {
+	p := l.dropped.Load()
+	if p != nil {
 		note = *p
 	}
 	if problem == "" || note == "" {

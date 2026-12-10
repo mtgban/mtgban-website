@@ -140,7 +140,8 @@ func (j *ebayMatchJob) pass() (replaced bool) {
 	defer cancel()
 	opts := ebaymatch.Options{Log: func(format string, args ...any) { log.Printf("eBay match: "+format, args...) }}
 	result, err := j.match(ctx, j.db, j.game, j.matcher, j.productMatcher, day, opts)
-	if current, _ := j.datastore(); current != b {
+	current, _ := j.datastore()
+	if current != b {
 		// The datastore reloaded meanwhile: let go of the old backend now.
 		j.built, j.matcher, j.productMatcher = nil, nil, nil
 		replaced = true
