@@ -36,6 +36,8 @@
         store = ckStore();
     } else if (location.hostname === "www.tcgplayer.com") {
         store = tcgStore();
+    } else if (location.hostname === "facetofacegames.com") {
+        store = f2fStore();
     }
     // A store whose cart names a row other than the link does maps it
     var key = (store && store.key) || function (id) {
@@ -1591,6 +1593,124 @@
                     if (now[chunk[i]] !== qty[chunk[i]]) {
                         await add(chunk[i], qty[chunk[i]]);
                     }
+                }
+                return true;
+            }
+        };
+    }
+
+    // f2fStore loads Face to Face Games' store cart, kept by Shopify, or its
+    // sell cart, kept by F2F's own app under the id its page stores, guests
+    // included. A list names a row <product handle>-<variant>, and the
+    // product's variants, one per grade, are the same on both sides.
+    function f2fStore() {
+        var retail = /[#&]side=retail(&|$)/.test(location.hash);
+        var sell = localStorage.getItem("sell_cart_object_id");
+        var lines = "{id lineItems{nodes{quantity variant{id condition product{handle}}}}}";
+        var held = {};
+        var products = {};
+        // call is a request to F2F, made again after a wait while it answers
+        // 429 to too many in a row
+        async function call(url, body) {
+            for (var wait = 2000; ; wait *= 2) {
+                var resp = await fetch(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+                if (resp.status !== 429 || wait > 60000) {
+                    return resp;
+                }
+                await new Promise(function (done) {
+                    setTimeout(done, wait);
+                });
+            }
+        }
+        async function gql(query, variables) {
+            var resp = await call("/apps/f2f-omas/graphql", {query: query, variables: variables});
+            var body = resp.ok ? await resp.json() : {};
+            if (!body.data || body.errors) {
+                throw new Error("Face to Face Games refused the list (" + resp.status + ").");
+            }
+            return body.data;
+        }
+        // keep holds a sell cart's lines by list id, and its id where its
+        // page looks for it; an id F2F no longer knows reads as no cart, so
+        // the load makes a new one
+        function keep(cart) {
+            held = {};
+            sell = cart && cart.id;
+            if (cart) {
+                localStorage.setItem("sell_cart_object_id", sell);
+                cart.lineItems.nodes.forEach(function (line) {
+                    held[line.variant.product.handle + "-" + line.variant.condition] = line;
+                });
+            }
+            return Object.keys(held);
+        }
+        // variant is the id of the variant a list id names, or nothing for a
+        // product or grade F2F no longer lists
+        async function variant(id) {
+            var cut = id.lastIndexOf("-");
+            var handle = id.slice(0, cut);
+            if (!(handle in products)) {
+                var resp = await call("/products/" + handle + ".js");
+                products[handle] = resp.ok ? (await resp.json()).variants : [];
+            }
+            var found = products[handle].find(function (v) {
+                return v.title === id.slice(cut + 1);
+            });
+            return found && String(found.id);
+        }
+        return {
+            name: "Face to Face Games",
+            lock: "ban-to-cart-f2f-" + retail,
+            loggedIn: function () {
+                return true;
+            },
+            // F2F's page stops a sell cart at 200 lines
+            maxLines: retail ? 0 : 200,
+            chunkSize: 10,
+            cartIDs: async function () {
+                if (!retail) {
+                    // With no id, a signed-in user's own cart
+                    return keep((await gql("query($id:ID){buyOrderCart(id:$id)" + lines + "}", {id: sell})).buyOrderCart);
+                }
+                var resp = await call("/cart.js");
+                if (!resp.ok) {
+                    throw new Error("Face to Face Games could not read your cart (" + resp.status + ").");
+                }
+                held = {};
+                (await resp.json()).items.forEach(function (item) {
+                    held[item.handle + "-" + item.variant_title] = item;
+                });
+                return Object.keys(held);
+            },
+            // The store's add trims to the stock, answering 422, and its
+            // change sets a line; the sell cart's update sets every line sent
+            send: async function (chunk, qty) {
+                var items = [];
+                for (var i = 0; i < chunk.length; i++) {
+                    var id = chunk[i];
+                    var line = held[id];
+                    var have = line ? line.quantity : 0;
+                    var v = line ? String(line.variant_id || line.variant.id) : await variant(id);
+                    if (!v || have === qty[id]) {
+                        continue;
+                    }
+                    if (!retail) {
+                        items.push({variantId: v, qty: qty[id]});
+                        continue;
+                    }
+                    var resp = have > qty[id] ?
+                        await call("/cart/change.js", {id: line.key, quantity: qty[id]}) :
+                        await call("/cart/add.js", {items: [{id: v, quantity: qty[id] - have}]});
+                    if (!resp.ok && resp.status !== 422) {
+                        throw new Error("Face to Face Games refused the list (" + resp.status + ").");
+                    }
+                }
+                if (items.length > 0) {
+                    if (!sell) {
+                        sell = (await gql("mutation($input:BuyOrderCartCreateInput!){buyOrderCartCreate(input:$input){buyOrderCart{id}}}", {input: {currency: "CAD"}})).buyOrderCartCreate.buyOrderCart.id;
+                    }
+                    keep((await gql("mutation($input:BuyOrderCartUpdateLineItemInput!){buyOrderCartUpdateLineItem(input:$input){buyOrderCart" + lines + "}}",
+                        {input: {buyOrderCartId: sell, lineItems: items}})).buyOrderCartUpdateLineItem.buyOrderCart);
                 }
                 return true;
             }

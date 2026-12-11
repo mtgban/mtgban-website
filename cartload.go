@@ -51,6 +51,8 @@ var cartStores = []cartStore{
 	// TCGplayer buys nothing; its store cart is filled from the listings
 	// live at load time, one seller's at a time
 	{"TCG", "TCGplayer", "", "https://www.tcgplayer.com/cart"},
+	// Shopify keeps the store cart, and F2F's own app the sell cart
+	{"F2F", "Face to Face Games", "https://facetofacegames.com/pages/sell-cards", "https://facetofacegames.com/cart"},
 }
 
 // cartRetailIDs name a store row the way a store's cart takes it, for a store
@@ -67,6 +69,9 @@ var cartRetailIDs = map[string]func(mtgban.InventoryEntry) string{
 	"TCG":       tcgCartID,
 	"TCGPlayer": tcgCartID,
 	"TCGDirect": tcgCartID,
+	"F2F": func(entry mtgban.InventoryEntry) string {
+		return f2fCartID(entry.URL, entry.Conditions)
+	},
 }
 
 // ctSplits name Card Trader's storefronts the way its loader tells their
@@ -121,6 +126,9 @@ func tcgCartID(entry mtgban.InventoryEntry) string {
 // cartBuylistIDs name a buylist row the way a store's cart takes it, for a
 // store whose cart is not keyed by the entry's InstanceID, by its splits.
 var cartBuylistIDs = map[string]func(mtgban.BuylistEntry) string{
+	"F2F": func(entry mtgban.BuylistEntry) string {
+		return f2fCartID(entry.URL, entry.Conditions)
+	},
 	"GN": storePassCartID,
 	"VS": storePassCartID,
 }
@@ -153,6 +161,29 @@ func mlCartID(entry mtgban.InventoryEntry) string {
 	return entry.InstanceID + "-" + string(entry.Conditions)
 }
 
+// f2fGrades are Face to Face Games' names for the variants a product sells
+// and buys, its Played filed at SP or MP.
+var f2fGrades = map[mtgban.Condition]string{
+	mtgban.NM: "NM",
+	mtgban.SP: "PL",
+	mtgban.MP: "PL",
+	mtgban.HP: "HP",
+}
+
+// f2fCartID names a Face to Face Games row as <product handle>-<variant>,
+// the product its link opens and the grade whose variant the loader adds.
+func f2fCartID(link string, grade mtgban.Condition) string {
+	u, err := url.Parse(link)
+	if err != nil || f2fGrades[grade] == "" {
+		return ""
+	}
+	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "products" || parts[1] == "" {
+		return ""
+	}
+	return parts[1] + "-" + f2fGrades[grade]
+}
+
 // cartAffiliates are how a store's own links from us credit our partner
 // account, by the prefix its splits share, applied to the cart page a "Load
 // at" button opens so that the cart it fills is credited the same way.
@@ -168,6 +199,10 @@ var cartAffiliates = map[string]func(code, page string) string{
 	},
 	"CT": func(code, page string) string {
 		return withQuery(page, url.Values{"share_code": {code}})
+	},
+	// Any page's dt_id query credits the visit, the cart's included
+	"F2F": func(code, page string) string {
+		return withQuery(page, url.Values{"dt_id": {code}})
 	},
 	// Mana Pool's own ref query, as its product links carry it
 	"MP": func(code, page string) string {

@@ -14,9 +14,11 @@ fills the quantity from them. TCGplayer's add takes one seller's listing,
 which its listings call names. Game Nerdz's and Vegas Singles' buylists run
 on StorePass, whose page keeps the cart and prices it itself, so the loader
 adds through the page's own code; Game Nerdz's store is a BigCommerce one,
-filled one SKU at a time.
+filled one SKU at a time. Face to Face Games' store is a Shopify one, and its
+sell cart an app of F2F's own; both take a product's variant, read off the
+product's page.
 Star City Games and Strike Zone have a CSV import, but no way to hand it a
-list from another site. The upload page reaches all thirteen through one
+list from another site. The upload page reaches all fourteen through one
 bookmarklet, BAN-to-Cart, run on the store's page. ABU was measured
 against a real account on 2026-10-07, CSI, Strike Zone and Hareruya
 against a guest cart and SCG and Mint against a real account on
@@ -24,8 +26,9 @@ against a guest cart and SCG and Mint against a real account on
 store, Mana Pool, Manaleak and Card Trader against a guest cart on
 2026-10-13, and Game Nerdz and Vegas Singles against a guest cart on
 2026-10-14. Card Kingdom's builder add was measured against a guest cart
-and a real account on 2026-10-25, and TCGplayer against a real account and
-a guest cart on 2026-10-28.
+and a real account on 2026-10-25, TCGplayer against a real account and
+a guest cart on 2026-10-28, and Face to Face Games against a guest cart on
+2026-12-11.
 
 ## ABU: the calls
 
@@ -659,6 +662,52 @@ grades what arrives.
 - The limit (`qty_buying`) is the product's, not a condition's. go-mtgban
   repeats it on each grade, under one `InstanceID`.
 
+## Face to Face Games: the store and sell carts
+
+F2F's store is Shopify, its cart kept by Shopify's cookies; its sell cart
+is kept by F2F's own app under an id the sell pages store in
+`localStorage` as `sell_cart_object_id`. Guests have both.
+
+```
+GET  /products/<handle>.js         {"variants": [{"id": 51731284033908, "title": "NM"}, ...]}
+GET  /cart.js                      {"items": [{"variant_id", "key", "quantity", "handle", "variant_title"}]}
+POST /cart/add.js                  {"items": [{"id": 51731284033908, "quantity": 2}]}
+POST /cart/change.js               {"id": "<line key>", "quantity": 1}
+POST /apps/f2f-omas/graphql        buyOrderCart(id), buyOrderCartCreate, buyOrderCartUpdateLineItem
+```
+
+- A product sells and buys each grade as a variant titled NM, PL or HP,
+  the same variant ids on both sides. go-mtgban's `facetofacegames` scraper
+  stores no variant, but its link is the product's,
+  `/products/<handle>/<partner>`, so `f2fCartID` names a row
+  `<handle>-<variant>`, PL for the SP or MP the scraper files Played at,
+  and the loader reads the product's variants once per handle. Rows
+  without a link (every game but Magic's singles today) and sealed stay
+  out.
+- The store's add trims to the stock, answering 422 with how many it
+  added, or that the cart already holds them all; a sold-out variant
+  answers 422 too. Shopify's `update.js` sets any quantity without looking
+  at the stock, so the loader adds the difference for a held line and
+  lowers one through `change.js`.
+- The sell cart's update sets each line it is sent, adds one not in the
+  cart, and takes many lines at once; a variant that does not exist fails
+  the whole call. F2F's page stops a sell cart at 200 lines. With no id,
+  the cart query answers the signed-in user's own cart, or none for a
+  guest, as it does for an id it no longer knows; the loader then creates
+  one and stores its id where the page looks.
+- Its checkout asks a guest to sign in. Whether the guest cart follows the
+  login was not measured.
+- Any page opened with `?dt_id=<id>` sets the `dt_id` cookie that credits
+  the visit, the cart page included, so `cartAffiliates` adds that query.
+- Shopify answered 429 after seven calls in a few seconds from a script
+  without the browser's cookies, then Cloudflare's challenge; the loader
+  waits out a 429, from 2 s doubling past a minute.
+
+| Sent | Result |
+|---|---|
+| 5 store rows, one trimmed, one sold out, one gone | 3.3 s, 2 lines |
+| 3 sell rows, one gone, then one set again | 1.6 s, 2 lines |
+
 ## SCG: the CSV import
 
 SCG's sell site, `https://sellyourcards.starcitygames.com`, adds one card
@@ -685,7 +734,7 @@ uploads page offers takes the whole list and prices it itself:
 
 Each store split the upload optimizer lists gets a "Load at" button where
 the store's cart can take it: ABU's, CSI's, Strike Zone's, Hareruya's,
-Mint's, Manaleak's and Game Nerdz's buylist and store splits, Mana Pool's
+Mint's, Manaleak's, Game Nerdz's and Face to Face Games' buylist and store splits, Mana Pool's
 store split, Card Trader's three store splits, TCGplayer's listings and
 Direct splits, Card Kingdom's store split,
 and SCG's and Vegas Singles' buylist splits. CSI's and Card Kingdom's store
@@ -770,8 +819,9 @@ the section's, as `scraperCompare` picks its seller.
   pressed, holding the loader to drag to the bookmarks bar:
   `js/ban-to-cart.js` as a `javascript:` link (`cart_bookmarklet`),
   minified (`minifyLoader`), which keeps it under Firefox's limit of
-  65,536 characters on a bookmark's URL: about 42,600 with thirteen
-  stores, where stripping only its comments and indentation left 64,100.
+  65,536 characters on a bookmark's URL: about 46,100 with fourteen
+  stores, where stripping only its comments and indentation left 64,100
+  for thirteen.
   `TestCartBookmarklet` fails past 65,000, so the store that takes it
   there is a decision about the loader's size rather than a surprise. It
   says to click the bookmark after the store's page loads, since nothing
@@ -808,7 +858,7 @@ has fewer of cut to that and the ones it has none of left out, adds the
 listings it answers with to the cart, says what it cut and left out, and
 reloads the cart.
 On ABU, CSI, Mint, Manaleak, Game Nerdz, Vegas Singles, Strike Zone,
-Hareruya and Card Kingdom it:
+Hareruya, Card Kingdom and Face to Face Games it:
 
 1. on ABU, stops unless ABU's own `isLoggedIn` flag is set, since a
    guest's buylist cart fails and a guest's store cart is lost at login;
@@ -836,7 +886,10 @@ Hareruya and Card Kingdom it:
    still ends at the list's; it stops before sending anything when the
    link's `side=retail` and the cart page disagree; on Card Kingdom, one
    builder add per 100 cards, then the cart's own add for each card it
-   left short, again at the stock where CK has fewer;
+   left short, again at the stock where CK has fewer; on Face to Face
+   Games, 10 at a time, each a read of its product's page, the store one
+   add or change a card and the sell cart one update for the 10, stopping
+   at 200 sell lines;
 4. on ABU's 422, reads the cart back and tries each row missing from it
    alone until ABU refuses one, the id it does not know, then resends the
    rest; ABU's store also leaves out rows it has none of, so the first
@@ -860,6 +913,8 @@ cookies to, and every call must echo SCG's `XSRF-TOKEN` cookie.
 
 ## Not tested
 
+- Whether an F2F guest's carts follow the user at login, and how many
+  calls a minute F2F takes from a browser before it answers 429.
 - A signed-in StorePass buylist, whose session may follow the account, and
   a Game Nerdz store account.
 - What an expired ABU token returns, presumably the same 401.

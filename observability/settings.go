@@ -169,6 +169,7 @@ var notSettings = []string{
 	"chartAddPending",         // chart modal handoff
 	"uploadTextArea",          // unsent upload draft
 	"manapool-cart",           // another site's cart
+	"sell_cart_object_id",     // another site's cart
 }
 
 var settingByName = func() map[string]Setting {
