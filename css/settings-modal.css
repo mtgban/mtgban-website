@@ -914,6 +914,11 @@ body.settings-open {
     color: var(--text-dim);
 }
 .settings-error .settings-btn { margin-left: 0.75em; }
+.settings-save-error {
+    margin: 0 auto 0 0;
+    color: var(--settings-red);
+    font-size: var(--text-sm);
+}
 
 /* ── Rail + panes ────────────────────────────────────────── */
 /* Full height from the first frame, before the body is fetched */

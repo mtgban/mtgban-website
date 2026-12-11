@@ -113,7 +113,9 @@ async function openModal({ pathname, cookie, values }) {
     });
     const saveBtn = el('button', { class: 'settings-btn primary', 'data-role': 'save' });
     saveBtn.disabled = true;
-    const modal = el('div', { id: 'settings-modal' }, [modalBody, saveBtn]);
+    const saveError = el('p', { 'data-role': 'save-error' });
+    saveError.hidden = true;
+    const modal = el('div', { id: 'settings-modal' }, [modalBody, saveError, saveBtn]);
     const root = el('html', {}, [modal, el('div', { id: 'settings-backdrop' })]);
 
     const docListeners = {};
@@ -269,6 +271,16 @@ test('a page whose values cannot be fetched fails the load', async () => {
     expect(m.find('[data-role="save"]').disabled).toBe(true);
     await m.save();
     expect(m.writes).toHaveLength(0);
+});
+
+test('a cookie past 4 KB is not written: the modal says so and stays open', async () => {
+    const gone = Array.from({ length: 700 }, (_, i) => 'GONE' + i).join(',');
+    const m = await openModal({ pathname: '/arbit', cookie: 'ArbitVendorsList=' + gone, values: { '/upload': {} } });
+    await m.save();
+    expect(savedArbit(m)).toBeUndefined();
+    expect(m.find('[data-role="save-error"]').hidden).toBe(false);
+    expect(m.find('[data-role="save-error"]').textContent).toBe('ArbitVendorsList is too long to save. Try Save again.');
+    expect(m.window.reloaded).toBeUndefined();
 });
 
 test('unticking every option saves a value that does not bring the defaults back', async () => {
