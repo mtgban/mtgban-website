@@ -19,6 +19,7 @@ require (
 	github.com/mtgban/go-mtgban v0.17.1
 	github.com/mtgban/simplecloud v0.1.4
 	github.com/richardlehane/mscfb v1.0.10
+	github.com/tdewolff/minify/v2 v2.25.0
 	github.com/xuri/excelize/v2 v2.11.1
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
@@ -82,6 +83,7 @@ require (
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
 	github.com/richardlehane/msoleps v1.0.6 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
+	github.com/tdewolff/parse/v2 v2.25.0 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
 	github.com/ulikunitz/xz v0.5.17 // indirect
 	github.com/xi2/xz v0.0.0-20171230120015-48954b6210f8 // indirect

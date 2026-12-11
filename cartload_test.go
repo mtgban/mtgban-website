@@ -703,7 +703,11 @@ func TestCartBookmarklet(t *testing.T) {
 	if len(version) != 8 {
 		t.Fatalf("version %q is not a short hash", version)
 	}
-	want := strings.Replace(stripLoader(string(source)), cartVersionMark, version, 1)
+	minified, err := minifyLoader(string(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(minified, cartVersionMark, version, 1)
 	if decoded != want {
 		t.Error("bookmarklet does not decode back to js/ban-to-cart.js with its version stamped in")
 	}
@@ -717,24 +721,28 @@ func TestCartBookmarklet(t *testing.T) {
 	}
 }
 
-// The loader loses its comments and indentation and nothing else: a "//"
-// inside a string or after code stays
-func TestStripLoader(t *testing.T) {
+// The loader loses its comments, so their wording reaches no version, and
+// keeps its strings, the version mark among them
+func TestMinifyLoader(t *testing.T) {
 	source := "(function () {\n" +
 		"    // A comment\n" +
-		"\n" +
 		"    var url = \"https://api.abugames.com/\" + x; // kept\n" +
-		"        var re = /a\\/\\/b/;\n" +
+		"    var v = \"__BAN_VERSION__\";\n" +
 		"})();\n"
-	want := "(function () {\n" +
-		"var url = \"https://api.abugames.com/\" + x; // kept\n" +
-		"var re = /a\\/\\/b/;\n" +
-		"})();"
-	got := stripLoader(source)
-	if got != want {
-		t.Errorf("stripLoader = %q, want %q", got, want)
+	got, err := minifyLoader(source)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if stripLoader(strings.Replace(source, "A comment", "Another", 1)) != got {
+	for _, want := range []string{`"https://api.abugames.com/"`, `"__BAN_VERSION__"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("minifyLoader dropped %s: %q", want, got)
+		}
+	}
+	other, err := minifyLoader(strings.Replace(source, "A comment", "Another", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other != got || strings.Contains(got, "comment") {
 		t.Error("a comment's wording reaches the loader, and with it the version")
 	}
 }

@@ -1,8 +1,9 @@
 import { test, expect, describe } from 'bun:test';
 import { readFileSync } from 'fs';
 
-// The site strips the loader as stripLoader in cartload.go does, and stamps
-// the version in; these run a copy stripped the same way and stamped "test"
+// The site minifies the loader (minifyLoader in cartload.go) and stamps the
+// version in; these run it without its comments and indentation, stamped
+// "test"
 const source = readFileSync(new URL('../js/ban-to-cart.js', import.meta.url), 'utf8')
     .split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//')).join('\n')
     .replace('__BAN_VERSION__', 'test');
