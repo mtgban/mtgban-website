@@ -1207,7 +1207,7 @@ type newsQuery struct {
 	Bucket               string
 	MinPrice, MaxPrice   *float64
 	MinChange, MaxChange *float64
-	SkipSets             []string // the page's NewspaperList cookie, by set code
+	SkipSets             []string // the reader's NewspaperList preference, by set code
 }
 
 // newsFilter applies the query's filters and sort to a report's rows.
@@ -1370,6 +1370,10 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	page := r.FormValue("page")
 	query := readNewsQuery(r)
+	skipEditionsOpt := syncedPreference(r.Context(), sig, "NewspaperList")
+	if skipEditionsOpt != "" {
+		query.SkipSets = strings.Split(skipEditionsOpt, ",")
+	}
 	pageIndex, _ := strconv.Atoi(r.FormValue("index"))
 
 	preferFlavor := readSearchMiscOpts(r).has("preferFlavor")
@@ -1498,8 +1502,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 	render(w, "news.html", pageVars)
 }
 
-// readNewsQuery reads a report's filters and sort off the request, and the
-// editions the reader hides off the NewspaperList cookie.
+// readNewsQuery reads a report's filters and sort off the request.
 func readNewsQuery(r *http.Request) newsQuery {
 	query := newsQuery{
 		Sort:      r.FormValue("sort"),
@@ -1512,10 +1515,6 @@ func readNewsQuery(r *http.Request) newsQuery {
 		MaxPrice:  newsPageBound(r.FormValue("max_price")),
 		MinChange: newsPageBound(r.FormValue("min_change")),
 		MaxChange: newsPageBound(r.FormValue("max_change")),
-	}
-	skipEditionsOpt := readCookie(r, "NewspaperList")
-	if skipEditionsOpt != "" {
-		query.SkipSets = strings.Split(skipEditionsOpt, ",")
 	}
 	return query
 }

@@ -62,6 +62,22 @@ func (c *Client) GetVersion(ctx context.Context, emailHash string) (int64, error
 	return version, nil
 }
 
+// Preference returns the row's synced preference key, or "" when the row or
+// the key is missing.
+func (c *Client) Preference(ctx context.Context, emailHash, key string) (string, error) {
+	var value sql.NullString
+	err := c.db.QueryRowContext(ctx,
+		`SELECT preferences->>$2 FROM user_state WHERE email_hash = $1`, emailHash, key,
+	).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return value.String, nil
+}
+
 // writeWithConflict runs a write-or-read CTE; on version mismatch it returns the current row (conflict). Zero rows is a conflict with the zero state.
 func (c *Client) writeWithConflict(ctx context.Context, query string, args ...any) (State, bool, error) {
 	var updated bool

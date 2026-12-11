@@ -128,8 +128,8 @@ var settings = []Setting{
 	{Name: "GlobalVendorsList", Storage: "cookie", Path: "global", Kind: "list", Class: "preference", Area: "arbit", Fact: "arbit.excluded_vendors", FactScope: "global"},
 	{Name: "SleepersSellersList", Storage: "cookie", Path: "sleepers", Kind: "list", Class: "preference", Area: "sleepers", Fact: "sleepers.lists", FactValue: "sellers"},
 	{Name: "SleepersVendorsList", Storage: "cookie", Path: "sleepers", Kind: "list", Class: "preference", Area: "sleepers", Fact: "sleepers.lists", FactValue: "vendors"},
-	{Name: "SleepersEditionList", Storage: "cookie", Path: "sleepers", Kind: "list", Class: "preference", Area: "sleepers", Fact: "sleepers.lists", FactValue: "editions"},
-	{Name: "NewspaperList", Storage: "cookie", Path: "newspaper", Kind: "list", Class: "preference", Area: "news", Fact: "news.editions_hidden"},
+	{Name: "SleepersEditionList", Storage: "local", Path: "root", Kind: "list", Class: "preference", Area: "sleepers", Fact: "sleepers.lists", FactValue: "editions"},
+	{Name: "NewspaperList", Storage: "local", Path: "root", Kind: "list", Class: "preference", Area: "news", Fact: "news.editions_hidden"},
 	{Name: "BanNewspaperPref", Storage: "cookie", Path: "newspaper", Kind: "flag", Default: "off", Class: "preference", Area: "news", Fact: "news.three_day", FactValue: "on"},
 
 	// Transient and admin: never snapshotted, never served.

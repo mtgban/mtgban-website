@@ -83,6 +83,8 @@
             'opt-customsealedminprice': 'UploadCustomSealedMinPrice',
             'opt-customsealedrate': 'UploadCustomSealedRate',
         },
+        // Editions pickers → synced preference key: a full list is past a
+        // cookie's 4 KB
         editions: {
             // sleep
             'sleep-editions-picker': 'SleepersEditionList',
@@ -320,18 +322,36 @@
     }
 
     // ─── Editions picker (delegates to EditionsPicker component) ─
-    function bindEditions(pickerId, cookieName) {
+    // The list is a synced preference the page reads from the server, so a
+    // save waits for the server to hold it.
+    function readLocal(key) {
+        try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+    }
+    function bindEditions(pickerId, key) {
         const el = document.getElementById(pickerId);
         if (!el || !window.EditionsPicker) return;
         window.EditionsPicker.init(el);
-        const owner = claim(cookieName, el);
+        const pane = el.closest('.settings-pane');
+        const owner = (pane && pane.dataset.path) || routePath();
         addBinding({
-            load: function () { window.EditionsPicker.load(el, readSetting(cookieName)); },
+            load: function () { window.EditionsPicker.load(el, readLocal(key)); },
             save: function () {
-                writeSetting(cookieName, window.EditionsPicker.serialize(el), owner);
+                const value = window.EditionsPicker.serialize(el);
+                if (value === readLocal(key)) return;
+                const before = localStorage.getItem(key);
+                localStorage.setItem(key, value);
+                const sync = window.UserStateSync && window.UserStateSync.flush;
+                return (sync ? sync() : Promise.resolve(false)).then(function (ok) {
+                    // The cookie this list was kept in is read no more
+                    if (ok) { setCookie(key, '', 0, owner); return; }
+                    // Unsaved, the list must not read as saved on the next open
+                    if (before === null) localStorage.removeItem(key);
+                    else localStorage.setItem(key, before);
+                    throw new Error('The hidden editions could not be saved.');
+                });
             },
             serialize: function () {
-                return cookieName + '=' + window.EditionsPicker.serialize(el);
+                return key + '=' + window.EditionsPicker.serialize(el);
             },
         });
     }

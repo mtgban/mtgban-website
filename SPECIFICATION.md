@@ -1039,7 +1039,7 @@ A matched row keeps the card's rarity in `Rarity` and its `calc_date` in
 `Date`; a row whose TCGplayer id matches no card is dropped at cache
 time. The page and the API filter and sort a report through one pure
 function, `newsFilter` (a `newsQuery`: set, rarity, finish, bucket, the
-`NewspaperList` cookie's skipped sets, and inclusive bounds on the
+synced `NewspaperList` preference's skipped sets, and inclusive bounds on the
 report's `Priced` and `PercChanged` columns), into a new slice, so the
 cached one is never reordered; the page then pages it. The page's links
 send 0 for an unset bound, which it reads as none.

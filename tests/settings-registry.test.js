@@ -95,10 +95,15 @@ const LOCAL_INDIRECT = {
     'js/list-storage.js': () => ['mtgban_favorites', 'mtgban_recent_searches', 'mtgban_backpack'],
     'js/offline/offline-mode.js': () => ['offline_mode', 'offline_available'],
     'js/user-state.js': () => [],
+    // The editions pickers' synced preference keys.
+    'js/settings.js': () => {
+        const block = read('js/settings.js').match(/\n {8}editions: \{([\s\S]*?)\n {8}\},/);
+        return quoted(block ? block[1] : '').filter((s) => /^[A-Z]/.test(s));
+    },
 };
 // Unreadable write sites per file today: a new one fails until its names are added above.
 const COOKIE_INDIRECT_SITES = { 'js/cookies.js': 3, 'js/settings.js': 9, 'js/custom-rules.js': 1, 'js/arbit-filters.js': 1, 'js/upload-presets.js': 4, 'js/upload-tabs.js': 1, 'js/mobile-search.js': 1 };
-const LOCAL_INDIRECT_SITES = { 'js/chartopts.js': 1, 'js/command-palette.js': 1, 'js/list-storage.js': 1, 'js/offline/offline-mode.js': 1, 'js/user-state.js': 2 };
+const LOCAL_INDIRECT_SITES = { 'js/chartopts.js': 1, 'js/command-palette.js': 1, 'js/list-storage.js': 1, 'js/offline/offline-mode.js': 1, 'js/user-state.js': 2, 'js/settings.js': 2 };
 
 // Runs one collector over sources; an indirect write in a file with no entry is an error.
 function collect(sources, patterns, table, assign) {

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,6 +21,21 @@ func userStateIdentity(email string) string {
 		return email
 	}
 	return email + "\x00" + string(Config().Game)
+}
+
+// syncedPreference is the signed-in reader's synced preference key, as the
+// settings modal last saved it, or "" when there is none to read.
+func syncedPreference(ctx context.Context, sig, key string) string {
+	email := GetParamFromSig(sig, "UserEmail")
+	if UserStateDB == nil || email == "" {
+		return ""
+	}
+	value, err := UserStateDB.Preference(ctx, userstate.HashEmail(userStateIdentity(email)), key)
+	if err != nil {
+		log.Printf("userstate: reading %s failed: %v", key, err)
+		return ""
+	}
+	return value
 }
 
 // defaultBackpackMax is how many cards a backpack holds where the tier sets

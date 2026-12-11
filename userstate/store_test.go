@@ -145,6 +145,28 @@ func TestGetVersion(t *testing.T) {
 	}
 }
 
+func TestPreference(t *testing.T) {
+	c := testClient(t)
+	h := freshHash(t, c)
+	ctx := context.Background()
+
+	got, err := c.Preference(ctx, h, "SleepersEditionList")
+	if err != nil || got != "" {
+		t.Fatalf("missing row: %q, %v", got, err)
+	}
+	if _, _, err := c.Put(ctx, h, State{
+		Favorites: json.RawMessage(`[]`), Recents: json.RawMessage(`[]`), Preferences: json.RawMessage(`{"SleepersEditionList":"LEA,LEB,"}`),
+	}, 0); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	for key, want := range map[string]string{"SleepersEditionList": "LEA,LEB,", "NewspaperList": ""} {
+		got, err := c.Preference(ctx, h, key)
+		if err != nil || got != want {
+			t.Errorf("%s: %q, %v; want %q", key, got, err, want)
+		}
+	}
+}
+
 func TestPatchRejectsUnknownSection(t *testing.T) {
 	c := testClient(t)
 	h := freshHash(t, c)

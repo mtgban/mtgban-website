@@ -95,7 +95,7 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var skipEditions []string
-	skipEditionsOpt := readCookie(r, "SleepersEditionList")
+	skipEditionsOpt := syncedPreference(r.Context(), sig, "SleepersEditionList")
 	if skipEditionsOpt != "" {
 		skipEditions = strings.Split(skipEditionsOpt, ",")
 	}
