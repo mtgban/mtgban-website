@@ -365,6 +365,7 @@ type PageVars struct {
 	UploadVars
 	MetricsVars
 	InviteVars
+	URLPreviewVars
 
 	Nav     []NavElem
 	UserNav *NavElem

@@ -6,6 +6,14 @@
 
 {{define "extra-meta"}}
     <meta name='impact-site-verification' value='77b54a05-53ed-42d4-b087-cb40fa950018' />
+    {{with .RefusedPreview}}
+        <meta property="og:site_name" content="BAN" />
+        <meta property="og:title" content="{{.Title}}" />
+        {{if .Description}}<meta property="og:description" content="{{.Description}}" />{{end}}
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="{{.Title}}" />
+        {{if .Description}}<meta name="twitter:description" content="{{.Description}}" />{{end}}
+    {{end}}
 {{end}}
 
 {{define "extra-head"}}
