@@ -945,7 +945,7 @@ type cookieArg struct {
 }
 
 // readCookieExempt are the plain functions that pass a cookie name through to readCookie.
-var readCookieExempt = []string{"readSetFlag", "getUploadSetting", "tickedStores", "chartInitialRange", "readSearchRun", "SettingsValues", "arbit"}
+var readCookieExempt = []string{"readSetFlag", "getUploadSetting", "tickedStores", "chartInitialRange", "readSearchRun", "SettingsValues", "arbit", "expireCookie"}
 
 var cookieHelpers = map[string]cookieArg{
 	"setForeverCookie":   {index: 2, required: true, exempt: []string{"readSetFlag"}},
@@ -955,7 +955,8 @@ var cookieHelpers = map[string]cookieArg{
 	"uploadFloatSetting": {index: 2, required: true, exempt: []string{"getUploadSetting", "uploadFloatSetting", "uploadIntSetting"}},
 	"uploadIntSetting":   {index: 2, required: true, exempt: []string{"getUploadSetting", "uploadFloatSetting", "uploadIntSetting"}},
 	"tickedStores":       {index: 1, required: true, exempt: []string{"tickedStores"}},
-	"setCookie":          {index: 2, required: true, exempt: []string{"setForeverCookie"}},
+	"setCookie":          {index: 2, required: true, exempt: []string{"setForeverCookie", "expireCookie"}},
+	"expireCookie":       {index: 2, required: true},
 }
 
 // Methods that read a cookie through a variable, each with the names it reads.

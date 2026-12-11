@@ -1475,6 +1475,15 @@ func setCookie(w http.ResponseWriter, r *http.Request, cookieName, value string,
 	}
 }
 
+// expireCookie removes the reader's cookieName where the request carries
+// one, at its route path and at /, where setCookie writes it.
+func expireCookie(w http.ResponseWriter, r *http.Request, cookieName string) {
+	if readCookie(r, cookieName) == "" {
+		return
+	}
+	setCookie(w, r, cookieName, "", time.Unix(1, 0))
+}
+
 // cookieDomain returns the Domain that shares a cookie across the sites of
 // one apex: mtgban.com for www.mtgban.com, ban.cards for mtg.ban.cards, and
 // none on localhost, where the cookie stays on the host. When the request's
