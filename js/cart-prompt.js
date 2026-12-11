@@ -7,7 +7,7 @@ var cartPromptLink = null;
 var cartPromptPrefix = "";
 
 // The cart stores ui.cart counts, by the prefixes cartStores (cartload.go) gives them
-var CART_PREFIXES = ["ABU", "CSI", "SCG", "MMC", "SZ", "HA", "ML", "MP", "GN", "VS", "CT", "CK", "TCG", "F2F"];
+var CART_PREFIXES = ["ABU", "CSI", "SCG", "MMC", "SZ", "HA", "ML", "MP", "GN", "VS", "CT", "CK", "TCG", "F2F", "401"];
 
 // cartPrefix is a link's data-cart when it is a counted store, else "".
 function cartPrefix(link) {

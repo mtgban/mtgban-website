@@ -708,6 +708,47 @@ POST /apps/f2f-omas/graphql        buyOrderCart(id), buyOrderCartCreate, buyOrde
 | 5 store rows, one trimmed, one sold out, one gone | 3.3 s, 2 lines |
 | 3 sell rows, one gone, then one set again | 1.6 s, 2 lines |
 
+## 401 Games: the store and sell carts
+
+401's store, `store.401games.ca`, is Shopify, its cart kept by Shopify's
+cookies. Its sell page, `buylist.401games.ca`, keeps the sell cart in
+`localStorage` as `buylist.cart`, and its pricing call answers the lines
+it buys. Guests have both.
+
+```
+POST /api/2025-01/graphql.json     nodes(ids: ["gid://shopify/Product/<id>"]) { ... on Product { id variants { nodes { id sku } } } }
+GET  /cart.js                      {"items": [{"product_id", "sku", "variant_id", "key", "quantity"}]}
+POST /cart/add.js                  {"items": [{"id": 40172962250939, "quantity": 2}]}
+POST /cart/change.js               {"id": "<line key>", "quantity": 1}
+POST buylist /api/cart             {"lines": [{"product_id": 6809245319355, "condition": "NM", "qty": 2}]}
+                                   -> {"lines": [{..., "unit_cash", "unit_credit", "title", "sku"}], "dropped": [...]}
+```
+
+- go-mtgban's `games401` scraper stores a store row's product id and the
+  sku of its grade's variant, but not the variant, so a store row goes by
+  `<product id>-<sku>`, the pair `csiCartID` builds. The storefront's API
+  answers the variants of every product in a chunk in one call, with no
+  token, and `null` for a product 401 no longer lists. Rows of sealed and
+  graded splits stay out.
+- The store's add trims to the stock, answering 422 with how many it
+  added; a sold-out variant answers 422 too. The loader adds the
+  difference for a held line and lowers one through `change.js`, as on
+  F2F.
+- A sell row goes by `<product id>-<grade>`, NM on every game. The page
+  adds a card without calling 401; its checkout reprices the saved lines
+  through `/api/cart`, which drops a card or grade 401 does not buy. The
+  loader prices each chunk through the same call and saves the lines it
+  answers the way the page saves a line it priced, a held line in place.
+  The page stops a cart at 1,000 lines and a line at 1,000 cards, and
+  submitting needs a Turnstile check the loader never reaches.
+- The sell cart button opens the checkout page, which reprices and shows
+  the cart once the loader reloads it.
+
+| Sent | Result |
+|---|---|
+| 5 store rows, one trimmed, one sold out, one gone, then one set lower | 2 lines, then the line set |
+| 4 sell rows, one in a grade not bought, one gone, then one set and one added | 2 lines, then 3 in order |
+
 ## SCG: the CSV import
 
 SCG's sell site, `https://sellyourcards.starcitygames.com`, adds one card
@@ -734,7 +775,7 @@ uploads page offers takes the whole list and prices it itself:
 
 Each store split the upload optimizer lists gets a "Load at" button where
 the store's cart can take it: ABU's, CSI's, Strike Zone's, Hareruya's,
-Mint's, Manaleak's, Game Nerdz's and Face to Face Games' buylist and store splits, Mana Pool's
+Mint's, Manaleak's, Game Nerdz's, Face to Face Games' and 401 Games' buylist and store splits, Mana Pool's
 store split, Card Trader's three store splits, TCGplayer's listings and
 Direct splits, Card Kingdom's store split,
 and SCG's and Vegas Singles' buylist splits. CSI's and Card Kingdom's store
@@ -819,7 +860,7 @@ the section's, as `scraperCompare` picks its seller.
   pressed, holding the loader to drag to the bookmarks bar:
   `js/ban-to-cart.js` as a `javascript:` link (`cart_bookmarklet`),
   minified (`minifyLoader`), which keeps it under Firefox's limit of
-  65,536 characters on a bookmark's URL: about 46,100 with fourteen
+  65,536 characters on a bookmark's URL: about 49,500 with fifteen
   stores, where stripping only its comments and indentation left 64,100
   for thirteen. CI runs `tests/ban-to-cart.test.js` on the minified code
   as well as on the source, from the file `TestCartBookmarklet` writes to
@@ -860,7 +901,7 @@ has fewer of cut to that and the ones it has none of left out, adds the
 listings it answers with to the cart, says what it cut and left out, and
 reloads the cart.
 On ABU, CSI, Mint, Manaleak, Game Nerdz, Vegas Singles, Strike Zone,
-Hareruya, Card Kingdom and Face to Face Games it:
+Hareruya, Card Kingdom, Face to Face Games and 401 Games it:
 
 1. on ABU, stops unless ABU's own `isLoggedIn` flag is set, since a
    guest's buylist cart fails and a guest's store cart is lost at login;
@@ -868,8 +909,9 @@ Hareruya, Card Kingdom and Face to Face Games it:
    does only for a guest, since a sell order needs an account, and
    whether a guest's store cart survives logging in was not measured;
 2. reads the cart and stops at ABU's caps, 750 buylist lines or 1,000
-   store lines, counting what is already there, and says what was left
-   out; the other stores have no cap;
+   store lines, F2F's at 200 sell lines and 401's at 1,000, counting
+   what is already there, and says what was left out; the other stores
+   have no cap;
 3. sends the rows in chunks with a progress banner: 300 for ABU's
    buylist, 50 for ABU's store so each request finishes in under a
    minute, 100 for CSI, and one at a time for Mint, 0.4 to 1 s each,
@@ -891,7 +933,8 @@ Hareruya, Card Kingdom and Face to Face Games it:
    left short, again at the stock where CK has fewer; on Face to Face
    Games, 10 at a time, each a read of its product's page, the store one
    add or change a card and the sell cart one update for the 10, stopping
-   at 200 sell lines;
+   at 200 sell lines; on 401 Games, 50 store rows per variant lookup,
+   then one add or change a card, and 100 sell rows per pricing call;
 4. on ABU's 422, reads the cart back and tries each row missing from it
    alone until ABU refuses one, the id it does not know, then resends the
    rest; ABU's store also leaves out rows it has none of, so the first
@@ -915,6 +958,9 @@ cookies to, and every call must echo SCG's `XSRF-TOKEN` cookie.
 
 ## Not tested
 
+- Whether a 401 guest's store cart follows the user at login, a store
+  cart past a few lines, and how many calls a minute 401 takes before it
+  answers 429.
 - Whether an F2F guest's carts follow the user at login, and how many
   calls a minute F2F takes from a browser before it answers 429.
 - A signed-in StorePass buylist, whose session may follow the account, and

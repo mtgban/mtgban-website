@@ -1832,3 +1832,98 @@ describe('ban-to-cart bookmarklet on Face to Face Games', () => {
         expect(alerts[0]).toBe('Loaded 1 cards into your Face to Face Games cart. 1 did not fit: Face to Face Games\'s cart holds 200 lines.');
     });
 });
+
+// fake401 stands in for 401 Games: the storefront's API answers each
+// product's variants by sku, null for a product it does not list; the store
+// cart's add trims to the stock, answering 422, and its change sets a line;
+// the sell page's pricing call answers the lines it buys and drops the rest.
+function fake401({products = {}, stock = {}, cart = {}, buys = {}} = {}) {
+    const lines = {...cart};
+    const calls = [];
+    const variants = {};
+    for (const [product, skus] of Object.entries(products)) {
+        for (const [sku, id] of Object.entries(skus)) {
+            variants[id] = {product: Number(product), sku};
+        }
+    }
+    const shopCart = () => ({items: Object.entries(lines).map(([v, quantity]) => ({
+        product_id: variants[v].product, sku: variants[v].sku, variant_id: Number(v), key: v + ':k', quantity}))});
+    const json = (body, status = 200) => ({ok: status === 200, status, json: async () => body});
+    const fetch = async (url, opts = {}) => {
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        calls.push([url, body]);
+        if (url === '/cart.js') {
+            return json(shopCart());
+        }
+        if (url === '/cart/add.js') {
+            const {id, quantity} = body.items[0];
+            const room = (stock[id] || 0) - (lines[id] || 0);
+            if (room <= 0) {
+                return json({status: 422}, 422);
+            }
+            lines[id] = (lines[id] || 0) + Math.min(quantity, room);
+            return json({}, quantity > room ? 422 : 200);
+        }
+        if (url === '/cart/change.js') {
+            lines[body.id.split(':')[0]] = body.quantity;
+            return json(shopCart());
+        }
+        if (url === '/api/cart') {
+            const priced = body.lines.filter((l) => buys[l.product_id + '-' + l.condition]);
+            return json({
+                lines: priced.map((l) => ({...l, ...buys[l.product_id + '-' + l.condition], game_key: 'magic'})),
+                dropped: body.lines.filter((l) => !priced.includes(l)).map(({product_id, condition}) => ({product_id, condition})),
+            });
+        }
+        return json({data: {nodes: body.variables.ids.map((gid) => {
+            const id = gid.split('/').pop();
+            return products[id] ? {id: gid, variants: {nodes: Object.entries(products[id]).map(([sku, v]) => ({
+                id: 'gid://shopify/ProductVariant/' + v, sku}))}} : null;
+        })}});
+    };
+    return {fetch, calls, lines};
+}
+
+describe('ban-to-cart bookmarklet on 401 Games', () => {
+    const products = {111: {'MTGN-2ED-245': 11, 'MTGN-2ED-245SP': 12, 'MTGN-2ED-245HP': 13}, 222: {'MTGN-LEB-255': 21}};
+
+    test('a store row adds its sku\'s variant, trimmed to the stock, and a held line is set', async () => {
+        const shop = fake401({products, stock: {11: 5, 12: 1, 21: 3}, cart: {21: 3}});
+        const {alerts} = await run({host: 'store.401games.ca', path: '/cart', abu: shop,
+            hash: '#ban=111-MTGN-2ED-245:2,111-MTGN-2ED-245SP:3,111-MTGN-2ED-245HP:1,222-MTGN-LEB-255:1,333-GONE:1&side=retail'});
+        expect(shop.lines).toEqual({11: 2, 12: 1, 21: 1});
+        // One lookup for the chunk's products not in the cart
+        const lookups = shop.calls.filter(([url]) => url.startsWith('/api/'));
+        expect(lookups.map(([, body]) => body.variables.ids)).toEqual([[
+            'gid://shopify/Product/111', 'gid://shopify/Product/111', 'gid://shopify/Product/111', 'gid://shopify/Product/333']]);
+        expect(shop.calls.find(([url]) => url === '/cart/change.js')[1]).toEqual({id: '21:k', quantity: 1});
+        expect(alerts[0]).toBe('Loaded 3 cards into your 401 Games cart. 2 were not taken by 401 Games.');
+    });
+
+    test('a sell list is priced and saved where the page reads its cart, held lines kept in place', async () => {
+        const held = [{product_id: 222, game_key: 'magic', condition: 'NM', qty: 4, cash: 1, credit: 1.3, title: 'B', set_name: '', image_src: '', sku: ''}];
+        const sell = fake401({buys: {
+            '111-NM': {unit_cash: 2.5, unit_credit: 3.25, title: 'A', set_name: 'Set', image_src: 'a.png', sku: 'MTGN-A'},
+            '222-NM': {unit_cash: 1.1, unit_credit: 1.4, title: 'B', set_name: 'Set', image_src: '', sku: 'MTGN-B'},
+        }});
+        const {alerts, page} = await run({host: 'buylist.401games.ca', path: '/checkout', abu: sell,
+            stored: {'buylist.cart': JSON.stringify(held)}, hash: '#ban=111-NM:2,222-NM:1,111-HP:1,333-NM:1'});
+        expect(JSON.parse(page.storage['buylist.cart'])).toEqual([
+            {product_id: 222, game_key: 'magic', condition: 'NM', qty: 1, cash: 1.1, credit: 1.4, title: 'B', set_name: 'Set', image_src: '', sku: 'MTGN-B'},
+            {product_id: 111, game_key: 'magic', condition: 'NM', qty: 2, cash: 2.5, credit: 3.25, title: 'A', set_name: 'Set', image_src: 'a.png', sku: 'MTGN-A'},
+        ]);
+        expect(sell.calls[0][1].lines).toEqual([
+            {product_id: 111, condition: 'NM', qty: 2}, {product_id: 222, condition: 'NM', qty: 1},
+            {product_id: 111, condition: 'HP', qty: 1}, {product_id: 333, condition: 'NM', qty: 1}]);
+        expect(alerts[0]).toBe('Loaded 2 cards into your 401 Games cart. 2 were not taken by 401 Games.');
+    });
+
+    test('a sell list stops at the page\'s 1,000 lines', async () => {
+        const held = Array.from({length: 999}, (_, i) => ({product_id: 1000 + i, condition: 'NM', qty: 1}));
+        const sell = fake401({buys: {'111-NM': {unit_cash: 1, unit_credit: 1, title: 'A'}, '222-NM': {unit_cash: 1, unit_credit: 1, title: 'B'}}});
+        const {alerts, page} = await run({host: 'buylist.401games.ca', path: '/checkout', abu: sell,
+            stored: {'buylist.cart': JSON.stringify(held)}, hash: '#ban=111-NM:1,222-NM:1'});
+        expect(JSON.parse(page.storage['buylist.cart']).length).toBe(1000);
+        expect(alerts[0]).toBe('Loaded 1 cards into your 401 Games cart. 1 did not fit: 401 Games\'s cart holds 1000 lines.');
+    });
+});

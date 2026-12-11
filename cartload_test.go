@@ -152,6 +152,16 @@ func stubCartStores(t *testing.T) {
 	f2fStock.Add("card-d", &mtgban.InventoryEntry{Conditions: mtgban.HP, Price: 1})
 	f2fSealed := mtgban.InventoryRecord{}
 	f2fSealed.Add("box-a", &mtgban.InventoryEntry{Price: 90, URL: "https://facetofacegames.com/products/box-a"})
+	// 401 Games' store rows name a product and sku, its sell rows a
+	// product and grade
+	g401 := mtgban.BuylistRecord{}
+	g401.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 2.5, OriginalID: "6809245319355", InstanceID: "MTGN-000-WC97-js0a"})
+	g401.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 2.1, OriginalID: "6809245319355", InstanceID: "MTGN-000-WC97-js0aSP"})
+	g401Stock := mtgban.InventoryRecord{}
+	g401Stock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 9, OriginalID: "6048505233595", InstanceID: "MTGN-CS_003-2ED-245"})
+	g401Stock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.SP, Price: 5, OriginalID: "6048505233595", InstanceID: "MTGN-CS_003-2ED-245SP"})
+	g401Sealed := mtgban.InventoryRecord{}
+	g401Sealed.Add("box-a", &mtgban.InventoryEntry{Price: 90, OriginalID: "1", InstanceID: "BOX"})
 	tcgTrends := mtgban.InventoryRecord{}
 	tcgTrends.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 0.3, SellerName: "TCGplayer Trends", OriginalID: "1828", InstanceID: "15955"})
 	vendors := []mtgban.Vendor{
@@ -167,6 +177,7 @@ func stubCartStores(t *testing.T) {
 		mtgban.NewVendorFromBuylist(vs, mtgban.ScraperInfo{Shorthand: "VS"}),
 		mtgban.NewVendorFromBuylist(ml, mtgban.ScraperInfo{Shorthand: "ML"}),
 		mtgban.NewVendorFromBuylist(f2f, mtgban.ScraperInfo{Shorthand: "F2F"}),
+		mtgban.NewVendorFromBuylist(g401, mtgban.ScraperInfo{Shorthand: "401"}),
 	}
 	sellers := []mtgban.Seller{
 		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "ABUScans"}),
@@ -189,6 +200,8 @@ func stubCartStores(t *testing.T) {
 		mtgban.NewSellerFromInventory(tcgTrends, mtgban.ScraperInfo{Shorthand: "TCGTrends"}),
 		mtgban.NewSellerFromInventory(f2fStock, mtgban.ScraperInfo{Shorthand: "F2F"}),
 		mtgban.NewSellerFromInventory(f2fSealed, mtgban.ScraperInfo{Shorthand: "F2FSealed"}),
+		mtgban.NewSellerFromInventory(g401Stock, mtgban.ScraperInfo{Shorthand: "401"}),
+		mtgban.NewSellerFromInventory(g401Sealed, mtgban.ScraperInfo{Shorthand: "401Sealed"}),
 	}
 	withPrices(t, sellers, vendors)
 }
@@ -257,6 +270,11 @@ func TestCartRows(t *testing.T) {
 		{"F2F", false, "goblin-king-155-revised-edition-non-foil-NM:3,goblin-king-155-revised-edition-non-foil-PL:1,sphinx-63s-foil-PL:1"},
 		{"F2F", true, "goblin-king-155-revised-edition-non-foil-NM:4"},
 		{"F2FSealed", false, ""},
+		// The product and sku of the row's grade, and sealed, whose cart
+		// was not measured; a buylist row the product in NM
+		{"401", false, "6048505233595-MTGN-CS_003-2ED-245:3,6048505233595-MTGN-CS_003-2ED-245SP:1"},
+		{"401", true, "6809245319355-NM:4"},
+		{"401Sealed", false, ""},
 	} {
 		got := cartRows(cartItems(currentPrices(), tc.key, tc.buylist, entries), entries)
 		if got != tc.want {
@@ -336,6 +354,8 @@ func TestCartLoadButtons(t *testing.T) {
 		{"TCGDirect", false, `href="https://www.tcgplayer.com/cart#ban=590519-8313277-40-d:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="TCGplayer"`},
 		{"F2F", true, `href="https://facetofacegames.com/pages/sell-cards#ban=goblin-king-155-revised-edition-non-foil-NM:2&amp;v=` + cartVersion() + `" target="_blank" rel="noopener" data-store="Face to Face Games"`},
 		{"F2F", false, `href="https://facetofacegames.com/cart#ban=goblin-king-155-revised-edition-non-foil-NM:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="Face to Face Games"`},
+		{"401", true, `href="https://buylist.401games.ca/checkout#ban=6809245319355-NM:2&amp;v=` + cartVersion() + `" target="_blank" rel="noopener" data-store="401 Games"`},
+		{"401", false, `href="https://store.401games.ca/cart#ban=6048505233595-MTGN-CS_003-2ED-245:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="401 Games"`},
 	} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			IsBuylist:       tc.buylist,
