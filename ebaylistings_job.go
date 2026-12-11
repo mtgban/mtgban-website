@@ -27,17 +27,16 @@ const (
 )
 
 // ebayListingsJob reads the matched fixed-price eBay listings of the site's
-// game into the snapshot the Graded page shows, where the game is in
-// ebay_listings_live. It only reads the newspaper, so it runs in dev mode too.
+// game into the snapshot the Graded page shows to readers with
+// SearchEbayListings. It only reads the newspaper, so it runs in dev mode too.
 type ebayListingsJob struct {
 	src      ebaylistings.Source
 	game     matcher.Game
 	gameName string
 	// datastore is the live backend the listings are matched to cards of.
 	datastore func() *matcher.Backend
-	// live is the games the setting in effect shows, maxAge how old a listing
-	// may be, graders the graders the Graded page lists.
-	live    func() []string
+	// maxAge is how old a listing may be, graders the graders the Graded
+	// page lists.
 	maxAge  func() time.Duration
 	graders []string
 	// publish makes a snapshot the one served, nil for none; dropIfStale clears
@@ -69,7 +68,6 @@ func (s *site) newEbayListingsJob() *ebayListingsJob {
 		game:        game,
 		gameName:    gameName,
 		datastore:   s.backend,
-		live:        func() []string { return Infrastructure().EbayListingsLive },
 		maxAge:      func() time.Duration { return ebaylistings.MaxAge(Infrastructure().EbayListingMaxAgeHours) },
 		graders:     slabGraders,
 		publish:     ebayListingsStore.Publish,
@@ -100,12 +98,6 @@ func (j *ebayListingsJob) run() {
 // whether the datastore was replaced while it ran.
 func (j *ebayListingsJob) pass() (replaced bool) {
 	now := j.now()
-	if !slices.Contains(j.live(), j.gameName) {
-		// Not shown: whatever is held goes, and the database is not asked.
-		j.publish(nil)
-		j.report("off", ebayListingsLive.withDropped(""))
-		return false
-	}
 	b := j.datastore()
 	if len(b.GetUUIDs()) == 0 {
 		// No datastore yet: its load runs this once it is in.
@@ -133,14 +125,14 @@ func (j *ebayListingsJob) pass() (replaced bool) {
 			if dropped {
 				result += "; listings dropped"
 			}
-			j.report(result, ebayListingsLive.withDropped(""))
+			j.report(result, "")
 			return false
 		}
 		problem := err.Error()
 		if dropped {
 			problem += "; listings dropped"
 		}
-		j.report("", ebayListingsLive.withDropped(problem))
+		j.report("", problem)
 		return false
 	}
 	j.publish(snap)
@@ -178,6 +170,6 @@ func (j *ebayListingsJob) pass() (replaced bool) {
 	if err == nil && !cycle.Valid {
 		result += "; no full cycle yet"
 	}
-	j.report(result, ebayListingsLive.withDropped(strings.Join(problems, "; ")))
+	j.report(result, strings.Join(problems, "; "))
 	return false
 }

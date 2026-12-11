@@ -284,33 +284,23 @@ func TestOverMatchingLoginIsItsOwnKey(t *testing.T) {
 	}
 }
 
-// The eBay settings decode with the config, and each is replaced only when the
+// The eBay listing age decodes with the config, and is replaced only when the
 // deployment's own is set.
-func TestOverReplacesEbaySettings(t *testing.T) {
+func TestOverReplacesEbayMaxAge(t *testing.T) {
 	var file Config
-	err := json.Unmarshal([]byte(`{"ebay_listings_live": ["Pokemon"], "ebay_listing_max_age_hours": 48}`), &file)
+	err := json.Unmarshal([]byte(`{"ebay_listing_max_age_hours": 48}`), &file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(file.EbayListingsLive) != 1 || file.EbayListingMaxAgeHours != 48 {
-		t.Fatalf("decoded %v, %d", file.EbayListingsLive, file.EbayListingMaxAgeHours)
+	if file.EbayListingMaxAgeHours != 48 {
+		t.Fatalf("decoded %d", file.EbayListingMaxAgeHours)
 	}
 	got := (Config{}).Over(file)
-	if len(got.EbayListingsLive) != 1 || got.EbayListingMaxAgeHours != 48 {
-		t.Errorf("unset keys %v, %d, want the file's", got.EbayListingsLive, got.EbayListingMaxAgeHours)
+	if got.EbayListingMaxAgeHours != 48 {
+		t.Errorf("unset key %d, want the file's", got.EbayListingMaxAgeHours)
 	}
-	own := Config{EbayListingsLive: []string{}, EbayListingMaxAgeHours: 6}
-	got = own.Over(file)
-	if got.EbayListingsLive == nil || len(got.EbayListingsLive) != 0 || got.EbayListingMaxAgeHours != 6 {
-		t.Errorf("set keys %v, %d, want the deployment's own", got.EbayListingsLive, got.EbayListingMaxAgeHours)
-	}
-	// Each setting is replaced on its own.
-	got = Config{EbayListingsLive: []string{"Lorcana"}}.Over(file)
-	if len(got.EbayListingsLive) != 1 || got.EbayListingsLive[0] != "Lorcana" || got.EbayListingMaxAgeHours != 48 {
-		t.Errorf("own list only: %v, %d", got.EbayListingsLive, got.EbayListingMaxAgeHours)
-	}
-	got = Config{EbayListingMaxAgeHours: 6}.Over(file)
-	if len(got.EbayListingsLive) != 1 || got.EbayListingsLive[0] != "Pokemon" || got.EbayListingMaxAgeHours != 6 {
-		t.Errorf("own hours only: %v, %d", got.EbayListingsLive, got.EbayListingMaxAgeHours)
+	got = (Config{EbayListingMaxAgeHours: 6}).Over(file)
+	if got.EbayListingMaxAgeHours != 6 {
+		t.Errorf("set key %d, want the deployment's own", got.EbayListingMaxAgeHours)
 	}
 }

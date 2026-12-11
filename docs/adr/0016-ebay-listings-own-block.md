@@ -36,10 +36,9 @@ shape was considered for eBay and is not used.
    dollar-priced listings of the site's game that the crawl saw within the
    maximum age, with their verdicts, through `NewNewspaperDB`, which only
    reads. It builds them into a snapshot (`internal/ebaylistings`) and
-   publishes it to `ebayListingsStore`. It runs only where `ebay_listings_live`
-   names the game; with the key empty it reads nothing and the held snapshot
-   is cleared.
-2. The snapshot has one reader, `Store.For(game, live, cardID, maxAge, now)`,
+   publishes it to `ebayListingsStore`. It runs in every game with a
+   newspaper name and a marketplace reading.
+2. The snapshot has one reader, `Store.For(game, cardID, maxAge, now)`,
    which answers a card's slabs and is the only way to the listings. It is
    card-level and returns copies. A slab is a grader, a grade and a label
    (the stores' wording, as `mtgban.SlabLabel` spells it). Per slab at most 25
@@ -78,24 +77,20 @@ shape was considered for eBay and is not used.
    the affiliate parameters where the crawl stored them, has
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
    `ui.graded.ebay`.
-6. The block follows the Live Auctions' gating. A reader who is not entitled
-   to them sees a locked row, "eBay", the listing's age and the invitation to
-   join; no price, image or link is in the markup.
+6. The block is shown to a signature carrying `SearchEbayListings`, a flag
+   on the ACL's Search entry. A reader without it, a reader with no
+   signature included, gets no block, and the page is the one drawn with no
+   snapshot.
 7. An eBay price never orders slabs and never becomes a slab's price. A slab
    with eBay listings is listed though no store or house has it, but a card
    with only eBay listings is not brought onto the page: the block adds to
    cards the search already finds. The ordering inside a slab is decided in
    `ebaylistings.Load`, so it can change in one place.
-8. `ebay_listings_live` (infrastructure file, a list of games) switches it on,
-   and `ebay_listing_max_age_hours` (default 72, zero or less means the
-   default, at most a week: more is held to 168) sets the oldest listing
-   shown. A game this build has no marketplace reading for is logged and
-   noted on the job's row, not refused, so a newer file never stops an older
-   site from starting. The admin editors check both as they check
-   `auction_lots_live`: a save that adds such a game, or sets an age below 0
-   or above 168, is refused; a game the file already holds is kept. Both
-   are off, or at the default, when absent, and with the first empty the
-   Graded page is unchanged (`TestGradedPageGolden`).
+8. `ebay_listing_max_age_hours` (infrastructure file, default 72, zero or
+   less means the default, at most a week: more is held to 168) sets the
+   oldest listing shown. The admin editors refuse an age below 0 or above
+   168. For a reader without the flag the Graded page is unchanged
+   (`TestEbayBlockOnlyWithTheACLFlag`).
 9. The header is the text "eBay"; there is no logo file yet.
 
 ## Alternatives considered
@@ -114,8 +109,7 @@ shape was considered for eBay and is not used.
   `TestEbayDataLeavesOnlyThroughTheGradedPage` checks that no answer but the
   Graded page's carries a listing; `TestExportedAPIIsPinned`
   (`internal/ebaylistings/api_test.go`) pins what the package exports, so a
-  new accessor is a decision. With the key empty the page is unchanged,
-  which `TestGradedPageGolden` holds.
+  new accessor is a decision.
 - **Fetching eBay when a page opens.** The freshest data, but the site would
   call eBay for a reader's page, with a rate to keep, a failure to render
   around and a latency to add. The crawl already reads on a schedule and
@@ -139,8 +133,7 @@ shape was considered for eBay and is not used.
 - The matching job's verdicts have a reader now. Its row on the jobs page and
   this one's are read together: a listing the match job has not filed does
   not show.
-- Rollout is by a person: merge with the key empty, confirm the matching
-  result for a game, put eBay's logo file in place for the header, turn the
-  game on on a staging or local site and read fifty blocks against eBay,
-  then turn it on in production and watch the "eBay listings" and "eBay
-  match" rows and the `ui.graded.ebay` count.
+- Rollout is by a person, through the ACL: grant `SearchEbayListings` to a
+  tier, read fifty blocks against eBay, widen it, and watch the "eBay
+  listings" and "eBay match" rows and the `ui.graded.ebay` count. A newly
+  granted flag reaches a reader at their next login or signature renewal.

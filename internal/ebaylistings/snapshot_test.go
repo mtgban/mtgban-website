@@ -28,35 +28,30 @@ func testStore(listings ...Listing) *Store {
 }
 
 // forSlab is what For answers for one slab of a card.
-func forSlab(s *Store, game string, live []string, cardID string, slab Slab, maxAge time.Duration) (Group, bool) {
-	g, ok := s.For(game, live, cardID, maxAge, testNow)[slab]
+func forSlab(s *Store, game, cardID string, slab Slab, maxAge time.Duration) (Group, bool) {
+	g, ok := s.For(game, cardID, maxAge, testNow)[slab]
 	return g, ok
 }
 
 func TestForOnAnEmptyStore(t *testing.T) {
 	var s Store
-	if got := s.For("Pokemon", []string{"Pokemon"}, "card-1", DefaultMaxAge, testNow); got != nil {
+	if got := s.For("Pokemon", "card-1", DefaultMaxAge, testNow); got != nil {
 		t.Errorf("got %v from an empty store", got)
 	}
 }
 
-func TestForAnswersNothingWhenTheGameIsNotLive(t *testing.T) {
+func TestForAnswersNothingForAnotherGameCardOrSlab(t *testing.T) {
 	s := testStore(Listing{ItemID: "a", SeenAt: testNow})
-	for _, live := range [][]string{nil, {}, {"Lorcana"}} {
-		if _, ok := forSlab(s, "Pokemon", live, "card-1", testSlab, DefaultMaxAge); ok {
-			t.Errorf("answered with live %v", live)
-		}
+	if _, ok := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge); !ok {
+		t.Error("no answer for the snapshot's game")
 	}
-	if _, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge); !ok {
-		t.Error("no answer when the game is live")
-	}
-	if _, ok := forSlab(s, "Lorcana", []string{"Lorcana"}, "card-1", testSlab, DefaultMaxAge); ok {
+	if _, ok := forSlab(s, "Lorcana", "card-1", testSlab, DefaultMaxAge); ok {
 		t.Error("answered for a game the snapshot does not hold")
 	}
-	if _, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-2", testSlab, DefaultMaxAge); ok {
+	if _, ok := forSlab(s, "Pokemon", "card-2", testSlab, DefaultMaxAge); ok {
 		t.Error("answered for an unknown card")
 	}
-	if _, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", Slab{Grader: "PSA", Grade: 9}, DefaultMaxAge); ok {
+	if _, ok := forSlab(s, "Pokemon", "card-1", Slab{Grader: "PSA", Grade: 9}, DefaultMaxAge); ok {
 		t.Error("answered for an unknown slab")
 	}
 }
@@ -67,14 +62,14 @@ func TestForLeavesOutListingsPastTheMaximumAge(t *testing.T) {
 		Listing{ItemID: "edge", SeenAt: testNow.Add(-DefaultMaxAge)},
 		Listing{ItemID: "stale", SeenAt: testNow.Add(-DefaultMaxAge - time.Second)},
 	)
-	g, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+	g, ok := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 	if !ok || len(g.Listings) != 2 || g.Listings[0].ItemID != "fresh" || g.Listings[1].ItemID != "edge" {
 		t.Fatalf("got %v, %v", g, ok)
 	}
 	if g.Total != 5 {
 		t.Errorf("Total %d, want the snapshot's 6 less the one left out", g.Total)
 	}
-	if _, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, time.Minute); ok {
+	if _, ok := forSlab(s, "Pokemon", "card-1", testSlab, time.Minute); ok {
 		t.Error("a group left empty was returned")
 	}
 }
@@ -86,13 +81,13 @@ func TestForDoesNotReorder(t *testing.T) {
 		Listing{ItemID: "a", Price: 10, SeenAt: testNow.Add(-DefaultMaxAge * 2)},
 		Listing{ItemID: "b", Price: 20, SeenAt: testNow},
 	)
-	g, _ := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+	g, _ := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 	if len(g.Listings) != 2 || g.Listings[0].ItemID != "c" || g.Listings[1].ItemID != "b" {
 		t.Fatalf("got %v", g.Listings)
 	}
 	// The copy is the caller's: changing it leaves the snapshot alone.
 	g.Listings[0].ItemID = "changed"
-	again, _ := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+	again, _ := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 	if again.Listings[0].ItemID != "c" {
 		t.Error("the answer shares memory with the snapshot")
 	}
@@ -111,7 +106,7 @@ func TestForSubtractsListingsLeftOutForAge(t *testing.T) {
 	}
 	s := &Store{}
 	s.Publish(&Snapshot{Game: "Pokemon", Cards: map[string]map[Slab]*Group{"card-1": {testSlab: {Listings: ls, Total: 40}}}})
-	g, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+	g, ok := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 	if !ok || len(g.Listings) != 20 || g.Total != 35 {
 		t.Errorf("got %d listings, Total %d, want 20 and 35", len(g.Listings), g.Total)
 	}
@@ -124,7 +119,7 @@ func TestForNeverAnswersATotalBelowItsListings(t *testing.T) {
 		Listings: []Listing{{ItemID: "a", SeenAt: testNow}, {ItemID: "b", SeenAt: testNow}, {ItemID: "c", SeenAt: testNow.Add(-2 * DefaultMaxAge)}},
 		Total:    1,
 	}}}})
-	if g, _ := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge); len(g.Listings) != 2 || g.Total != 2 {
+	if g, _ := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge); len(g.Listings) != 2 || g.Total != 2 {
 		t.Errorf("got %d listings, Total %d, want 2 and 2", len(g.Listings), g.Total)
 	}
 }
@@ -141,14 +136,14 @@ func TestForAnswersEverySlabOfTheCard(t *testing.T) {
 		odd:      {Listings: []Listing{{ItemID: "b", SeenAt: testNow}}, Total: 4},
 		aged:     {Listings: []Listing{{ItemID: "c", SeenAt: testNow.Add(-2 * DefaultMaxAge)}}, Total: 1},
 	}}})
-	got := s.For("Pokemon", []string{"Pokemon"}, "card-1", DefaultMaxAge, testNow)
+	got := s.For("Pokemon", "card-1", DefaultMaxAge, testNow)
 	if len(got) != 2 || got[testSlab].Listings[0].ItemID != "a" || got[odd].Listings[0].ItemID != "b" || got[odd].Total != 4 {
 		t.Errorf("got %v", got)
 	}
 	if _, found := got[aged]; found {
 		t.Error("a slab with every listing past the age is answered")
 	}
-	if got := s.For("Pokemon", []string{"Pokemon"}, "card-1", time.Nanosecond, testNow.Add(time.Hour)); got != nil {
+	if got := s.For("Pokemon", "card-1", time.Nanosecond, testNow.Add(time.Hour)); got != nil {
 		t.Errorf("a card with no listing within the age answered %v", got)
 	}
 }
@@ -158,7 +153,7 @@ func TestPublishReplacesTheEarlierSnapshot(t *testing.T) {
 	s.Publish(&Snapshot{Game: "Pokemon", Cards: map[string]map[Slab]*Group{
 		"card-1": {testSlab: {Listings: []Listing{{ItemID: "new", SeenAt: testNow}}, Total: 1}},
 	}})
-	g, ok := forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+	g, ok := forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 	if !ok || len(g.Listings) != 1 || g.Listings[0].ItemID != "new" {
 		t.Errorf("got %v, %v", g, ok)
 	}
@@ -171,7 +166,7 @@ func TestForWhileAnotherPublishes(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			for range 200 {
-				forSlab(s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge)
+				forSlab(s, "Pokemon", "card-1", testSlab, DefaultMaxAge)
 			}
 		})
 	}
@@ -215,7 +210,7 @@ func TestDropIfStale(t *testing.T) {
 		if got := s.DropIfStale(testNow, DefaultMaxAge, b); got != tc.want {
 			t.Errorf("%s: dropped %v, want %v", tc.name, got, tc.want)
 		}
-		if _, ok := forSlab(&s, "Pokemon", []string{"Pokemon"}, "card-1", testSlab, DefaultMaxAge); ok == tc.want {
+		if _, ok := forSlab(&s, "Pokemon", "card-1", testSlab, DefaultMaxAge); ok == tc.want {
 			t.Errorf("%s: served after the call is %v", tc.name, ok)
 		}
 	}

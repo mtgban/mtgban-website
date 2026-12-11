@@ -232,29 +232,14 @@
      for none. Called with the count. */}}
 {{define "ebay-others"}}{{with .}}<div class="ebay-others">and {{.}} {{if eq . 1}}other{{else}}others{{end}} on eBay</div>{{end}}{{end}}
 
-{{/* One eBay listing. A locked row shows what a locked lot shows, and its
-     age: the name, the age and the invitation to join; its data holds
-     nothing else of the listing. The link names the slab and the price for
-     a screen reader. Called with dict "Page" $ "Slab" $slab "Row" $row. */}}
+{{/* One eBay listing. The link names the slab and the price for a screen
+     reader. Called with dict "Page" $ "Slab" $slab "Row" $row. */}}
 {{define "ebay-row"}}{{$page := .Page}}{{$slab := .Slab}}{{with .Row}}
-{{if .Locked}}<div class="price-row ebay-row price-row-locked" title="Join BAN to unlock additional buylists and tools!">
-    <span class="store-name dim">eBay</span>
-    <span class="ebay-meta"><time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
-{{else}}<div class="price-row ebay-row">
+<div class="price-row ebay-row">
     <img class="ebay-img" src="{{.Image}}" alt="" width="48" height="48" loading="lazy">
     <span class="ebay-price"><span class="price"><span class="cur">{{cur $page.Currency}}</span><span class="amt">{{.Price}}</span></span>{{if .BestOffer}} <span class="ebay-offer">or Best Offer</span>{{end}}</span>
     <span class="ebay-meta">{{with .Shipping}}<span>{{.}}</span>{{end}}<time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
-{{end}}
-    {{if .Locked}}
-        <span class="locked-cta">
-            <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
-            {{range $ref, $id := $page.PatreonIDs}}
-                <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
-            {{end}}
-        </span>
-    {{else}}
-        <a class="ebay-link" href="{{.Link}}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the {{$slab}} listing on eBay at {{cur $page.Currency}}{{.Price}}">View on eBay</a>
-    {{end}}
+    <a class="ebay-link" href="{{.Link}}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the {{$slab}} listing on eBay at {{cur $page.Currency}}{{.Price}}">View on eBay</a>
 </div>
 {{end}}{{end}}
 

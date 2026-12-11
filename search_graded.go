@@ -348,10 +348,6 @@ type EbayRow struct {
 	// SeenISO is when the listing was last seen, in UTC, and SeenText how
 	// long before the page was drawn: "seen 3 h ago".
 	SeenISO, SeenText string
-	// Locked is a row an open-mode reader sees: as a locked lot's, the
-	// invitation to join in place of the listing, and its age; every other
-	// field is empty.
-	Locked bool
 }
 
 // MoreCount is how many listings past those drawn the slab has: the ones
@@ -377,13 +373,12 @@ func (b EbayBlock) TotalText() string {
 
 // ebayBlocks is the eBay block of each of cardIDs' slabs with a listing seen
 // within maxAge of now, by card and by the slab's group (slabGroup, as a
-// lot's), in the display currency d, each row locked where locked; the slabs
-// found, for the page to give them groups. The blocks and slabs are nil where
-// game is not among live or no card has a listing.
-func ebayBlocks(store *ebaylistings.Store, game string, live []string, maxAge time.Duration, cardIDs []string,
-	d currency.Display, locked bool, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab) {
+// lot's), in the display currency d; the slabs found, for the page to give
+// them groups. The blocks and slabs are nil where no card has a listing.
+func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, cardIDs []string,
+	d currency.Display, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab) {
 	for _, cardID := range dedupeKeys(cardIDs) {
-		for held, group := range store.For(game, live, cardID, maxAge, now) {
+		for held, group := range store.For(game, cardID, maxAge, now) {
 			slab := mtgban.Slab{Grader: held.Grader, Score: held.Grade, Label: held.Label}
 			key, _ := slabGroup(&slab)
 			if blocks == nil {
@@ -392,7 +387,7 @@ func ebayBlocks(store *ebaylistings.Store, game string, live []string, maxAge ti
 			if blocks[cardID] == nil {
 				blocks[cardID] = map[mtgban.Condition]EbayBlock{}
 			}
-			blocks[cardID][key] = ebayBlock(group, d, locked, now)
+			blocks[cardID][key] = ebayBlock(group, d, now)
 			if !slices.Contains(slabs, slab) {
 				slabs = append(slabs, slab)
 			}
@@ -403,20 +398,17 @@ func ebayBlocks(store *ebaylistings.Store, game string, live []string, maxAge ti
 
 // ebayBlock is one slab's listings as its block draws them: ebayShown, then
 // the rest the snapshot holds of a slab.
-func ebayBlock(group ebaylistings.Group, d currency.Display, locked bool, now time.Time) EbayBlock {
+func ebayBlock(group ebaylistings.Group, d currency.Display, now time.Time) EbayBlock {
 	block := EbayBlock{Total: group.Total}
 	for i, listing := range group.Listings {
 		row := EbayRow{
-			SeenISO:  listing.SeenAt.UTC().Format(time.RFC3339),
-			SeenText: seenText(now.Sub(listing.SeenAt)),
-			Locked:   locked,
-		}
-		if !locked {
-			row.Price = d.Amount(listing.Price)
-			row.Shipping = ebayShipping(listing, d)
-			row.BestOffer = listing.BestOffer
-			row.Image = listing.ImageURL
-			row.Link = listing.URL
+			Price:     d.Amount(listing.Price),
+			Shipping:  ebayShipping(listing, d),
+			BestOffer: listing.BestOffer,
+			Image:     listing.ImageURL,
+			Link:      listing.URL,
+			SeenISO:   listing.SeenAt.UTC().Format(time.RFC3339),
+			SeenText:  seenText(now.Sub(listing.SeenAt)),
 		}
 		if i < ebayShown {
 			block.Shown = append(block.Shown, row)

@@ -907,22 +907,11 @@ html.admin-fix-mode .raw-record { display: inline-block; }
     content: "\00b7";
     padding: 0 0.45em;
 }
-.ebay-row > .ebay-link,
-.ebay-row > .locked-cta {
+.ebay-row > .ebay-link {
     grid-column: 3;
     grid-row: 1 / span 2;
     justify-self: end;
     white-space: nowrap;
-}
-/* A locked row: the name over the age, the invitation to join beside them */
-.ebay-col .ebay-row.price-row-locked {
-    grid-template-columns: minmax(0, 1fr) auto;
-}
-.ebay-row.price-row-locked > .ebay-meta {
-    grid-column: 1;
-}
-.ebay-row.price-row-locked > .locked-cta {
-    grid-column: 2;
 }
 .ebay-more > summary,
 .ebay-others {

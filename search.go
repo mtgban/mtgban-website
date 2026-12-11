@@ -1132,15 +1132,14 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 		}
 		gateLots(lots, Affiliates().List, Config().SearchHideNonAffiliates)
 	}
-	// The eBay listings, in a block of their own, for the readers the Live
-	// Auctions are shown to; a slab with listings has its group though no
-	// store or house has it
+	// The eBay listings, in a block of their own, for the readers the ACL
+	// shows them to; a slab with listings has its group though no store or
+	// house has it
 	var ebayFound []mtgban.Slab
-	if config.GradedLots {
+	if canSeeEbay(sig) {
 		game, _ := auctionmatch.StoredName(datastoreGame())
-		infra := Infrastructure()
-		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, infra.EbayListingsLive,
-			ebaylistings.MaxAge(infra.EbayListingMaxAgeHours), shown.keys, pageVars.Currency, pageVars.ListingLocked, drawn)
+		maxAge := ebaylistings.MaxAge(Infrastructure().EbayListingMaxAgeHours)
+		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, maxAge, shown.keys, pageVars.Currency, drawn)
 		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
 	}
 	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice, ebayFound...)

@@ -116,7 +116,6 @@ func publishInfrastructure(path string, value infrastructure.Config) {
 	inEffect := value
 	inEffect.AuctionSalesLive = auctionSalesLive.known(path, value.AuctionSalesLive)
 	inEffect.AuctionLotsLive = auctionLotsLive.known(path, value.AuctionLotsLive)
-	inEffect.EbayListingsLive = ebayListingsLive.known(path, value.EbayListingsLive)
 	infrastructurePtr.Store(&value)
 	infrastructureInEffect.Store(&inEffect)
 }
@@ -183,9 +182,8 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 // that cannot work: an after_days no signature lives to reach, or a
 // renew_timeout_seconds longer than the lookups may take inside the lease,
 // and a live setting's entry this build does not know that the save adds
-// (liveSetting.checkAdded, ebayListingsLiveSetting.checkAdded); one the file
-// already carries is kept. An eBay listing age below zero or above a week is
-// refused too.
+// (liveSetting.checkAdded); one the file already carries is kept. An eBay
+// listing age below zero or above a week is refused too.
 func validateInfrastructure(value, running infrastructure.Config) error {
 	var problems []string
 	renewal := value.PatreonRenewal
@@ -238,10 +236,6 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 		problems = append(problems, err.Error())
 	}
 	err = auctionLotsLive.checkAdded(value.AuctionLotsLive, running.AuctionLotsLive)
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-	err = ebayListingsLive.checkAdded(value.EbayListingsLive, running.EbayListingsLive)
 	if err != nil {
 		problems = append(problems, err.Error())
 	}
