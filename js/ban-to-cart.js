@@ -1729,6 +1729,8 @@
         var held = {};
         return {
             name: "401 Games",
+            // The add adds the difference from one read of the cart
+            lock: "ban-to-cart-401-shop",
             loggedIn: function () {
                 return true;
             },

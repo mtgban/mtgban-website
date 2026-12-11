@@ -1900,6 +1900,15 @@ describe('ban-to-cart bookmarklet on 401 Games', () => {
         expect(alerts[0]).toBe('Loaded 3 cards into your 401 Games cart. 2 were not taken by 401 Games.');
     });
 
+    test('two tabs loading the same store list at once take turns and do not double it', async () => {
+        const shop = fake401({products, stock: {11: 10}});
+        const locks = fakeLocks();
+        await Promise.all([1, 2].map(() => run({host: 'store.401games.ca', path: '/cart', abu: shop, locks,
+            hash: '#ban=111-MTGN-2ED-245:2&side=retail'})));
+        expect(locks.names).toEqual(['ban-to-cart-401-shop', 'ban-to-cart-401-shop']);
+        expect(shop.lines).toEqual({11: 2});
+    });
+
     test('a sell list is priced and saved where the page reads its cart, held lines kept in place', async () => {
         const held = [{product_id: 222, game_key: 'magic', condition: 'NM', qty: 4, cash: 1, credit: 1.3, title: 'B', set_name: '', image_src: '', sku: ''}];
         const sell = fake401({buys: {
