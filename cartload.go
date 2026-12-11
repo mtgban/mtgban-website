@@ -53,6 +53,9 @@ var cartStores = []cartStore{
 	{"TCG", "TCGplayer", "", "https://www.tcgplayer.com/cart"},
 	// Shopify keeps the store cart, and F2F's own app the sell cart
 	{"F2F", "Face to Face Games", "https://facetofacegames.com/pages/sell-cards", "https://facetofacegames.com/cart"},
+	// Shopify keeps the store cart, and the sell page the sell cart, in the
+	// browser
+	{"401", "401 Games", "https://buylist.401games.ca/checkout", "https://store.401games.ca/cart"},
 }
 
 // cartRetailIDs name a store row the way a store's cart takes it, for a store
@@ -72,6 +75,9 @@ var cartRetailIDs = map[string]func(mtgban.InventoryEntry) string{
 	"F2F": func(entry mtgban.InventoryEntry) string {
 		return f2fCartID(entry.URL, entry.Conditions)
 	},
+	// <product id>-<sku>, as CSI's pair, which the loader turns into the
+	// variant through 401 Games' storefront API
+	"401": csiCartID,
 }
 
 // ctSplits name Card Trader's storefronts the way its loader tells their
@@ -131,6 +137,14 @@ var cartBuylistIDs = map[string]func(mtgban.BuylistEntry) string{
 	},
 	"GN": storePassCartID,
 	"VS": storePassCartID,
+	// <product id>-<grade>, the pair 401 Games' sell cart keys a line by,
+	// its NM spelled as BAN's on every game
+	"401": func(entry mtgban.BuylistEntry) string {
+		if entry.OriginalID == "" || entry.Conditions == "" {
+			return ""
+		}
+		return entry.OriginalID + "-" + string(entry.Conditions)
+	},
 }
 
 // storePassCartID names a StorePass buylist row as <product id>-<variant

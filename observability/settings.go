@@ -170,6 +170,7 @@ var notSettings = []string{
 	"uploadTextArea",          // unsent upload draft
 	"manapool-cart",           // another site's cart
 	"sell_cart_object_id",     // another site's cart
+	"buylist.cart",            // another site's cart
 }
 
 var settingByName = func() map[string]Setting {

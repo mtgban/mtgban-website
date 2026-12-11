@@ -38,6 +38,10 @@
         store = tcgStore();
     } else if (location.hostname === "facetofacegames.com") {
         store = f2fStore();
+    } else if (location.hostname === "store.401games.ca") {
+        store = g401Shop();
+    } else if (location.hostname === "buylist.401games.ca") {
+        store = g401Store();
     }
     // A store whose cart names a row other than the link does maps it
     var key = (store && store.key) || function (id) {
@@ -238,6 +242,20 @@
                 granted(function () {});
             });
         });
+    }
+
+    // call is a request to the store, a JSON body posted, made again after
+    // a wait while the store answers 429 to too many in a row
+    async function call(url, body) {
+        for (var wait = 2000; ; wait *= 2) {
+            var resp = await fetch(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+            if (resp.status !== 429 || wait > 60000) {
+                return resp;
+            }
+            await new Promise(function (done) {
+                setTimeout(done, wait);
+            });
+        }
     }
 
     // listingsUpload is the upload of a store whose cart is filled from its
@@ -1609,19 +1627,6 @@
         var lines = "{id lineItems{nodes{quantity variant{id condition product{handle}}}}}";
         var held = {};
         var products = {};
-        // call is a request to F2F, made again after a wait while it answers
-        // 429 to too many in a row
-        async function call(url, body) {
-            for (var wait = 2000; ; wait *= 2) {
-                var resp = await fetch(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
-                if (resp.status !== 429 || wait > 60000) {
-                    return resp;
-                }
-                await new Promise(function (done) {
-                    setTimeout(done, wait);
-                });
-            }
-        }
         async function gql(query, variables) {
             var resp = await call("/apps/f2f-omas/graphql", {query: query, variables: variables});
             var body = resp.ok ? await resp.json() : {};
@@ -1712,6 +1717,127 @@
                     keep((await gql("mutation($input:BuyOrderCartUpdateLineItemInput!){buyOrderCartUpdateLineItem(input:$input){buyOrderCart" + lines + "}}",
                         {input: {buyOrderCartId: sell, lineItems: items}})).buyOrderCartUpdateLineItem.buyOrderCart);
                 }
+                return true;
+            }
+        };
+    }
+
+    // g401Shop loads 401 Games' store cart, kept by Shopify, guests
+    // included. A list names a row <product id>-<sku>, and the storefront's
+    // API answers the variants of many products at once.
+    function g401Shop() {
+        var held = {};
+        return {
+            name: "401 Games",
+            loggedIn: function () {
+                return true;
+            },
+            maxLines: 0,
+            chunkSize: 50,
+            cartIDs: async function () {
+                var resp = await call("/cart.js");
+                if (!resp.ok) {
+                    throw new Error("401 Games could not read your cart (" + resp.status + ").");
+                }
+                held = {};
+                (await resp.json()).items.forEach(function (item) {
+                    held[item.product_id + "-" + item.sku] = item;
+                });
+                return Object.keys(held);
+            },
+            // The add trims to the stock, answering 422, and the change sets
+            // a line; a product 401 no longer lists answers no variant
+            send: async function (chunk, qty) {
+                var variants = {};
+                var products = chunk.filter(function (id) {
+                    return !held[id];
+                }).map(function (id) {
+                    return "gid://shopify/Product/" + id.split("-")[0];
+                });
+                if (products.length > 0) {
+                    var resp = await call("/api/2025-01/graphql.json", {
+                        query: "query($ids:[ID!]!){nodes(ids:$ids){...on Product{id variants(first:20){nodes{id sku}}}}}",
+                        variables: {ids: products}
+                    });
+                    var body = resp.ok ? await resp.json() : {};
+                    if (!body.data) {
+                        throw new Error("401 Games refused the list (" + resp.status + ").");
+                    }
+                    body.data.nodes.forEach(function (product) {
+                        (product ? product.variants.nodes : []).forEach(function (v) {
+                            variants[product.id.split("/").pop() + "-" + v.sku] = v.id.split("/").pop();
+                        });
+                    });
+                }
+                for (var i = 0; i < chunk.length; i++) {
+                    var id = chunk[i];
+                    var line = held[id];
+                    var have = line ? line.quantity : 0;
+                    var v = line ? line.variant_id : variants[id];
+                    if (!v || have === qty[id]) {
+                        continue;
+                    }
+                    resp = have > qty[id] ?
+                        await call("/cart/change.js", {id: line.key, quantity: qty[id]}) :
+                        await call("/cart/add.js", {items: [{id: v, quantity: qty[id] - have}]});
+                    if (!resp.ok && resp.status !== 422) {
+                        throw new Error("401 Games refused the list (" + resp.status + ").");
+                    }
+                }
+                return true;
+            }
+        };
+    }
+
+    // g401Store loads 401 Games' sell cart, which its page keeps in
+    // localStorage, guests included: the lines its pricing call answers for
+    // a list's <product id>-<grade> rows, stored where the page reads them.
+    // A card 401 does not buy in that grade is answered as dropped.
+    function g401Store() {
+        function saved() {
+            try {
+                var cart = JSON.parse(localStorage.getItem("buylist.cart"));
+                return Array.isArray(cart) ? cart : [];
+            } catch (err) {
+                return [];
+            }
+        }
+        function lineID(line) {
+            return line.product_id + "-" + line.condition;
+        }
+        return {
+            name: "401 Games",
+            lock: "ban-to-cart-401",
+            loggedIn: function () {
+                return true;
+            },
+            // The page stops a cart at 1,000 lines, and a line at 1,000 cards
+            maxLines: 1000,
+            chunkSize: 100,
+            cartIDs: async function () {
+                return saved().map(lineID);
+            },
+            send: async function (chunk, qty) {
+                var resp = await call("/api/cart", {lines: chunk.map(function (id) {
+                    var cut = id.indexOf("-");
+                    return {product_id: parseInt(id.slice(0, cut), 10), condition: id.slice(cut + 1), qty: Math.min(qty[id], 1000)};
+                })});
+                var body = resp.ok ? await resp.json() : {};
+                if (!body.lines) {
+                    throw new Error("401 Games refused the list (" + resp.status + ").");
+                }
+                var cart = saved();
+                body.lines.forEach(function (l) {
+                    // The line as the page saves one it priced
+                    var line = {product_id: l.product_id, game_key: l.game_key, condition: l.condition, qty: l.qty,
+                        cash: l.unit_cash, credit: l.unit_credit, title: l.title, set_name: l.set_name || "",
+                        image_src: l.image_src || "", sku: l.sku || ""};
+                    var at = cart.findIndex(function (c) {
+                        return lineID(c) === lineID(line);
+                    });
+                    cart.splice(at < 0 ? cart.length : at, at < 0 ? 0 : 1, line);
+                });
+                localStorage.setItem("buylist.cart", JSON.stringify(cart));
                 return true;
             }
         };
