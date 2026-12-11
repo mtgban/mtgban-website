@@ -821,7 +821,9 @@ the section's, as `scraperCompare` picks its seller.
   minified (`minifyLoader`), which keeps it under Firefox's limit of
   65,536 characters on a bookmark's URL: about 46,100 with fourteen
   stores, where stripping only its comments and indentation left 64,100
-  for thirteen.
+  for thirteen. CI runs `tests/ban-to-cart.test.js` on the minified code
+  as well as on the source, from the file `TestCartBookmarklet` writes to
+  `BAN_TO_CART_JS`.
   `TestCartBookmarklet` fails past 65,000, so the store that takes it
   there is a decision about the loader's size rather than a surprise. It
   says to click the bookmark after the store's page loads, since nothing
