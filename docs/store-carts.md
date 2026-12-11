@@ -733,7 +733,8 @@ POST buylist /api/cart             {"lines": [{"product_id": 6809245319355, "con
 - The store's add trims to the stock, answering 422 with how many it
   added; a sold-out variant answers 422 too. The loader adds the
   difference for a held line and lowers one through `change.js`, as on
-  F2F.
+  F2F, holding `ban-to-cart-401-shop` so that two tabs do not each add
+  the same difference.
 - A sell row goes by `<product id>-<grade>`, NM on every game. The page
   adds a card without calling 401; its checkout reprices the saved lines
   through `/api/cart`, which drops a card or grade 401 does not buy. The
