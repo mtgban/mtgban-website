@@ -94,7 +94,8 @@
     };
 
     // ============================================================
-    // Binding registry. Each binding is { load, save, serialize }.
+    // Binding registry. Each binding is { load, save, serialize }, and
+    // remote where its save goes to the server (saveAll).
     // ============================================================
     const bindings = [];
     function addBinding(b) { bindings.push(b); }
@@ -334,6 +335,7 @@
         const pane = el.closest('.settings-pane');
         const owner = (pane && pane.dataset.path) || routePath();
         addBinding({
+            remote: true,
             load: function () { window.EditionsPicker.load(el, readLocal(key)); },
             save: function () {
                 const value = window.EditionsPicker.serialize(el);
@@ -386,11 +388,16 @@
     function loadAll() { bindings.forEach(function (b) { b.load(); }); }
     // A binding whose save is more than a cookie write returns a promise, so
     // the reload that follows a save cannot cut that work short.
-    // A save that throws rejects it too.
+    // A save that throws rejects it too. A remote binding saves to the
+    // server, which can refuse, so the cookies are written only once every
+    // remote one has saved: a failed save writes none of them.
     function saveAll() {
-        return Promise.all(bindings.map(function (b) {
-            return new Promise(function (resolve) { resolve(b.save()); });
-        }));
+        function run(remote) {
+            return Promise.all(bindings.filter(function (b) { return !!b.remote === remote; }).map(function (b) {
+                return new Promise(function (resolve) { resolve(b.save()); });
+            }));
+        }
+        return run(true).then(function () { return run(false); });
     }
     function serializeAll() {
         return bindings.map(function (b) { return b.serialize(); }).join('|');
