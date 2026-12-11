@@ -128,6 +128,10 @@
     }
 
     function writeSetting(cookieName, value, owner) {
+        // A browser drops a cookie past 4 KB without a word
+        if (cookieName.length + value.length + 1 > 4096) {
+            throw new Error(cookieName + ' is too long to save.');
+        }
         setCookie(cookieName, value, 1000, owner);
         const path = cookiePath(cookieName, owner);
         tabPaths.forEach(function (p) {
@@ -362,8 +366,11 @@
     function loadAll() { bindings.forEach(function (b) { b.load(); }); }
     // A binding whose save is more than a cookie write returns a promise, so
     // the reload that follows a save cannot cut that work short.
+    // A save that throws rejects it too.
     function saveAll() {
-        return Promise.all(bindings.map(function (b) { return b.save(); }));
+        return Promise.all(bindings.map(function (b) {
+            return new Promise(function (resolve) { resolve(b.save()); });
+        }));
     }
     function serializeAll() {
         return bindings.map(function (b) { return b.serialize(); }).join('|');
@@ -482,6 +489,7 @@
 
     function afterLoad() {
         if (bodyState !== 'ready') return;
+        showSaveError('');
         if (pendingHint && shell) {
             shell.show(window.SettingsShell.pickTab(shell.tabs(), [pendingHint]));
         }
@@ -558,7 +566,18 @@
             } else {
                 window.location.reload();
             }
+        }, function (err) {
+            // The modal stays open with the choices made, for another try
+            modalEl.classList.remove('confirm-open');
+            showSaveError((err && err.message) || 'Settings could not be saved.');
         });
+    }
+
+    function showSaveError(message) {
+        const el = modalEl && modalEl.querySelector('[data-role="save-error"]');
+        if (!el) return;
+        el.textContent = message ? message + ' Try Save again.' : '';
+        el.hidden = !message;
     }
 
     function showSavedToast() {
