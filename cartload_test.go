@@ -735,6 +735,14 @@ func TestCartBookmarklet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// CI runs the bun suite on the minified code too, from this file
+	out := os.Getenv("BAN_TO_CART_JS")
+	if out != "" {
+		err = os.WriteFile(out, []byte(minified), 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	want := strings.Replace(minified, cartVersionMark, version, 1)
 	if decoded != want {
 		t.Error("bookmarklet does not decode back to js/ban-to-cart.js with its version stamped in")

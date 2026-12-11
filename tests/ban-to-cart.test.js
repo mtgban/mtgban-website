@@ -2,10 +2,13 @@ import { test, expect, describe } from 'bun:test';
 import { readFileSync } from 'fs';
 
 // The site minifies the loader (minifyLoader in cartload.go) and stamps the
-// version in; these run it without its comments and indentation, stamped
-// "test"
-const source = readFileSync(new URL('../js/ban-to-cart.js', import.meta.url), 'utf8')
-    .split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//')).join('\n')
+// version in. These run the minified code where BAN_TO_CART_JS names the
+// file TestCartBookmarklet wrote it to, as CI does, and else the source
+// without its comments and indentation; stamped "test"
+const minified = process.env.BAN_TO_CART_JS;
+const source = (minified ? readFileSync(minified, 'utf8') :
+    readFileSync(new URL('../js/ban-to-cart.js', import.meta.url), 'utf8')
+        .split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//')).join('\n'))
     .replace('__BAN_VERSION__', 'test');
 
 // fakeABU stands in for ABU's cart API: it keeps the cart's lines, answers a

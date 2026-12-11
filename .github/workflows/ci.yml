@@ -156,5 +156,14 @@ jobs:
       - name: go test ./...
         run: go test ./...
 
+      # The bookmarklet is the loader minified, so its tests run on that too
+      - name: bun test the minified cart loader
+        env:
+          BAN_TO_CART_JS: ${{ runner.temp }}/ban-to-cart.min.js
+          MTGBAN_TEST_DATASTORE: "off"
+        run: |
+          go test -count=1 -run '^TestCartBookmarklet$' .
+          bun test tests/ban-to-cart.test.js
+
       - name: go test -race (metrics, eBay listings)
         run: go test -race ./observability/ ./internal/metricsreport/ ./internal/dailycap/ ./internal/ebaylistings/
