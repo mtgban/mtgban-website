@@ -1588,7 +1588,7 @@
 .opt-alert-btn.active { color: var(--darkeryellow, gold); }
 .opt-alert-btn.active svg { fill: var(--darkeryellow, gold); }
 /* A popover, so the cell's overflow cannot clip it; upload-optimizer.js
-   places it under its button */
+   places it beside its button */
 .opt-move-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; background: var(--surface-1); color: var(--normal); border: 1px solid var(--border-moderate); border-radius: var(--radius-sm); box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
 /* The card under the pointer would sit on an open menu */
 body:has(.opt-move-menu:popover-open) .hoverWrap { display: none !important; }

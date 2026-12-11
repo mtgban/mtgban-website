@@ -135,10 +135,11 @@ function restoreOptUnticked() {
 // A row's Move to menu is built when it opens, from the row's data-move:
 // the page's other stores that offer for the card, best first, then Not
 // bought on a buylist, which has that section, then, apart, the other
-// backpacks while the card is in the open one. It opens
-// under its button, or over it in the lower part of the window, reaching
-// toward the middle of the window, which keeps the menu of a card on the
-// left of the phone's Cards view on the screen, and closes
+// backpacks while the card is in the open one. It opens beside its button,
+// on the side toward the middle of the window, level with the button's top,
+// or its bottom in the lower part of the window; where that side has no
+// room, as on a phone, it opens under the button, or over it lower down,
+// reaching toward the middle. It closes
 // on a pick or on a scroll, which would leave it behind its row. A store's
 // backpack menu is placed the same way and filled by backpack.js.
 document.addEventListener('beforetoggle', function(e) {
@@ -155,19 +156,27 @@ document.addEventListener('beforetoggle', function(e) {
         }
     }
     var r = btn.getBoundingClientRect();
-    if (r.left < window.innerWidth / 2) {
-        menu.style.left = Math.max(8, r.left) + 'px';
-        menu.style.right = 'auto';
+    var w = window.innerWidth, h = window.innerHeight;
+    var onLeft = r.left < w / 2;
+    // Less the gap, the margin, and the menu's own padding and border
+    var room = (onLeft ? w - r.right : r.left) - 22;
+    var beside = room >= 180;
+    var low = r.bottom > h * 0.6;
+    menu.style.left = menu.style.right = menu.style.top = menu.style.bottom = 'auto';
+    menu.style.maxWidth = beside ? room + 'px' : '';
+    if (onLeft) {
+        menu.style.left = (beside ? r.right + 4 : Math.max(8, r.left)) + 'px';
     } else {
-        menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
-        menu.style.left = 'auto';
+        menu.style.right = (beside ? w - r.left + 4 : Math.max(8, w - r.right)) + 'px';
     }
-    if (r.bottom > window.innerHeight * 0.6) {
-        menu.style.top = 'auto';
-        menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+    if (beside && low) {
+        menu.style.bottom = (h - r.bottom) + 'px';
+    } else if (beside) {
+        menu.style.top = r.top + 'px';
+    } else if (low) {
+        menu.style.bottom = (h - r.top + 4) + 'px';
     } else {
         menu.style.top = (r.bottom + 4) + 'px';
-        menu.style.bottom = 'auto';
     }
 }, true);
 
