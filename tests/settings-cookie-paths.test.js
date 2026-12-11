@@ -287,7 +287,7 @@ test('a cookie past 4 KB is not written: the modal says so and stays open', asyn
     expect(m.window.reloaded).toBeUndefined();
 });
 
-test('an edition list the server does not take is put back, and the save says so', async () => {
+test('an edition list the server does not take is put back, nothing else is saved, and the save says so', async () => {
     const stored = { SleepersEditionList: 'LEA,' };
     let picked = '';
     let synced = false;
@@ -309,7 +309,8 @@ test('an edition list the server does not take is put back, and the save says so
     expect(stored.SleepersEditionList).toBe('LEA,');
     expect(m.find('[data-role="save-error"]').textContent).toBe('The hidden editions could not be saved. Try Save again.');
     expect(m.window.reloaded).toBeUndefined();
-    expect(m.writes.filter(w => w.startsWith('SleepersEditionList='))).toEqual([]);
+    // Nor is any cookie written: Cancel must not leave half a save behind
+    expect(m.writes).toEqual([]);
 
     synced = true;
     await m.save();
