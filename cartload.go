@@ -19,6 +19,8 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/starcitygames"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+	"github.com/tdewolff/minify/v2"
+	"github.com/tdewolff/minify/v2/js"
 )
 
 // cartStores are the stores whose carts the BAN-to-Cart bookmarklet fills,
@@ -498,8 +500,8 @@ func pricedEntry[T mtgban.GenericEntry](entries []T, cond mtgban.Condition) int 
 }
 
 // cartLoader is js/ban-to-cart.js as a link a user drags to their bookmarks
-// bar, read once and stripped (stripLoader), and the version stamped into
-// it: the start of the stripped code's hash, which every cart link carries
+// bar, read and minified once (minifyLoader), and the version stamped into
+// it: the start of the minified code's hash, which every cart link carries
 // too, so a bookmark saved from other code can tell it is out of date.
 var cartLoader = sync.OnceValues(func() (template.URL, string) {
 	source, err := os.ReadFile("js/ban-to-cart.js")
@@ -507,7 +509,11 @@ var cartLoader = sync.OnceValues(func() (template.URL, string) {
 		log.Println("cart bookmarklet:", err)
 		return "", ""
 	}
-	code := stripLoader(string(source))
+	code, err := minifyLoader(string(source))
+	if err != nil {
+		log.Println("cart bookmarklet:", err)
+		return "", ""
+	}
 	sum := sha256.Sum256([]byte(code))
 	version := hex.EncodeToString(sum[:4])
 	code = strings.Replace(code, cartVersionMark, version, 1)
@@ -515,20 +521,13 @@ var cartLoader = sync.OnceValues(func() (template.URL, string) {
 	return template.URL("javascript:void%20" + url.PathEscape(code)), version
 })
 
-// stripLoader is the loader's code without its indentation, blank lines and
-// whole-line comments, to keep the bookmark well under Firefox's limit of
-// 65,536 characters on its URL. Only whole lines go, so a comment after
-// code on its line stays in.
-func stripLoader(source string) string {
-	var lines []string
-	for line := range strings.Lines(source) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "//") {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
+// minifyLoader is the loader's code minified, to keep the bookmark under
+// Firefox's limit of 65,536 characters on its URL. Its comments go too, so
+// their wording changes no version.
+func minifyLoader(source string) (string, error) {
+	var out strings.Builder
+	err := js.Minify(minify.New(), &out, strings.NewReader(source), nil)
+	return out.String(), err
 }
 
 // cartVersionMark is where js/ban-to-cart.js takes its version.

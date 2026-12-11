@@ -769,9 +769,9 @@ the section's, as `scraperCompare` picks its seller.
   `cart-prompt` partial both pages share), named for the store and side
   pressed, holding the loader to drag to the bookmarks bar:
   `js/ban-to-cart.js` as a `javascript:` link (`cart_bookmarklet`),
-  without its indentation, blank lines and whole-line comments
-  (`stripLoader`), which keeps it under Firefox's limit of 65,536
-  characters on a bookmark's URL: about 64,100 with thirteen stores.
+  minified (`minifyLoader`), which keeps it under Firefox's limit of
+  65,536 characters on a bookmark's URL: about 42,600 with thirteen
+  stores, where stripping only its comments and indentation left 64,100.
   `TestCartBookmarklet` fails past 65,000, so the store that takes it
   there is a decision about the loader's size rather than a surprise. It
   says to click the bookmark after the store's page loads, since nothing
