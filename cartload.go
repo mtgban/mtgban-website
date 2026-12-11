@@ -186,16 +186,18 @@ var f2fGrades = map[mtgban.Condition]string{
 
 // f2fCartID names a Face to Face Games row as <product handle>-<variant>,
 // the product its link opens and the grade whose variant the loader adds.
+// The handle follows "products", with a storefront ahead of it or not.
 func f2fCartID(link string, grade mtgban.Condition) string {
 	u, err := url.Parse(link)
 	if err != nil || f2fGrades[grade] == "" {
 		return ""
 	}
 	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
-	if len(parts) < 2 || parts[0] != "products" || parts[1] == "" {
+	at := slices.Index(parts, "products")
+	if at < 0 || at+1 >= len(parts) || parts[at+1] == "" {
 		return ""
 	}
-	return parts[1] + "-" + f2fGrades[grade]
+	return parts[at+1] + "-" + f2fGrades[grade]
 }
 
 // cartAffiliates are how a store's own links from us credit our partner

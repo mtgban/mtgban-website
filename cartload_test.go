@@ -140,10 +140,11 @@ func stubCartStores(t *testing.T) {
 	tcgDirect.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 0.4, SellerName: "TCG Direct", OriginalID: "590519", InstanceID: "8313277"})
 	// Face to Face Games names a row by its product's link, whose variants
 	// are its grades, Played spanning SP and MP
-	gk := "https://facetofacegames.com/products/goblin-king-155-revised-edition-non-foil/MTGBAN?dt_id=3825885"
+	gk := "https://facetofacegames.com/en-us/products/goblin-king-155-revised-edition-non-foil/MTGBAN?dt_id=3825885"
+	gkSell := gk + "&site=sell"
 	f2f := mtgban.BuylistRecord{}
-	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 4, URL: gk})
-	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 2, URL: gk})
+	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 4, URL: gkSell})
+	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 2, URL: gkSell})
 	f2fStock := mtgban.InventoryRecord{}
 	f2fStock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 9, URL: gk})
 	f2fStock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.SP, Price: 5, URL: gk})
@@ -286,9 +287,11 @@ func TestCartRows(t *testing.T) {
 	if ck != "10190-EX" {
 		t.Errorf("ckCartID = %q, want 10190-EX", ck)
 	}
-	f2fLink := f2fCartID("https://facetofacegames.com/collections/magic-the-gathering", mtgban.NM)
-	if f2fLink != "" {
-		t.Errorf("f2fCartID of a page that is no product = %q", f2fLink)
+	for _, page := range []string{"https://facetofacegames.com/collections/magic-the-gathering", "https://facetofacegames.com/en-us/products/"} {
+		f2fLink := f2fCartID(page, mtgban.NM)
+		if f2fLink != "" {
+			t.Errorf("f2fCartID(%q) of a page that is no product = %q", page, f2fLink)
+		}
 	}
 	// The other games' scraper names its listings split TCGplayer
 	tcg := tcgCartID(mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 3.1, SellerName: "TCGplayer", OriginalID: "500", InstanceID: "600"})
