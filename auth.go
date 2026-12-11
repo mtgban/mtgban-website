@@ -679,6 +679,7 @@ func (ref signingRefusal) write(w http.ResponseWriter, r *http.Request, s *site,
 	if ref.login {
 		pageVars.PatreonLogin = true
 	}
+	pageVars.RefusedPreview = refusedPreview(r.URL.Path)
 	render(w, "home.html", pageVars)
 }
 
