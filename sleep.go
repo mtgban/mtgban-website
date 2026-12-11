@@ -96,6 +96,8 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 
 	var skipEditions []string
 	skipEditionsOpt := syncedPreference(r.Context(), sig, "SleepersEditionList")
+	// A synced preference now: the cookie it was kept in is read no more
+	expireCookie(w, r, "SleepersEditionList")
 	if skipEditionsOpt != "" {
 		skipEditions = strings.Split(skipEditionsOpt, ",")
 	}

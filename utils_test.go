@@ -427,6 +427,36 @@ func TestSetCookieExpiresLegacyRootCopy(t *testing.T) {
 	}
 }
 
+// A cookie the request carries is expired at its page and at /; one it
+// does not carry gets no header
+func TestExpireCookie(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		carried string
+		want    []string
+	}{
+		{"carried", "SleepersEditionList=LEA,LEB", []string{
+			"SleepersEditionList=; Path=/sleepers; Expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Strict",
+			"SleepersEditionList=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0; SameSite=Strict",
+		}},
+		{"another cookie", "SleepersSellersList=CK", nil},
+		{"none", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "http://localhost:8080/sleepers", nil)
+			if tc.carried != "" {
+				req.Header.Set("Cookie", tc.carried)
+			}
+			recorder := httptest.NewRecorder()
+			expireCookie(recorder, req, "SleepersEditionList")
+			got := recorder.Header().Values("Set-Cookie")
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Fatalf("Set-Cookie = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAuthCookieStaysRootScopedOnUntrustedHost(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "http://raw.example.invalid/auth", nil)

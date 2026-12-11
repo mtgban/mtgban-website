@@ -1371,6 +1371,8 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 	page := r.FormValue("page")
 	query := readNewsQuery(r)
 	skipEditionsOpt := syncedPreference(r.Context(), sig, "NewspaperList")
+	// A synced preference now: the cookie it was kept in is read no more
+	expireCookie(w, r, "NewspaperList")
 	if skipEditionsOpt != "" {
 		query.SkipSets = strings.Split(skipEditionsOpt, ",")
 	}
