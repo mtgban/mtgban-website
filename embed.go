@@ -188,15 +188,6 @@ func absoluteURL(r *http.Request, path string) string {
 	return path
 }
 
-// oembedError answers an oEmbed request with a status and nothing else. The
-// consumer asked for json and cannot read a rendered search page, which is
-// what the regular no-results paths would hand it.
-func oembedError(w http.ResponseWriter, status int) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	w.Write([]byte(`{}`))
-}
-
 // sellerReference names a reference seller and its price for a card, or
 // nothing at all where this site does not carry that seller.
 func sellerReference(p *prices, cardID, shorthand string) (string, float64) {

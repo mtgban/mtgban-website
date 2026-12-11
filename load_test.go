@@ -1306,10 +1306,8 @@ var sellerReads = map[string]sellerRead{
 	"search_graded.go|liveLots":                           {2, "the auction houses alone, for the Live Auctions column: bids in a column of their own, never among the stores' asks"},
 	"search.go|fillSearchResults":                         {1, searchResultsField},
 	"search.go|rebuildIndexRows":                          {5, searchResultsField},
-	"search.go|searchPreview":                             {1, searchResultsField},
 	"search.go|fillGradedResults":                         {3, searchResultsField},
 	"search.go|site.Search":                               {1, searchResultsField},
-	"search.go|site.SearchOEmbed":                         {1, searchResultsField},
 	"search.go|sortOfferRows":                             {5, searchResultsField},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
 	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},
@@ -1320,6 +1318,8 @@ var sellerReads = map[string]sellerRead{
 	"staleness.go|site.takeStaleStores":                   {1, "rebuilds the list less the dropped stores, which keeps every auction seller"},
 	"store_factors.go|applyStoreFactors":                  {1, searchResultsField},
 	"store_factors.go|metadataOnly":                       {1, "whether a store is a reference index, no price"},
+	"urlpreview.go|searchPreview":                         {1, searchResultsField},
+	"urlpreview.go|site.SearchOEmbed":                     {1, searchResultsField},
 }
 
 // walkFiles calls visit with the path, relative to dir, of every non-test Go
