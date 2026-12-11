@@ -1725,3 +1725,107 @@ describe('ban-to-cart bookmarklet on CSI\'s store', () => {
         expect(onSell.alerts[0]).toContain('the list is for its store');
     });
 });
+
+// fakeF2F stands in for Face to Face Games: each product's page lists its
+// variants by grade; the store cart's add trims to the stock, answering
+// 422, and its change sets a line; the sell cart, kept by F2F's app under an
+// id, is created on demand and its update sets every line it is sent.
+function fakeF2F({products = {}, stock = {}, cart = {}, sell = null} = {}) {
+    const lines = {...cart};
+    const sellCarts = sell ? {[sell.id]: {...sell.lines}} : {};
+    const calls = [];
+    const variants = {};
+    for (const [handle, grades] of Object.entries(products)) {
+        for (const [grade, id] of Object.entries(grades)) {
+            variants[id] = {handle, grade};
+        }
+    }
+    const shopCart = () => ({items: Object.entries(lines).map(([v, quantity]) => ({
+        variant_id: Number(v), key: v + ':k', quantity, handle: variants[v].handle, variant_title: variants[v].grade}))});
+    const sellCart = (id) => ({id, lineItems: {nodes: Object.entries(sellCarts[id]).map(([v, quantity]) => ({
+        quantity, variant: {id: v, condition: variants[v].grade, product: {handle: variants[v].handle}}}))}});
+    const json = (body, status = 200) => ({ok: status === 200, status, json: async () => body});
+    const fetch = async (url, opts = {}) => {
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        calls.push([url, body]);
+        const product = /^\/products\/(.+)\.js$/.exec(url);
+        if (product) {
+            const grades = products[product[1]];
+            return grades ? json({variants: Object.entries(grades).map(([title, id]) => ({id, title}))}) : json(null, 404);
+        }
+        if (url === '/cart.js') {
+            return json(shopCart());
+        }
+        if (url === '/cart/add.js') {
+            const {id, quantity} = body.items[0];
+            const room = (stock[id] || 0) - (lines[id] || 0);
+            if (room <= 0) {
+                return json({status: 422}, 422);
+            }
+            lines[id] = (lines[id] || 0) + Math.min(quantity, room);
+            return json({}, quantity > room ? 422 : 200);
+        }
+        if (url === '/cart/change.js') {
+            lines[body.id.split(':')[0]] = body.quantity;
+            return json(shopCart());
+        }
+        const vars = body.variables;
+        if (body.query.includes('buyOrderCartCreate')) {
+            sellCarts['new-cart'] = {};
+            return json({data: {buyOrderCartCreate: {buyOrderCart: {id: 'new-cart'}}}});
+        }
+        if (body.query.includes('buyOrderCartUpdateLineItem')) {
+            for (const {variantId, qty} of vars.input.lineItems) {
+                sellCarts[vars.input.buyOrderCartId][variantId] = qty;
+            }
+            return json({data: {buyOrderCartUpdateLineItem: {buyOrderCart: sellCart(vars.input.buyOrderCartId)}}});
+        }
+        return json({data: {buyOrderCart: vars.id in sellCarts ? sellCart(vars.id) : null}});
+    };
+    return {fetch, calls, lines, sellCarts};
+}
+
+describe('ban-to-cart bookmarklet on Face to Face Games', () => {
+    const products = {'goblin-king-155': {NM: 11, PL: 12, HP: 13}, 'sphinx-63s-foil': {NM: 21, PL: 22}};
+
+    test('a store row adds its grade\'s variant, trimmed to the stock, and a held line is set', async () => {
+        const f2f = fakeF2F({products, stock: {11: 5, 12: 1, 21: 3}, cart: {21: 3}});
+        const {alerts} = await run({host: 'facetofacegames.com', path: '/cart', abu: f2f,
+            hash: '#ban=goblin-king-155-NM:2,goblin-king-155-PL:3,goblin-king-155-HP:1,sphinx-63s-foil-NM:1,gone-1-NM:1&side=retail'});
+        expect(f2f.lines).toEqual({11: 2, 12: 1, 21: 1});
+        expect(f2f.calls.filter(([url]) => url.endsWith('.js') && url.startsWith('/products/')).map(([url]) => url))
+            .toEqual(['/products/goblin-king-155.js', '/products/gone-1.js']);
+        expect(f2f.calls.find(([url]) => url === '/cart/change.js')[1]).toEqual({id: '21:k', quantity: 1});
+        expect(alerts[0]).toBe('Loaded 3 cards into your Face to Face Games cart. 2 were not taken by Face to Face Games.');
+    });
+
+    test('a sell list goes to a new sell cart, kept where F2F\'s page looks for it', async () => {
+        const f2f = fakeF2F({products});
+        const {alerts, page} = await run({host: 'facetofacegames.com', path: '/pages/sell-cards', abu: f2f,
+            hash: '#ban=goblin-king-155-NM:2,sphinx-63s-foil-NM:1,gone-1-NM:1'});
+        expect(f2f.sellCarts['new-cart']).toEqual({11: 2, 21: 1});
+        expect(page.storage.sell_cart_object_id).toBe('new-cart');
+        expect(alerts[0]).toBe('Loaded 2 cards into your Face to Face Games cart. 1 were not taken by Face to Face Games.');
+    });
+
+    test('a stored sell cart F2F no longer knows is replaced by a new one', async () => {
+        const f2f = fakeF2F({products});
+        const {alerts, page} = await run({host: 'facetofacegames.com', path: '/pages/sell-cards', abu: f2f, stored: {sell_cart_object_id: 'submitted-cart'},
+            hash: '#ban=goblin-king-155-NM:2'});
+        expect(f2f.sellCarts['new-cart']).toEqual({11: 2});
+        expect(page.storage.sell_cart_object_id).toBe('new-cart');
+        expect(alerts[0]).toBe('Loaded 1 cards into your Face to Face Games cart.');
+    });
+
+    test('a sell list sets the cart the page stored, held lines included, and stops at 200 lines', async () => {
+        const held = Object.fromEntries(Array.from({length: 199}, (_, i) => [String(100 + i), 1]));
+        const many = Object.fromEntries(Object.keys(held).map((v) => ['card-' + v, {NM: Number(v)}]));
+        const f2f = fakeF2F({products: {...products, ...many}, sell: {id: 'old-cart', lines: {...held, 11: 4}}});
+        const {alerts} = await run({host: 'facetofacegames.com', path: '/pages/sell-cards', abu: f2f, stored: {sell_cart_object_id: 'old-cart'},
+            hash: '#ban=goblin-king-155-NM:1,sphinx-63s-foil-NM:1'});
+        expect(f2f.sellCarts['old-cart'][11]).toBe(1);
+        expect(f2f.sellCarts['old-cart'][21]).toBeUndefined();
+        expect(f2f.sellCarts['new-cart']).toBeUndefined();
+        expect(alerts[0]).toBe('Loaded 1 cards into your Face to Face Games cart. 1 did not fit: Face to Face Games\'s cart holds 200 lines.');
+    });
+});

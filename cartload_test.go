@@ -138,6 +138,20 @@ func stubCartStores(t *testing.T) {
 	tcgStock.Add("card-b", &mtgban.InventoryEntry{Conditions: mtgban.NM, SellerName: "TCG Player", OriginalID: "1829", InstanceID: "15960"})
 	tcgDirect := mtgban.InventoryRecord{}
 	tcgDirect.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 0.4, SellerName: "TCG Direct", OriginalID: "590519", InstanceID: "8313277"})
+	// Face to Face Games names a row by its product's link, whose variants
+	// are its grades, Played spanning SP and MP
+	gk := "https://facetofacegames.com/products/goblin-king-155-revised-edition-non-foil/MTGBAN?dt_id=3825885"
+	f2f := mtgban.BuylistRecord{}
+	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 4, URL: gk})
+	f2f.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 2, URL: gk})
+	f2fStock := mtgban.InventoryRecord{}
+	f2fStock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 9, URL: gk})
+	f2fStock.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.SP, Price: 5, URL: gk})
+	f2fStock.Add("card-b", &mtgban.InventoryEntry{Conditions: mtgban.MP, Price: 17, URL: "https://facetofacegames.com/products/sphinx-63s-foil/MTGBAN?dt_id=3825885"})
+	// The other games' rows carry no link yet
+	f2fStock.Add("card-d", &mtgban.InventoryEntry{Conditions: mtgban.HP, Price: 1})
+	f2fSealed := mtgban.InventoryRecord{}
+	f2fSealed.Add("box-a", &mtgban.InventoryEntry{Price: 90, URL: "https://facetofacegames.com/products/box-a"})
 	tcgTrends := mtgban.InventoryRecord{}
 	tcgTrends.Add("card-a", &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 0.3, SellerName: "TCGplayer Trends", OriginalID: "1828", InstanceID: "15955"})
 	vendors := []mtgban.Vendor{
@@ -152,6 +166,7 @@ func stubCartStores(t *testing.T) {
 		mtgban.NewVendorFromBuylist(gn, mtgban.ScraperInfo{Shorthand: "GN"}),
 		mtgban.NewVendorFromBuylist(vs, mtgban.ScraperInfo{Shorthand: "VS"}),
 		mtgban.NewVendorFromBuylist(ml, mtgban.ScraperInfo{Shorthand: "ML"}),
+		mtgban.NewVendorFromBuylist(f2f, mtgban.ScraperInfo{Shorthand: "F2F"}),
 	}
 	sellers := []mtgban.Seller{
 		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "ABUScans"}),
@@ -172,6 +187,8 @@ func stubCartStores(t *testing.T) {
 		mtgban.NewSellerFromInventory(tcgStock, mtgban.ScraperInfo{Shorthand: "TCGPlayer"}),
 		mtgban.NewSellerFromInventory(tcgDirect, mtgban.ScraperInfo{Shorthand: "TCGDirect"}),
 		mtgban.NewSellerFromInventory(tcgTrends, mtgban.ScraperInfo{Shorthand: "TCGTrends"}),
+		mtgban.NewSellerFromInventory(f2fStock, mtgban.ScraperInfo{Shorthand: "F2F"}),
+		mtgban.NewSellerFromInventory(f2fSealed, mtgban.ScraperInfo{Shorthand: "F2FSealed"}),
 	}
 	withPrices(t, sellers, vendors)
 }
@@ -235,6 +252,11 @@ func TestCartRows(t *testing.T) {
 		// Only CK's own split, not its sealed or graded ones
 		{"CKSealed", false, ""},
 		{"CKGraded", false, ""},
+		// The product's handle and the variant of the row's grade, a row
+		// with no link staying out, and sealed, whose cart was not measured
+		{"F2F", false, "goblin-king-155-revised-edition-non-foil-NM:3,goblin-king-155-revised-edition-non-foil-PL:1,sphinx-63s-foil-PL:1"},
+		{"F2F", true, "goblin-king-155-revised-edition-non-foil-NM:4"},
+		{"F2FSealed", false, ""},
 	} {
 		got := cartRows(cartItems(currentPrices(), tc.key, tc.buylist, entries), entries)
 		if got != tc.want {
@@ -245,6 +267,10 @@ func TestCartRows(t *testing.T) {
 	ck := ckCartID(mtgban.InventoryEntry{Conditions: mtgban.SP, OriginalID: "10190"})
 	if ck != "10190-EX" {
 		t.Errorf("ckCartID = %q, want 10190-EX", ck)
+	}
+	f2fLink := f2fCartID("https://facetofacegames.com/collections/magic-the-gathering", mtgban.NM)
+	if f2fLink != "" {
+		t.Errorf("f2fCartID of a page that is no product = %q", f2fLink)
 	}
 	// The other games' scraper names its listings split TCGplayer
 	tcg := tcgCartID(mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 3.1, SellerName: "TCGplayer", OriginalID: "500", InstanceID: "600"})
@@ -308,6 +334,8 @@ func TestCartLoadButtons(t *testing.T) {
 		{"CK", false, `href="https://www.cardkingdom.com/cart#ban=10190-NM:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="Card Kingdom"`},
 		{"TCGPlayer", false, `href="https://www.tcgplayer.com/cart#ban=1828-15955-25-m:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="TCGplayer"`},
 		{"TCGDirect", false, `href="https://www.tcgplayer.com/cart#ban=590519-8313277-40-d:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="TCGplayer"`},
+		{"F2F", true, `href="https://facetofacegames.com/pages/sell-cards#ban=goblin-king-155-revised-edition-non-foil-NM:2&amp;v=` + cartVersion() + `" target="_blank" rel="noopener" data-store="Face to Face Games"`},
+		{"F2F", false, `href="https://facetofacegames.com/cart#ban=goblin-king-155-revised-edition-non-foil-NM:2&amp;v=` + cartVersion() + `&amp;side=retail" target="_blank" rel="noopener" data-store="Face to Face Games"`},
 	} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			IsBuylist:       tc.buylist,
@@ -753,7 +781,7 @@ func TestCartLoadAffiliates(t *testing.T) {
 	stubCartStores(t)
 	saved := affiliatesPtr.Load()
 	t.Cleanup(func() { affiliatesPtr.Store(saved) })
-	affiliatesPtr.Store(&AffiliatesConfig{Codes: map[string]string{"CK": "ban", "MMC": "banmint", "CSI": "bancsi", "SCG": "123", "ABU": "unused", "MP": "banmp", "CT": "banct", "TCG": "4242"}})
+	affiliatesPtr.Store(&AffiliatesConfig{Codes: map[string]string{"CK": "ban", "MMC": "banmint", "CSI": "bancsi", "SCG": "123", "ABU": "unused", "MP": "banmp", "CT": "banct", "TCG": "4242", "F2F": "3825885"}})
 	entries := []OptimizedUploadEntry{{CardID: "card-a", Quantity: 2}}
 
 	for _, tc := range []struct {
@@ -770,6 +798,8 @@ func TestCartLoadAffiliates(t *testing.T) {
 		// The list rides inside u, where a tool that skips the redirect finds it
 		{"SCG", true, "https://goto.starcitygames.com/c/123/3052179/37198?u=https%3A%2F%2Fsellyourcards.starcitygames.com%2Fmtg%2Fuploads%23ban%3DSGL-A1%3A2%26v%3D"},
 		{"TCGPlayer", false, "https://partner.tcgplayer.com/c/4242/1830156/21018?u=https%3A%2F%2Fwww.tcgplayer.com%2Fcart%23ban%3D1828-15955-25-m%3A2%26v%3D"},
+		{"F2F", false, "https://facetofacegames.com/cart?dt_id=3825885#ban="},
+		{"F2F", true, "https://facetofacegames.com/pages/sell-cards?dt_id=3825885#ban="},
 		// A store with no affiliate query keeps its plain page
 		{"ABUGames", true, "https://abugames.com/cartview/buylist#ban="},
 	} {

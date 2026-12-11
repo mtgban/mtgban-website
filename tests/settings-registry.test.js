@@ -144,7 +144,7 @@ const locals = collect(SOURCES, [LOCAL_WRITE], LOCAL_INDIRECT, null);
 
 test('the registry reads as the tests expect', () => {
     expect(entries.length).toBe(118);
-    expect(notSettings.size).toBe(11);
+    expect(notSettings.size).toBe(12);
 });
 
 test('every cookie a script writes is in the settings registry', () => {
