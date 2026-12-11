@@ -847,7 +847,7 @@ func TestRemoveViewDecoratesASettingRow(t *testing.T) {
 		t.Errorf("numbers = %q", row.Numbers)
 	}
 	for _, r := range v.NotMeasured {
-		if r.Name == "state.set" && r.Scope == "SleepersEditionList" {
+		if r.Name == "state.set" && r.Scope == "SleepersSellersList" {
 			if r.Reason != "Not measured yet: no browser has reported its settings on the sleepers page." {
 				t.Errorf("reason %q", r.Reason)
 			}
@@ -857,7 +857,7 @@ func TestRemoveViewDecoratesASettingRow(t *testing.T) {
 		}
 	}
 	// some days measured, too few: the days and the words
-	c := metricsreport.Candidate{Name: "state.set", Scope: "SleepersEditionList", Class: metricsreport.ClassNotMeasured, DaysMeasured: 10,
+	c := metricsreport.Candidate{Name: "state.set", Scope: "SleepersSellersList", Class: metricsreport.ClassNotMeasured, DaysMeasured: 10,
 		On: metricsreport.CountedOn{Kind: metricsreport.OnReaders, Pages: "sleepers"}, Changes: 3, Requests: -1}
 	if got := metricsReason(c); got != "10 days measured, 14 needed; counted on browsers that reported their settings that day, on the sleepers page" {
 		t.Errorf("reason %q", got)

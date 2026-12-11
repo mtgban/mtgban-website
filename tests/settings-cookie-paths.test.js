@@ -73,10 +73,13 @@ function matches(n, sel) {
 const checkbox = name => el('input', { type: 'checkbox', name });
 
 // The body /api/settings/modal returns: the Arbitrage tab's grid, the
-// Upload tab with two /upload cookies and a root one, and a Search tab whose
-// cookies are all root ones.
-function bodyFixture() {
-    return [
+// Upload tab with two /upload cookies and a root one, a Search tab whose
+// cookies are all root ones, and with editions the Sleepers tab's picker.
+function bodyFixture(editions) {
+    const sleep = el('section', { class: 'settings-pane', 'data-tab': 'sleep', 'data-path': '/sleepers' }, [
+        el('div', { id: 'sleep-editions-picker' }),
+    ]);
+    return [...(editions ? [sleep] : []),
         el('section', { class: 'settings-pane', 'data-tab': 'search', 'data-path': '/search' }, [
             el('div', { id: 'settings-search-sort' }),
         ]),
@@ -98,7 +101,7 @@ function bodyFixture() {
 // What the modal does on a click or on opening runs on promises and timeouts of no delay.
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
 
-async function openModal({ pathname, cookie, values }) {
+async function openModal({ pathname, cookie, values, editions, globals }) {
     const writes = [];
     const fetches = [];
     const modalBody = el('div', { class: 'settings-modal-body' });
@@ -107,7 +110,7 @@ async function openModal({ pathname, cookie, values }) {
         get() { return bodyHTML; },
         set(html) {
             bodyHTML = html;
-            adopt(modalBody, html === 'BODY' ? bodyFixture()
+            adopt(modalBody, html === 'BODY' ? bodyFixture(editions)
                 : html.includes('data-role="retry"') ? [el('button', { 'data-role': 'retry' })] : []);
         },
     });
@@ -141,6 +144,7 @@ async function openModal({ pathname, cookie, values }) {
         location: { pathname, search: '', hash: '', reload() { window.reloaded = true; } },
         history: { replaceState() {} },
         BAN: { track: (...a) => tracked.push(a) },
+        ...globals,
     };
     const sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
     new Function('window', 'document', 'fetch', 'sessionStorage',
@@ -281,6 +285,39 @@ test('a cookie past 4 KB is not written: the modal says so and stays open', asyn
     expect(m.find('[data-role="save-error"]').hidden).toBe(false);
     expect(m.find('[data-role="save-error"]').textContent).toBe('ArbitVendorsList is too long to save. Try Save again.');
     expect(m.window.reloaded).toBeUndefined();
+});
+
+test('an edition list the server does not take is put back, and the save says so', async () => {
+    const stored = { SleepersEditionList: 'LEA,' };
+    let picked = '';
+    let synced = false;
+    const m = await openModal({
+        pathname: '/sleepers', cookie: '', values: { '/arbit': {}, '/upload': {} }, editions: true,
+        globals: {
+            localStorage: {
+                getItem: k => (k in stored ? stored[k] : null),
+                setItem: (k, v) => { stored[k] = String(v); },
+                removeItem: k => { delete stored[k]; },
+            },
+            EditionsPicker: { init() {}, load(_, v) { picked = v; }, serialize: () => picked },
+            UserStateSync: { flush: () => Promise.resolve(synced) },
+        },
+    });
+    expect(picked).toBe('LEA,');
+    picked = 'LEA,LEB,';
+    await m.save();
+    expect(stored.SleepersEditionList).toBe('LEA,');
+    expect(m.find('[data-role="save-error"]').textContent).toBe('The hidden editions could not be saved. Try Save again.');
+    expect(m.window.reloaded).toBeUndefined();
+    expect(m.writes.filter(w => w.startsWith('SleepersEditionList='))).toEqual([]);
+
+    synced = true;
+    await m.save();
+    expect(stored.SleepersEditionList).toBe('LEA,LEB,');
+    expect(m.window.reloaded).toBe(true);
+    // The cookie the list was once kept in goes, at its page's path too
+    const expired = m.writes.filter(w => w.startsWith('SleepersEditionList=;')).map(w => w.match(/path=([^;]*)/)[1]).sort();
+    expect(expired).toEqual(['/', '/sleepers']);
 });
 
 test('unticking every option saves a value that does not bring the defaults back', async () => {

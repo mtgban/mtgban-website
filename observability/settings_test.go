@@ -95,7 +95,7 @@ func TestSettingsCounts(t *testing.T) {
 	if byClass["preference"] != 98 || byClass["transient"] != 19 || byClass["admin"] != 1 {
 		t.Errorf("classes = %v, want 98 preference, 19 transient, 1 admin", byClass)
 	}
-	want := map[string]int{"root": 67, "upload": 23, "arbit": 1, "reverse": 1, "global": 1, "sleepers": 3, "newspaper": 2}
+	want := map[string]int{"root": 69, "upload": 23, "arbit": 1, "reverse": 1, "global": 1, "sleepers": 2, "newspaper": 1}
 	if !maps.Equal(byPath, want) {
 		t.Errorf("preference entries by path = %v, want %v", byPath, want)
 	}

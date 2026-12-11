@@ -379,6 +379,44 @@ test('a flush that throws does not stop the next one from sending', async () => 
     expect(m.mtgban_userstate_dirty).toBe('1');
 });
 
+test('UserStateSync.flush resolves whether its writes landed, and false signed out', async () => {
+    const start = (signedIn, status) => {
+        const m = {};
+        class Storage {
+            getItem(k) { return k in m ? m[k] : null; }
+            setItem(k, v) { m[k] = String(v); }
+            removeItem(k) { delete m[k]; }
+        }
+        const storage = new Storage();
+        const session = { getItem: () => null, setItem() {}, removeItem() {} };
+        const window = { addEventListener() {}, Storage, localStorage: storage };
+        const document = { documentElement: { dataset: { signedIn: String(signedIn) } }, readyState: 'complete', addEventListener() {} };
+        const sent = [];
+        const fetch = (url, opts) => {
+            if (opts && opts.method === 'PATCH') {
+                sent.push(url);
+                return Promise.resolve({ status: status.shift(), ok: false, headers: { get: () => null }, json: () => Promise.resolve({ version: 1 }) })
+                    .then((r) => ({ ...r, ok: r.status === 200 }));
+            }
+            return Promise.resolve({ status: 401, ok: false, headers: { get: () => null }, json: () => Promise.resolve(null) });
+        };
+        new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
+            window, document, storage, session, fetch, realListStorage(), () => 1, () => {});
+        return { window, storage, sent };
+    };
+    const on = start(true, [500, 200]);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    on.storage.setItem('SleepersEditionList', 'LEA,');
+    expect(await on.window.UserStateSync.flush()).toBe(false);
+    expect(await on.window.UserStateSync.flush()).toBe(true);
+    expect(on.sent).toEqual(['/api/userstate/preferences', '/api/userstate/preferences']);
+
+    const off = start(false, []);
+    off.storage.setItem('SleepersEditionList', 'LEA,');
+    expect(await off.window.UserStateSync.flush()).toBe(false);
+    expect(off.sent).toEqual([]);
+});
+
 test('a keepalive write that fails is sent again by the next flush', async () => {
     const m = {};
     class Storage {

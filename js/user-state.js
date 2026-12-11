@@ -34,7 +34,8 @@
         'mtgban_popular_collapsed', 'mtgban_store_factors',
         'mtgban_upload_presets', 'mtgban_arbit_filters', 'mtgban_arbit_presets', 'mtgban_arbit_pins',
         'mtgban_backpack_tabs', 'mtgban_backpack_sort', 'mtgban_news_filters',
-        'mtgban_upload_sort', 'mtgban_sleepers_gap_pairs'
+        'mtgban_upload_sort', 'mtgban_sleepers_gap_pairs',
+        'SleepersEditionList', 'NewspaperList'
     ];
 
     // The server renders whether the request carried the auth cookie; that is
@@ -360,6 +361,7 @@
             // Clear dirty only if everything synced and no new writes were
             // scheduled, or chained after these: a later flush took pending.
             if (allOk && inflight === chain && !timer && Object.keys(pending).length === 0) markClean();
+            return allOk;
         });
         inflight = chain;
         return chain;
@@ -367,8 +369,10 @@
 
     // UserStateSync.flush writes what is queued now and settles once it and
     // any write already under way are saved, for a page about to ask the
-    // server for them.
+    // server for them. It resolves whether what it wrote reached the server:
+    // false signed out, where nothing does.
     window.UserStateSync.flush = function() {
+        if (!signedIn) return Promise.resolve(false);
         if (timer) clearTimeout(timer);
         return flush();
     };
