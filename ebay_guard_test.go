@@ -44,12 +44,6 @@ var ebayUses = map[string]struct {
 }{
 	"ebaylistings_setting.go|<package>": {ebayUse{"import": 1, ebayStoreVar: 1, "ebaylistings.Store": 1},
 		"declares the store"},
-	"ebaylistings_setting.go|ebayListingsLiveSetting.known": {ebayUse{"ebaylistings.Known": 1, "ebaylistings.Setting": 1},
-		"reads the setting's games and its name"},
-	"ebaylistings_setting.go|ebayListingsLiveSetting.check": {ebayUse{"ebaylistings.Known": 1, "ebaylistings.Setting": 1},
-		"the editor's check of the setting's games"},
-	"ebaylistings_setting.go|ebayListingsLiveSetting.checkAdded": {ebayUse{"ebaylistings.Setting": 1},
-		"the editor's check of the games a save adds"},
 	"ebaylistings_setting.go|checkEbayMaxAge": {ebayUse{"ebaylistings.MaxMaxAge": 1}, "the editor's check of the age"},
 	"ebaylistings_job.go|<package>": {ebayUse{"import": 1, "ebaylistings.Source": 1, "ebaylistings.Snapshot": 1},
 		"the job's reader and what it publishes"},
@@ -290,7 +284,6 @@ func ebayLeakFixture(t *testing.T) *site {
 	if !found {
 		t.Fatalf("the site's game %q has no stored name", datastoreGame())
 	}
-	Config().Config.EbayListingsLive = []string{game}
 	Config().Stores.GlobalAllowList = []string{"ZZPLAIN"}
 	Config().Stores.GlobalProbeList = []string{"ZZPROBE"}
 	Config().Stores.APIDemoStores = []string{"ZZPLAIN", "ZZPROBE", "ZZBUY", "SLABSHOP"}
@@ -309,8 +302,8 @@ func ebayLeakFixture(t *testing.T) *site {
 // eBay listings leave the site through the Graded page alone: no price API,
 // search answer, export, prices, sales pane, history, arbitrage, upload or
 // plain search carries one of the snapshot's listings, though each answers
-// about its card; the Graded page does, to a reader it unlocks, and a locked
-// reader's Graded page carries neither its price nor its picture.
+// about its card; the Graded page does, to a reader with SearchEbayListings,
+// and a reader without it gets neither its price nor its picture.
 func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 	withSigMode(t, true, false)
 	s := ebayLeakFixture(t)
@@ -370,7 +363,7 @@ func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 		}
 	}
 
-	// The Graded page draws the listing for a reader it unlocks, desktop and
+	// The Graded page draws the listing for a reader with the flag (dev mode here), desktop and
 	// phone, as the site prints a price, and nowhere on the page but in its
 	// eBay block
 	for _, agent := range []string{"", iPhone} {
@@ -388,17 +381,19 @@ func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 		}
 	}
 
-	// A locked reader's Graded page has the block, its rows locked, and
+	// A reader without SearchEbayListings, signed or not, has no block and
 	// neither the price nor the picture
-	withSigMode(t, true, true)
+	signingEnabled(t, true)
 	for _, agent := range []string{"", iPhone} {
-		body := renderGraded(t, s, agent)
-		if !strings.Contains(ebayCol(body), "price-row-locked") {
-			t.Errorf("%q: a locked reader is not shown the block locked", agent)
-		}
-		for _, mark := range leakMarks {
-			if strings.Contains(body, mark) {
-				t.Errorf("%q: a locked reader's Graded page carries the eBay listing's %q", agent, mark)
+		for _, cookies := range [][]*http.Cookie{nil, {ebaySig(t, false)}} {
+			body := renderGraded(t, s, agent, cookies...)
+			if ebayCol(body) != "" {
+				t.Errorf("%q, %d cookies: a reader without the flag is shown the block", agent, len(cookies))
+			}
+			for _, mark := range leakMarks {
+				if strings.Contains(body, mark) {
+					t.Errorf("%q, %d cookies: a reader without the flag has the eBay listing's %q", agent, len(cookies), mark)
+				}
 			}
 		}
 	}

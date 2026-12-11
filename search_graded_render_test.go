@@ -129,19 +129,15 @@ var (
 	goldenEbaySeen = regexp.MustCompile(`<time datetime="[^"]*">`)
 )
 
-// gradedGoldenPageWithEbay is gradedGoldenPage's page with the site's game
-// switched on for eBay and a snapshot of two slabs of the first card: a PSA 10
-// the store also lists, with seven listings (one with Best Offer and its
-// shipping, one with free shipping, one whose shipping is unknown), and a BGS
-// 9.5 Black Label nobody else has, with one. A locked reader is one the
-// listings are not shown to.
-func gradedGoldenPageWithEbay(t *testing.T, agent string, locked bool) string {
+// gradedGoldenPageWithEbay is gradedGoldenPage's page, drawn for a reader
+// the eBay listings are shown to, with a snapshot of two slabs of the first
+// card: a PSA 10 the store also lists, with seven listings (one with Best
+// Offer and its shipping, one with free shipping, one whose shipping is
+// unknown), and a BGS 9.5 Black Label nobody else has, with one.
+func gradedGoldenPageWithEbay(t *testing.T, agent string) string {
 	t.Helper()
 	withSigMode(t, true, false)
 	s, game := ebayFixture(t)
-	if locked {
-		withSigMode(t, true, true)
-	}
 	offer := ebayListing(1, 1234.5, 3*time.Hour+10*time.Minute)
 	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
 	free := ebayListing(2, 1300, 2*24*time.Hour+6*time.Hour)
@@ -168,22 +164,16 @@ func gradedGoldenPageWithEbay(t *testing.T, agent string, locked bool) string {
 
 // The Graded page with eBay listings, for a reader the listings are shown
 // to: the golden page above with the block in it and, outside the block,
-// only what the block brings; and for a locked reader, the block's rows
-// locked. -update-golden rewrites these renders:
+// only what the block brings. -update-golden rewrites these renders:
 //
 //	go test -run TestGradedPageGoldenWithEbay -update-golden .
 func TestGradedPageGoldenWithEbay(t *testing.T) {
-	for name, page := range map[string]struct {
-		agent  string
-		locked bool
-	}{
-		"desktop-ebay.html":        {"", false},
-		"phone-ebay.html":          {iPhone, false},
-		"desktop-ebay-locked.html": {"", true},
-		"phone-ebay-locked.html":   {iPhone, true},
+	for name, agent := range map[string]string{
+		"desktop-ebay.html": "",
+		"phone-ebay.html":   iPhone,
 	} {
 		t.Run(name, func(t *testing.T) {
-			compareGolden(t, filepath.Join("testdata", "graded-golden", name), gradedGoldenPageWithEbay(t, page.agent, page.locked))
+			compareGolden(t, filepath.Join("testdata", "graded-golden", name), gradedGoldenPageWithEbay(t, agent))
 		})
 	}
 }

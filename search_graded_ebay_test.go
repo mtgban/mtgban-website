@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,8 +29,8 @@ var (
 const ebayCard = "FIXTUREG-1"
 
 // ebayFixture is a fixture site as gradedGoldenPage builds it, with lots
-// added to its sellers, whose game is live for the eBay block until the test
-// ends. It answers the site and the game's name as the snapshot holds it.
+// added to its sellers, whose eBay snapshot is emptied when the test ends. It
+// answers the site and the game's name as the snapshot holds it.
 func ebayFixture(t *testing.T, lots ...mtgban.Seller) (*site, string) {
 	t.Helper()
 	quietSearchLog(t)
@@ -49,7 +50,6 @@ func ebayFixture(t *testing.T, lots ...mtgban.Seller) (*site, string) {
 	if !found {
 		t.Fatalf("the site's game %q has no stored name", datastoreGame())
 	}
-	Config().Config.EbayListingsLive = []string{game}
 	t.Cleanup(func() { ebayListingsStore.Publish(nil) })
 	return s, game
 }
@@ -355,87 +355,51 @@ func TestGradedSlabWithOnlyEbayListings(t *testing.T) {
 	}
 }
 
-// The setting emptied, the same snapshot shows nothing: the page is the one
-// drawn with no snapshot at all.
-func TestEbayBlockGoneWhenGameSwitchedOff(t *testing.T) {
-	withSigMode(t, true, false)
-	s, game := ebayFixture(t)
-	for _, agent := range []string{"", iPhone} {
-		Config().Config.EbayListingsLive = nil
-		ebayListingsStore.Publish(nil)
-		want := goldenHash.ReplaceAllString(renderGraded(t, s, agent), "hash${1}HASH")
-
-		Config().Config.EbayListingsLive = []string{game}
-		publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
-			ebayPSA10: ebayGroup(1, ebayListing(1, 555, time.Hour)),
-			ebayBGS95: ebayGroup(1, ebayListing(2, 556, time.Hour)),
-		})
-		if ebayCol(renderGraded(t, s, agent)) == "" {
-			t.Fatalf("%q: no block with the game on", agent)
-		}
-
-		Config().Config.EbayListingsLive = nil
-		got := goldenHash.ReplaceAllString(renderGraded(t, s, agent), "hash${1}HASH")
-		if got != want {
-			t.Errorf("%q: the page with the game switched off differs from the page without a snapshot", agent)
-		}
-		for _, not := range []string{"ebay-col", "ebay.com", "555.00", "BGS", "search-auctions.js"} {
-			if strings.Contains(got, not) {
-				t.Errorf("%q: %q is on the page with the game switched off", agent, not)
-			}
-		}
+// ebaySig is a signed reader's BAN_SIG cookie, carrying SearchEbayListings
+// where granted.
+func ebaySig(t *testing.T, granted bool) *http.Cookie {
+	t.Helper()
+	fields := url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}
+	if granted {
+		fields.Set("SearchEbayListings", "true")
 	}
+	return &http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))}
 }
 
-// The block is shown to whom the Live Auctions are: an open-mode reader sees
-// its rows locked, and no block where the stores' gating hides the houses.
-func TestEbayBlockFollowsTheLiveAuctionsGate(t *testing.T) {
-	withSigMode(t, true, true)
+// The block is shown to a reader whose signature carries SearchEbayListings;
+// to one without it, signed or not, the page is the one drawn with no
+// snapshot at all.
+func TestEbayBlockOnlyWithTheACLFlag(t *testing.T) {
+	signingEnabled(t, true)
 	s, game := ebayFixture(t)
 	offer := ebayListing(1, 888, time.Hour)
 	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
-	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(1, offer)})
-
-	// What a locked lot row shows, and the age: the name, the call to join
 	for _, agent := range []string{"", iPhone} {
-		block := ebayCol(renderGraded(t, s, agent))
-		if !strings.Contains(block, `class="price-row ebay-row price-row-locked"`) || !strings.Contains(block, `data-track="ui.row.locked" data-track-value="join"`) ||
-			!strings.Contains(block, `<span class="store-name dim">eBay</span>`) {
-			t.Errorf("%q: an open-mode reader does not see the rows locked:\n%s", agent, block)
-		}
-		for _, not := range []string{"ebay.com", `data-track="ui.graded.ebay"`, `class="amt"`, "888", "ebayimg.com", "<img", "shipping", "Best Offer"} {
-			if strings.Contains(block, not) {
-				t.Errorf("%q: a locked row carries %q", agent, not)
+		for _, cookies := range [][]*http.Cookie{nil, {ebaySig(t, false)}} {
+			ebayListingsStore.Publish(nil)
+			want := goldenHash.ReplaceAllString(renderGraded(t, s, agent, cookies...), "hash${1}HASH")
+
+			publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+				ebayPSA10: ebayGroup(1, offer),
+				ebayBGS95: ebayGroup(1, ebayListing(2, 556, time.Hour)),
+			})
+			got := goldenHash.ReplaceAllString(renderGraded(t, s, agent, cookies...), "hash${1}HASH")
+			if got != want {
+				t.Errorf("%q, %d cookies: the page without the flag differs from the page without a snapshot", agent, len(cookies))
+			}
+			for _, not := range []string{"ebay-col", "ebay.com", "888.00", "BGS", "search-auctions.js"} {
+				if strings.Contains(got, not) {
+					t.Errorf("%q, %d cookies: %q is on the page without the flag", agent, len(cookies), not)
+				}
 			}
 		}
-		if !strings.Contains(block, ">seen 1 h ago</time>") {
-			t.Errorf("%q: a locked row does not show its age:\n%s", agent, block)
-		}
-	}
 
-	Config().SearchHideNonAffiliates = true
-	for _, agent := range []string{"", iPhone} {
-		body := renderGraded(t, s, agent)
-		if ebayCol(body) != "" || strings.Contains(body, "ebayimg.com") {
-			t.Errorf("%q: the eBay block is shown to a reader the Live Auctions are hidden from", agent)
+		block := ebayCol(renderGraded(t, s, agent, ebaySig(t, true)))
+		for _, want := range []string{"888.00", "ebay.com", `data-track="ui.graded.ebay"`, "BGS 9.5"} {
+			if !strings.Contains(block, want) {
+				t.Errorf("%q: the block lacks %q for a reader with the flag:\n%s", agent, want, block)
+			}
 		}
-	}
-}
-
-// A locked row's data holds the age alone of the listing, so no template can
-// draw more of it.
-func TestEbayLockedRowCarriesNothingButItsAge(t *testing.T) {
-	now := time.Now()
-	l := ebayListing(1, 888, time.Hour)
-	l.SeenAt = now.Add(-time.Hour)
-	l.Shipping, l.ShippingKnown, l.BestOffer = 4.99, true, true
-	block := ebayBlock(ebaylistings.Group{Listings: []ebaylistings.Listing{l}, Total: 9}, currency.Display{}, true, now)
-	row := block.Shown[0]
-	if want := (EbayRow{SeenISO: row.SeenISO, SeenText: "seen 1 h ago", Locked: true}); row != want || row.SeenISO == "" {
-		t.Errorf("locked row %+v, want the age alone", row)
-	}
-	if block.Total != 9 {
-		t.Errorf("Total %d, want 9", block.Total)
 	}
 }
 

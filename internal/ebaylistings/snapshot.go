@@ -1,7 +1,6 @@
 package ebaylistings
 
 import (
-	"slices"
 	"sync/atomic"
 	"time"
 	"weak"
@@ -10,8 +9,6 @@ import (
 )
 
 const (
-	// Setting is the infrastructure file's key that lists the games shown.
-	Setting = "ebay_listings_live"
 	// DefaultMaxAge is how old a listing may be when the setting names no age.
 	DefaultMaxAge = 72 * time.Hour
 	// MaxMaxAge is the oldest a setting may let a listing be: a week.
@@ -85,15 +82,15 @@ func (s *Store) DropIfStale(now time.Time, maxAge time.Duration, b *matcher.Back
 }
 
 // For is the only reader. It answers the slabs of cardID that have a listing
-// seen within maxAge of now, each with those
-// listings in the snapshot's order; a slab left with none is not in the map,
-// and the map is nil when the store is empty, when game is not among live or
-// is not the snapshot's, or when the card has no such listing. A Group's Total
-// is the snapshot's count less the held listings left out for age, never below
-// the listings it holds. The map and its Groups are copies the caller may keep.
-func (s *Store) For(game string, live []string, cardID string, maxAge time.Duration, now time.Time) map[Slab]Group {
+// seen within maxAge of now, each with those listings in the snapshot's
+// order; a slab left with none is not in the map, and the map is nil when the
+// store is empty, when game is not the snapshot's, or when the card has no
+// such listing. A Group's Total is the snapshot's count less the held listings
+// left out for age, never below the listings it holds. The map and its Groups
+// are copies the caller may keep.
+func (s *Store) For(game, cardID string, maxAge time.Duration, now time.Time) map[Slab]Group {
 	snap := s.cur.Load()
-	if snap == nil || snap.Game != game || !slices.Contains(live, game) {
+	if snap == nil || snap.Game != game {
 		return nil
 	}
 	var out map[Slab]Group

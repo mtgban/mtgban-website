@@ -489,32 +489,28 @@ func TestEbayMatchNeverExistsInDevMode(t *testing.T) {
 	}
 }
 
-// The job matches every stored listing of its game, whether ebay_listings_live
-// names the game or not: a run reaches the library with the site's game and
-// both matchers either way.
-func TestEbayMatchRunsWhetherOrNotTheGameIsShown(t *testing.T) {
-	for _, live := range [][]string{{"Pokemon"}, nil} {
-		withMatchGlobals(t, new(sql.DB))
-		Config().Config.EbayListingsLive = live
-		s := newSite()
-		s.ds.Store(&datastore{backend: loadedBackend(), loadedAt: time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)})
-		job := s.newEbayMatchJob()
-		if job == nil {
-			t.Fatalf("live %q: no job", live)
-		}
-		fake := &fakeEbayMatch{}
-		job.match = fake.run
-		job.build = func(matcher.Game, *matcher.Backend) (slabtitle.Matcher, error) { return tagMatcher{}, nil }
-		job.buildProduct = func(matcher.Game, slabtitle.Matcher) (slabtitle.ProductMatcher, error) {
-			return tagProductMatcher{}, nil
-		}
-		job.report = func(string, string) {}
+// The job matches every stored listing of its game: a run reaches the library
+// with the site's game and both matchers.
+func TestEbayMatchRunReachesTheLibrary(t *testing.T) {
+	withMatchGlobals(t, new(sql.DB))
+	s := newSite()
+	s.ds.Store(&datastore{backend: loadedBackend(), loadedAt: time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)})
+	job := s.newEbayMatchJob()
+	if job == nil {
+		t.Fatal("no job")
+	}
+	fake := &fakeEbayMatch{}
+	job.match = fake.run
+	job.build = func(matcher.Game, *matcher.Backend) (slabtitle.Matcher, error) { return tagMatcher{}, nil }
+	job.buildProduct = func(matcher.Game, slabtitle.Matcher) (slabtitle.ProductMatcher, error) {
+		return tagProductMatcher{}, nil
+	}
+	job.report = func(string, string) {}
 
-		job.run()
+	job.run()
 
-		if fake.calls != 1 || fake.game != matcher.GamePokemon || fake.m == nil || fake.pm == nil {
-			t.Errorf("live %q: calls %d, game %q, matchers %v and %v", live, fake.calls, fake.game, fake.m, fake.pm)
-		}
+	if fake.calls != 1 || fake.game != matcher.GamePokemon || fake.m == nil || fake.pm == nil {
+		t.Errorf("calls %d, game %q, matchers %v and %v", fake.calls, fake.game, fake.m, fake.pm)
 	}
 }
 

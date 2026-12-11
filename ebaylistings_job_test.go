@@ -15,7 +15,6 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/slabtitle"
 	"github.com/mtgban/mtgban-website/internal/ebaylistings"
-	"github.com/mtgban/mtgban-website/internal/infrastructure"
 	"gopkg.in/robfig/cron.v2"
 )
 
@@ -81,7 +80,6 @@ type ebayListingsRig struct {
 	src     *fakeEbayListingsSource
 	backend *matcher.Backend
 	mu      sync.Mutex
-	live    []string
 	hours   int
 	now     time.Time
 	store   ebaylistings.Store
@@ -98,7 +96,7 @@ func newEbayListingsRig(t *testing.T) *ebayListingsRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rig := &ebayListingsRig{src: &fakeEbayListingsSource{}, backend: b, live: []string{"Pokemon"}, now: ebayListingsNow}
+	rig := &ebayListingsRig{src: &fakeEbayListingsSource{}, backend: b, now: ebayListingsNow}
 	rig.src.seen = sql.NullTime{Time: ebayListingsNow.Add(-time.Hour), Valid: true}
 	rig.src.cycle = sql.NullTime{Time: ebayListingsNow.Add(-time.Hour), Valid: true}
 	rig.job = &ebayListingsJob{
@@ -110,7 +108,6 @@ func newEbayListingsRig(t *testing.T) *ebayListingsRig {
 			defer rig.mu.Unlock()
 			return rig.backend
 		},
-		live:    func() []string { return rig.live },
 		maxAge:  func() time.Duration { return ebaylistings.MaxAge(rig.hours) },
 		graders: []string{"PSA", "BGS", "CGC"},
 		publish: func(snap *ebaylistings.Snapshot) {
@@ -152,7 +149,7 @@ func (r *ebayListingsRig) hold(ago time.Duration) {
 // whatever their age.
 func (r *ebayListingsRig) held() int {
 	n := 0
-	for _, g := range r.store.For("Pokemon", []string{"Pokemon"}, "1-10_1001_holofoil", 1000*time.Hour, r.now) {
+	for _, g := range r.store.For("Pokemon", "1-10_1001_holofoil", 1000*time.Hour, r.now) {
 		n += len(g.Listings)
 	}
 	return n
@@ -213,29 +210,6 @@ func TestEbayListingsJobNeedsTheReadConnection(t *testing.T) {
 		if testSite.newEbayListingsJob() == nil {
 			t.Errorf("%s has a marketplace reading and got no job", game)
 		}
-	}
-}
-
-// A game the setting does not name is shown nothing: nil is published in place
-// of the snapshot held, with no query.
-func TestEbayListingsOffPublishesNothingAndAsksNothing(t *testing.T) {
-	rig := newEbayListingsRig(t)
-	rig.live = []string{"Magic"}
-	rig.hold(time.Hour)
-
-	rig.job.run()
-
-	if rig.src.rowsCalls != 0 || rig.src.crawlCalls != 0 {
-		t.Errorf("asked the database %d and %d times while off", rig.src.rowsCalls, rig.src.crawlCalls)
-	}
-	if len(rig.puts) != 1 || rig.puts[0] != nil {
-		t.Errorf("published %v, want nil once", rig.puts)
-	}
-	if rig.held() != 0 {
-		t.Errorf("held %d listings while off, want none", rig.held())
-	}
-	if rig.result != "off" || rig.problem != "" {
-		t.Errorf("reported %q %q, want off and no problem", rig.result, rig.problem)
 	}
 }
 
@@ -400,48 +374,6 @@ func TestEbayListingsNullCycleIsNotAProblem(t *testing.T) {
 	}
 	if want := "read 1, shown 1 in 1 slab; no full cycle yet"; rig.result != want {
 		t.Errorf("result %q, want %q", rig.result, want)
-	}
-}
-
-// A setting that names a game this build has no reading for is ignored, and
-// the load says what it dropped, for as long as the file holds it.
-func TestEbayListingsUnknownGameInSettingIsReportedAndIgnored(t *testing.T) {
-	withInfrastructureConfig(t, "infrastructure.json")
-	t.Cleanup(func() { ebayListingsLive.dropped.Store(nil) })
-
-	publishInfrastructure("infrastructure.json", infrastructure.Config{
-		GoogleCredentials: "file.json",
-		EbayListingsLive:  []string{"Pokemon", "Some Future Game", "Pokemon"},
-	})
-	infra := Infrastructure()
-	if len(infra.EbayListingsLive) != 1 || infra.EbayListingsLive[0] != "Pokemon" {
-		t.Errorf("ebay_listings_live %v, want Pokemon alone", infra.EbayListingsLive)
-	}
-	if written := infrastructureFile().EbayListingsLive; len(written) != 3 {
-		t.Errorf("the file as written lost entries: %v", written)
-	}
-	if infra.GoogleCredentials != "file.json" {
-		t.Errorf("lost the rest of the file: %+v", infra)
-	}
-	note := ebayListingsLive.withDropped("")
-	for _, want := range []string{`"Some Future Game"`, "infrastructure.json", ebaylistings.Setting} {
-		if !strings.Contains(note, want) {
-			t.Errorf("note %q does not name %s", note, want)
-		}
-	}
-	if got := ebayListingsLive.withDropped("boom"); got != "boom; "+note {
-		t.Errorf("problem %q, want boom then the note", got)
-	}
-
-	rig := newEbayListingsRig(t)
-	rig.job.run()
-	if !strings.Contains(rig.problem, "Some Future Game") {
-		t.Errorf("problem %q, want the dropped game", rig.problem)
-	}
-
-	publishInfrastructure("infrastructure.json", infrastructure.Config{EbayListingsLive: []string{"Pokemon"}})
-	if note := ebayListingsLive.withDropped(""); note != "" {
-		t.Errorf("note %q after a clean file, want none", note)
 	}
 }
 
