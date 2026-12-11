@@ -139,12 +139,18 @@ function restoreOptUnticked() {
 // on the side toward the middle of the window, level with the button's top,
 // or its bottom in the lower part of the window; where that side has no
 // room, as on a phone, it opens under the button, or over it lower down,
-// reaching toward the middle. It closes
-// on a pick or on a scroll, which would leave it behind its row. A store's
-// backpack menu is placed the same way and filled by backpack.js.
+// reaching toward the middle. It is held to the room on the side it opens
+// to and scrolls past that. It closes on a pick or on a scroll outside it,
+// which would leave it behind its row. A store's backpack menu is placed
+// the same way and filled by backpack.js.
 document.addEventListener('beforetoggle', function(e) {
     var menu = e.target;
-    if (!menu.classList || !menu.classList.contains('opt-move-menu') || e.newState !== 'open') return;
+    if (!menu.classList || !menu.classList.contains('opt-move-menu')) return;
+    if (e.newState !== 'open') {
+        // The next opens at the top of its list: a hidden menu takes no scroll
+        menu.scrollTop = 0;
+        return;
+    }
     var btn = document.querySelector('[popovertarget="' + menu.id + '"]');
     if (!btn) return;
     if (menu.classList.contains('pack-move-menu')) {
@@ -169,15 +175,22 @@ document.addEventListener('beforetoggle', function(e) {
     } else {
         menu.style.right = (beside ? w - r.left + 4 : Math.max(8, w - r.right)) + 'px';
     }
+    // The edge it reaches toward, less the margin and the padding and border
+    var reach;
     if (beside && low) {
         menu.style.bottom = (h - r.bottom) + 'px';
+        reach = r.bottom;
     } else if (beside) {
         menu.style.top = r.top + 'px';
+        reach = h - r.top;
     } else if (low) {
         menu.style.bottom = (h - r.top + 4) + 'px';
+        reach = r.top - 4;
     } else {
         menu.style.top = (r.bottom + 4) + 'px';
+        reach = h - r.bottom - 4;
     }
+    menu.style.maxHeight = (reach - 18) + 'px';
 }, true);
 
 // fillMoveMenu fills a row's Move to menu, saying whether it has anything to
@@ -340,8 +353,10 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// Captured, so a scroll inside any container closes it too
-document.addEventListener('scroll', function() {
+// Captured, so a scroll inside any container closes it too, but the menu's
+// own, which only moves its list
+document.addEventListener('scroll', function(e) {
+    if (e.target.closest && e.target.closest('.opt-move-menu')) return;
     document.querySelectorAll('.opt-move-menu:popover-open').forEach(function(menu) {
         menu.hidePopover();
     });

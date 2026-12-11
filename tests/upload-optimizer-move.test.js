@@ -240,3 +240,52 @@ test('an added store takes its place by name, and a dragged order stays', () => 
     expect(added(['CK', 'SCG', 'MP'], 'MS')).toEqual(['CK', 'SCG', 'MP', 'MS']);
     expect(added(['SCG', 'MS', 'MP'], 'CK')).toEqual(['SCG', 'MS', 'CK', 'MP']);
 });
+
+// placeMenu opens a backpack Move to menu from a button at rect in a window
+// of w by h, answering the menu and the document's scroll listener.
+function placeMenu(w, h, rect) {
+    const listeners = {};
+    const document = {
+        addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
+        querySelector: () => ({ getBoundingClientRect: () => rect }),
+        querySelectorAll: (sel) => (sel === '.opt-move-menu:popover-open' && menu.open ? [menu] : []),
+    };
+    const classes = ['opt-move-menu', 'pack-move-menu'];
+    const menu = {
+        id: 'm', style: {}, open: true,
+        classList: { contains: (c) => classes.includes(c) },
+        closest: (sel) => (sel === '.opt-move-menu' ? menu : null),
+        hidePopover() { this.open = false; },
+    };
+    new Function('window', 'document', 'wireLoadLists', optimizer)({ innerWidth: w, innerHeight: h }, document, () => {});
+    const toggle = (newState) => listeners.beforetoggle.forEach((fn) => fn({ target: menu, newState, preventDefault() {} }));
+    toggle('open');
+    return { menu, toggle, scroll: (target) => listeners.scroll.forEach((fn) => fn({ target })) };
+}
+
+// The menu is held to the room on the side it opens to, less the 8px margin
+// and its own padding and border
+test('the menu is held to the room the side it opens to leaves', () => {
+    for (const [name, w, h, rect, want] of [
+        ['beside, up high', 1200, 800, { left: 100, right: 130, top: 200, bottom: 230 }, { top: '200px', maxHeight: '582px' }],
+        ['beside, low down', 1200, 800, { left: 100, right: 130, top: 600, bottom: 630 }, { bottom: '170px', maxHeight: '612px' }],
+        ['under, on a phone', 375, 700, { left: 150, right: 180, top: 100, bottom: 130 }, { top: '134px', maxHeight: '548px' }],
+        ['over, on a phone', 375, 700, { left: 150, right: 180, top: 500, bottom: 530 }, { bottom: '204px', maxHeight: '478px' }],
+    ]) {
+        const { menu } = placeMenu(w, h, rect);
+        for (const [key, value] of Object.entries(want)) {
+            expect([name, key, menu.style[key]]).toEqual([name, key, value]);
+        }
+    }
+});
+
+test('scrolling the menu keeps it open, scrolling the page closes it, and it opens again at its top', () => {
+    const { menu, toggle, scroll } = placeMenu(1200, 800, { left: 100, right: 130, top: 200, bottom: 230 });
+    menu.scrollTop = 200;
+    scroll(menu);
+    expect(menu.open).toBe(true);
+    scroll({});
+    expect(menu.open).toBe(false);
+    toggle('closed');
+    expect(menu.scrollTop).toBe(0);
+});
