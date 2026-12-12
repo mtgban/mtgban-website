@@ -257,6 +257,11 @@
     color: var(--search-text-dim);
     font-variant-numeric: tabular-nums;
 }
+.sales-qty .lucide {
+    width: 1.1em;
+    height: 1.1em;
+    vertical-align: -0.15em;
+}
 /* Its "Hide" ends the list: the folded rows follow it in the page. */
 .sales-more {
     order: 1;

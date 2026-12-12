@@ -423,6 +423,8 @@ type Line struct {
 	Date, Time string
 	Source     string
 	Price, Qty string
+	// Icon is a Lucide icon drawn in Qty's place.
+	Icon string
 	// A graded sale's own listing, and a note on its price.
 	Link, Note string
 	// Sponsored is a Link that carries an affiliate campaign.

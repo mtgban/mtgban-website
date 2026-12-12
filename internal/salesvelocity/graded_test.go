@@ -335,7 +335,7 @@ func TestGradeSalesGroup(t *testing.T) {
 	if fanatics.Source != "Fanatics" || fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY5559473" {
 		t.Errorf("Fanatics line %+v", fanatics)
 	}
-	if offer.Qty != "offer" || offer.Note == "" || ebay.Qty != "" {
+	if offer.Qty != "B.O." || offer.Note == "" || ebay.Qty != "" {
 		t.Errorf("best offer marked %q, plain sale marked %q", offer.Qty, ebay.Qty)
 	}
 
@@ -355,16 +355,16 @@ func TestGradeSalesGroup(t *testing.T) {
 
 func TestGradedLineMarks(t *testing.T) {
 	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{}, "")
-	if hammer.Qty != "hammer" || !strings.Contains(hammer.Note, "before buyer's premium") {
-		t.Errorf("hammer price marked %q, %q; want hammer, before buyer's premium", hammer.Qty, hammer.Note)
+	if hammer.Icon != "gavel" || !strings.Contains(hammer.Note, "before buyer's premium") {
+		t.Errorf("hammer price marked %q, %q; want gavel, before buyer's premium", hammer.Icon, hammer.Note)
 	}
 	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{}, "")
-	if unknown.Qty != "premium?" || !strings.Contains(unknown.Note, "does not say") {
-		t.Errorf("price of unknown basis marked %q, %q; want premium?, the house does not say", unknown.Qty, unknown.Note)
+	if unknown.Icon != "circle-help" || !strings.Contains(unknown.Note, "does not say") {
+		t.Errorf("price of unknown basis marked %q, %q; want circle-help, the house does not say", unknown.Icon, unknown.Note)
 	}
 	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{}, "")
-	if plain.Qty != "" || plain.Note != "" {
-		t.Errorf("price with the premium marked %q, %q", plain.Qty, plain.Note)
+	if plain.Qty != "" || plain.Icon != "" || plain.Note != "" {
+		t.Errorf("price with the premium marked %q, %q, %q", plain.Qty, plain.Icon, plain.Note)
 	}
 }
 
@@ -514,7 +514,7 @@ func TestGradedVelocity(t *testing.T) {
 		Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000, Source: SourceGoldin, Hammer: true}, LastSlab: psa10,
 	}
 	_, detail = houses.Velocity(gradedNow, name, currency.Display{})
-	// A hammer price is marked, as the Sales pane marks it.
+	// A hammer price is marked in words.
 	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
 		t.Errorf("detail %q, want %q", detail, want)
 	}

@@ -386,7 +386,7 @@ func TestGradedPageLastSold(t *testing.T) {
 		`href="https://www.ebay.com/itm/111?nordt=true"`,
 		`data-track="ui.graded.sale" data-track-value="eBay"`,
 		`data-track="ui.graded.sale" data-track-value="Fanatics"`,
-		`<span class="sales-qty">offer</span>`,
+		`<span class="sales-qty">B.O.</span>`,
 		"<span>CGC 10 Pristine</span><span class=\"sales-avg\">avg <b>$ 999.00</b>",
 		`href="https://sales-history.fanaticscollect.com/items/W1"`,
 		`<span class="store-name dim">Sales Velocity</span>`,
