@@ -50,6 +50,14 @@
         if (!paid) return;
         e.paid = e.paid ? paidOf((e.paid * e.qty + paid * n) / (e.qty + n)) : paid;
     }
+    // pinField is the entry's field for the store a Move to on Upload put
+    // its card in on mode's side, retail or buylist: one shorthand names a
+    // store's two sides, so each side keeps its own. "-" is Not bought.
+    function pinField(mode) { return mode === "buylist" ? "buylistStore" : "retailStore"; }
+    // joinPins gives entry to the stores from keeps for a side to has none on.
+    function joinPins(to, from) {
+        ["retailStore", "buylistStore"].forEach(function (f) { if (!to[f] && from[f]) to[f] = from[f]; });
+    }
     // An entry is one card in one grade in one backpack; key names it.
     var key = ListStorage.backpackKey;
     // idOf is the card a key names, and packOf its backpack.
@@ -405,7 +413,8 @@
     function moveTo(k, p) { return relocate(k, "", p); }
 
     // relocate moves the entry k names to grade cond in backpack p, each
-    // left as it is when not given, keeping its copies and its place. A new
+    // left as it is when not given, keeping its copies, its place and its
+    // stores; copies joining an entry keep that entry's. A new
     // entry in another backpack needs room there, and copies joining one
     // must stay within 999; says whether it moved.
     function relocate(k, cond, p) {
@@ -428,6 +437,7 @@
         remember(list, [k, to]);
         if (j >= 0 && !list[j].del) {
             blend(list[j], e.qty, e.paid);
+            joinPins(list[j], e);
             list[j].qty += e.qty;
             list[j].m = t;
         } else {
@@ -552,6 +562,7 @@
             var j = find(list, x.to);
             if (j >= 0 && !list[j].del) {
                 blend(list[j], x.n, x.e.paid);
+                joinPins(list[j], x.e);
                 list[j].qty += x.n;
                 list[j].m = t;
             } else {
@@ -568,6 +579,48 @@
         });
         save(list);
         return copies;
+    }
+
+    // pin keeps store as where the sent backpack's card id in grade cond
+    // goes on mode's side, every grade of it with cond "", as a Move to on
+    // the send's Upload page put it; "" leaves it to the optimizer again.
+    // Not an undo step, as the move itself is not; says whether it changed.
+    function pin(id, cond, mode, store) {
+        if (!sentPack) return false;
+        var list = read(), f = pinField(mode), t = now(), changed = false;
+        list.forEach(function (e) {
+            if (e.del || e.id !== id || e.pack !== sentPack || (cond && e.cond !== ListStorage.backpackCond({ cond: cond }))) return;
+            if ((e[f] || "") === store) return;
+            if (store) e[f] = store; else delete e[f];
+            e.m = t;
+            changed = true;
+        });
+        if (changed) save(list);
+        return changed;
+    }
+
+    // pinned is the store the sent backpack keeps its card id in grade
+    // cond in on mode's side, any grade's with cond "", or "".
+    function pinned(id, cond, mode) {
+        if (!sentPack) return "";
+        var f = pinField(mode);
+        var e = inPack(sentPack).filter(function (x) {
+            return x.id === id && x[f] && (!cond || x.cond === ListStorage.backpackCond({ cond: cond }));
+        })[0];
+        return e ? e[f] : "";
+    }
+
+    // unpin clears the store the entry k names keeps on mode's side, as an
+    // undo step; says whether it held one.
+    function unpin(k, mode) {
+        var list = read();
+        var i = find(list, k), f = pinField(mode);
+        if (i < 0 || list[i].del || !list[i][f]) return false;
+        remember(list, [k]);
+        delete list[i][f];
+        list[i].m = now();
+        save(list);
+        return true;
     }
 
     // clear removes the entries keys names, or every entry in every backpack
@@ -599,7 +652,8 @@
     }
 
     // sendForm builds the Upload POST the search sidebar and favorites use,
-    // with a quantity, a grade and any price paid beside each card.
+    // with a quantity, a grade and any price paid beside each card, and the
+    // stores the entries keep on mode's side as the moves Upload reads.
     function sendForm(mode) {
         var entries = ordered();
         var form = document.createElement("form");
@@ -623,6 +677,13 @@
             p.type = "hidden"; p.name = "hashesPrice"; p.value = e.paid ? String(e.paid) : "";
             form.appendChild(p);
         });
+        var side = mode === "buylist" ? "buylist" : "retail", f = pinField(side);
+        var moves = entries.filter(function (e) { return e[f]; }).map(function (e) { return e.id + "\t" + e.cond + "\t" + e[f]; });
+        if (moves.length) {
+            var mv = document.createElement("input");
+            mv.type = "hidden"; mv.name = "opt_moves"; mv.value = side + "\n" + moves.join("\n");
+            form.appendChild(mv);
+        }
         return form;
     }
 
@@ -1735,6 +1796,24 @@
         if (field.select) field.select();
     }
 
+    // pinTag is the store a Move to keeps the row's card in on the side
+    // Upload last priced, which a click clears.
+    function pinTag(e) {
+        var mode = lastMode(), store = e[pinField(mode)];
+        if (!store) return null;
+        var label = store === "-" ? "Not bought" : store;
+        var tag = text("button", "backpack-row-pin", label);
+        tag.setAttribute("type", "button");
+        tag.setAttribute("title", (store === "-" ? "Not bought" : "Goes to " + store) + " on " + mode + ", click to clear");
+        tag.setAttribute("aria-label", "Clear " + label + " on " + mode);
+        tag.addEventListener("click", function () {
+            if (!unpin(key(e), mode)) return;
+            if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack.card", "unpin");
+            render();
+        });
+        return tag;
+    }
+
     function row(e, held, others, price) {
         var r = text("div", "backpack-row");
         r.setAttribute("data-card-id", e.id);
@@ -1768,6 +1847,8 @@
         var where = text("div", "backpack-row-where", (e.edition || "") + (e.set ? " (" + e.set + ")" : "") + (e.number ? " #" + e.number : ""));
         body.append(name, where);
         if (e.finishTag) body.appendChild(text("span", "backpack-row-finish " + (e.finishClass || ""), e.finishTag));
+        var tag = pinTag(e);
+        if (tag) body.appendChild(tag);
         if (price) body.appendChild(price);
 
         // The minus takes the last copy with the card; Undo brings it back.
@@ -2139,7 +2220,7 @@
         if (panel && panel.classList.contains("open")) close(); else open();
     }
 
-    window.Backpack = { sentPack: function () { return sentPack; }, read: read, add: add, setQty: setQty, remove: remove, setPaid: setPaid, setCond: setCond, addCond: addCond, split: split, moveTo: moveTo, take: take, clear: clear, undo: undo, sendForm: sendForm, count: count, tabs: tabs, addTab: addTab, renameTab: renameTab, deleteTab: deleteTab, open: open, close: close };
+    window.Backpack = { sentPack: function () { return sentPack; }, read: read, add: add, setQty: setQty, remove: remove, setPaid: setPaid, setCond: setCond, addCond: addCond, split: split, moveTo: moveTo, take: take, clear: clear, undo: undo, sendForm: sendForm, pin: pin, pinned: pinned, count: count, tabs: tabs, addTab: addTab, renameTab: renameTab, deleteTab: deleteTab, open: open, close: close };
 
     function init() {
         var nav = document.getElementById("nav-backpack");

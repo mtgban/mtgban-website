@@ -2430,6 +2430,82 @@ describe('a card leaving the backpack on Upload', () => {
     });
 });
 
+describe('the store a Move to keeps', () => {
+    const session = () => ({ mtgban_backpack_sent: JSON.stringify({ pack: 2, ids: ['a', 'a', 'b'] }) });
+    const store = () => [
+        { id: 'a', qty: 1, t: 3, m: 3, pack: 2 }, { id: 'a', cond: 'SP', qty: 1, t: 3, m: 3, pack: 2 },
+        { id: 'b', qty: 1, t: 2, m: 2, pack: 2 }, { id: 'a', qty: 1, t: 1, m: 1 },
+    ];
+    const sendPage = (opts) => page({ store: store(), tabs: 2, tabList: [{ pack: 1 }, { pack: 2 }], session: session(), ban: { canUpload: true, priced: ['a', 'a', 'b'] }, ...opts });
+    const pins = (p) => p.stored().filter((e) => !e.del && (e.retailStore || e.buylistStore)).map((e) => [e.pack || 1, e.id, e.cond || 'NM', e.retailStore, e.buylistStore]);
+
+    test('goes on the sent backpack\'s entry of the row\'s card and grade, for the page\'s side', () => {
+        const p = sendPage();
+        expect(p.window.Backpack.pin('a', 'SP', 'retail', 'ABU')).toBe(true);
+        expect(p.window.Backpack.pin('a', 'SP', 'buylist', '-')).toBe(true);
+        expect(pins(p)).toEqual([[2, 'a', 'SP', 'ABU', '-']]);
+        expect(p.window.Backpack.pinned('a', 'SP', 'retail')).toBe('ABU');
+        expect(p.window.Backpack.pinned('a', 'NM', 'retail')).toBe('');
+        expect(p.window.Backpack.pinned('a', '', 'buylist')).toBe('-');
+    });
+
+    test('goes on every grade of the card when the row has none, as with grades ignored', () => {
+        const p = sendPage();
+        p.window.Backpack.pin('a', '', 'retail', 'ABU');
+        expect(pins(p)).toEqual([[2, 'a', 'NM', 'ABU', undefined], [2, 'a', 'SP', 'ABU', undefined]]);
+    });
+
+    test('stamps the entry, writes nothing when unchanged, and takes no undo step', () => {
+        const p = sendPage();
+        p.window.Backpack.pin('b', 'NM', 'retail', 'CK');
+        const m = p.stored().find((e) => e.id === 'b').m;
+        expect(m).toBeGreaterThan(2);
+        expect(p.window.Backpack.pin('b', 'NM', 'retail', 'CK')).toBe(false);
+        expect(p.window.Backpack.undo()).toBe(false);
+        expect(p.window.Backpack.pin('b', 'NM', 'retail', '')).toBe(true);
+        expect(pins(p)).toEqual([]);
+        expect('retailStore' in p.stored().find((e) => e.id === 'b')).toBe(false);
+    });
+
+    test('is not kept on a page the backpack did not send, or for a card it no longer holds', () => {
+        const p = page({ store: store(), tabs: 2, ban: { canUpload: true, priced: ['a'] } });
+        expect(p.window.Backpack.pin('a', 'NM', 'retail', 'ABU')).toBe(false);
+        const q = sendPage();
+        expect(q.window.Backpack.pin('c', 'NM', 'retail', 'ABU')).toBe(false);
+        expect(pins(p).concat(pins(q))).toEqual([]);
+    });
+
+    test('rides the next send as the moves for its side alone', () => {
+        const p = page({ store: [{ id: 'a', qty: 1, t: 3, m: 3, retailStore: 'ABU', buylistStore: 'CK' }, { id: 'b', cond: 'SP', qty: 1, t: 2, m: 2, buylistStore: '-' }, { id: 'c', qty: 1, t: 1, m: 1 }] });
+        const moves = (mode) => p.window.Backpack.sendForm(mode).children.filter((i) => i.name === 'opt_moves').map((i) => i.value);
+        expect(moves('retail')).toEqual(['retail\na\tNM\tABU']);
+        expect(moves('buylist')).toEqual(['buylist\na\tNM\tCK\nb\tSP\t-']);
+        const q = page({ store: [{ id: 'c', qty: 1, t: 1, m: 1 }] });
+        expect(q.window.Backpack.sendForm('retail').children.filter((i) => i.name === 'opt_moves')).toEqual([]);
+    });
+
+    test('moves with its card, and copies joining an entry keep that entry\'s, taking the rest', () => {
+        const p = page({ store: [{ id: 'a', qty: 1, t: 2, m: 2, retailStore: 'ABU', buylistStore: 'CK' }, { id: 'a', cond: 'SP', qty: 1, t: 1, m: 1, retailStore: 'SCG' }, { id: 'b', qty: 1, t: 1, m: 1, retailStore: 'CK' }], tabs: 2 });
+        p.window.Backpack.setCond('a', 'SP');
+        p.window.Backpack.moveTo('b', 2);
+        expect(pins(p)).toEqual([[1, 'a', 'SP', 'SCG', 'CK'], [2, 'b', 'NM', 'CK', undefined]]);
+    });
+
+    test('shows in the panel for the side Upload last priced, and a click clears it as an undo step', () => {
+        const p = page({ store: [{ id: 'a', name: 'A', qty: 1, t: 2, m: 2, retailStore: 'ABU', buylistStore: '-' }, { id: 'b', name: 'B', qty: 1, t: 1, m: 1, buylistStore: 'CK' }], uploadMode: 'buylist' });
+        p.nav.click();
+        const tags = () => ids['backpack-list'].querySelectorAll('.backpack-row-pin');
+        expect(tags().map((t) => t.textContent)).toEqual(['Not bought', 'CK']);
+        expect(tags()[1].getAttribute('title')).toBe('Goes to CK on buylist, click to clear');
+        tags()[1].click();
+        expect(tags().map((t) => t.textContent)).toEqual(['Not bought']);
+        expect(p.tracked).toContainEqual(['ui.backpack.card', 'unpin']);
+        expect(pins(p)).toEqual([[1, 'a', 'NM', 'ABU', '-']]);
+        p.window.Backpack.undo();
+        expect(pins(p)).toEqual([[1, 'a', 'NM', 'ABU', '-'], [1, 'b', 'NM', undefined, 'CK']]);
+    });
+});
+
 describe('the navbar switcher', () => {
     const menu = () => ids['nav-backpack-menu'];
     const picks = () => menu().children.map((b) => b.children[0].textContent + ':' + b.children[1].textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''));

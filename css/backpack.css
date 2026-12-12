@@ -357,6 +357,24 @@ html:has(.backpack-panel.open) { overflow: hidden; }
     border: 1px solid var(--border-moderate);
 }
 
+/* the store a Move to keeps the card in, a button that clears it */
+.backpack-row-pin {
+    display: inline-block;
+    margin-top: 0.2em;
+    padding: 0 0.4em;
+    border-radius: 0.3em;
+    font-size: 0.75em;
+    border: 1px dashed var(--border-moderate);
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.backpack-row-pin::after { content: " ×"; opacity: 0.6; }
+.backpack-row-pin:hover { border-color: var(--dodgerblue); color: var(--dodgerblue); }
+.backpack-row-finish + .backpack-row-pin { margin-left: 0.3em; }
+
 /* the grade and count on a line, the price paid right-aligned below */
 .backpack-row-ctl {
     display: grid;
@@ -479,6 +497,9 @@ body.mobile .backpack-row-art { grid-row: span 2; }
 body.mobile .backpack-row-name { display: block; width: fit-content; }
 body.mobile .backpack-row-where { display: inline; }
 body.mobile .backpack-row-finish { margin-left: 0.4em; }
+/* beside the inline edition, as the finish is; a tap clears it, so it is
+   a finger tall */
+body.mobile .backpack-row-pin { margin-left: 0.4em; padding: 0.3em 0.6em; }
 
 /* the price paid ends the controls' line, its field filling what is left,
    beside a grade sized for its two letters and Safari's arrow; a

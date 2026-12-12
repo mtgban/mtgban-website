@@ -74,8 +74,8 @@ test('a newer add beats an older removal', async () => {
 });
 
 test('the pushed entries carry only the synced fields', async () => {
-    const { pushed } = await reconcileBackpack([entry('a', 1, 10, { cond: 'SP', pack: 2, paid: 4.5, sellPrice: 5, query: 'x' })], []);
-    expect(Object.keys(pushed[0]).sort()).toEqual(['cond', 'pack', 'cw', 'edition', 'finishClass', 'finishTag', 'id', 'img', 'm', 'name', 'number', 'paid', 'qty', 'set', 't'].sort());
+    const { pushed } = await reconcileBackpack([entry('a', 1, 10, { cond: 'SP', pack: 2, paid: 4.5, retailStore: 'ABU', buylistStore: '-', sellPrice: 5, query: 'x' })], []);
+    expect(Object.keys(pushed[0]).sort()).toEqual(['cond', 'pack', 'cw', 'edition', 'finishClass', 'finishTag', 'id', 'img', 'm', 'name', 'number', 'paid', 'qty', 'set', 't', 'retailStore', 'buylistStore'].sort());
     expect(pushed[0].sellPrice).toBeUndefined();
 });
 
@@ -223,7 +223,7 @@ test('a big backpack is pushed gzipped and a small one plain', async () => {
 
 test('a removed entry is pushed and kept with only what names and orders it', async () => {
     const now = Date.now();
-    const gone = entry('a', 2, now - 5, { cond: 'SP', pack: 2, del: now - 5 });
+    const gone = entry('a', 2, now - 5, { cond: 'SP', pack: 2, retailStore: 'ABU', del: now - 5 });
     const { pushed, stored } = await reconcileBackpack([gone, entry('b', 1, now - 1)], []);
     const want = { id: 'a', cond: 'SP', pack: 2, t: now - 5, m: now - 5, del: now - 5 };
     expect(pushed.find((e) => e.id === 'a')).toEqual(want);

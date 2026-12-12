@@ -799,7 +799,8 @@
         return {
             id: e.id, cond: e.cond, pack: e.pack, qty: e.qty, paid: e.paid, t: e.t, m: e.m, del: e.del,
             name: e.name, edition: e.edition, set: e.set, number: e.number,
-            finishTag: e.finishTag, finishClass: e.finishClass, img: e.img, cw: e.cw
+            finishTag: e.finishTag, finishClass: e.finishClass, img: e.img, cw: e.cw,
+            retailStore: e.retailStore, buylistStore: e.buylistStore
         };
     }
 

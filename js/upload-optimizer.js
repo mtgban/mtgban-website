@@ -210,7 +210,7 @@ function fillMoveMenu(menu, row, packOnly) {
     if (!packOnly && mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
         items.push(moveMenuItem('Not bought', '', '-'));
     }
-    if (row.hasAttribute('data-opt-moved')) {
+    if (row.hasAttribute('data-opt-moved') || optPinned(row)) {
         items.push(moveMenuItem('Let the optimizer place it', '', ''));
     }
     var packs = window.rowPackMoves ? window.rowPackMoves(row) : [];
@@ -249,11 +249,23 @@ function moveMenuItem(label, price, store) {
     return item;
 }
 
+// optMode is the side the page priced, as the backpack's stores name it.
+function optMode() {
+    var mode = document.getElementById('res_mode');
+    return mode && mode.value === 'true' ? 'buylist' : 'retail';
+}
+
+// optPinned says whether the backpack the list was sent from keeps a store
+// for the row's card, which a store not offering for it leaves unshown.
+function optPinned(row) {
+    return !!(window.Backpack && window.Backpack.pinned(row.dataset.optId, row.dataset.optCond || '', optMode()));
+}
+
 // moveOptRow puts the row's line in store whatever the optimizer's rules
 // say, in Not bought when store is '-', or back in the optimizer's hands
 // when store is empty, and prices the list again, landing back in the
-// section it left. The move is the page's alone: the next re-post carries it
-// (ensureHashesLoaded) and nothing stores it.
+// section it left. The next re-post carries the move (ensureHashesLoaded),
+// and the backpack the list was sent from keeps it for the card's next send.
 function moveOptRow(row, store) {
     var id = row.dataset.optId;
     var cond = row.dataset.optCond || '';
@@ -263,6 +275,8 @@ function moveOptRow(row, store) {
         }
     });
     if (store) row.setAttribute('data-opt-moved', store);
+    // No grade on the row: the settings ignore them, so every grade moves
+    if (window.Backpack) window.Backpack.pin(row.dataset.optId, row.dataset.optCond || '', optMode(), store);
     if (window.BAN && window.BAN.track) {
         if (store) window.BAN.track('ui.optimizer', 'row_move');
         else window.BAN.track('ui.optimizer', 'row_unmove');
