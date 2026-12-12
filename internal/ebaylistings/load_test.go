@@ -363,21 +363,19 @@ func TestLoadThroughEffective(t *testing.T) {
 }
 
 // A match the site's catalog cannot place (a printing left empty among them,
-// which the catalog would read as a foil), a grader the Graded page does not
-// list, and a grade label the site does not know are each counted, not shown.
-// The grader is spelled as the list spells it, and the label as SlabLabel does.
-func TestLoadCountsUnknownProductGraderAndLabel(t *testing.T) {
+// which the catalog would read as a foil) and a grade label the site does not
+// know are each counted, not shown. The grader is spelled as the list spells
+// it, and the label as SlabLabel does.
+func TestLoadCountsUnknownProductAndLabel(t *testing.T) {
 	snap, _, skipped := load(t,
 		row("unknown-product", 10, matched(9999, "Normal", "PSA", 10, "")),
 		row("unsold-printing", 10, matched(1001, "Normal", "PSA", 10, "")),
 		row("no-printing", 10, matched(1002, "", "PSA", 10, "")),
-		row("unlisted-grader", 10, matched(1001, "Holofoil", "TAG", 10, "")),
-		row("authentication", 10, matched(1001, "Holofoil", "PSA/DNA", 10, "")),
 		row("unknown-label", 10, matched(1001, "Holofoil", "BGS", 10, "sparkly")),
 		row("lower-case", 10, matched(1001, "Holofoil", "psa", 10, "")),
 		row("black-label", 10, matched(1001, "Holofoil", "BGS", 10, "blackLabel")),
 	)
-	want := map[string]int{SkipProduct: 3, SkipGrader: 2, SkipLabel: 1}
+	want := map[string]int{SkipProduct: 3, SkipLabel: 1}
 	if len(skipped) != len(want) {
 		t.Errorf("skipped %v; want %v", skipped, want)
 	}
@@ -391,6 +389,35 @@ func TestLoadCountsUnknownProductGraderAndLabel(t *testing.T) {
 	}
 	if _, slab, shown := shownAs(snap, "black-label"); !shown || slab != (Slab{Grader: "BGS", Grade: 10, Label: "Black Label"}) {
 		t.Errorf("black label: shown %v as %+v; want BGS 10 Black Label", shown, slab)
+	}
+}
+
+// A grader the Graded page does not list is filed under the zero Slab, the
+// page's Other slabs, one group for every such grader, each listing keeping
+// its own slab; a listed grader's listing keeps none.
+func TestLoadFilesUnlistedGradersTogether(t *testing.T) {
+	snap, _, skipped := load(t,
+		row("ksa", 30, matched(1001, "Holofoil", "KSA", 10, "")),
+		row("dsg", 20, matched(1001, "Holofoil", "DSG", 9.5, "")),
+		row("authentication", 10, matched(1001, "Holofoil", "PSA/DNA", 10, "")),
+		row("psa", 40, matched(1001, "Holofoil", "PSA", 10, "")),
+	)
+	if len(skipped) != 0 {
+		t.Errorf("skipped %v; want none", skipped)
+	}
+	var other []string
+	for slab, g := range snap.Cards[cardHolo] {
+		for _, l := range g.Listings {
+			if slab == (Slab{}) {
+				other = append(other, l.ItemID+" "+l.Slab)
+			} else if l.Slab != "" {
+				t.Errorf("%s under %+v keeps slab %q; want none", l.ItemID, slab, l.Slab)
+			}
+		}
+	}
+	want := []string{"authentication PSA/DNA 10", "dsg DSG 9.5", "ksa KSA 10"}
+	if !slices.Equal(other, want) {
+		t.Errorf("other slabs %q; want %q, cheapest first", other, want)
 	}
 }
 

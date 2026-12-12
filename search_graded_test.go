@@ -905,6 +905,27 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 	}
 }
 
+// An eBay listing of a grader the page does not list comes as the zero slab:
+// it adds Other slabs, once and last, beside the stores' own.
+func TestGradedGroupsFileUnlistedEbayGradersUnderOtherSlabs(t *testing.T) {
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	sellers := map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {{Shorthand: "SHOPA", Price: 900, Slab: &psa10}}}}
+	keys := gradedGroups(sellers, nil, true, mtgban.Slab{Grader: "CGC", Score: 10}, mtgban.Slab{})
+	want := []mtgban.Condition{"PSA 10", "CGC 10", otherSlabs}
+	if !slices.Equal(keys, want) {
+		t.Errorf("grades = %q, want %q", keys, want)
+	}
+	other := mtgban.Slab{}
+	sellers = map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
+		{Shorthand: "SHOPA", Price: 900, Slab: &psa10}, {Shorthand: "SHOPB", Price: 5, Slab: &other},
+	}}}
+	keys = gradedGroups(sellers, nil, true, mtgban.Slab{})
+	want = []mtgban.Condition{"PSA 10", otherSlabs}
+	if !slices.Equal(keys, want) {
+		t.Errorf("with a store's other slab too, grades = %q, want %q", keys, want)
+	}
+}
+
 // groupsText spells each card's groups in order, the store, price and slab of each row.
 func groupsText(found map[string]map[mtgban.Condition][]SearchEntry) string {
 	var out strings.Builder

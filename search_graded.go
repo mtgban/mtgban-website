@@ -316,7 +316,11 @@ func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, b
 		set.other = set.other || bids.other
 	}
 	for _, slab := range ebay {
-		group, _ := slabGroup(&slab)
+		group, graded := slabGroup(&slab)
+		if !graded {
+			set.other = true
+			continue
+		}
 		if _, found := set.slabs[group]; !found {
 			set.slabs[group] = slab
 		}
@@ -348,6 +352,9 @@ type EbayRow struct {
 	// SeenISO is when the listing was last seen, in UTC, and SeenText how
 	// long before the page was drawn: "seen 3 h ago".
 	SeenISO, SeenText string
+	// Slab is the listing's own slab under Other slabs ("KSA 10"), "" under
+	// a grade.
+	Slab string
 }
 
 // MoreCount is how many listings past those drawn the slab has: the ones
@@ -409,6 +416,7 @@ func ebayBlock(group ebaylistings.Group, d currency.Display, now time.Time) Ebay
 			Link:      listing.URL,
 			SeenISO:   listing.SeenAt.UTC().Format(time.RFC3339),
 			SeenText:  seenText(now.Sub(listing.SeenAt)),
+			Slab:      listing.Slab,
 		}
 		if i < ebayShown {
 			block.Shown = append(block.Shown, row)

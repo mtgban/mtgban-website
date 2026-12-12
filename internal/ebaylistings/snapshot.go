@@ -27,6 +27,9 @@ type Listing struct {
 	ImageURL      string
 	URL           string // the affiliate link when there is one, else the plain link
 	SeenAt        time.Time
+	// Slab is the slab of a grader the Graded page does not list, as the
+	// verdict reads it ("KSA 10"), filed under the zero Slab; "" otherwise.
+	Slab string
 }
 
 // Slab names a grader, a grade and a label: the label as mtgban.SlabLabel in
