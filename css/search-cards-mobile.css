@@ -41,14 +41,16 @@ html:has(.m-landing) {
 /* The sales go two to a line, the store down to its icon and the quantity
    left out to fit them; a condition's fold takes the cell after its last
    order, the fifth while the rest are hidden. In a list under 360px a
-   four-figure price no longer fits in half, so it keeps one to a line. */
+   four-figure price no longer fits in half, so it keeps one to a line.
+   A slab's sales keep one to a line and their marks: their prices run to
+   five figures, and a mark says the price is not what the buyer paid. */
 @container search-results (width >= 360px) {
-    .m-layout-cards .sales-rows {
+    .m-layout-cards .sales-rows:not(.sales-slab-rows) {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .m-layout-cards .sales-row:nth-child(odd of .sales-row) {
+    .m-layout-cards .sales-rows:not(.sales-slab-rows) .sales-row:nth-child(odd of .sales-row) {
         border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
     }
 }
@@ -74,7 +76,7 @@ html:has(.m-landing) {
     clip-path: inset(50%);
 }
 
-.m-layout-cards .sales-qty {
+.m-layout-cards .sales-rows:not(.sales-slab-rows) .sales-qty {
     display: none;
 }
 
