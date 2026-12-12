@@ -713,8 +713,8 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 
 // Velocity is the card's Sales Velocity row as the TCGplayer one reads, for
 // day: its rate and the details its drawer opens to, with the last sale under
-// name's spelling of its slab, marked as the Sales pane marks a hammer price or
-// a best offer. Both are empty for nil.
+// name's spelling of its slab, marked in words where it is a hammer price, a
+// best offer or of unknown basis. Both are empty for nil.
 func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d currency.Display) (rate, detail string) {
 	if c == nil {
 		return "", ""
@@ -819,13 +819,13 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 	}
 	switch {
 	case sale.BestOffer:
-		line.Qty = "offer"
+		line.Qty = bestOfferMark
 		line.Note = "Best offer accepted: this is the asking price, the buyer paid less"
 	case sale.Hammer:
-		line.Qty = "hammer"
+		line.Icon = "gavel"
 		line.Note = "Hammer price, before buyer's premium: the buyer paid more"
 	case sale.BasisUnknown:
-		line.Qty = basisUnknownMark
+		line.Icon = "circle-help"
 		line.Note = "The house does not say whether this includes its buyer's premium"
 	}
 	return line
@@ -833,3 +833,7 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 
 // basisUnknownMark marks a price whose basis the house does not state.
 const basisUnknownMark = "premium?"
+
+// bestOfferMark marks an eBay sale whose offer was accepted, short enough to
+// fit the price row's mark slot.
+const bestOfferMark = "B.O."
