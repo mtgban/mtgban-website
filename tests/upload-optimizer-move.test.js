@@ -164,6 +164,30 @@ test('the menu lists the row\'s stores by name with their offer, and a way back 
     expect(items(row('a', 'NM', '', 'CK'))).toEqual([['Let the optimizer place it', '', '']]);
 });
 
+test('a move is kept by the backpack the list was sent from, the row\'s grade or every one', () => {
+    const graded = row('a', 'SP', 'SCG:4.00');
+    const ungraded = row('b', '', 'SCG:4.00');
+    const { moveOptRow, window } = loadOptimizer([graded, ungraded], 'false');
+    const pins = [];
+    window.Backpack = { pin: (...a) => pins.push(a) };
+    moveOptRow(graded, 'SCG');
+    moveOptRow(ungraded, 'SCG');
+    moveOptRow(graded, '');
+    expect(pins).toEqual([['a', 'SP', 'retail', 'SCG'], ['b', '', 'retail', 'SCG'], ['a', 'SP', 'retail', '']]);
+});
+
+test('the way back shows for a store the backpack keeps that the page does not show', () => {
+    const { fillMoveMenu, window } = loadOptimizer([], 'true');
+    window.Backpack = { pinned: (id, cond, mode) => (id === 'a' && cond === 'NM' && mode === 'buylist' ? 'ABU' : '') };
+    const menu = element('div');
+    const labels = (r) => {
+        fillMoveMenu(menu, r);
+        return menu.children.slice(1).map((b) => b.children[0].text);
+    };
+    expect(labels(row('a', 'NM', 'SCG:4.00'))).toEqual(['Star City Games', 'Not bought', 'Let the optimizer place it']);
+    expect(labels(row('b', 'NM', 'SCG:4.00'))).toEqual(['Star City Games', 'Not bought']);
+});
+
 test('on a buylist the menu leads to Not bought, and out of it once there', () => {
     const { fillMoveMenu } = loadOptimizer([]);
     const menu = element('div');

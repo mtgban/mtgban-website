@@ -1543,24 +1543,26 @@ func TestReadOptMoves(t *testing.T) {
 	both := map[string]string{"cardNM": "SCG", "other": "CK"}
 	for _, tc := range []struct {
 		name        string
+		list        string
 		rows        string
 		moves       string
 		blMode      bool
 		ignoreConds bool
 		want        map[string]string
 	}{
-		{"buylist", "card\t1", moves, true, false, both},
-		{"switched to retail", "card\t1", moves, false, false, nil},
-		{"a list that is not the page's", "", moves, true, false, nil},
-		{"retail", "card\t1", "retail\ncard\t\tCK", false, false, map[string]string{"card": "CK"}},
-		{"a line's price", "card\t1", "retail\ncard\tNM\tSCG\t4\ncard\tNM\tCK\t10m", false, false, map[string]string{"cardNM\t4": "SCG", "cardNM\t10m": "CK"}},
-		{"no moves", "card\t1", "", true, false, nil},
+		{"buylist", "rows", "card\t1", moves, true, false, both},
+		{"switched to retail", "rows", "card\t1", moves, false, false, nil},
+		{"a list that is not the page's", "rows", "", moves, true, false, nil},
+		{"a backpack's send", "hashes", "card", "retail\ncard\tNM\tABU", false, false, map[string]string{"cardNM": "ABU"}},
+		{"retail", "rows", "card\t1", "retail\ncard\t\tCK", false, false, map[string]string{"card": "CK"}},
+		{"a line's price", "rows", "card\t1", "retail\ncard\tNM\tSCG\t4\ncard\tNM\tCK\t10m", false, false, map[string]string{"cardNM\t4": "SCG", "cardNM\t10m": "CK"}},
+		{"no moves", "rows", "card\t1", "", true, false, nil},
 		{
-			"conditions ignored", "card\t1", "retail\ncard\tSP\tSCG\ncard\tMP\tSCG\nother\t\tCK\nsplit\tSP\tSCG\nsplit\tMP\tCK\nsplit\tHP\tCK", false, true,
+			"conditions ignored", "rows", "card\t1", "retail\ncard\tSP\tSCG\ncard\tMP\tSCG\nother\t\tCK\nsplit\tSP\tSCG\nsplit\tMP\tCK\nsplit\tHP\tCK", false, true,
 			map[string]string{"card": "SCG", "other": "CK", "split": ""},
 		},
 	} {
-		form := url.Values{"rows": {tc.rows}, "opt_moves": {tc.moves}}
+		form := url.Values{tc.list: {tc.rows}, "opt_moves": {tc.moves}}
 		req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		got := readOptMoves(req, tc.blMode, tc.ignoreConds)

@@ -2117,14 +2117,14 @@ const maxTieOrder = 3
 
 // readOptMoves reads the optimizer rows the reader moved to a store of their
 // choosing, the store by price key (card id and condition) and the row's
-// price. Only a results page pricing its own rows again sends them, as a
-// first line naming the mode and one "id<TAB>condition<TAB>store<TAB>price"
-// line a row, the store notBoughtMove for a row moved to Not bought; a line
-// with no price, from an older page, moves every line of the card. A store's
-// shorthand names its buylist and its retail alike, so a move made in the
-// other mode is dropped.
+// price. A results page pricing its own rows again sends them, and so does
+// the backpack for the stores its entries keep, as a first line naming the
+// mode and one "id<TAB>condition<TAB>store<TAB>price" line a row, the store
+// notBoughtMove for a row moved to Not bought; a line with no price moves
+// every line of the card. A store's shorthand names its buylist and its
+// retail alike, so a move made in the other mode is dropped.
 func readOptMoves(r *http.Request, blMode, skipConds bool) map[string]string {
-	if r.FormValue("rows") == "" {
+	if r.FormValue("rows") == "" && r.FormValue("hashes") == "" {
 		return nil
 	}
 	mode, lines, _ := strings.Cut(r.FormValue("opt_moves"), "\n")
