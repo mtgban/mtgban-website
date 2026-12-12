@@ -238,8 +238,8 @@
 <div class="price-row ebay-row">
     <img class="ebay-img" src="{{.Image}}" alt="" width="48" height="48" loading="lazy">
     <span class="ebay-price"><span class="price"><span class="cur">{{cur $page.Currency}}</span><span class="amt">{{.Price}}</span></span>{{if .BestOffer}} <span class="ebay-offer">or Best Offer</span>{{end}}</span>
-    <span class="ebay-meta">{{with .Shipping}}<span>{{.}}</span>{{end}}<time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
-    <a class="ebay-link" href="{{.Link}}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the {{$slab}} listing on eBay at {{cur $page.Currency}}{{.Price}}">View on eBay</a>
+    <span class="ebay-meta">{{with .Slab}}<span class="ebay-grade">{{.}}</span>{{end}}{{with .Shipping}}<span>{{.}}</span>{{end}}<time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>
+    <a class="ebay-link" href="{{.Link}}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the {{or .Slab $slab}} listing on eBay at {{cur $page.Currency}}{{.Price}}">View on eBay</a>
 </div>
 {{end}}{{end}}
 

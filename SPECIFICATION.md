@@ -214,10 +214,12 @@ Boot sequence (`main()`):
      publishes them as the snapshot of `internal/ebaylistings`, whose one
      reader, `Store.For`, the Graded page's eBay block calls (ADR-0016).
      A listing is held only for a card, printing and slab its verdicts agree
-     on, with a listed grader, a label the stores' wording has, a price above
-     zero, an https link on ebay.com and an https image on ebayimg.com; the
-     rest is counted by reason. A key empty, or not naming the game, leaves
-     the database unasked and the held snapshot cleared.
+     on, with a label the stores' wording has, a price above zero, an https
+     link on ebay.com and an https image on ebayimg.com; the rest is counted
+     by reason. A key empty, or not naming the game, leaves the database
+     unasked and the held snapshot cleared. A grader the Graded page does not
+     list is held under Other slabs, each listing naming its own slab
+     ("KSA 10").
      A read that fails keeps the snapshot until its newest listing passes the
      maximum age or the datastore is replaced, then drops it with a problem;
      a read that finds an eBay table missing (42P01), as before the

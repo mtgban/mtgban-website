@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"weak"
@@ -21,7 +22,6 @@ import (
 // row neither verdict matched is not read, so not counted.
 const (
 	SkipProduct = "product" // not in the site's catalog
-	SkipGrader  = "grader"
 	SkipLabel   = "label"
 	SkipLink    = "link"
 	SkipImage   = "image"
@@ -206,11 +206,6 @@ func keep(r Row, match func(int64, string) string, graders []string) (cardID str
 	if cardID == "" {
 		return "", Slab{}, Listing{}, SkipProduct
 	}
-	// The grader as the Graded page spells it, any case, as a live lot's is.
-	at := slices.IndexFunc(graders, func(g string) bool { return strings.EqualFold(g, m.Grader) })
-	if at < 0 {
-		return "", Slab{}, Listing{}, SkipGrader
-	}
 	// Written so a NaN fails too
 	if !(m.Grade > 0) {
 		return "", Slab{}, Listing{}, SkipGrade
@@ -239,6 +234,13 @@ func keep(r Row, match func(int64, string) string, graders []string) (cardID str
 	// Unknown shipping stays 0, so it orders as free
 	if r.Shipping.Valid {
 		listing.Shipping = r.Shipping.Float64
+	}
+	// The grader as the Graded page spells it, any case, as a live lot's is;
+	// one it does not list is filed with no grader, its slab on the listing.
+	at := slices.IndexFunc(graders, func(g string) bool { return strings.EqualFold(g, m.Grader) })
+	if at < 0 {
+		listing.Slab = strings.TrimSpace(m.Grader + " " + strconv.FormatFloat(m.Grade, 'f', -1, 64) + " " + label)
+		return cardID, Slab{}, listing, ""
 	}
 	return cardID, Slab{Grader: graders[at], Grade: m.Grade, Label: label}, listing, ""
 }

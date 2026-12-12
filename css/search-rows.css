@@ -908,6 +908,10 @@ html.admin-fix-mode .raw-record { display: inline-block; }
     color: var(--search-text-dim);
     line-height: 1.3;
 }
+.ebay-grade {
+    font-weight: 600;
+    color: var(--search-text);
+}
 .ebay-meta > * + *::before {
     content: "\00b7";
     padding: 0 0.45em;

@@ -134,6 +134,30 @@ func text(markup string) string {
 	return htmlTags.ReplaceAllString(markup, " ")
 }
 
+// A grader the page does not list is drawn under Other slabs, each listing
+// naming its own slab.
+func TestEbayBlockDrawsUnlistedGradersUnderOtherSlabs(t *testing.T) {
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	ksa := ebayListing(1, 300, time.Hour)
+	ksa.Slab = "KSA 10"
+	dsg := ebayListing(2, 200, time.Hour)
+	dsg.Slab = "DSG 9.5"
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{{}: ebayGroup(2, dsg, ksa)})
+
+	block := ebayCol(renderGraded(t, s, ""))
+	for _, want := range []string{
+		`Other slabs`,
+		`<span class="ebay-grade">KSA 10</span>`,
+		`<span class="ebay-grade">DSG 9.5</span>`,
+		`aria-label="View the DSG 9.5 listing on eBay at $200.00"`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the eBay block lacks %q\n%s", want, block)
+		}
+	}
+}
+
 // A matched slab's listing is drawn with its price, its shipping apart, a
 // Best Offer, eBay's image, its link and how long ago it was seen.
 func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {

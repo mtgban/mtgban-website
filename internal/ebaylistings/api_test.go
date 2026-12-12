@@ -19,7 +19,6 @@ var exportedAPI = []string{
 	"const MaxMaxAge",
 	"const PerSlab",
 	"const SkipGrade",
-	"const SkipGrader",
 	"const SkipImage",
 	"const SkipLabel",
 	"const SkipLink",
