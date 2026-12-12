@@ -542,6 +542,8 @@ func TestGradedSaleLinesUnchanged(t *testing.T) {
 		Link: "https://sales-history.fanaticscollect.com/items/WEEKLY5559473"}
 	body := renderSalesPane(t, []salesvelocity.Group{{Grade: "PSA 10", Slab: true, Symbol: "$", Shown: []salesvelocity.Line{ebay, fanatics}}})
 	for _, want := range []string{
+		// A slab's rows, which a phone keeps one to a line with their marks
+		`<div class="sales-rows sales-slab-rows">`,
 		`<div class="price-row sales-row"><a class="sales-src" href="https://www.ebay.com/itm/111?nordt=true" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="eBay"><span class="sales-src-name">eBay</span></a><span class="sales-date" title="2026-11-26 12:00 UTC">2026-11-26</span><span class="sales-price" title="Best offer accepted: this is the asking price, the buyer paid less"><span class="price"><span class="cur">$</span><span class="amt">515.00</span></span><span class="sales-qty">B.O.</span></span></div>`,
 		`<div class="price-row sales-row"><a class="sales-src" href="https://sales-history.fanaticscollect.com/items/WEEKLY5559473" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="Fanatics"><span class="sales-src-name">Fanatics</span></a><span class="sales-date" title="2026-11-25 08:30 UTC">2026-11-25</span><span class="sales-price"><span class="price"><span class="cur">$</span><span class="amt">999.00</span></span><span class="sales-qty"></span></span></div>`,
 	} {
@@ -559,7 +561,7 @@ func TestGradedSaleLinesUnchanged(t *testing.T) {
 
 	tcg := salesvelocity.Line{Date: "2026-11-26", Source: "TCGplayer", Price: "5.00"}
 	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Link: "https://tcgplayer.com/x", Shown: []salesvelocity.Line{tcg}}})
-	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") {
+	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") || !strings.Contains(body, `<div class="sales-rows">`) {
 		t.Errorf("TCGplayer line tracked otherwise:\n%s", body)
 	}
 }

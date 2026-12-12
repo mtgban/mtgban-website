@@ -17,7 +17,7 @@
 {{define "sales-pane"}}
 {{range $group := .}}
 <div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{.Grade}}</span>{{else if ne .Grade "Unopened"}}<span>Condition: {{.Grade}}</span>{{end}}{{with .Avg}}<span class="sales-avg">avg <b>{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
-<div class="sales-rows">
+<div class="sales-rows{{if .Slab}} sales-slab-rows{{end}}">
 {{range .Shown}}{{template "sales-row" dict "Line" . "Link" $group.Link "Symbol" $group.Symbol}}{{end}}
 {{with .More}}<details class="sales-more"><summary><span class="sales-more-open">{{len .}} more (show)</span><span class="sales-more-close">Hide</span></summary></details>
 {{range .}}{{template "sales-row" dict "Line" . "Link" $group.Link "Symbol" $group.Symbol "More" true}}{{end}}{{end}}
