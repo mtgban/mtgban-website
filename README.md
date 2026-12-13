@@ -2,7 +2,8 @@
 
 The server behind [mtgban.com](https://mtgban.com) and its sister sites:
 card price aggregation for Magic, Lorcana, One Piece, Yu-Gi-Oh, Riftbound,
-Flesh and Blood, Pokemon, Gundam and Palworld, one Go binary per game.
+Flesh and Blood, Pokemon, Gundam and Palworld, one deployment of the same
+Go binary per game.
 
 ```bash
 go build -o mtgban-website .
@@ -23,7 +24,7 @@ is `mail.from` in the config (`ConfigType.Mail`), defaulting to `BAN
 <no-reply@mtgban.com>`; a value `net/mail` cannot parse is logged and fatal
 at startup outside `-dev`.
 
-Two env vars control delivery: `RESEND_API_KEY`, the Resend API key for
+These env vars control delivery: `RESEND_API_KEY`, the Resend API key for
 sending mail, and `RESEND_WEBHOOK_SECRET`, the `whsec_...` signing secret
 Resend gives a webhook endpoint (absent, the webhook answers every request
 503). Production needs the key, or email stays unavailable: the email

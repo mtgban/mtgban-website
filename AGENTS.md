@@ -1,13 +1,12 @@
 # AGENTS.md
 
 Guidance for AI coding agents working in this repository. Humans may also find
-it a useful quickstart. A fuller architecture doc, `SPECIFICATION.md`, is
-committed alongside this file, in the same doc-refresh pass — read it for
-detail this file only summarizes.
+it a useful quickstart. A fuller architecture doc, `SPECIFICATION.md`, sits
+beside this file: read it for detail this file only summarizes.
 
 ## What this is
 
-MTGBAN is a card price-aggregation website — Magic first, and now also
+MTGBAN is a card price-aggregation website — Magic first, and also
 Lorcana, One Piece, Yu-Gi-Oh, Riftbound, Flesh and Blood, Pokemon, Gundam and
 Palworld, each its own deployment of the same binary switched by `Config.Game`
 — a single Go server binary (most of it one flat root `package main`) plus
@@ -55,6 +54,7 @@ Switching the `go-mtgban` dependency during local work:
 ./update-mtgban.sh local    # go mod replace -> ../go-mtgban (local checkout)
 ./update-mtgban.sh remote   # drop the replace directive
 ./update-mtgban.sh latest   # bump to latest go-mtgban commit
+./update-mtgban.sh          # bump to the latest go-mtgban release tag
 ```
 
 There is no Makefile, but `.github/workflows/ci.yml` runs on every PR and on
@@ -64,6 +64,16 @@ push to `master`: a `style` job (`gofmt -s -l .`, `go vet ./...`, `revive`,
 game's datastore, each named by its `<GAME>_PATH`). Match those
 same gates locally before pushing — `gofmt -s -l .` and the pinned `revive`/
 `staticcheck` versions in particular are easy to miss running only `go vet`.
+
+The `style` job also runs `govulncheck`, and `revive` runs through
+`scripts/lint.sh`. `build-and-test` runs beside a `postgres:17` service with
+`USERSTATE_TEST` and `OBSERVABILITY_TEST` set, so the store tests run against
+it. It downloads the other games' datastores only where the B2 secrets
+exist, so a fork's run tests Magic alone. After `go test ./...` it runs the
+minified cart loader's tests (`TestCartBookmarklet`, then
+`bun test tests/ban-to-cart.test.js`) and `go test -race` on
+`observability`, `internal/metricsreport`, `internal/dailycap` and
+`internal/ebaylistings`.
 
 This file does not track current pass/fail status — that goes stale the
 moment it's wrong. Run the build and test commands yourself and trust their
@@ -79,7 +89,13 @@ output, not a claim written here.
   default config path.
   `BAN_CLIENT_IP_HEADER`, set to `DO-Connecting-IP` on the App Platform
   apps only, names the header the API rate limit reads the client from.
-- `metrics_jobs`, set on one instance only, turns on the nightly metrics
+  `BAN_CONFIG_KEY` and `BAN_CONFIG_SECRET` are the B2 key pair a `b2://`
+  config path, and everything filed beside the config, is read with.
+  `RESEND_API_KEY` turns alert mail on, and `RESEND_WEBHOOK_SECRET` checks
+  Resend's mail events; without it they are refused. `MAIL_SMTP_HOST`,
+  `MAIL_SMTP_PORT`, `MAIL_SMTP_USER` and `MAIL_SMTP_PASS` are the SMTP
+  mailer's (`mailer/`).
+- `metrics_jobs`, set on one instance only, turns on the metrics
   jobs. The crons read it once, when they are scheduled at start-up; the
   admin fold reads it live. Neither runs without `instance_name` set and
   the feature tables ready.
@@ -87,12 +103,17 @@ output, not a claim written here.
   for the current line, it moves): scraper config (`icons`, `name_override`
   and `stores`), the `stores` section (which stores show where, by
   shorthand, `api_only_stores` among them: stores only the price API
-  serves), Discord, API secrets. Settings kept in
+  serves), Discord, API secrets, `offline` (the manifest and images paths),
+  `mail.from`, `api_gateway`, `popular_searches` and `format_events`.
+  Settings kept in
   files of their own, which deployments may share, are named by path:
   `infrastructure_path`
   (bucket keys, Google and Patreon credentials, the Patreon session
   lifetime, uploader endpoints, the upload handoff's origins, the SQL
-  databases; `internal/infrastructure`, and a key the config sets
+  databases, the Patreon webhook secret, and the live settings
+  `auction_sales_live`, `auction_lots_live` and
+  `ebay_listing_max_age_hours`; `internal/infrastructure`, and a key the
+  config sets
   itself wins), `acl_path` (tier → page → flags), `patreon_grants_path`,
   `affiliates_path` and `datasets_path` (the chart datasets). The admin
   page edits each of them. `checkpoints_path` names a game's curated chart
@@ -164,10 +185,11 @@ output, not a claim written here.
   `docs/feature-metrics.md` lists them.
 - **A test goes in its source file's test file**: `foo.go`'s tests in
   `foo_test.go`, and a fix's case as a row in the table test of the
-  function it fixed, not a new file or a new `Test` func. Two exceptions:
-  `*_render_test.go` beside a page's tests for its template, and
-  `metrics_drift_test.go` for the checks that scan the repo against the
-  metrics registry. A test's comment says what the case pins; the bug
+  function it fixed, not a new file or a new `Test` func. The exceptions:
+  `*_render_test.go` beside a page's tests for its template, and the
+  files of checks that scan the repo: `metrics_drift_test.go` against the
+  metrics registry, and `ebay_guard_test.go` for the readers of the eBay
+  listings. A test's comment says what the case pins; the bug
   behind it goes in the commit message.
 - **No fixed waits in tests.** A test doesn't sleep or wait out a window to
   prove something happened: on a slow machine the wait ends early and the
@@ -189,12 +211,12 @@ output, not a claim written here.
 |---|---|
 | `main.go` | Startup, flags, config |
 | `routes.go` | `registerRoutes`: static files, redirects, the `NavElem` pages and the APIs, each behind its signing middleware |
-| `pages.go` | The `NavElem` page registry (`ExtraNavs`, filled in `init()`, and `OrderNav`), `PageVars` (what pages share; `UploadVars`, `SearchVars`, `AdminVars`, `NewsVars`, `ArbitVars` and `SleepVars`, each beside its handler, are embedded in it), the per-request nav (`genPageNav`), the template cache and `render` |
-| `site.go` | The `site` value page handlers, crons and Discord callbacks hang off, as methods; owns the live datastore (`ds`), the palette and offline services, the datastore loader (`loadDatastore`, `newDatastore`) and the reload tracker (`reloads`, `startDatastoreReload`) |
-| `datastore.go` | The `datastore` value: one load's backend and the snapshots built from it (numbers in `search_numbers.go`, editions in `product.go`, names in `internal/suggest`, palette lists in `internal/palette`, sources in `search_sources.go`, product odds in `product_odds.go`), published together |
+| `pages.go` | The `NavElem` page registry (`ExtraNavs`, filled in `init()`, and `OrderNav`), `PageVars` (what pages share; each page's own struct is embedded in it: `UploadVars`, `SearchVars`, `AdminVars`, `NewsVars`, `ArbitVars`, `SleepVars`, `GuideVars`, `SharedVars`, `InviteVars` and `URLPreviewVars`, each beside its handler, and `MetricsVars` here), the per-request nav (`genPageNav`), the template cache and `render` |
+| `site.go` | The `site` value page handlers, crons and Discord callbacks hang off, as methods; owns the live datastore (`ds`), the price snapshot (`pricesPtr`), the display currency rates (`rates`), the alerts service, the palette and offline services, the datastore loader (`loadDatastore`, `newDatastore`) and the reload tracker (`reloads`, `startDatastoreReload`) |
+| `datastore.go` | The `datastore` value: one load's backend and the snapshots built from it (numbers in `search_numbers.go`, editions in `product.go`, names in `internal/suggest`, palette lists in `internal/palette`, sources in `search_sources.go`, product odds in `product_odds.go`, the v2 finishes list in `api_banprice_v2.go`, bulk rates in `internal/bulkrates`, sealed kinds in `search.go`), published together |
 | `templates.go` | The template `FuncMap` — the helper funcs templates call by name |
 | `load.go` | Scraper loading from B2; atomic seller/vendor snapshot swapping |
-| `auth.go` | Patreon OAuth, HMAC signature sign/verify, the 3 middleware wrappers |
+| `auth.go` | Patreon OAuth, HMAC signature sign/verify, the signing middleware (`noSigning`, `enforceSigning`, `enforceDataSigning`, `enforceAPISigning`) and `adminOnly` |
 | `auth_renew.go` | Renewing a signature from its Patreon session inside the signing middleware: `decideRenewal`, the lease-refresh-commit sequence, `renewalEnabled`, and `Pokes`, the `internal/poke` set of what lifts the age check: the readers the `patreon_poke` NOTIFY (`access_notify.go`) and grant edits poked, and the moment the access table last changed (`docs/adr/0008-patreon-session-renewal.md`) |
 | `auth_webhook.go` | Patreon's member webhook (`POST /webhook/patreon`): reads the raw body under its cap, checks its signature and takes the member's email through the `patreon` package, and pokes it here and, through `patreon_poke`, on every other site (`docs/adr/0008-patreon-session-renewal.md`) |
 | `search.go`, `searchfilter.go` | Search execution and the query-language parser/filters |
@@ -203,43 +225,50 @@ output, not a claim written here.
 | `favorites_share.go` | The shared favorites page (`/search/shared`), a list read by its share id; the owner's link lives in `userstate` under `/api/userstate/share` |
 | `upload_shared.go` | A shared upload list's public page (`/upload/shared`): the Results, read-only and on the retail side, priced as a reader with no signature sees them, with its CSV; `signing` sends a refused `/upload?share=` there |
 | `invite.go`, `admin_invites.go` | Invite links: the page that accepts one (`/invite/<code>`, a GET that spends nothing and a POST that spends a use), and the admin's Invites tab that mints, lists and revokes them; rules in `internal/invites`, rows in `userstate` (`docs/adr/0011-invite-links.md`) |
-| `upload.go` | Bulk-upload parsing (CSV/XLS/XLSX/Sheets/Moxfield/TCG) + optimizer |
+| `upload.go` | Bulk-upload parsing (CSV/XLS/XLSX, and links to Google Sheets, TCGplayer, Moxfield, ManaBox, Archidekt, CubeCobra, Mythic Tools and Collectr) + optimizer |
+| `cartload.go` | The "Load at" buttons on upload and arbitrage results and the BAN-to-Cart bookmarklet: each store's cart page, the item ids its cart takes, the affiliate form of the link, and `js/ban-to-cart.js` minified into the bookmark (`docs/store-carts.md`) |
 | `arbit.go`, `sleep.go` | Arbitrage (arbit/global/reverse) and sleeper scoring |
+| `arbit_filters.go`, `arbit_cache.go` | The arbitrage pages' filter bar: the reader's `arbitState` from the query or the saved `ArbitFilters`/`GlobalFilters` cookie, each page's defaults and floors; the comparison rows a `prices` snapshot keeps (`arbitCache`), carried to the next snapshot for the stores it still publishes |
 | `news.go` | Newspaper reports (SQL-backed), plus `gameMap`/`gameBadgeMap` — every deployable game has to be named there, or its newspaper stays empty and each refresh logs an error |
 | `product.go`, `product_odds.go`, `chart.go`, `chart_resolve.go`, `checkpoints.go`, `banlist.go` | Sealed EV; the odds of opening a card in each product it comes in, shown in the search sidebar; price charts and the ids they accept; chart annotations, ban-list markers among them |
 | `ckbuylist.go`, `ckodds.go` | Card Kingdom buylist signals on search and the odds their tooltips quote (`docs/adr/0004-ck-buylist-signals.md`) |
 | `store_factors.go` | A user's per-store retail discount and credit value from the `SearchStoreFactors` cookie (a mirror of the synced preference), applied to the search offers after the price filters judged the quoted price and before they are ranked |
 | `tcglistings.go` | TCGplayer seller and copy counts per grade, from the newspaper's nightly listings scrape |
-| `salesvelocity.go` | The site's side of `internal/salesvelocity`: TCGplayer copies sold a day in a row atop search's Buyers, for the Newspaper tiers, from the newspaper's sales table, and the alarm on that table's pull signing out or stopping (`docs/search-sales-velocity.md`); and the three-hourly load of each card's recent TCGplayer orders per grade (`docs/adr/0009-recent-tcgplayer-sales.md`); and the load of the slabs' sales on eBay and auction houses for the Graded page alone, each house from pokemonpricetracker or, where `auction_sales_live` names it, our own auction crawl (`docs/adr/0012-graded-sales.md`, `docs/adr/0013-auction-sales.md`) |
+| `salesvelocity.go` | The site's side of `internal/salesvelocity`: TCGplayer copies sold a day in a row atop search's Buyers, for the Newspaper tiers, from the newspaper's sales table, and the alarm on that table's pull signing out or stopping (`docs/search-sales-velocity.md`); and the load of each card's recent TCGplayer orders per grade (`docs/adr/0009-recent-tcgplayer-sales.md`); and the load of the slabs' sales on eBay and auction houses for the Graded page alone, each house from pokemonpricetracker or, where `auction_sales_live` names it, our own auction crawl (`docs/adr/0012-graded-sales.md`, `docs/adr/0013-auction-sales.md`) |
 | `auctionlots_job.go`, `internal/auctionlots` | The auction lots job: each house `auction_lots_live` names for the game has its live, freshly matched lots built into an in-memory seller whose prices are bids, and installed, replaced or removed by `installAuctionSeller` and `removeAuctionSeller` (`load.go`); the setting is checked like `auction_sales_live` (`docs/adr/0015-auction-lots-seller.md`) |
-| `auctionmatch_job.go` | The auction matching job: at minutes 5 and 35 and after every datastore load, on an instance whose infrastructure file gives `new_auction_match_sql_config`, outside `-nonews` and never in dev mode, it matches the auction sales and lots the newspaper stores to a card, printing and grade with go-mtgban's `auctionmatch` on the datastore the site holds, and writes the verdicts Last Sold and Live Auctions read (`docs/adr/0014-auction-match-writer.md`) |
-| `ebaymatch_job.go` | The eBay matching job: at minutes 10 and 40 and after every datastore load, on the same instance and under the same conditions as the auction matching job (`new_auction_match_sql_config`, outside `-nonews`, never in dev mode), it matches the eBay listings and product records the crawl stores to a card with go-mtgban's `ebaymatch` on the datastore the site holds, and writes only the match table through the auction matching login; it runs whether or not the game's eBay listings are shown, and the eBay listings job reads its verdicts |
-| `ebaylistings_job.go`, `ebaylistings_setting.go`, `internal/ebaylistings` | The eBay listings job: at minutes 20 and 50 and after every datastore load, in a game with a marketplace reading, it reads the matched fixed-price eBay listings the crawl saw within `ebay_listing_max_age_hours` into a snapshot (at most 25 per card and slab) that the Graded page's eBay block reads through `ebaylistings.Store.For`, the only reader, for a signature carrying `SearchEbayListings`; display only, no figure across listings, never a seller (`docs/adr/0016-ebay-listings-own-block.md`) |
+| `auctionmatch_job.go` | The auction matching job: on its cron and after every datastore load, on an instance whose infrastructure file gives `new_auction_match_sql_config`, outside `-nonews` and never in dev mode, it matches the auction sales and lots the newspaper stores to a card, printing and grade with go-mtgban's `auctionmatch` on the datastore the site holds, and writes the verdicts Last Sold and Live Auctions read (`docs/adr/0014-auction-match-writer.md`) |
+| `ebaymatch_job.go` | The eBay matching job: on its cron and after every datastore load, on the same instance and under the same conditions as the auction matching job (`new_auction_match_sql_config`, outside `-nonews`, never in dev mode), it matches the eBay listings and product records the crawl stores to a card with go-mtgban's `ebaymatch` on the datastore the site holds, and writes only the match table through the auction matching login; it runs whether or not the game's eBay listings are shown, and the eBay listings job reads its verdicts |
+| `ebaylistings_job.go`, `ebaylistings_setting.go`, `internal/ebaylistings` | The eBay listings job: on its cron and after every datastore load, in a game with a marketplace reading, it reads the matched fixed-price eBay listings the crawl saw within `ebay_listing_max_age_hours` into a snapshot (capped per card and slab) that the Graded page's eBay block reads through `ebaylistings.Store.For`, the only reader, for a signature carrying `SearchEbayListings`; display only, no figure across listings, never a seller (`docs/adr/0016-ebay-listings-own-block.md`) |
 | `alerts_*.go` | Price alerts: the Alerts page, the ACL values and login contact it reads, the site's wiring of `internal/alerts`, and alert mail delivery and the webhook (`docs/adr/0005-price-alerts.md`, `docs/adr/0007-alert-email-address.md`) |
 | `settings_modal.go` | The settings modal's body: the tabs a reader's nav earns, each tab's lists from the handlers' shared functions, served by `/api/settings/modal` and rendered from `templates/settings/` |
 | `screener.go`, `popular.go`, `guide.go`, `changelog.go` | The price-movers screener; the landing page's popular searches, ranked from signed-in users' typed searches in the observability database and padded with the config's curated list; the guide; release notes read from Discord |
-| `user.go`, `discord_users.go` | The Account page (`/user`): the reader's tier, email and Discord link, their personal feature links, and the tier table built from the ACL; the bot lookup that names a Discord id, cached |
-| `api*.go` | Price API, batch prices, chart/suggest/userstate APIs, the upload share link (api_upload_share.go), CSV exports |
-| `api_news.go` | The newspaper's reports on API v2 under `/api/v2/newspaper/`: `reports.json` and each report's live edition in JSON or CSV, filtered and sorted through `news.go`'s `newsFilter` and paged at 1,000 rows, sold as the `newspaper` add-on (`docs/api-v2-newspaper.md`) |
+| `user.go`, `discord_users.go` | The Account page (`/user`): the reader's tier, email and Discord link, their personal feature links, and the tier table built from the ACL, and its POST actions, Refresh now and Log out everywhere; the bot lookup that names a Discord id, cached |
+| `api*.go` | Price API, batch prices, chart/suggest/userstate APIs, the upload share link (api_upload_share.go), CSV exports; the TCGplayer and Cardmarket decklist handlers and the `/api/load/` reloads (api.go), the raw card record (api_raw.go), the Sales pane (api_sales.go), the search vote (api_popular.go), the v2 graded sections (api_graded.go) and the Deckbox export (api_deckbox.go) |
+| `api_news.go` | The newspaper's reports on API v2 under `/api/v2/newspaper/`: `reports.json` and each report's live edition in JSON or CSV, filtered and sorted through `news.go`'s `newsFilter` and paged, sold as the `newspaper` add-on (`docs/api-v2-newspaper.md`) |
 | `api_history.go` | The v2 history endpoint under `/api/v2/history/`: one card, a comma-separated batch or a set page in the path, in JSON or CSV, its budget in card-months, a card being one printing in one finish, and its store keys from `timeseries/providers.json` (`docs/api-v2-history.md`) |
-| `admin.go`, `admin_searches.go`, `admin_alerts.go`, `discord.go` | Admin panel + commands, with the Searches tab's vote ranking and the Alerts tab's view of the alerts table each in its own file; Discord bot |
-| `common.go`, `access_notify.go`, `buckets.go` | The access table, grants and affiliates shared across deployments and the Postgres NOTIFY that reloads them (a changed table or grant list, saved or reloaded, stamps or pokes the readers it makes stale); per-bucket B2 keys |
+| `admin.go`, `admin_searches.go`, `admin_alerts.go`, `admin_variantmap.go`, `discord.go` | Admin panel + commands, with the Searches tab's vote ranking, the Alerts tab's view of the alerts table and the variant map download (a TSV joining the price archive's alias of each card to its matcher id) each in its own file; Discord bot |
+| `common.go`, `access_notify.go`, `buckets.go` | The access table, grants, affiliates, chart datasets and infrastructure settings, each a file deployments may share, and the Postgres NOTIFY that reloads them (a changed table or grant list, saved or reloaded, stamps or pokes the readers it makes stale); per-bucket B2 keys |
 | `overrides.go`, `session_store.go` | Admin fixes: per-store uuid remaps, and stores published from an upload |
-| `jobs.go`, `staleness.go`, `recover.go`, `telemetry.go` | Background-job registry and health, the cron schedule (`startCrons`), the stale-data alarm, panic recovery and reporting, page-visit recording |
+| `jobs.go`, `staleness.go`, `recover.go`, `telemetry.go` | Background-job registry and health, the cron schedule (`scheduleCrons`, which `startCrons` starts), the stale-data alarm, panic recovery and reporting, page-visit recording |
 | `metrics.go`, `metrics_http.go`, `api_metrics.go` | Anonymous feature counts: a request's dimensions and `count`, the one door to the counter; route labels and the status and duration wrapper; the `js/metrics.js` beacon (`POST /api/metrics`) and the settings list its snapshot reads (`docs/feature-metrics.md`) |
 | `*_metrics.go` (`search_`, `upload_`, `arbit_`, `news_`, `sleep_`, `screener_`, `endpoint_`, `api_call_`) | Each page's or endpoint's own facts, built beside it and counted through `metrics.go` |
-| `metrics_jobs.go`, `metrics_stock.go` | The nightly metrics jobs: the fold of feature minutes into days, the stored-state counts, the `events` roll-up, each behind `metrics_jobs` and an advisory lock |
+| `metrics_jobs.go`, `metrics_stock.go` | The metrics jobs: the fold of feature minutes into days, the stored-state counts, the `events` roll-up, each behind `metrics_jobs` and an advisory lock |
 | `admin_metrics.go` | The admin Metrics section (`?page=metrics`): Overview, Remove, Invest, Feature, Health and Explore, its rules in `internal/metricsreport` |
 | `upload_handoff.go` | The page other sites hand a card list to |
 | `api_plans.go`, `api_handoff.go` | The public API pricing page and configurator (`/api-plans`, renders `apiproductlist`), and the Patreon handoff redirects to the gateway (`/api-trial`, `/api-login`) |
-| `utils.go`, `redirect.go`, `mobile.go` | Helpers (including the non-Magic rarity-badge `colorRarityMap` — see `img/setsymbol/README.md`), affiliate redirects, mobile toggle |
+| `utils.go`, `redirect.go`, `mobile.go` | Helpers (including the non-Magic rarity-badge `colorRarityMap` — see `img/setsymbol/README.md`); affiliate redirects, the inbound `/card/` and `/sealed/` links, `/random*`, `/discord` and `/monroecards`; the mobile toggle and `mobileEnabledPages` |
+| `home.go`, `privacy.go` | The landing page (`/`): the login errors, the logout that deletes this browser's Patreon session and clears its cookies, the popular searches, and the chart's "add a card" modal; the privacy policy (`/privacy`) |
+| `currency_rates.go` | The display currency: the rates job (`refreshRates`), the reader's `DisplayCurrency` cookie, and the `BAN_CURRENCY` rates `js/currency.js` reads; the rules are in `internal/currency` |
+| `search_backpacks.go`, `search_presence.go`, `search_rekey.go` | The `on:` filter over the reader's synced backpacks (`resolveBackpacks`); the stores a search's post filters ask about every card found, without building the offers (`postStores`); the did-you-mean that reads a filter under the key that takes its value, `is:plst` as `s:plst` (`rekeyFilters`) |
+| `offline_page.go`, `offline_prices.go`, `sw.go` | The offline search shell (`/offline`) and the `SearchOfflineMode` check `internal/offlineapi` calls (`offlineModeAllowed`); a set's prices in the offline payload's shape, with the graded stores' slab tags; `/sw.js`, served with the build hash and the game written in front |
 | `errors/` | The 413, 500 and 502 pages: deploy.sh copies them for the droplets' nginx `error_page`s (deploy/README.md), and a recovered panic serves 500.html to a browser (`writeInternalError`, auth.go) |
 | `timeseries/` | PostgreSQL price-history client (charts) |
-| `userstate/`, `observability/` | Postgres stores for per-user favorites, recents, preferences and the search backpack, and for shared upload links (upload_shares, seven days), and for page visits (the admin usage tab) and search votes (the popular-searches ranking); `observability/` also holds the metrics registry (`names.go`, `settings.go`), the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
+| `userstate/`, `observability/` | Postgres stores for per-user favorites, recents, preferences and the search backpack, and for shared upload links (upload_shares, which expire), the Patreon renewal sessions (`patreon_sessions`) and the invite links, and for page visits (the admin usage tab) and search votes (the popular-searches ranking); `observability/` also holds the metrics registry (`names.go`, `settings.go`), the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
 | `banprice/` | The price API's wire types |
 | `apisig/` | Holds the API signature format (`Sign`, `Payload`, `Mint`, `Decode`, `Verify`); the API gateway repo imports it, so its payload bytes are frozen by golden tests |
 | `apihandoff/` | The signed Patreon handoff token (`Mint`, `Verify`) the game sites hand to the API gateway for trials and sign-in; the gateway imports it, so the golden test freezes its bytes |
 | `apiproductlist/` | The API price list (`products.json`, embedded; amounts in cents): packages, add-ons, intervals, store families. The API gateway repo pins this module by commit and seeds Stripe from it, so a price edit needs a gateway dependency bump; the pricing page renders from it |
+| `mailer/` | Sends mail through one `Mailer` interface: SMTP, Resend over HTTP, and a logging mailer for dev and tests; alert mail goes out through it (`alerts_mail.go`) |
 | `ratelimit/`, `patreon/`, `moxfield/`, `manabox/`, `archidekt/`, `cubecobra/`, `mythictools/`, `collectr/`, `cardconduit/`, `fuzzy/` | Support packages |
 | `internal/` | Packages only this module imports: the palette and offline APIs, suggest, upload row parsing, the reload tracker and more; SPECIFICATION.md §6 lists them |
 
@@ -260,11 +289,11 @@ the pages match it with `=`: keep them in step with MTGBan_Newspaper's
 Rarity badges (the colour and, for a few games, a drawn shape standing in for
 Magic's keyrune glyph) are a separate system with its own recipe and its own
 per-game history: `img/setsymbol/README.md`. Read it before touching
-`colorRarityMap` or adding a tenth game.
+`colorRarityMap` or adding another game.
 
 ### Deploying a new game
 
-Two deploy patterns exist, chosen by how big the card pool is:
+The deploy patterns, chosen by how big the card pool is:
 
 - **DigitalOcean App Platform** (`lorcana`, `onepiece`, `fleshandblood`,
   `riftbound`, `gundam`, `palworld`) — a `.github/workflows/
@@ -275,7 +304,7 @@ Two deploy patterns exist, chosen by how big the card pool is:
   a small non-Magic game's card pool.
 - **Droplet over SSH** (`magic`, `pokemon`, `yugioh`) — the workflow SSHes
   into that game's own droplet and runs `deploy/deploy.sh <ref>`, a
-  blue-green swap between two instances behind nginx, which does its own
+  blue-green swap between instances behind nginx, which does its own
   checkout and build. Reserved for the largest card pools; a new non-Magic
   game almost certainly wants the App Platform pattern instead.
 
@@ -333,7 +362,12 @@ commit to this repo can complete on its own.
 
 4. **Page registration is declarative.** Add a page by adding a `NavElem` (its
    route, handler, template, `CanPOST`, access flags) — this wires routing,
-   auth, navbar, and logging together. Don't register routes ad hoc. Handlers
+   auth, navbar, and logging together. Don't register routes ad hoc. A
+   page's key also goes in `OrderNav`, which the navbar, the per-page flag
+   check and `applyACL` walk; a page with a mobile template is named in
+   `mobileEnabledPages` (mobile.go), and one without sets `DesktopOnly`. A
+   sub-page that checks a credential of its own sets `NoSigning` and its
+   own `Handle`. Handlers
    are methods on `*site` (site.go); `Handle` takes a method expression
    (`Handle: (*site).NewPage`) and `ShouldHide func(*site) bool` reads the
    site's current datastore for visibility only — both are built once in
@@ -350,17 +384,22 @@ commit to this repo can complete on its own.
 
 7. **New background work recovers its own panics.** net/http recovers a
    panic only on the goroutine serving the request (`recoverPanic` reports
-   it there, behind the three signing wrappers); on any other goroutine an
+   it there, in `noSigning`, `enforceAPISigning` and the `signing` that
+   `enforceSigning` and `enforceDataSigning` share; a route mounted with
+   no wrapper has only net/http's own recovery); on any other goroutine an
    unrecovered panic ends the process. So register a new cron job through
-   `addJob` (in `startCrons`) and start a new background job's goroutine
+   `addJob` (in `scheduleCrons`) and start a new background job's goroutine
    with `tracked(name, fn)`, both of which also list it on the admin dashboard
-   (`jobs.go`); start any other goroutine or Discord handler with
+   (`jobs.go`); a cron function that is not a listed job goes through
+   `recovered(job, fn)`, as `checkJobHealth` does; start any other goroutine
+   or Discord handler with
    `defer recoverJob("<name>")` (recover.go), and have a loop that must
    keep serving recover each run in a function of its own, as
    `runAccessReload` does, not the loop around it. A request's fan-out
    workers defer it too, so a panic costs only that worker's share of the
-   answer. Among the goroutines that do not recover: two startup ones,
-   fatal on purpose (the scraper goroutine `startScraperLoad` starts, with
+   answer. Among the goroutines that do not recover: the startup ones
+   that are fatal on purpose (the scraper goroutine `startScraperLoad` starts,
+   with
    the `warmVariantCacheIfEnabled()` and `RefreshManifest()` it runs, and
    the one running `ListenAndServe`). The `runSealedAnalysis()` that
    goroutine runs is the exception: it goes through `tracked`, so a panic
@@ -387,8 +426,8 @@ stale the moment an item lands.
 
 - `TestMain` loads `allprintings5.json` from the repo root; without it the
   tests that need card data skip (most through `skipWithoutDatastore`), so
-  a green run proves less. `MTGBAN_TEST_DATASTORE=off` skips the load (7 s,
-  3 GB) on purpose, for quick fixture runs, `-race` included.
+  a green run proves less. `MTGBAN_TEST_DATASTORE=off` skips the load, slow and
+  heavy, on purpose, for quick fixture runs, `-race` included.
 - Static assets are served from disk (not embedded) with `?hash=<git commit>`
   cache-busting; bumping assets relies on a rebuild changing the hash.
 - Mobile has separate templates under `templates/mobile/` and `*-mobile.css`;
@@ -403,15 +442,15 @@ stale the moment an item lands.
   `overflow: hidden; overflow: clip visible;` and
   `min-width: 0`, not `overflow: hidden` alone, which cuts its descenders
   off. The `hidden` is for Safari before 16, which has no `clip`.
-- The API gateway (`mtgban/api-gatewahy`) imports seven packages from this
+- The API gateway (`mtgban/api-gatewahy`) imports packages from this
   module: `apisig`, `apihandoff`, `apiproductlist`, `observability`,
-  `ratelimit`, `timeseries` and `mailer`. A change to any of them is a
+  `ratelimit` and `timeseries`. A change to any of them is a
   change to the gateway too, and `mtgban/tcgcsv` imports `timeseries` the
   same way; `docs/api-gateway-dependency.md` has why the dependency points
   this way and which side deploys first.
 - `embed.go` is Discord **embed** formatting, not Go `//go:embed` asset
   embedding — don't be misled by the name.
-- **Template FuncMap risks:** `templates.go` adds about 70 template helpers
+- **Template FuncMap risks:** `templates.go` adds its template helpers
   via `template.FuncMap`. `templates_test.go` checks that every template
   parses and every reference resolves, and holds the few helpers' own
   tests (`csvWithout`, `storeLabel`, `game_badge`); the rest (`firstCSV`,
@@ -427,6 +466,7 @@ stale the moment an item lands.
   `Search*` micro-benchmarks only compare across runs with that card
   pinned. `BenchmarkSearchPage` loads every dump of the game through a
   B2 key pair in `B2_KEY_ID`/`B2_APP_KEY`; run it with no `GOMEMLIMIT`
-  (under 3 GiB the collector never stops, and timings double and scatter).
+  (under a tight one the collector never stops, and timings double and
+  scatter).
   Build each tree's test binary and run it from its own checkout, since
   templates are read from the working directory.
