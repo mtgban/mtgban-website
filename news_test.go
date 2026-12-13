@@ -136,28 +136,43 @@ func TestNewspaperTier(t *testing.T) {
 	}
 }
 
-// emptyRowsConnector is a database whose every query succeeds with no rows.
-type emptyRowsConnector struct{}
-
-func (emptyRowsConnector) Connect(context.Context) (driver.Conn, error) { return emptyRowsConn{}, nil }
-func (emptyRowsConnector) Driver() driver.Driver                        { return nil }
-
-type emptyRowsConn struct{}
-
-func (emptyRowsConn) Prepare(string) (driver.Stmt, error) { return nil, io.ErrUnexpectedEOF }
-func (emptyRowsConn) Close() error                        { return nil }
-func (emptyRowsConn) Begin() (driver.Tx, error)           { return nil, io.ErrUnexpectedEOF }
-func (emptyRowsConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
-	return emptyRows{}, nil
+// newsRowsConnector is a database whose every query answers its rows, the
+// header's seven cells each, and then ends, with end or else io.EOF. The zero
+// value answers no rows.
+type newsRowsConnector struct {
+	rows [][]driver.Value
+	end  error
 }
 
-type emptyRows struct{}
+func (c newsRowsConnector) Connect(context.Context) (driver.Conn, error) { return newsRowsConn(c), nil }
+func (newsRowsConnector) Driver() driver.Driver                          { return nil }
 
-func (emptyRows) Columns() []string {
+type newsRowsConn newsRowsConnector
+
+func (newsRowsConn) Prepare(string) (driver.Stmt, error) { return nil, io.ErrUnexpectedEOF }
+func (newsRowsConn) Close() error                        { return nil }
+func (newsRowsConn) Begin() (driver.Tx, error)           { return nil, io.ErrUnexpectedEOF }
+func (c newsRowsConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return &newsRows{rows: c.rows, end: c.end}, nil
+}
+
+type newsRows struct {
+	rows [][]driver.Value
+	end  error
+}
+
+func (*newsRows) Columns() []string {
 	return []string{"calc_date", "product_id", "ranking", "product_name", "set_name", "product_number", "variant"}
 }
-func (emptyRows) Close() error              { return nil }
-func (emptyRows) Next([]driver.Value) error { return io.EOF }
+func (*newsRows) Close() error { return nil }
+func (r *newsRows) Next(dest []driver.Value) error {
+	if len(r.rows) == 0 {
+		return cmp.Or(r.end, io.EOF)
+	}
+	copy(dest, r.rows[0])
+	r.rows = r.rows[1:]
+	return nil
+}
 
 // A query that succeeds with no rows marks the page loaded, so the API can
 // answer an empty report; a query that fails leaves it never loaded.
@@ -183,7 +198,7 @@ func TestCacheNewspaperRecordsAnEmptyLoad(t *testing.T) {
 		}
 	}
 
-	empty := sql.OpenDB(emptyRowsConnector{})
+	empty := sql.OpenDB(newsRowsConnector{})
 	t.Cleanup(func() { empty.Close() })
 	NewNewspaperDB = empty
 	newSite().cacheNewspaper()
@@ -194,6 +209,35 @@ func TestCacheNewspaperRecordsAnEmptyLoad(t *testing.T) {
 	}
 	if !GetLastNewspaperUpdate().Equal(loadTime(prevUpdate)) {
 		t.Error("an empty load moved the update time")
+	}
+}
+
+// getResults returns every row of a query read to its end, and an error,
+// with no rows, for a read cut short or a query whose context is done.
+func TestGetResults(t *testing.T) {
+	row := func(id string) []driver.Value {
+		return []driver.Value{"2026-12-13", id, "1", "Card " + id, "Set", "1", "Normal"}
+	}
+	done, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		desc string
+		ctx  context.Context
+		conn newsRowsConnector
+		want int
+		fail bool
+	}{
+		{"read to the end", context.Background(), newsRowsConnector{rows: [][]driver.Value{row("1"), row("2")}}, 2, false},
+		{"no rows", context.Background(), newsRowsConnector{}, 0, false},
+		{"the connection drops mid-read", context.Background(), newsRowsConnector{rows: [][]driver.Value{row("1"), row("2")}, end: io.ErrUnexpectedEOF}, 0, true},
+		{"the context is done", done, newsRowsConnector{rows: [][]driver.Value{row("1")}}, 0, true},
+	} {
+		db := sql.OpenDB(tc.conn)
+		results, err := getResults(tc.ctx, nil, db, "SELECT 1")
+		db.Close()
+		if (err != nil) != tc.fail || len(results) != tc.want {
+			t.Errorf("%s: got %d rows and error %v, want %d rows and an error %t", tc.desc, len(results), err, tc.want, tc.fail)
+		}
 	}
 }
 
@@ -680,7 +724,7 @@ func TestNewspaperReadCostLive(t *testing.T) {
 		query := strings.ReplaceAll(pages[i].Query, "__GAME__", game) + " ORDER BY ranking ASC;"
 		start := time.Now()
 		before := logged.Len()
-		results, err := getResults(b, db, query)
+		results, err := getResults(context.Background(), b, db, query)
 		if err != nil {
 			t.Fatalf("%s: %v", pages[i].Option, err)
 		}
