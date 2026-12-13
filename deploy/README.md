@@ -46,7 +46,7 @@ deploy/deploy.sh <ref>
 ```
 
 One deploy runs at a time on a host. `deploy.sh` holds `flock` on
-`~/src/.mtgban-deploy.lock` for the whole swap and waits up to 20 minutes for
+`~/src/.mtgban-deploy.lock` for the whole swap and waits (`LOCK_WAIT`) for
 one already running, and each `<game>-deploy.yml` queues behind its own
 running workflow. The hourly self-cycle passes `--live`, which `deploy.sh`
 resolves to the serving ref only once it holds the lock. Every workflow first
@@ -80,7 +80,7 @@ repo, and an empty `/etc/mtgban.env`.
 It stops before secrets on purpose. User data stays readable for the life of
 the droplet through the metadata service at `169.254.169.254`, so anything
 pasted there is readable by every process on the box. The login banner names
-the two steps left: fill in `/etc/mtgban.env`, then run `bootstrap.sh`.
+the steps left: fill in `/etc/mtgban.env`, then run `bootstrap.sh`.
 
 ## One-time droplet setup
 
@@ -134,7 +134,7 @@ sudo chown root:root /etc/mtgban.env
 Format is plain `KEY=value` (no surrounding quotes — values are literal, not
 shell-expanded). Both instances read the same file.
 
-### 3. Create the two per-port checkouts and start 8081
+### 3. Create the per-port checkouts and start 8081
 
 Clone the repo once per port alongside the control repo, build, and start 8081
 as the boot instance:
@@ -157,7 +157,7 @@ git clone "$ORIGIN" mtgban-website-8082
 ( cd mtgban-website-8081 && go build -o mtgban-website . )
 sudo systemctl enable --now mtgban@8081
 
-# datastore loads ~40s after start; poll until 200:
+# the datastore takes a while to load; poll until 200:
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/healthz
 ```
 
@@ -214,7 +214,7 @@ install -m 644 /home/koda/src/mtgban-website/errors/*.html /var/www/mtgban/error
 
 ### 5. Passwordless sudo for the deploy commands
 
-`deploy.sh` needs to start/restart/stop/enable/disable the two instances
+`deploy.sh` needs to start/restart/stop/enable/disable the instances
 and reload nginx without a password. Confirm the systemctl path first
 (`which systemctl`, usually `/usr/bin/systemctl`), then:
 
@@ -251,7 +251,7 @@ cat ~/.ssh/gh_deploy        # private key -> GitHub secret DROPLET_SSH_KEY
 ```bash
 gh secret set DROPLET_HOST     --body "<droplet-ip>"
 gh secret set DROPLET_SSH_USER --body "koda"
-gh secret set DROPLET_SSH_KEY  < ~/.ssh/gh_deploy   # the private key from step 5
+gh secret set DROPLET_SSH_KEY  < ~/.ssh/gh_deploy   # the private key generated above
 ```
 
 ## Deploying
@@ -274,12 +274,13 @@ site is left on the release that was working, and the log says which one that
 is. The idle checkout is deliberately left at the failed ref so it can be
 inspected; the next deploy overwrites it.
 
-Two things make that possible: the old instance is not stopped until the new
+What makes that possible: the old instance is not stopped until the new
 one has served for `SETTLE_SECONDS` past the flip, and boot autostart is not
 moved until then either, so a reboot mid-failure comes back on the good
 release.
 
 **To roll back a deploy that succeeded** — one that passed its checks and only
-looked wrong later — re-deploy the previous tag: `git push origin v1.2.2` (or
-run the workflow manually with that ref). The script builds and flips to
+looked wrong later — re-deploy the previous tag: run the workflow manually
+with that ref (the tag is already on the remote, so pushing it again starts
+nothing). The script builds and flips to
 whatever ref it is given, so rolling back is the same path as rolling forward.
