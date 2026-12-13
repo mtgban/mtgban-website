@@ -844,10 +844,10 @@ func TestEntryFoundBySide(t *testing.T) {
 		{name: "condb:NM", entries: []FilterEntryElem{{Name: "condition", Values: []string{"NM"}, OnlyForVendor: true}}, wantSeller: true},
 		{name: "cond<MP", entries: []FilterEntryElem{{Name: "condition_less_than", Values: []string{"MP"}}}},
 		{name: "cond>MP", entries: []FilterEntryElem{{Name: "condition_greater_than", Values: []string{"MP"}}}, wantSeller: true, wantVendor: true},
-		{name: "qty>5", entries: []FilterEntryElem{{Name: "qty_greater_than", Values: []string{"5"}}}},
-		{name: "qty<5", entries: []FilterEntryElem{{Name: "qty_less_than", Values: []string{"5"}}}, wantSeller: true, wantVendor: true},
-		{name: "ratio>50", entries: []FilterEntryElem{{Name: "ratio_greater_than", Values: []string{"50"}, OnlyForVendor: true}}, wantSeller: true},
-		{name: "ratio>30 on both sides", entries: []FilterEntryElem{{Name: "ratio_greater_than", Values: []string{"30"}}}, wantVendor: true},
+		{name: "qty>5", entries: []FilterEntryElem{{Name: "qty_greater_than", ValuesInt: []int{5}}}},
+		{name: "qty<5", entries: []FilterEntryElem{{Name: "qty_less_than", ValuesInt: []int{5}}}, wantSeller: true, wantVendor: true},
+		{name: "ratio>50", entries: []FilterEntryElem{{Name: "ratio_greater_than", ValuesFloat64: []float64{50}, OnlyForVendor: true}}, wantSeller: true},
+		{name: "ratio>30 on both sides", entries: []FilterEntryElem{{Name: "ratio_greater_than", ValuesFloat64: []float64{30}}}, wantVendor: true},
 		{name: "an index seller's entry", entries: []FilterEntryElem{{Name: "condition", Values: []string{"NM"}}}, metadata: true, wantSeller: true},
 		{name: "price>6", prices: []*FilterPriceElem{{Name: "price_greater_than", Value: 6, OnlyForSeller: true}}, wantVendor: true},
 		{name: "buy_price>3", prices: []*FilterPriceElem{{Name: "buy_price_greater_than", Value: 3, OnlyForVendor: true}}, wantSeller: true},
@@ -884,7 +884,7 @@ func TestEntryFoundAllocatesNothing(t *testing.T) {
 	config := SearchConfig{
 		EntryFilters: []FilterEntryElem{
 			{Name: "condition", Values: []string{"NM", "SP"}},
-			{Name: "ratio_greater_than", Values: []string{"50"}, OnlyForVendor: true},
+			{Name: "ratio_greater_than", ValuesFloat64: []float64{50}, OnlyForVendor: true},
 		},
 		PriceFilters: []*FilterPriceElem{
 			{Name: "price_greater_than", Value: 1, OnlyForSeller: true},
