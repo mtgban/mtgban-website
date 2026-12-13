@@ -189,6 +189,11 @@ type FilterEntryElem struct {
 	Name   string
 	Negate bool
 	Values []string
+	// ValuesInt and ValuesFloat64 hold the numbers a filter compares in
+	// place of Values, parsed once rather than once per entry: whole for
+	// qty, a percentage for ratio.
+	ValuesInt     []int
+	ValuesFloat64 []float64
 
 	OnlyForSeller bool
 	OnlyForVendor bool
@@ -1813,6 +1818,11 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 
 		// Pricing Options
 		case "quantity", "qty":
+			// Copies are whole, so a quantity is too.
+			limit, err := strconv.Atoi(code)
+			if err != nil {
+				continue
+			}
 			var optName string
 			if operation == ">" {
 				optName = "qty_greater_than"
@@ -1820,9 +1830,9 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				optName = "qty_less_than"
 			}
 			filterEntries = append(filterEntries, FilterEntryElem{
-				Name:   optName,
-				Negate: negate,
-				Values: []string{code},
+				Name:      optName,
+				Negate:    negate,
+				ValuesInt: []int{limit},
 			})
 
 			// Remove any empty entry if no results
@@ -1845,6 +1855,10 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				OnlyForVendor: option == "condb",
 			})
 		case "ratio":
+			limit, err := strconv.ParseFloat(code, 64)
+			if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
+				continue
+			}
 			opt := "ratio_greater_than"
 			if operation == "<" {
 				opt = "ratio_less_than"
@@ -1852,7 +1866,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			filterEntries = append(filterEntries, FilterEntryElem{
 				Name:          opt,
 				Negate:        negate,
-				Values:        strings.Split(strings.ToUpper(code), ","),
+				ValuesFloat64: []float64{limit},
 				OnlyForVendor: true,
 			})
 
@@ -3499,61 +3513,57 @@ func entryFilterConditionLessThan[T mtgban.GenericEntry](filters []string, entry
 	return condIndex <= conditionMap[entry.Condition()]
 }
 
-func entryFilterQtyGreaterThan[T mtgban.GenericEntry](filters []string, entry T) bool {
+func entryFilterQtyGreaterThan[T mtgban.GenericEntry](filters []int, entry T) bool {
 	if entry.Qty() == 0 {
 		return true
 	}
-	num, _ := strconv.Atoi(filters[0])
-	return num >= entry.Qty()
+	return filters[0] >= entry.Qty()
 }
 
-func entryFilterQtyLessThan[T mtgban.GenericEntry](filters []string, entry T) bool {
+func entryFilterQtyLessThan[T mtgban.GenericEntry](filters []int, entry T) bool {
 	if entry.Qty() == 0 {
 		return true
 	}
-	num, _ := strconv.Atoi(filters[0])
-	return num <= entry.Qty()
+	return filters[0] <= entry.Qty()
 }
 
-func entryFilterRatioGreaterThan[T mtgban.GenericEntry](filters []string, entry T) bool {
+func entryFilterRatioGreaterThan[T mtgban.GenericEntry](filters []float64, entry T) bool {
 	buylist, ok := any(entry).(mtgban.BuylistEntry)
 	if !ok || buylist.PriceRatio == 0 {
 		return true
 	}
-	value, _ := strconv.ParseFloat(filters[0], 64)
-	return value >= buylist.PriceRatio
+	return filters[0] >= buylist.PriceRatio
 }
 
-func entryFilterRatioLessThan[T mtgban.GenericEntry](filters []string, entry T) bool {
+func entryFilterRatioLessThan[T mtgban.GenericEntry](filters []float64, entry T) bool {
 	buylist, ok := any(entry).(mtgban.BuylistEntry)
 	if !ok || buylist.PriceRatio == 0 {
 		return true
 	}
-	value, _ := strconv.ParseFloat(filters[0], 64)
-	return value <= buylist.PriceRatio
+	return filters[0] <= buylist.PriceRatio
 }
 
 // applyEntryFilter dispatches an entry filter by name, mirroring
 // applyCardFilter. Unknown names panic, preserving the old registry
 // behavior.
-func applyEntryFilter[T mtgban.GenericEntry](name string, filters []string, entry T) bool {
-	switch name {
+func applyEntryFilter[T mtgban.GenericEntry](filter *FilterEntryElem, entry T) bool {
+	switch filter.Name {
 	case "condition":
-		return entryFilterCondition(filters, entry)
+		return entryFilterCondition(filter.Values, entry)
 	case "condition_greater_than":
-		return entryFilterConditionGreaterThan(filters, entry)
+		return entryFilterConditionGreaterThan(filter.Values, entry)
 	case "condition_less_than":
-		return entryFilterConditionLessThan(filters, entry)
+		return entryFilterConditionLessThan(filter.Values, entry)
 	case "qty_greater_than":
-		return entryFilterQtyGreaterThan(filters, entry)
+		return entryFilterQtyGreaterThan(filter.ValuesInt, entry)
 	case "qty_less_than":
-		return entryFilterQtyLessThan(filters, entry)
+		return entryFilterQtyLessThan(filter.ValuesInt, entry)
 	case "ratio_greater_than":
-		return entryFilterRatioGreaterThan(filters, entry)
+		return entryFilterRatioGreaterThan(filter.ValuesFloat64, entry)
 	case "ratio_less_than":
-		return entryFilterRatioLessThan(filters, entry)
+		return entryFilterRatioLessThan(filter.ValuesFloat64, entry)
 	}
-	panic(name + " option not found")
+	panic(filter.Name + " option not found")
 }
 
 func shouldSkipEntryNG[T mtgban.GenericEntry](entry T, filters []FilterEntryElem) bool {
@@ -3567,7 +3577,7 @@ func shouldSkipEntryNG[T mtgban.GenericEntry](entry T, filters []FilterEntryElem
 			continue
 		}
 
-		res := applyEntryFilter(filters[i].Name, filters[i].Values, entry)
+		res := applyEntryFilter(&filters[i], entry)
 		if filters[i].Negate {
 			res = !res
 		}

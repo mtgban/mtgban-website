@@ -44,6 +44,7 @@ grows fast, and its tests' time in CI with it.
 | #1806 | Each access reload the NOTIFY listener runs gives up after `configFileTimeout`, so a stalled bucket read no longer stops the reloads and pokes after it |
 | #1807 | The redirects, the Patreon login callback, the view toggle and `/healthz` go through `noSigning`: a panic in one is reported and serves the 500 page, and a form read has the body cap. Static files stay unwrapped |
 | #1808 | The "Load at SCG" call gives up after `scgMassEntryTimeout`, refuses a non-2xx status or an answer with no id, and caps the body it reads (`postSCGMassEntry`) |
+| #1809 | `qty` and `ratio` parse once in the option's case, into `FilterEntryElem.ValuesInt` and `ValuesFloat64`, and a qty that is not a whole number or a ratio that is not finite drops the term; judging an entry under them no longer parses per entry |
 
 ## Open: the plan
 
@@ -59,11 +60,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **`qty` and `ratio` take a non-number silently** (2/2/1, 20, S).
-  The parser keeps the raw string and the filters parse it per
-  entry with the error dropped, so `ratio>5O` reads as 0. Comes out: one
-  parse in the option's case, a bad value dropped as other bad options
-  are; a row in the parser's table test.
 - [ ] **The notification goroutines do not recover** (1/3/1, 20, S).
   `ServerNotify`, `UserNotify` and `APINotify` each `go notify.Post(...)`
   bare, against invariant 7, and `reportPanic` posts through the first.
@@ -85,8 +81,8 @@ Each was read at the line named; none was reproduced.
   chart.go's snapshot overwrites a price with 0 when the `RetailPrice`
   field does not parse, and that day's point is skipped; news.go's
   column setters turn a NULL into a 0 that is shown and sorted. Of the
-  dropped `strconv` errors these and the `qty`/`ratio` filters are
-  the ones where 0 changes what a reader sees.
+  dropped `strconv` errors these are the ones where 0 changes what a
+  reader sees.
 - [ ] **`UploadShared` reads the prices more than once** (1/2/1, 15, S).
   A publish between them prices a shared list on one snapshot and
   renders it on the next (ADR-0003 rule 2). Comes out: one `p :=

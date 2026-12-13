@@ -16,6 +16,40 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
+// TestEntryFilterParses reads qty and ratio into the number their filter
+// compares against, negated or not, and drops a value that is not a number,
+// or for qty not a whole one.
+func TestEntryFilterParses(t *testing.T) {
+	for _, tc := range []struct {
+		query, name string
+		ints        []int
+		floats      []float64
+		negate      bool
+	}{
+		{"qty>5", "qty_greater_than", []int{5}, nil, false},
+		{"quantity<2", "qty_less_than", []int{2}, nil, false},
+		{"-qty>5", "qty_greater_than", []int{5}, nil, true},
+		{"ratio>50", "ratio_greater_than", nil, []float64{50}, false},
+		{"ratio<12.5", "ratio_less_than", nil, []float64{12.5}, false},
+	} {
+		config := parseSearchOptionsNG(backend(), currentPrices(), tc.query, nil, nil, nil)
+		if len(config.EntryFilters) != 1 {
+			t.Fatalf("%s: got %d entry filters", tc.query, len(config.EntryFilters))
+		}
+		got := config.EntryFilters[0]
+		if got.Name != tc.name || got.Negate != tc.negate || got.Values != nil ||
+			!slices.Equal(got.ValuesInt, tc.ints) || !slices.Equal(got.ValuesFloat64, tc.floats) {
+			t.Errorf("%s: got %+v", tc.query, got)
+		}
+	}
+	for _, query := range []string{"ratio>5O", "qty>five", "qty>", "qty>5.5", "ratio<nan", "qty>inf", "ratio>50,60"} {
+		config := parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil)
+		if len(config.EntryFilters) != 0 || len(config.PostFilters) != 0 {
+			t.Errorf("%s: got entry filters %+v and post filters %+v", query, config.EntryFilters, config.PostFilters)
+		}
+	}
+}
+
 func TestFormatFilter(t *testing.T) {
 	skip := func(filters []string, co *matcher.CardObject) bool {
 		return applyCardFilter(backend(), currentPrices(), "format", filters, co)
