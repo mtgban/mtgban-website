@@ -12,7 +12,7 @@ Claude Code, the browser is the built-in browser pane (`javascript_tool`,
 another agent uses its own equivalents. The scripts beside this file are
 plain bash, Python 3 (stdlib) and JS.
 
-Three tools, three jobs. None replaces the others:
+Each tool has its job. None replaces the others:
 
 | Tool | Answers | Can't |
 |---|---|---|
@@ -45,7 +45,7 @@ Three tools, three jobs. None replaces the others:
 
 ## 1. Which devices, which widths
 
-The site has two template sets (desktop, mobile), picked by the server from
+The site has a desktop and a mobile template set, picked by the server from
 the user agent unless the `MobileView` cookie says otherwise, and CSS
 breakpoints inside each. A full pass covers:
 

@@ -33,20 +33,21 @@ their Patreon login) needs to enter one.
   Resend to mail again, until the new one's link moves the row in the
   same transaction that verifies it.
 
-Four things read it: the evaluator's mail deliverer, to address a digest;
+These read it: the evaluator's mail deliverer, to address a digest;
 the channels API, to show the owner their own address and to refuse a
 confirm mail to an address any user's row marks as complained; and the
 mail webhook, to resolve a bounce or complaint report back to a user by
 address (`ChannelByAddress`).
 
-It leaves in four ways: the owner's Remove deletes the `user` row outright;
+It leaves in these ways: the owner's Remove deletes the `user` row outright;
 the owner's unsubscribe link, a bounce, or a complaint disable the channel
 in place (`disabled_at`, `disabled_reason`) rather than deleting it: a
 bounced row can be re-verified, an unsubscribed `patreon` row is turned
 back on with Enable, and an unsubscribed `user` row is removed and added
 again; and
-an unverified `user` row nobody ever confirmed is pruned 7 days after its
-address was entered, alongside the alert-events prune. A bounce or
+an unverified `user` row nobody ever confirmed is pruned
+`unverifiedChannelMaxAge` after its address was entered, alongside the
+alert-events prune. A bounce or
 complaint parks the user's email alerts only when no working address is
 left; Enable, or a confirm that turns a row back on, returns them. Only
 a bounce Resend types `Permanent` (`data.bounce.type`) disables; any

@@ -196,7 +196,7 @@ doctl apps create --spec app.yaml --wait
 
 ## Appendix B: if the databases move instead
 
-More work, and it is the direction with the data in it. Two options:
+More work, and it is the direction with the data in it. The options:
 
 **Snapshot and rebuild.** Power off, snapshot, transfer the snapshot,
 build a droplet from it, repoint `infrastructure.json` and any config that
@@ -206,7 +206,7 @@ is not minutes.
 **Replicate and promote.** Stand up a Postgres in the new region, set up
 streaming replication, let it catch up, then stop writes, promote the
 replica, and repoint them the same way. Minutes of downtime instead of hours,
-at the cost of a more delicate procedure. Remember the *three* databases
+at the cost of a more delicate procedure. Remember *every* database
 (`card_prices`, `userstate`, `observability`) plus the separate newspaper
 host: each needs the same treatment, and the ingest that runs beside the
 archive needs to move with it or reach it across the country instead.

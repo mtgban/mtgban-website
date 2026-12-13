@@ -7,7 +7,7 @@ minute and folded into days. Nothing in the feature tables names a reader.
 
 ## What is counted
 
-A count is `(name, scope, value, n)` with five dimensions:
+A count is `(name, scope, value, n)` with these dimensions:
 `observability.Dims` holds the instance, the tier read off the checked
 signature (`Any` when there is none, `other` when the ACL does not name
 it), the device class (`desktop`, `mobile`, or `job`, `discord` and `api`
@@ -15,7 +15,7 @@ for work with no browser), whether the request was signed in, and whether
 its user agent is a bot. That is the whole key of `feature_events` and
 `feature_days`.
 
-The counts come from four places:
+The counts come from:
 
 - **The server** counts what a request did: `page.view`, every route's
   `http.status` and `http.duration`, refusals, and each page's own facts
@@ -31,10 +31,11 @@ The counts come from four places:
   an error class from a closed list, a line and the build. No message,
   stack or URL is read into them. Each also adds a `feature_errors` row.
 - **Page timings**: `ui.perf.ttfb`, `ui.perf.dom_ready` and `ui.perf.lcp`
-  as buckets, scoped by page, on one load in ten, never on a prerendered
+  as buckets, scoped by page, on a sample of loads (`PERF_SAMPLE`), never on a
+  prerendered
   page or one loaded in a hidden tab.
 
-The nightly stock job adds `stock.` rows under the instance `shared`:
+The stock job adds `stock.` rows under the instance `shared`:
 how much stored state readers keep (favorites, backpacks, presets,
 alerts and the like), as counts and size buckets.
 
@@ -43,7 +44,7 @@ address (the beacon's rate limit and daily caps key on it in memory only), query
 a card, a URL or any text a reader typed. A string the registry does not
 name for that slot is refused or folded to `other`, never stored as sent.
 
-The script sends nothing, and removes both of its localStorage keys, when
+The script sends nothing, and removes its localStorage keys, when
 the page has counting off or the browser sends Do Not Track or Global
 Privacy Control. The server's own counts do not depend on either signal.
 The privacy page (`templates/privacy.html`) says all of this to readers,
@@ -60,7 +61,7 @@ and `privacy_test.go` ties its retention and key names to the code.
 | `api_metrics.go` | `POST /api/metrics`, the beacon, and `GET /api/metrics/settings.json`, the preference settings the snapshot reads |
 | `internal/dailycap` | The count-min sketches behind the beacon's caps on one client address a UTC day |
 | `js/metrics.js` | The page script: marks, `BAN.track`, the offline queue, the snapshot, errors and timings |
-| `metrics_jobs.go`, `metrics_stock.go` | The nightly jobs: the fold, the stored-state counts and the page-visit roll-up |
+| `metrics_jobs.go`, `metrics_stock.go` | The jobs `metrics_jobs` turns on: the fold, the stored-state counts and the page-visit roll-up |
 | `admin_metrics.go` | The admin Metrics section (`/admin?page=metrics`): Overview, Remove, Invest, Feature, Health and Explore |
 | `internal/metricsreport` | The rules behind those views, the digest and the cache of their queries |
 
@@ -128,41 +129,49 @@ errors are placed as `other`. `TestScriptListMatchesTheJSDirectory` and
 
 ## Bounds
 
-- **The beacon** reads at most 8 KiB and 100 entries a post, takes a
-  count of at least 1 an entry, adds at most 10 to a key a post, and takes
-  strings of up to 40
-  printable ASCII characters. Only `ui.` names and the snapshot's two
+- **The beacon** reads at most `metricsMaxBody` bytes and
+  `metricsMaxEntries` entries a post, takes a
+  count of at least 1 an entry, adds at most `metricsMaxCount` to a key a
+  post, and takes strings of up to `metricsMaxString`
+  printable ASCII characters. Only `ui.` names and the snapshot's
   `state.` names are taken from a browser. One client address adds at
-  most 1,000 to a name a UTC day, kept in a fixed-size count-min sketch
-  (1 MiB, no lock) that can only cap early on a collision; an entry past
-  it is cut to what is left. Posts at once can pass the cap by up to 10
-  each, about 200 with the limiter's burst of 20. Past its method, origin and
+  most `metricsDailyCap` to a name a UTC day, kept in a fixed-size count-min
+  sketch (`internal/dailycap`, no lock) that can only cap early on a
+  collision; an entry past
+  it is cut to what is left. Posts at once can pass the cap by up to
+  `metricsMaxCount` each, as many as `metricsLimiter`'s burst lets in. Past
+  its method, origin and
   rate checks it always answers 204, and each refused entry is counted
   by reason under `metrics.client` (`daily` for the address cap).
-- **The script** holds up to 500 keys, sends a key as soon as it holds
-  10, posts 50 entries at a time with a key at most once a post, and
-  parks what it cannot send in one localStorage queue of up to 100
-  entries, dropped once its oldest day is more than a week old. A post
+- **The script** holds up to `MAX_KEYS` keys, sends a key as soon as it
+  holds `MAX_COUNT`, posts `POST_ENTRIES` entries at a time with a key at
+  most once a post, and
+  parks what it cannot send in one localStorage queue of up to `QUEUE_MAX`
+  entries, dropped once its oldest day is more than `QUEUE_DAYS` old. A post
   answered 429, or 502 to 504 by a proxy with no server behind it, is
   parked too, and the queue is sent again after the response's
-  Retry-After (30 seconds without one, kept between 5 seconds and 10
-  minutes); other error statuses are dropped.
-- **Script errors**: 5 a page load, 5 error entries a post, 5 new rows
-  a UTC day for each client address, 400 distinct rows in the buffer
-  between writes, and 200 rows an instance a day. The address budget is
-  kept in a second 1 MiB sketch beside the daily cap's; a row the address
-  already started still adds to it, so filling a day takes 40 addresses
+  Retry-After (`RETRY_MS` without one, kept between `RETRY_MIN_MS` and
+  `RETRY_MAX_MS`); other error statuses are dropped.
+- **Script errors**: `MAX_ERRORS` a page load, `metricsMaxErrorEntries`
+  error entries a post, `errorRowsDailyCap` new rows
+  a UTC day for each client address, `maxPendingErrors` distinct rows in
+  the buffer between writes, and `errorRowsPerDay` rows an instance a day.
+  The address budget is
+  kept in a second sketch beside the daily cap's; a row the address
+  already started still adds to it, so filling a day takes many addresses
   and no one address can take a script's rows. An error past its
-  address's 5 or a full day keeps its count, is counted under
+  address's budget or a full day keeps its count, is counted under
   `metrics.rejected`, and adds no row; a full day is a Health problem,
   and the counts by script and class are still kept.
-- **The counter** holds up to 50,000 keys across its pending minutes and
-  drops a minute it could not write within half an hour; both show on
+- **The counter** holds up to `defaultMaxKeys` keys across its pending
+  minutes and drops a minute it could not write within `staleAfter`; both
+  show on
   Health as `metrics.dropped` and `metrics.flush_fail`.
-- **Retention**: minute rows go after 14 days, folded days are kept,
-  error rows go after 90 days, and page visits older than 400 days are
+- **Retention**: minute rows go after `minuteRetentionDays`, folded days
+  are kept, error rows go after `errorRetentionDays`, and page visits older
+  than `eventsRetentionDays` are
   rolled up into `events_days`, daily hits and uniques with no visitor
   hash. Gateway rows under `/api/` are deleted at that age, not rolled.
-  Search votes are pruned after 90 days by each site's popular-searches
-  job, and the nightly fold prunes every instance's, so a renamed or
+  Search votes are pruned after `popularRetentionDays` by each site's
+  popular-searches job, and the fold prunes every instance's, so a renamed or
   retired site's votes go too.

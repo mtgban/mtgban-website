@@ -19,7 +19,7 @@ number below is the script's own output. Performance scores are included
 for completeness but are lab numbers on a dev box against a cold local
 server, not a production measurement.
 
-Two failures are expected and stay: `is-on-https` (local server) and
+These failures are expected and stay: `is-on-https` (local server) and
 `is-crawlable` on `/search` and `/sealed`, which `robots.txt` disallows on
 purpose so the catalogue is not crawled a card at a time.
 
@@ -50,7 +50,7 @@ guide     desktop 98    89    77    92    0.7 s   1.0 s   0 ms      0
 The accessibility failures, with the pages they hit:
 
 - `html-has-lang` and `landmark-one-main` on every page: no `lang` on
-  `<html>` and no `<main>` in any of the three base templates.
+  `<html>` and no `<main>` in any of the base templates.
 - `meta-description` on every page (SEO).
 - `color-contrast` on every desktop page, 51 hits on the guide's phone
   view and 120 on its desktop one.
@@ -74,7 +74,7 @@ printings on a card page). The changelog and guide had a `<main>` of their
 own, which would have nested, so those became `<div>`s.
 
 **Controls and names.** The screener's and sleepers' select captions are
-labels; the two phone settings selects carry `aria-label`. The set-symbol
+labels; the phone settings selects carry `aria-label`. The set-symbol
 link on each search result is named after its edition. The quick-action
 icons carry empty `alt` and their height, the sidebar card image an alt,
 the guide's decklist icon its height. The Tools dropdown is a `group`.
@@ -88,7 +88,7 @@ sit in a 24px box.
 **Colour.** Lighthouse measured each pair; the replacements were chosen
 with a contrast script to clear 4.5:1 on every surface the text sits on,
 and no further. Dark theme: `--text-dim` #5f6672 to #8a929e (it was 2.4
-to 3.1 on the three dark surfaces), `--greytext` #4b5786 to #9aa5c8, the
+to 3.1 on the dark surfaces), `--greytext` #4b5786 to #9aa5c8, the
 named `green` to #3fb950, and striped table rows from the named `gray` to
 #22262d. The phone stylesheet's own dark `--greytext` went, being dimmer
 than the shared one now. Light theme: `--text-dim` #6b7280 to #5b6270,
@@ -359,7 +359,7 @@ blocking path, loading Geist once with preconnects instead of per-page
 cut the font requests, and dropping the four preloaded chart libraries
 (about 370 KB raw) removed those from every phone search load whether
 or not a chart was opened. What is left blocking: the font stylesheets
-and keyrune CSS, the three head scripts that stay synchronous on
+and keyrune CSS, the head scripts that stay synchronous on
 purpose (`js/cookies.js`, `js/utils.js`, `js/card-art-fallback.js`), and
 three stylesheets.
 

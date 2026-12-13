@@ -35,30 +35,31 @@ pages it already fetches. Issue #1405.
 
 Per card uuid, a printing in one finish:
 
-- copies and orders summed over the 30 days ending on the last complete
+- copies and orders summed over the window (`Window` days) ending on the
+  last complete
   sale day, the one before the newest `sale_date` of any game in the table;
 - the price, each day's `median_price` over the window weighted by its
   orders (`total_revenue` is no price: it ignores each sale's quantity);
-- the orders in the window's last 7 days, for its trend;
+- the orders in the window's last `TrendDays` days, for its trend;
 - the days in that window with a sale;
-- the first and last sale over the 365 days ending on the same day;
+- the first and last sale over the `lookback` days ending on the same day;
 - the last sale's price and condition, from the newest order of the card's
   pairs. It is used when it is not older than the last sale date above, which
   it then replaces. That date can fall a day past the window's end, since the
   order is written while that day's counts are still partial.
 
-The rate is the copies over 30, to one decimal.
+The rate is the copies over the window's days, to one decimal.
 
-## Three states
+## Its states
 
 | State | When | Rate | Details |
 |---|---|---|---|
-| No data | no sale in 365 days | no row | none |
+| No data | no sale in the lookback | no row | none |
 | Zero | sales in the year, none in the window | `0/day` | `no sale in 30 days`, then the last sale with its price and condition when known |
 | A rate | copies in the window | `2.3/day`, or `<0.1/day` under a tenth | copies, days with a sale, orders, the trend when there is one, then the last sale with its price, condition and date |
 
-`text` (`internal/salesvelocity`) writes both. The counts sit two label and
-value pairs a row, `copies 458 · days 30/30` over `orders 391 · 7-day trend
+`text` (`internal/salesvelocity`) writes both. The counts sit in label and
+value pairs, `copies 458 · days 30/30` over `orders 391 · 7-day trend
 2.4×`, and a rule sets the last sale off below them:
 `last sale | $12.34 LP · Nov 17`. The date carries its year only when that
 is not the year of the window's last day. The rule is a blank line in the
@@ -111,15 +112,18 @@ The rate each pace starts from, by band, from `TestSalesVelocityLive`:
 
 ## Its trend
 
-An arrow, `↑`, leads the rate of a card selling at least twice as fast in the
-window's last 7 days as in the 23 before them, and the details end their
-orders row with `7-day trend | 2.4×`, against those 23 days. It counts orders rather than copies, so
-one buyer taking a stack does not make a trend, and it needs 30 orders in the
-window: with fewer, chance alone moves a card that far too often. A card first
+An arrow, `↑`, leads the rate of a card selling at least `trendFactor` times
+as fast in the window's last `TrendDays` days as in the days before them,
+and the
+details end their orders row with `7-day trend | 2.4×`, against those
+earlier days. It counts orders rather than copies, so
+one buyer taking a stack does not make a trend, and it needs `trendMinOrders`
+orders in the window: with fewer, chance alone moves a card that far too
+often. A card first
 sold in the window has no pace before it, so a new set's cards, all selling
 more each day of their first weeks, are left out rather than all marked.
-Past 5× the line reads `over 5×`: by then the days before hold an order or
-two, and a figure like 95× measures them rather than the trend.
+Past `trendCap`× the line reads `over 5×`: by then the days before hold an
+order or two, and a figure like 95× measures them rather than the trend.
 
 Only a rise is marked. A card slowing to half its pace is mostly chance at
 these counts, and every set's cards slow as they age.
@@ -139,7 +143,7 @@ screener use: a `NewsEnabled` of `0day`, `1day` or `3day`, or dev mode
 with signing off. The search handler sets `SearchVars.CanVelocity` from
 it, and both search templates render the row only under it. Every
 result card carries the text whoever reads the page, since it costs a
-map read and two short strings; the oEmbed preview renders its own
+map read and short strings; the oEmbed preview renders its own
 markup and never shows it.
 Nothing else is gated.
 
@@ -167,11 +171,11 @@ has to give it the Newspaper too, or that tier reads the rates without it.
 
 ## On the Sleepers page
 
-`?page=velocity` ranks cards by the same copies over 30: the S tier starts at about
-25 a day, then 13, 6, 3 and 1, the E tier holds the rest, and the F tier the slowest
-the page ranks, a card with two copies in the window. A single copy is left out. The
-log and the cap at 50 a day (`velocityTierCap`) set those bands; without the cap one
-card far ahead of the rest would have S to itself. Like every Sleepers tier, each shows its 34
+`?page=velocity` ranks cards by the same rate: the S tier holds the fastest,
+the E tier the rest, and the F tier the slowest the page ranks. A single
+copy in the window is left out. The log and the cap (`velocityTierCap`) set
+those bands; without the cap one card far ahead of the rest would have S to
+itself. Like every Sleepers tier, each shows its `MaxSleepers`
 priciest cards, so a tier is the most valuable of what sells that fast.
 
 Every tier with Sleepers also has the Newspaper, so the page checks no tier. With no
@@ -180,7 +184,7 @@ sales loaded, its card is not on the index.
 ## Searching by it
 
 `v>1` or `velocity>1` finds the cards selling more than once a day, and `<`
-those selling less, by the same copies over 30 the row shows. A card with no
+those selling less, by the same rate the row shows. A card with no
 data matches neither, and `-v>1` keeps
 it. Each printing is judged on its own finish.
 
@@ -206,14 +210,15 @@ mid-request cannot filter on one day and show or sort by another.
 
 `internal/salesvelocity`, modeled on the listings loader (`tcglistings.go`).
 `salesvelocity.go` wires it to the site and holds the filters and their locks.
-It runs right after the Newspaper pages refresh, every three hours and
+It runs right after the Newspaper pages refresh, on its cron and
 after each datastore load, because the newspaper writes one sale day a day.
 It reads whether this game has a sale in the window, then the newest sale day
 of any game, and stops if the day before it is already loaded for the
-current datastore, or if its last load failed less than six hours ago. Two queries then run in one
-read-only transaction, their date bounds computed in Go from that day:
+current datastore, or if its last load failed less than `retryAfter` ago.
+Queries then run in one read-only transaction, their date bounds computed in
+Go from that day:
 the window grouped by product and printing, and the last sale per pair
-over the year. A third, `LastOrderQuery`, runs after the transaction ends:
+over the year. Another, `LastOrderQuery`, runs after the transaction ends:
 `tcgplayerlastsalemodel` is overwritten in place, and a failed statement
 would abort the transaction. It reads the newest order per pair, whatever
 its date. A missing table or a denied read loads the rates and dates
@@ -258,7 +263,7 @@ every game loads once a day.
 
 `TestSalesVelocityLive` (`internal/salesvelocity/live_test.go`) runs the queries
 against the configured newspaper database, read-only, builds the snapshot
-on the local datastore and prints the two tables below and the ones under
+on the local datastore and prints the tables below and the ones under
 "Its colour" and "Its trend". They were
 measured on the Magic datastore when the feature was built, the window
 ending on the last complete sale day; rerun the test to refresh them. It skips
@@ -295,18 +300,22 @@ once the test is rerun against a filled table.
 ## Watching the pull
 
 The rates are only as good as the newspaper's TCGplayer logins. `CheckPull`
-checks hourly, on the Magic site alone since every site reads the same table,
+checks on its cron, on the Magic site alone since every site reads the same
+table,
 and reports on the `Newspaper sales` job's row, so the admin dashboard shows it
 and `checkJobHealth` announces it and its recovery on Discord. It looks across
-every game, at the newest sale day once it holds 10,000 rows, which takes about
-an hour of the pull, and otherwise at the day before.
+every game, at the newest sale day once it holds `judgedRows` rows, which
+takes about an hour of the pull, and otherwise at the day before.
 
-- **Signed out:** under 1% of the day's rows have over five orders. Signed in it
+- **Signed out:** under `signedInShare` of the day's rows have over five
+  orders. Signed in it
   has stayed between 5% and 19% on finished days through the signed-in stretches
-  of the last year, 3.5% at 10,000 rows into a day, and signed out it is exactly
+  of the last year, 3.5% at `judgedRows` rows into a day, and signed out it is
+  exactly
   none. So it fires within a couple of hours of a signed-out pull starting.
-- **Stopped:** the newest sale day is over 72 hours old. Waiting on the next pull
-  it reaches about 56, so `StaleAfter`'s 48 would fire every day. The newspaper
+- **Stopped:** the newest sale day is over `pullStaleAfter` old. Waiting on
+  the next pull it reaches about 56 hours, which `StaleAfter` would fire on
+  every day. The newspaper
   stops its pull when no login works, so this is the likely shape of a full expiry.
 
 A pull that stops partway through a day leaves it short but not signed out, which
@@ -316,7 +325,7 @@ neither check catches.
 
 Each card's newest TCGplayer orders per grade, for search's Sales
 column, load beside the velocity from the newspaper's
-`tcgplayerrecentsalemodel`. The `Recent sales` job runs every three hours
+`tcgplayerrecentsalemodel`. The `Recent sales` job runs on its cron
 and reads only the orders stamped since its last load, and every order of
 the game once a day. The pull writes them once a day, over a few hours, so most
 runs find nothing new.
@@ -341,7 +350,8 @@ order and checking the rows against that order:
   lists half as many cards and loses much less often, mostly by leaving out
   cards whose price has dropped since the sales. A row here can be one of
   those, so its newest sales are worth a look.
-- **Five orders at least, from the last 90 days, all of the up to 20 kept.** A
+- **At least `medianSalesMin` orders, from the last `medianSalesDays` days,
+  all of the up to 20 kept.** A
   busy card's 20 can span a few days. The median moves little with any of
   these; a price from the newest five alone did worse.
 - **Each order once**, so one bulk order does not set the price.

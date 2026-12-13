@@ -72,11 +72,11 @@ From `timeseries/`, the long-form tables (`db_migration/01_schema.sql`),
 and the deployed config and datasets file:
 
 - **One price per printing, per source, per day.** `prices(ban_id, date,
-  provider, price)`. The snapshot runs every 12 hours and the day's last
+  provider, price)`. The snapshot runs on its cron and the day's last
   write wins. See "Days and timezones" below for what a date means.
 - **No conditions.** `stashInTimeseries` scales a lower-condition price up
-  to a Near Mint equivalent (`defaultGradeMap`: SP 1.25x, MP 1.67x, HP 2.5x,
-  PO 4x) before it is stored. A history entry therefore has no `condition`.
+  to a Near Mint equivalent (`defaultGradeMap`) before it is stored. A history
+  entry therefore has no `condition`.
 - **Magic printings** are variants keyed by `(mtgjson_uuid, is_foil,
   is_etched)`, read through `HGetAllLong`, which picks the canonical
   language and non-alt variant. That is a uuid and a finish, which is what
@@ -136,7 +136,7 @@ scrape, so its series also moves with the yen against the dollar.
 
 **Other games have only TCGplayer's history, with holes.** The Lorcana and
 One Piece deployments list no datasets of their own, so their history is
-the TCGplayer series (Low, Market, Mid, High, Direct Low) the daily tcgcsv
+the TCGplayer series (Low, Market, Mid, High, Direct Low) the tcgcsv
 ingest writes, from 2024-02-08 on. tcgcsv withdrew its archive in September
 2026 (`docs/archive-withdrawal.md` in `mtgban/tcgcsv`), so a day the ingest misses can
 no longer be backfilled and stays a gap in the series. The endpoint's docs
@@ -145,9 +145,9 @@ missing day and not as a bug.
 
 ### Days and timezones
 
-A date is a calendar day, and the two writers name it differently:
+A date is a calendar day, and the writers name it differently:
 
-- **The site's snapshot** (`stashInTimeseries`, cron `0 */12 * * *` on the
+- **The site's snapshot** (`stashInTimeseries`, its cron on the
   host's clock) files a scrape under `snapshotDate`: today on the host's
   clock when the scrape is from today or tomorrow, so a scrape that
   straddles midnight lands on the run's day, and the scrape's own date
@@ -261,7 +261,7 @@ call), and warm reads stay cheap only while the result fits the cache.
 So the cap is a budget of card-months, 120, about 3 s cold at any range,
 and a set is paged by it.
 
-The same test's second table times the handler's three shapes, cold then
+The same test's second table times the handler's shapes, cold then
 warm, at 30, 90, 180, 365, 730, 1,825 and 3,650 days: one printing (every
 archive id sharing one MTGJSON uuid), one set page (the ids the budget
 allows at that range, `120 / months`), and a whole set of 300 ids. The
@@ -311,12 +311,13 @@ add-on to the price plans:
   prices, from the check that exists today;
 - a lookback in days on the package. The gateway mints it into the
   signature it forwards as `APIlookback`, the API key's own field beside
-  `APImode` and `UserEmail` (`apisig.APIFields`); a key without it gets 30
-  days, the admin's demo key among them, which carries none on purpose.
+  `APImode` and `UserEmail` (`apisig.APIFields`); a key without it gets the
+  default (`historyLookback`), the admin's demo key among them, which carries
+  none on purpose.
   The site's `SearchChartLoopback`, which its own charts read, is
   unrelated and means nothing to the history endpoint.
-  The package is `history` in `apiproductlist/products.json`, 365 days,
-  at $300 a month.
+  The package is `history` in `apiproductlist/products.json`, which holds
+  its lookback and price.
 - the sources are the archive's, not a store list, so the package has no
   `store_scope`. Every history plan reads every source; plans differ by
   lookback (decided).
@@ -358,9 +359,10 @@ whatever the gateway's limit is:
   request covers in one round trip.
 - **A cap on concurrent history reads per host**, like
   `chartRosterConcurrency`, so the archive's load is bounded by the site
-  and not by how many accounts are subscribed. Built: four at a time; a
-  request waits at most 5 s for a slot, then gets a 503 with
-  `Retry-After: 5`; a failed read is a 503 with `Retry-After: 30`, and
+  and not by how many accounts are subscribed. Built: `historyConcurrency`
+  at a time;
+  a request waits `historySlotWait` for a slot, then gets a 503 with a
+  short `Retry-After`; a failed read is a 503 with a longer one, and
   so is a request made before the host's variant cache warms after a
   start, since every card's archive id comes from it.
 
@@ -371,13 +373,14 @@ archive read after another. Caching takes most of it away, because a
 response changes only when a snapshot runs:
 
 - The site sends `Cache-Control: public` with a `max-age` running to the
-  next archive write (00:00 or 12:00 on the host's clock, and on every
-  game but Magic also the hours of the daily runs in
+  next archive write (the snapshot's cron hours on the host's clock, and on
+  every game but Magic also the hours of the runs in
   the `mtgban/tcgcsv` workflow (`.github/workflows/tcgcsvd.yml`), where the tcgcsv ingest writes, read
   in UTC like the workflow's crons whatever the host's clock), and
-  the same `ETag` for an unchanged response. For 30 minutes after the
-  snapshot hours and 90 after the workflow's `max-age` is a minute: the
-  workflow's `tcgcsvd`, which starts at a quarter past and can start
+  the same `ETag` for an unchanged response. For `historyWriteWindow` after the
+  snapshot hours and `historyIngestWindow` after the workflow's,
+  `max-age` is `historyWriteGrace`: the
+  workflow's `tcgcsvd`, which can start
   late, and the other instance of a blue-green deploy write without this
   process seeing it.
 - A response depends on the path, its extension, `range`, `id`, `page`
@@ -386,8 +389,8 @@ response changes only when a snapshot runs:
   or a CDN in front of it, can cache on those and answer a second
   account's request for the same card without reaching the archive. The
   gateway caches nothing today; this would be its first cache.
-- Clients are told the data moves twice a day at most on Magic, and only
-  at those write hours on the other games, so a client re-fetching a card
+- Clients are told the data moves only at those write hours, on Magic
+  and on the other games, so a client re-fetching a card
   more often gains nothing.
 - Built: `Cache-Control: public, max-age=` to the next archive write, an
   `ETag` over the body (the JSON less `meta.date`, the CSV whole), 304

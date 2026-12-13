@@ -15,7 +15,7 @@ rest.
 
 A result header is `position: sticky` under the navbar, and
 `.result-header-cover` paints the band between the two so nothing shows
-through as a header pins. Three separate things have to agree on where that
+through as a header pins. These have to agree on where that
 line is:
 
 | what | rule | must be |
@@ -25,7 +25,7 @@ line is:
 | the column's top padding | `.search-results` `padding-top` | `--result-cover-height` |
 
 The negative margin only works while `.page-content` pads by the slack.
-`main.css` drops the slack below 768px, so the search page restates the
+`main.css` drops the slack on a narrow window, so the search page restates the
 padding: without it the grid starts a slack above the navbar, and the
 sticky sort bar, pinned on the line, covers that much of the results.
 
@@ -57,19 +57,19 @@ so the two never meet and the sidebar takes its full height.
 `--search-footer-reserve` still exists, doing its *other* job: the grid's
 floor is what the document must reach, and the footer comes after it, so
 flooring the grid at the whole viewport pushes the footer below the fold by
-its own height on every page with room to spare. 64px covers the two-line
+its own height on every page with room to spare. Its value covers the two-line
 case at the narrow end of this layout, where the indented column wraps the
 disclosure sooner. **If the footer ever goes full-bleed again, the sidebar's
 height has to give the strip back.**
 
 `--search-sidebar-left` / `--search-sidebar-width` are declared once on
 `body:has(.search-layout)`, which the grid, the fixed sidebar and the footer
-all inherit from. Three copies of the same centring arithmetic could drift
+all inherit from. Separate copies of the same centring arithmetic could drift
 apart silently.
 
 ## The sidebar is a stack that degrades in a stated order
 
-Three boxes on one 8px gap: the card and its edition icons, Available In,
+The boxes, on one gap: the card and its edition icons, Available In,
 then Export/Upload. The Graded page puts its Sales Velocity card in
 Available In's place; it holds one row and never needs to shrink.
 
@@ -80,12 +80,12 @@ content-driven, shrinking it happens in jumps rather than smoothly. It is
 
 What gives, in order:
 
-1. **Available In shrinks.** Its 8em list cap is gone, so it takes whatever
+1. **Available In shrinks.** Its list cap is gone, so it takes whatever
    room the column has and scrolls inside itself.
 2. **Available In collapses to its title bar** below a threshold. It is not
    removed: `AVAILABLE IN 7` still answers how many products there are, and
    presses open over Export for as long as it is open.
-3. **Export goes**, and only when its own two rows cannot both be drawn.
+3. **Export goes**, and only when its own rows cannot all be drawn.
 4. **The column scrolls**, with a visible scrollbar. A hidden scrollbar on a
    cut-off list is exactly what reads as a bug.
 
@@ -104,8 +104,9 @@ which is worse than not showing it at all.
 
 ### The one literal
 
-`.sidebar-products-card` has `min-height: 78px` — its title bar plus about two
-rows. It cannot be derived: `auto` and `min-content` both floor a flex item at
+`.sidebar-products-card` has a `min-height` in pixels — its title bar plus about
+two rows. It cannot be derived: `auto` and `min-content` both floor a flex
+item at
 its **whole** content (every product the card knows, which pinned the card at
 221px and made the column scroll 200px), and `auto` is collapsed to zero
 anyway by the box's own `overflow: hidden`. Without a floor the box shrank
@@ -124,7 +125,7 @@ no loop between the queries and what they hide.
 
 Every rule in the desktop stack is written from `.search-sidebar` rather than
 on the class alone. The shared rules they override — the Available In card's
-8em list cap among them — sit further down the file, so matching their
+list cap among them — sit further down the file, so matching their
 specificity would lose to them on source order.
 
 ## Floating panels are placed against the viewport
@@ -162,10 +163,11 @@ could reasonably write, so the size travels as an inherited custom property
 (`--qi-icon-size`) instead. A first attempt without that traded a 24px jump
 for a 4px one in the other direction.
 
-The image button beside it (`.qi-view-image`, visible only below 900px) reads
+The image button beside it (`.qi-view-image`, visible only on a narrow window)
+reads
 the same token, for the same reason and one more: `.qi-actions` has already
-taken the token to 20 by the width the button appears at, so a rule of its own
-would have to repeat that number to avoid standing 24px tall next to a 20px
+shrunk the token by the width the button appears at, so a rule of its own
+would have to repeat that number to avoid standing taller than the
 star.
 
 The rest of the site is paired the same way — `css/landing.css`,
@@ -201,6 +203,3 @@ Useful method:
 - Sweep the sidebar's height (`.search-sidebar { height }`) rather than the
   window when checking the degradation order — it is the input the layout
   actually reads, and it can be stepped finely.
-- The dev server serves `search.css?hash=` with an empty hash and
-  `Cache-Control: max-age=86400`, and that URL never varies. A plain reload
-  shows the old stylesheet. Hard-reload, or bust the query string.

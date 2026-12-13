@@ -13,14 +13,15 @@ prices in the requested window, in registry order, named by the
 provider's `public_name` from the datasets file (`datasets_path`,
 `buildProviderRegistry`). So the list differs from card to card, and
 between the window the page first renders (`chartInitialRange`: the
-viewer's last range, else 180 days) and a wider one fetched later from
+viewer's last range, else `defaultChartRange`) and a wider one fetched later
+from
 `/data/chart` (`ChartRangeLoader` in js/chart-range.js; the single-card
 `installChartPayload` in js/search-chart.js rebuilds the datasets from
 it). The legacy read lists every configured series, priced or not, so
 positions held there.
 
 Before #665, the desktop chart saved one boolean per dataset *position*.
-Two symptoms followed. Hiding TCGplayer Market on a card whose datasets
+Symptoms followed. Hiding TCGplayer Market on a card whose datasets
 were [TCGplayer Low, TCGplayer Market, Card Kingdom Buylist] saved
 `[false,true,false]`; the next card, listing [TCGplayer Low, Card Kingdom
 Retail, Card Kingdom Buylist], then opened with Card Kingdom Retail
@@ -34,7 +35,7 @@ chart and left Card Kingdom Buylist showing.
 | Surface | Storage & key | Written by | Applied by |
 |---|---|---|---|
 | Desktop single-card chart | localStorage `BANChart`, or `BANChartSealed` for a sealed product | `saveLegendState` (js/chartopts.js), on every legend click | `applySavedLegendState` (js/chartopts.js), on first draw and after a wider-window rebuild |
-| Mobile chart drawer | cookie `MobileChartHidden` (comma-joined names, URI-encoded, `path=/`, 5-year max-age, `SameSite=Lax`) | `saveHiddenVendors` (js/mobile-chart.js), on every legend tap and on drawer close | `chartDatasets` (js/mobile-chart.js), on first draw and in `installPrefetched` |
+| Mobile chart drawer | cookie `MobileChartHidden` (comma-joined names, URI-encoded, `path=/`, a long max-age, `SameSite=Lax`) | `saveHiddenVendors` (js/mobile-chart.js), on every legend tap and on drawer close | `chartDatasets` (js/mobile-chart.js), on first draw and in `installPrefetched` |
 
 Both hold the hidden stores' display names, as a JSON array on desktop
 and a comma-joined list on mobile:
@@ -50,7 +51,7 @@ price-source picker remembers the chosen source by name, in localStorage
 `chartMultiRef`.
 
 Desktop and mobile do not share state, and mobile keeps one key for both
-singles and sealed products, unlike desktop's two.
+singles and sealed products, unlike desktop's one for each.
 
 ## The rules
 
@@ -105,7 +106,7 @@ and what the mobile drawer and `chartMultiRef` already key on.
   show together, since the registry dedups by provider id, not by name.
 - The mobile cookie comma-joins names, so a name containing a comma would
   split into two entries; desktop's JSON has no such limit. None of the
-  13 names in db_migration/02_seed_providers.sql has one, but a
+  names in db_migration/02_seed_providers.sql has one, but a
   deployment's config can name its providers differently.
 - The desktop key kept its pre-#665 name on purpose: the next legend click
   overwrites whatever the old format left behind, rather than leaving it
@@ -123,12 +124,12 @@ If names ever stop being good enough:
   template's inline datasets (templates/search.html). JS needs it too:
   `chartDatasetConfig` (js/chart-range.js) and the mobile `chartDatasets`.
 - Expect a transition window: `/data/chart` answers are sent
-  `Cache-Control: public, max-age=3600` (`writeChartAPIResponse`,
-  api_chart.go), so for up to an hour after a deploy a page can still get
+  with a public `Cache-Control` (`writeChartAPIResponse`,
+  api_chart.go), so for as long as it lasts after a deploy a page can still get
   a cached answer with no id, and needs to fall back to matching by name.
 - Saved names translate to ids without guessing for every store the page
   shows, since it has both; the positions #665 dropped named nothing to
   translate from. A name for a store not on the page stays a name until
   that store shows up.
-- Move desktop, mobile, and `chartMultiRef` together, so the three
-  surfaces keep one rule rather than three.
+- Move desktop, mobile, and `chartMultiRef` together, so the
+  surfaces keep one rule rather than one each.

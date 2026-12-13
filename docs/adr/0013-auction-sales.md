@@ -45,7 +45,7 @@ different prices.
 6. If the auction read fails for any reason, every house is read from
    pokemonpricetracker for that load and the job's problem says so; a house
    still comes from one origin. After a fallback the auction side is tried
-   again at the next six-hourly load, or at once when `auction_sales_live`
+   again at the next load, or at once when `auction_sales_live`
    changes. The job's result gives each live house's newest matched sale on
    every load, as a note rather than a problem: no one window fits every
    house and game, and a house that sells a game seldom would stay flagged.
