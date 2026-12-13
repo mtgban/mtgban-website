@@ -1,6 +1,5 @@
-// Package mailer sends mail for the site and the API gateway: one
-// interface, SMTP (STARTTLS or implicit TLS), Resend over HTTP, and a
-// logging mailer for tests.
+// Package mailer sends the site's mail: one interface, SMTP (STARTTLS or
+// implicit TLS), Resend over HTTP, and a logging mailer for tests.
 package mailer
 
 import (
