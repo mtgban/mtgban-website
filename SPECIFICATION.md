@@ -1,31 +1,21 @@
 # MTGBAN Website — Architecture & Development Specification
 
-> Generated from a full-codebase review (June 2026), then verified and
-> corrected against the code on 2026-09-14 — three months of changes had
-> accumulated by then: this is now a 9-game site rather than Magic+Lorcana,
-> several subsystems described below (the long-form timeseries schema, the
-> offline PWA mode, cross-device user-state sync, the observability/usage
-> dashboard, tcgcsv ingestion) didn't exist in June, and a few that did
-> (the MySQL-backed newspaper pages, the offline-API peer-loading mode, the
-> `Config.ACL`/`Config.AffiliatesList` fields) have since been removed or
-> restructured. Every section below was individually re-verified against the
-> current tree on that date. Covers how the application is built, how data
-> flows through it, and how it is developed and operated.
+> How the application is built, how data flows through it, and how it is
+> developed and operated. It describes the code as it stands; what changed
+> and why is in the commit history and `docs/adr/`. `AGENTS.md` is the
+> short form, and each `docs/` file it or this one points at has the detail
+> of one feature.
 
 ## 1. Overview
 
 MTGBAN is a multi-game trading-card-game price-aggregation website written in
-Go (`go 1.25`, module `github.com/mtgban/mtgban-website`). One codebase
+Go (module `github.com/mtgban/mtgban-website`). One codebase
 deploys as a separate site per game, selected by `Config.Game` (`main.go`,
 `DefaultGame = "magic"`): magic is the default, and lorcana, onepiece,
 yugioh, riftbound, fleshandblood, pokemon, gundam, and palworld each have
-their own `.github/workflows/<game>-deploy.yml`. gundam and palworld are the
-newest and both already registered in go-mtgban's pinned version (games.go's
-blank imports covered them before either had a deploy workflow) — but
-neither has an actual DigitalOcean App Platform app or its secret
-provisioned yet, which is infrastructure, not code; see AGENTS.md's
-"Deploying a new game". It is a
-single server binary (~25k lines in the root package, excluding tests) plus
+their own `.github/workflows/<game>-deploy.yml` (AGENTS.md's "Deploying a
+new game" has the deploy patterns). It is a
+single server binary (most of it one flat root `package main`) plus
 small support packages, server-rendered Go HTML templates, and vanilla
 JS/CSS with no frontend build step.
 
@@ -34,12 +24,23 @@ Core capabilities:
 - **Search** — query retail (sellers) and buylist (vendors) prices across many
   stores with a rich query language.
 - **Upload** — bulk collection valuation/optimization from CSV/XLS/XLSX,
-  Google Sheets, Moxfield, TCGplayer collections.
+  Google Sheets, deck links (Moxfield, ManaBox, Archidekt, CubeCobra,
+  Mythic Tools, Collectr), TCGplayer collections.
 - **Arbitrage / Global / Reverse** — cross-store price-gap detection.
 - **Sleepers** — tiered (S–F) scoring of undervalued cards.
 - **Newspaper** — daily market-mover reports backed by SQL databases.
+- **Screener** — price movers over a window, from the price archive.
+- **Graded** — slabs' prices, live auction lots, last sales and eBay
+  listings (`/graded`).
+- **Alerts** — price alerts delivered by Discord DM or mail.
+- **Charts** — price history per card, from the price archive.
 - **Sealed EV** — expected-value analysis of sealed products.
-- **BAN Price API** — signed JSON/CSV price API for external consumers.
+- **BAN Price API** — signed JSON/CSV price API for external consumers,
+  with history and the newspaper's reports as add-ons.
+- **Offline** — a service-worker search over a downloaded catalog and
+  prices.
+- **User state** — favorites, recents, preferences and backpacks synced
+  across a reader's devices.
 - **Discord bot** — price lookups and affiliate-link rewriting in Discord.
 
 Key dependency: `github.com/mtgban/go-mtgban` supplies the card database
@@ -54,16 +55,16 @@ Magic.
 ### 2.1 Startup (`main.go`)
 
 Flags (`main()`): `-cfg` (config path, default
-`$BAN_CONFIG_PATH` or `config.json`), `-port`, `-ds` (datastore path,
-default `AllPrintings.json.xz`), `-acl` (access-table path override),
+`$BAN_CONFIG_PATH` or `config.json`), `-port` and `-ds` (override the
+config's `port` and `datastore_path`, each with a default), `-acl`
+(access-table path override),
 `-grants` (Patreon grants path override), `-dumps` (a local directory to
 read the scraper dumps from; see §2.3), `-dev` (hot-reload templates,
 relaxed auth), `-sig` (force signature checks in dev), `-noload`,
 `-stores` (comma-separated stores to load at startup; see §2.3), `-nonews`,
-and `-log` (default `logs/`). The server has no tcgcsv flags: the ingest
-lives in `github.com/mtgban/tcgcsv`. There is
-no `-offline` flag any more — the old "run without B2, load prices from
-another BAN instance's API" mode is gone (see §2.3).
+`-alerts-send` (deliver alert DMs and mail in dev mode), and `-log`
+(default `logs/`). The server has no tcgcsv flags: the ingest lives in
+`github.com/mtgban/tcgcsv`.
 
 Boot sequence (`main()`):
 
@@ -76,8 +77,18 @@ Boot sequence (`main()`):
    infrastructure file first, since its bucket keys may be what the others
    are read with, then the ACL/grants table, the affiliates and the chart
    datasets (§2.4). `loadRarityBadges()` (no-op for the default game).
+   `loadVars()` also runs `checkLiveSettings`: a config whose
+   `auction_sales_live` or `auction_lots_live` names an unknown game or
+   house stops the load. Outside `-dev` a config that cannot be read, or a
+   `loadCommonConfig()` error, ends the process; in `-dev` both are logged.
+   `acl_path`, `patreon_grants_path` and `affiliates_path` are required;
+   `infrastructure_path` and `datasets_path` may be empty.
 2. `s := newSite()` (site.go) — the site the routes and jobs are bound to,
-   with its palette and offline services; pure, no I/O.
+   with its palette and offline services; pure, no I/O. Then
+   `Sessions = sessionstore.New(sessionHooks(s))`, the stores an admin
+   publishes from an upload, and `s.loadAlertMail()`, which loads the mail
+   templates, checks `mail.from` and decodes `RESEND_WEBHOOK_SECRET`; a bad
+   template or address is fatal outside `-dev`.
 3. `loadKeyOverrides()`, create `LogDir`, load Google credentials,
    `openDBs()` → `PricesArchiveDB` (PostgreSQL, `timeseries` package, price
    history for charts, which the tcgcsv workflow writes too),
@@ -87,10 +98,17 @@ Boot sequence (`main()`):
    instance name are set, and with it, when the feature tables are ready,
    the feature counter and the script error buffer,
    `docs/feature-metrics.md`), each one's settings read from
-   `Infrastructure()` (§2.4). Then `startAccessReloadListener()` (picks up
+   `Infrastructure()` (§2.4). `openDBs()` also attaches the alerts store
+   (`alerts.New` on the user-state pool) and opens `AuctionMatchDB` from
+   `new_auction_match_sql_config`, never in dev mode. A failure to open the
+   price, user-state or newspaper database is fatal; one of the
+   observability or auction match database is reported and leaves that
+   feature off. Then `startAccessReloadListener()` (picks up
    saves of the ACL, grants, affiliates, datasets and infrastructure files
    made by peer deployments sharing the price DB, recovering a reload that
-   panics so it keeps listening), `reloadCheckpoints()`,
+   panics so it keeps listening; it needs `sql_config`, listens only for the
+   files this config names a path for, and re-reads every one after a
+   reconnect), `reloadCheckpoints()`,
    `s.offline.LoadPersisted()`, then the production template cache
    build (`buildTemplateCache()`) — see §7.
 4. `s.reloads.Start("startup", Config.DatastorePath, ...)` runs
@@ -98,16 +116,20 @@ Boot sequence (`main()`):
    same single-flight tracker an admin/API reload uses (`internal/dsreload`):
    a reload requested before this finishes is queued to run once it ends
    instead of racing it (one waits at most, the latest request), and a panic
-   building a snapshot is recovered instead of killing the process. `loadDatastore` opens the site's game via
-   `matcher.Open(datastoreGame(), reader)`, builds the numbers/names/editions
-   snapshots and the palette's sets/promos/finishes lists from it
-   (`s.newDatastore()`, site.go), publishes backend and snapshots
-   together in one `s.ds.Store()`, then itself spawns
-   `s.refreshNewspaper()`, `s.loadTCGListings()`, `s.loadRecentSales()`
-   and, where the observability database is configured,
-   `s.refreshPopularSearches()` as further goroutines, which the
-   tracker's recover does not reach: each runs under `tracked()`
-   (recover.go), which recovers it.
+   building a snapshot is recovered instead of killing the process. At
+   startup an error from the load ends the process, and the load closes
+   `datastoreLoaded`, which the scraper goroutine waits on. `loadDatastore`
+   opens the site's game via `matcher.Open(datastoreGame(), reader)`, reads
+   the object's modification time (`bucketPathModTime`) and hands both to
+   `s.installDatastore()`. That builds every snapshot (`s.newDatastore()`,
+   site.go), publishes backend and snapshots together in one
+   `s.ds.Store()`, and starts on goroutines of their own
+   `s.refreshNewspaper()`, `s.loadTCGListings()`, `s.loadRecentSales()`,
+   `s.loadGradedSales()`, the auction match, eBay match, eBay listings and
+   auction lots jobs where the site has them, and, where the observability
+   database is configured, `s.refreshPopularSearches()`. The tracker's
+   recover does not reach them: each runs under `tracked()` (recover.go),
+   which recovers it.
 5. Unless `-noload` (`SkipPrices`): `s.startScraperLoad()` (load.go) opens
    the dumps bucket (`openDumpsBucket()`, or with `-dumps <dir>` a
    `simplecloud.FileBucket{Root: dir}` in its place; either is kept as
@@ -115,37 +137,54 @@ Boot sequence (`main()`):
    on it with the stores to load (`-stores` when it names any, else
    `scraper_config.stores`), then `s.runSealedAnalysis()`,
    `warmVariantCacheIfEnabled()`, `s.offline.RefreshManifest()`.
-6. `s.offline.StartRefresher(recovered)`: one goroutine that every
+   `loadScrapersNG()` loads `scraperLoadConcurrency` dumps at a time,
+   then drops the stores already past `DropAfter` (`s.dropStaleStores`) and
+   posts the loaded and failed counts. Before the set analysis the
+   goroutine starts `s.refreshCKSignals()` where CK's buylist loaded, waits
+   for `datastoreLoaded`, sets `s.pricesLoaded` and requests an alert
+   evaluation. With `-noload`, `s.pricesLoaded` is set at once. A `-dumps`
+   directory that does not exist is fatal.
+6. `s.offline.StartRefresher(...)`: one goroutine that every
    runtime manifest refresh funnels through, batched to at most one per
-   `refreshWindow` (10 minutes) from the first request, each run through
-   `recovered()` (recover.go), so a refresh that panics is reported and the
-   loop serves the next one.
-7. Cron jobs (`gopkg.in/robfig/cron.v2`, non-dev only, `s.startCrons()` in
-   jobs.go). The
-   library runs each on a bare goroutine, so each is registered through
-   `addJob`, which runs it under `tracked()` (recover.go): a panic is
+   `refreshWindow` from the first request, each run through
+   `tracked(jobOffline, …)` (recover.go), so a refresh that panics is
+   reported, recorded on the `Offline refresh` job, and the loop serves the
+   next one. Then `go tracked(jobCurrencyRates, s.refreshRates)()`, in
+   every mode: it fetches the display currency rates
+   (`mtgban.GetExchangeRates`) and publishes them in `site.rates` when
+   `currency.FromFeed` accepts them. A failed fetch keeps the last good
+   rates; readers see dollars until the first good one.
+7. Cron jobs (`gopkg.in/robfig/cron.v2`, non-dev only, `s.startCrons()`,
+   which starts what `s.scheduleCrons()` registers, jobs.go). The
+   library runs each on a bare goroutine, so most are registered through
+   `addJob`, which runs the job under `tracked()` (recover.go): a panic is
    reported as a request's is (§2.2), the job runs again at its next time
    rather than taking the process down, and its runs and schedule go to
-   the admin dashboard's Background Jobs ("Background jobs" in §5.9):
-   - `0 */12 * * *` — `s.stashInTimeseries()` (snapshot prices to Postgres)
-   - `30 */12 * * *` — `s.runSealedAnalysis()`
-   - `33 */3 * * *` - `s.refreshNewspaper()` (salesvelocity.go):
+   the admin dashboard's Background Jobs ("Background jobs" in §5.9).
+   `s.refreshNewspaper()` is scheduled directly and tracks its halves
+   as the `Newspaper cache` and `Sales velocity` jobs; the CK cron tracks
+   itself once the site has CK; `s.offline.RequestRefresh()` and
+   `checkJobHealth()` run under `recovered()` and are not jobs. Each
+   job's schedule is where `scheduleCrons()` registers it:
+   - `s.stashInTimeseries()` (snapshot prices to Postgres)
+   - `s.runSealedAnalysis()`
+   - `s.refreshNewspaper()` (salesvelocity.go):
      `s.cacheNewspaper()`, then `s.loadSalesVelocity()`, which reloads
-     TCGplayer's copies sold per card over the 30 days to the newspaper's
+     TCGplayer's copies sold per card over its window, to the newspaper's
      last complete sale day, and each card's last sale in the year before, for
      search's sales velocity row, once the newspaper adds a sale day or a
      datastore reload brings new card ids;
-     retries a day whose load failed every 6 hours
-   - `45 * * * *` — `s.refreshCKSignals()` (ckbuylist.go): reloads CK's
+     retries, after a wait, a day whose load failed
+   - `s.refreshCKSignals()` (ckbuylist.go): reloads CK's
      stock history once the newspaper has a new day, rereads the odds its
      tooltips quote (`ck-odds-v2.json.xz` beside the datastore, ckodds.go)
-     once the loaded ones are 20 hours old, and rebuilds every card's
+     once the loaded ones have aged, and rebuilds every card's
      buylist signal. Only where the site serves CK's buylist
      (`ckAvailable()`), which the prices loading tells: the cron checks it
      each hour, its row appears with the first run that has CK, and the
      scraper goroutine `startScraperLoad()` starts also runs it once the
      prices are in, on a goroutine of its own under `tracked()`
-   - `50 * * * *` — `s.loadTCGListings()` (tcglistings.go): reloads
+   - `s.loadTCGListings()` (tcglistings.go): reloads
      TCGplayer's sellers and copies per grade, for search's TCGplayer rows
      and the v2 price API's `available`, and TCGplayer Direct's own stock
      per grade (`direct_inventory`, the same on every listing of a grade),
@@ -153,19 +192,20 @@ Boot sequence (`main()`):
      it) quote as TCGDirect's quantity and the v2 price API as its
      `available`, but not search, until the day after its scrape ends,
      once the newspaper finishes a scrape, and retries a scrape day whose
-     load failed every 6 hours; every datastore load also runs it, which
+     load failed, after a wait; every datastore load also runs it, which
      queries only if no day is loaded yet
-   - `40 */3 * * *` — `s.loadRecentSales()` (salesvelocity.go): reads the
+   - `s.loadRecentSales()` (salesvelocity.go): reads the
      TCGplayer orders the newspaper wrote since the last load, or all of
      them on a new day or datastore, for search's recent sales and
      Arbitrage's Median Sales (`docs/adr/0009-recent-tcgplayer-sales.md`)
-   - `*/15 * * * *` — `s.loadGradedSales()` (salesvelocity.go): reads the
+   - `s.loadGradedSales()` (salesvelocity.go): reads the
      slabs' sales the newspaper pulls, filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
-     load is 6 hours old or matched against another datastore; every
+     load has aged, was matched against another datastore or read with
+     other `auction_sales_live` houses; every
      datastore load also runs it. A game with no slab sales is found out by
      one existence check (`GradedAnyQuery`) instead of the full read
-   - `5,35 * * * *` — `auctionMatchJob.run()` (auctionmatch_job.go), and
+   - `auctionMatchJob.run()` (auctionmatch_job.go), and
      once after every datastore load: only on an instance with
      `new_auction_match_sql_config`, outside `-nonews`, never in dev
      mode (no job, and the login is not opened), in a game with a title
@@ -175,16 +215,16 @@ Boot sequence (`main()`):
      `auctionmatchmodel` through that second login. One run at a time; a run
      before the datastore loads does nothing; a datastore that reloads mid-run
      gets one more pass of that run on the new backend, and the old one is let go.
+     A run stops after `auctionMatchTimeout`.
      Verdicts carry the UTC day of the datastore object's modification time
-     (local file, b2), else of its load. A full Pokemon re-match took 51
-     seconds (36,244 rows, matcher build included); `/search` latency under
-     one was not measured. Keep the key on one instance per game: it is read
+     (local file, b2), else of its load. Keep the key on one instance per
+     game: it is read
      from the shared infrastructure file, and an instance's own config cannot
      unset it, so put it in that instance's own config and give the others
-     `-nonews`; two writers on different matcher versions overwrite each
+     `-nonews`; writers on different matcher versions overwrite each
      other every run. An older build's infrastructure editor rejects or drops
      the key on save (`docs/adr/0014-auction-match-writer.md`)
-   - `10,40 * * * *` — `ebayMatchJob.run()` (ebaymatch_job.go), and
+   - `ebayMatchJob.run()` (ebaymatch_job.go), and
      once after every datastore load: on the same instance and under the
      same conditions as the auction match job (`new_auction_match_sql_config`,
      outside `-nonews`, never in dev mode: no job, and the login is not
@@ -196,7 +236,7 @@ Boot sequence (`main()`):
      not the game's eBay listings are shown to readers. One run at a time
      (a start that finds one running notes "still running"); a run before
      the datastore loads does nothing; a datastore that reloads mid-run gets
-     one more pass on the new backend. A run stops after 25 minutes, and a
+     one more pass on the new backend. A run stops after its timeout, and a
      run cut short by the server stopping is noted, not a failure. Its
      result line on the jobs page ("eBay match") reads `listings read N: N
      matched, N ambiguous, N rejected, N unmatched; products read N: N
@@ -205,19 +245,18 @@ Boot sequence (`main()`):
      (PostgreSQL's undefined table, 42P01), as before the newspaper first
      creates them, reads "the eBay tables are not there yet" and is no
      problem. The eBay listings job reads them, below
-   - `20,50 * * * *` - `ebayListingsJob.run()` (ebaylistings_job.go), and
+   - `ebayListingsJob.run()` (ebaylistings_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
      a newspaper name and a marketplace reading): reads the game's live, dollar-priced eBay listings seen within
-     `ebay_listing_max_age_hours` (default 72) with their verdicts, only
+     `ebay_listing_max_age_hours` with their verdicts, only
      those one of whose verdicts is a match, and
      publishes them as the snapshot of `internal/ebaylistings`, whose one
      reader, `Store.For`, the Graded page's eBay block calls (ADR-0016).
      A listing is held only for a card, printing and slab its verdicts agree
      on, with a label the stores' wording has, a price above zero, an https
      link on ebay.com and an https image on ebayimg.com; the rest is counted
-     by reason. A key empty, or not naming the game, leaves the database
-     unasked and the held snapshot cleared. A grader the Graded page does not
+     by reason. A grader the Graded page does not
      list is held under Other slabs, each listing naming its own slab
      ("KSA 10").
      A read that fails keeps the snapshot until its newest listing passes the
@@ -225,16 +264,15 @@ Boot sequence (`main()`):
      a read that finds an eBay table missing (42P01), as before the
      newspaper first creates them, reads "the eBay tables are not there yet"
      and is no problem.
-     A crawl with no listing of the game seen in 12 hours, or no full cycle
-     in twice the maximum age, is a problem. A game the build has no
-     marketplace reading for is dropped from the key and noted on the row,
-     not refused; the admin editors refuse a save that adds one, and an age
-     below 0 or above 168 (a larger one is read as 168), as they check
-     `auction_lots_live`. Result line ("eBay listings"): `read N, shown N in N
+     A crawl with no recent listing of the game, or no full cycle within a
+     multiple of the maximum age, is a problem. The admin editors refuse an
+     age outside the package's bounds; a larger one read from a file is held
+     to the largest.
+     Result line ("eBay listings"): `read N, shown N in N
      slabs`, with the counts left out beside it, and `; no full cycle yet`
      after it while the crawl has finished no cycle of the game. One run at a
      time; a run stopped by the server stopping is noted, not a failure
-   - `7,22,37,52 * * * *` - `auctionLotsJob.run()` (auctionlots_job.go), and
+   - `auctionLotsJob.run()` (auctionlots_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
      a newspaper name): for each house `auction_lots_live` names for the
@@ -245,40 +283,57 @@ Boot sequence (`main()`):
      differs, as Last Sold's auction sales are; any
      other house has its seller taken down. A house with no live lots has
      its seller removed, not emptied, and that is no problem; so is one whose
-     lots come back with a newest sighting over 12 hours old
-     (`auctionLotsStaleAfter`), with a problem. A read that fails keeps the
-     seller only while its lots were read within 12 hours. A run that ends
+     lots come back with a newest sighting older than
+     `auctionLotsStaleAfter`, with a problem. A read that fails keeps the
+     seller only while its lots were read within that time. A run that ends
      on a replaced datastore goes round once more. The setting is checked and filtered like
      `auction_sales_live` (`docs/adr/0015-auction-lots-seller.md`)
-   - `20 */12 * * *` — `s.offline.RequestRefresh()` (backstop; normal
-     refreshes are event-driven)
-   - `15 */6 * * *` — `refreshCheckpoints()` (reads no datastore, so it stays
+   - `s.offline.RequestRefresh()` (backstop; normal
+     refreshes are event-driven; under `recovered()`, and the refresh it
+     asks for runs as `Offline refresh`)
+   - `s.refreshRates()` (currency_rates.go): the display
+     currency rates, as at startup
+   - `refreshCheckpoints()` (reads no datastore, so it stays
      a plain function rather than a site method)
-   - `10 5 * * *` - `pruneUploadShares()` (api_upload_share.go): deletes
-     expired upload share rows, which reads already treat as misses
-   - `10 * * * *` - `checkNewspaperSales()` (salesvelocity.go), on the Magic
-     site only: alarms through the job's row when the newspaper's sales pull
+   - `pruneUploadShares()` (api_upload_share.go), with a
+     user-state database: deletes expired upload share rows, which reads
+     already treat as misses
+   - `checkNewspaperSales()` (salesvelocity.go), on the Magic
+     site only, with a newspaper database and outside `-nonews`: alarms
+     through the job's row when the newspaper's sales pull
      looks signed out or stopped (`docs/search-sales-velocity.md`)
-   - `0 * * * *` - `checkStaleness()` (staleness.go): the Discord alarm below
-   - `0 * * * *` - `checkJobHealth()` (jobs.go): the same alarm for the
+   - `s.checkStaleness()` (staleness.go): stops serving
+     every store whose data is older than `DropAfter` through
+     `s.dropStaleStores()`, keeping the freshest one when a side would be
+     left with none, then announces the stores that turned stale
+     (`StaleAfter`), were dropped or came back, and the rows
+     found in `prices_default` (`checkStrayPrices`)
+   - `checkJobHealth()` (jobs.go): the same alarm for the
      background jobs, below; under `recovered()`, not a job itself
-   - `20 * * * *` - `s.refreshPopularSearches()`, where the observability
+   - `s.refreshPopularSearches()`, where the observability
      database is set
-   - `15 5 * * *` - `prunePatreonSessions()`, with a user-state database:
+   - `prunePatreonSessions()`, with a user-state database:
      deletes the rows of sessions past their cap
-   - `20 5 * * *` - `pruneInvites()` (invite.go), with a user-state
-     database: deletes the invites expired or revoked more than 90 days ago,
+   - `pruneInvites()` (invite.go), with a user-state
+     database: deletes the invites expired or revoked long enough ago,
      and their acceptances with them
-   - on the instance `metrics_jobs` names: `40 0 * * *` the fold of feature
-     minutes into days, `50 0 * * *` the stored-state counts (with a
-     user-state database), `30 4 * * *` the `events` roll-up, each under an
-     advisory lock (`docs/feature-metrics.md`)
-8. `s.setupDiscord()`, then handlers are registered and `http.Server`
-   `ListenAndServe`s on `Config.Port` (default `:8080`, no TLS — assumes
-   reverse proxy); graceful shutdown on SIGINT/SIGTERM: 5 s for the
-   listener, then Discord's cleanup (4 s), the script error buffer (1 s),
-   and the feature counter and page-visit recorder (4 s together). `/healthz` returns
-   200 only when UUIDs + sellers + vendors are loaded.
+   - on the instance `metrics_jobs` names: the fold of feature
+     minutes into days, the stored-state counts (with a user-state
+     database) and the `events` roll-up, each under an advisory lock
+     (`docs/feature-metrics.md`)
+8. `s.setupDiscord()`, then `s.startAlertEvaluator()` starts the debounced
+   alert evaluation under `tracked()` where the alerts store is set, then
+   `s.registerRoutes()` and `s.serve()`: `http.Server` `ListenAndServe`s on
+   `Config.Port` (no TLS — assumes reverse proxy), with a
+   `ReadHeaderTimeout`, an `IdleTimeout` and no write timeout,
+   since a full dump runs for minutes. Graceful shutdown on SIGINT/SIGTERM:
+   `stopServerContext()` cancels `ServerContext`, the context the
+   background jobs run under, then gives the listener, Discord's cleanup,
+   the script error buffer, and the feature counter and page-visit recorder
+   each a few seconds.
+   `/healthz` returns 200 only when the datastore has cards, at least one
+   store seller is loaded (an auction house's seller does not count) and at
+   least one vendor is; otherwise 503.
 
 ### 2.2 Global state & concurrency model
 
@@ -289,11 +344,23 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   over them, the Cardmarket id map and TCGplayer SKU index over the retail
   side (`internal/mkmidparser`, `internal/tcgskuparser`), the dumps
   `scraperIndex` and the Sleepers and arbitrage caches, built whole by
-  `newPrices`. An entry point reads it once with `s.prices()` and hands
+  `newPrices`. It also holds the sellers apart as `stores` (asks,
+  `storeSellers()`) and `auctions` (bids), the Graded landing's `showcase`
+  and the auction lots' latest end (`lotsEnd`). `s.prices()` answers
+  `emptyPrices` before the first publish, never nil. An entry point reads it
+  once with `s.prices()` and hands
   `p *prices` down; the site's `updateSellers`/`updateVendors` validate a
   store (timestamp must not regress; a new inventory/buylist under half the
-  previous size is rejected once the previous one held over 100 entries) and
+  previous size is rejected once the previous one held enough entries to
+  judge by) and
   `.Store()` a new value under `site.scrapersMu`. Zero-downtime reloads.
+  An empty inventory or buylist is refused, and so is one with no
+  timestamp. A dropped store's dump that is undated, past `DropAfter` or no
+  newer than the data it was dropped with stays out (`errDroppedDump`), and
+  a store's dump never replaces an auction seller of its shorthand. The
+  other writers under `scrapersMu` are `publishScrapers`,
+  `installAuctionSeller`/`removeAuctionSeller`, `takeStaleStores` and the
+  session store's install and drop.
 - Same pattern for newspaper page cache (`newspaperPagesPtr`), reprints
   (`reprintsPtr`), checkpoints (`checkpointsStore`, an
   `internal/bucketstore.Store[T]` — also an atomic-pointer swap, not a
@@ -302,9 +369,14 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
 - The card datastore is the same pattern once more: backend plus its
   numbers/names/editions snapshots, the palette's sets/promos/finishes
   lists, each source product's counts for the search sidebar's odds
-  (`product_odds.go`), and its own load time are one `datastore` value
+  (`product_odds.go`), the `sources` snapshot (`contents:` searches), the
+  suggest names, the v2 API's `finishes`, the `bulk` rates
+  (`internal/bulkrates`), the sealed `kinds` per category, its own load
+  time and `modified`, the datastore object's modification time, which
+  `matchDay()` dates the auction verdicts by, are one `datastore` value
   (datastore.go), built by `s.newDatastore()` (site.go) and published in
-  a single `s.ds.Store()` by `s.loadDatastore()`, itself started by
+  a single `s.ds.Store()` by `s.installDatastore()`, which
+  `s.loadDatastore()` calls, itself started by
   `s.startDatastoreReload()` (an admin or `/api/load/datastore` reload) or
   once at startup. `site` owns the pointer (`ds atomic.Pointer[datastore]`,
   pre-stored empty by `newSite()`); page handlers, crons and Discord
@@ -313,54 +385,66 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   for the backend alone; entry points read either once and pass `b`/`ds`
   down to what they call.
 - The config lives behind `liveConfig` (`atomic.Pointer[ConfigType]`,
-  main.go) and is read through `Config()`, never nil. A `?tool=config`
-  reload (`reloadConfig`), a config-editor save (`saveConfig`, admin.go)
+  main.go) and is read through `Config()`, never nil. The admin page's
+  `config` tool, a POST naming `tool=config` (`reloadConfig`), a config-editor
+  save (`saveConfig`, admin.go)
   and a new API key (`generateAPIKey`) each build a new value whole and
   publish it; nothing writes into the live one, so readers take no lock.
-  Those three hold `configMu` across their file I/O, so none lands inside
-  another. That I/O gives up after `configFileTimeout` (30 s), so a
+  They hold `configMu` across their file I/O, so none lands inside
+  another. That I/O gives up after `configFileTimeout`, so a
   bucket that stops answering holds the lock that long at most. The
   reload reads the running port and paths it keeps under `configMu` too,
-  so they are the ones a save it waited on set.
-- Affiliate data sits behind `affiliatesMu`/`affiliatesPtr`.
+  so they are the ones a save it waited on set. A config-editor save goes
+  live as written: `saveConfig` does not re-apply the `-port`, `-ds`,
+  `-acl` and `-grants` values a reload keeps.
+- Affiliate data sits behind `affiliatesMu`/`affiliatesPtr`. The same
+  pattern holds the chart datasets (`datasetsPtr`), the infrastructure file
+  as written and as in effect (`infrastructurePtr`,
+  `infrastructureInEffect`), the access table and grants
+  (`internal/access`), the currency rates (`site.rates`), TCGplayer's
+  listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`,
+  `recentSalesStore`, `gradedSalesStore`), the eBay listings
+  (`ebayListingsStore`), the dropped stores (`droppedStoresPtr`) and CK's
+  history, signals and odds (`ckHistoryPtr`, `ckSignalsPtr`, `ckOddsPtr`).
 - The poke set (`Pokes`, an `internal/poke.Set`) is a plain map of email
   hashes behind an `RWMutex`, built once: the readers whose next request renews their
   signature whatever its age (§3.2). An entry lasts `after_days` and is
   swept by the next poke; no goroutine keeps it.
 
-**Panics.** A panic in a handler behind one of the three signing wrappers
+**Panics.** A panic in a handler behind `noSigning`, `enforceAPISigning`
+or the `signing` that `enforceSigning` and `enforceDataSigning` share
 is recovered by `recoverPanic` (auth.go): `reportPanic` (recover.go) logs
 it with the panicking goroutine's whole stack and posts what `fmt.Sprint`
-makes of the value, the first 1024 bytes of that stack and a
+makes of the value, the start of that stack and a
 `source request:` line to the server webhook, and the request is answered
 500 if the handler has not started its response, with `errors/500.html` when
-it accepts HTML (`writeInternalError`). For 10 minutes after a
-report posts (`panicQuietWindow`), later panics raised on the same line
+it accepts HTML (`writeInternalError`). For `panicQuietWindow` after a
+report posts, later panics raised on the same line
 (`panicSite`) are only logged, value, stack and source line alike, and
 that line's next report says how many there were: a handler that panics
 on every request pings the channel once a window, not once a request,
 while a panic raised anywhere else still posts its own. net/http itself recovers a panic in any other handler,
 logging it and dropping the connection. Off the serving goroutines, these
-recover and report the same way under a `source job:` line: the cron jobs
-and each batched offline refresh through `recovered()`; the Discord
-handlers and the `$$` lookup's fetch, the newspaper refresh and the
-TCGplayer listings load a datastore load starts, the goroutines the admin page's `update` and `snapshot`
-actions start, the scraper reloads a key-overrides save starts,
-the startup run of `s.refreshCKSignals()`, and each access-listener
-reload through `recoverJob()`. A deploy through
-`update` that fails, by an error or a recovered panic, leaves the old
-process serving, with no restart to wait for; a panic is reported, an
-error only logged. `dsreload` recovers its own panics without posting
+recover and report the same way under a `source job:` line. Through
+`tracked()`, which also records the run: the cron jobs, each batched
+offline refresh, the jobs a datastore load starts, the startup runs of the
+set analysis and `s.refreshCKSignals()`, and the admin page's `snapshot`
+stash. Through `recovered()`: the `RequestRefresh` and `checkJobHealth`
+crons. Through `recoverJob()`: the Discord handlers, the `$$` lookup's
+fetch, the `discordHandle` lookup, the scraper reloads a key-overrides save
+starts, each access-listener reload, and the shutdown goroutines
+(Discord cleanup, recorder close). `dsreload` recovers its own panics without
+posting
 them, logging one and recording it as the reload's error, and
 `ObservabilityRecorder` recovers only a panic in its batch insert, which
 it logs. A few goroutines are left bare, as none can realistically panic:
 `listener.Ping` (access_notify.go), the event callback lib/pq runs for
 that listener on a goroutine of its own, the `notify.Post` goroutines
-(utils.go), the report's own three posts among them, the ratelimit
+(utils.go), the report's own posts among them, the ratelimit
 janitor, the goroutine `loadScraper` closes its reader on (load.go), and
 the admin `server` action's, which only sleeps, logs and calls
-`os.Exit(0)`, past which no deferred call would run anyway. Two startup
-goroutines stay fatal on purpose, as their errors are: the scraper
+`os.Exit(0)`, past which no deferred call would run anyway. The startup
+goroutines that stay fatal on purpose, as their errors are: the scraper
 goroutine `startScraperLoad()` starts, including the
 `warmVariantCacheIfEnabled()` and `RefreshManifest()` it runs after the
 load, and the one running `ListenAndServe`. The `runSealedAnalysis()` it
@@ -370,16 +454,22 @@ process. The workers
 `searchParallel`, `fetchRosterPrices` and `runningWorkflows` fan out to
 each defer `recoverJob()` too, so a panic in one costs only its share of
 the answer: its side of the search, its roster card, counted as a failed
-read, or its workflow state's names.
+read, or its workflow state's names. `postFilterSkips` runs its halves
+the same way: a half whose walk panics drops nothing.
 
 ### 2.3 Data loading pipeline
 
 - **Card datastore**: `Config.DatastorePath` (per-deployment; falls back to
   `AllPrintings.json.xz`) from local disk, B2, or HTTPS via
   `openBucketPath()`; opened through `matcher.Open(datastoreGame(), …)`
-  and indexed per game — this is now a multi-game site (magic, lorcana,
-  onepiece, yugioh, riftbound, fleshandblood, pokemon, gundam, palworld).
-  Reloadable from the admin panel (`?tool=datastore`).
+  and indexed per game (magic, lorcana, onepiece, yugioh, riftbound,
+  fleshandblood, pokemon, gundam, palworld).
+  Reloadable from the admin page's `datastore` tool (a POST naming
+  `tool=datastore`) and from `/api/load/datastore`, which checks an
+  `X-Signature`/`X-Timestamp` HMAC and answers 202 with `started` or
+  `queued` before the load ends. A reload (`s.startDatastoreReload`) that
+  succeeds posts to the server channel, requests an offline refresh and
+  queues an alert evaluation.
 - **Scraper price data** (`loadScrapersNG()`, load.go): discovered, not
   configured. bantool publishes every game's dumps to the B2 bucket
   `mtgban-dumps` (`dumpsBucket`) as
@@ -402,8 +492,9 @@ read, or its workflow state's names.
   admin `reload` action loads whatever dump it names. Each load is fetched at that
   same key and
   deserialized via
-  `mtgban.ReadSellerFromJSON`/`ReadVendorFromJSON`, 3 retries with backoff
-  and a 2-minute timeout per scraper. The listing also builds a
+  `mtgban.ReadSellerFromJSON`/`ReadVendorFromJSON`, a few attempts, each
+  under `scraperLoadTimeout`; only a timeout is
+  retried, after a growing wait. The listing also builds a
   `scraperIndex`: store → kind → shorthands, and the reverse shorthand →
   store, published on the prices snapshot (`publishScrapers`) before any
   dump loads; the admin dashboard,
@@ -422,23 +513,25 @@ read, or its workflow state's names.
   retry a timeout as startup does, each attempt on its own
   `context.Background()`, so a transient B2 timeout is not a 500 to the
   scraper that just published, and a reload finishes even if that caller
-  hangs up. The admin page's `reload` action names the store, kind and
-  shorthand directly.
-- **"Offline" now means the PWA offline experience**, not a data-loading
-  mode — `api_load.go` and the old "run without B2, reconstruct
-  sellers/vendors from another instance's `/api/mtgban/all.json` +
-  `sealed.json` + `stores.json`" path are gone. `internal/offlineapi.Service`
-  (wired as `s.offline`, built in `newSite()`, site.go) instead serves a manifest,
+  hangs up. A dump that fails to load answers 500 and posts to the server
+  channel with an @here; a store whose dumps were all left out as a dropped
+  store's answers 409 and is only logged. Otherwise the handler queues an
+  alert evaluation for the kinds loaded (`s.pokeAlerts`) and requests an
+  offline refresh. The admin page's `reload` action names the store, kind
+  and shorthand directly.
+- **Offline** is the PWA offline experience, not a data-loading mode.
+  `internal/offlineapi.Service`
+  (wired as `s.offline`, built in `newSite()`, site.go) serves a manifest,
   catalog fragments, image metadata, and cached prices to the site's service
   worker for offline browsing: it loads persisted state at boot
   (`LoadPersisted()`), refreshes after scraper loads (`RefreshManifest()`),
   and recomputes on a batched background goroutine
-  (`RequestRefresh()`/`StartRefresher()`). Gated on `Config.Offline.ManifestPath`
-  / `.ImagesPath` (`ManifestPathConfigured()`/`ImagesPathConfigured()`) — as of
-  this writing none of the committed `config*.json` set either key, so on
-  every environment those files describe, offline mode's manifest load and
-  image bucket-auth are unconfigured no-ops until a deployment supplies the
-  bucket paths out-of-band. A graded store's prices are filed under each
+  (`RequestRefresh()`/`StartRefresher()`). Gated on `offline.manifest_path`
+  and `offline.images_path` (`ManifestPathConfigured()`/
+  `ImagesPathConfigured()`): with either unset, the manifest load and the
+  image bucket authorization are no-ops. In `-dev` the manifest is
+  read-only (`ManifestReadOnly`). §5.13 has the rest. A graded store's prices
+  are filed under each
   slab's own tag, the condition it folds to, a bar and the slab's name
   (`NM|PSA 9`, `addSlabTags`), and the offline page lists them under that
   condition, as the search does; the per-set fingerprint hashes the slab, so
@@ -449,17 +542,24 @@ read, or its workflow state's names.
   is read, no markers and no editor)
   into `checkpointsStore`, editable as JSON in the admin panel, rendered as
   markers on price charts. Magic draws its markers from the published ban
-  list instead (`banlist.go`).
+  list instead (`banlist.go`). The editor is offered, and a save accepted,
+  only when the config itself is read from B2. `format_events` in the
+  config lists the game-wide chart markers no ban list reports, such as a
+  format launching.
 
 ### 2.4 Configuration (`ConfigType`, main.go)
 
 One JSON file per deployment, from a local path or `b2://` (§2.1), decoded
 into `ConfigType` and published whole through `liveConfig` (§2.2). Beside
 its own keys (`game`, `port`, `datastore_path`, `scraper_config`,
-`stores`, `discord`, `api_user_secrets`, `api_gateway` and the
-rest), it names by path the files
+`stores`, `discord`, `api_user_secrets`, `api_gateway`; `offline`
+(`manifest_path`, `images_path`); `mail.from`, the alert mail sender;
+`api`, third-party tokens by name; `buylist_market_credit`, per store the
+market value of its credit; `popular_searches`, the curated landing-page
+list; `search_hide_non_affiliates`; `search_buyers_default`;
+`format_events` and `checkpoints_path`), it names by path the files
 kept beside it, which deployments may share. `loadCommonConfig()` (common.go) reads each at
-startup and again on a config reload (`?tool=config`) or a config-editor
+startup and again on the admin page's `config` tool or a config-editor
 save, and each has an admin tab that edits it (§5.9):
 
 - `infrastructure_path`: the infrastructure settings,
@@ -477,7 +577,15 @@ save, and each has an admin tab that edits it (§5.9):
   listed here is headed like any pasted list),
   `sql_config`, `user_state_config`, `observability_config`,
   `new_newspaper_sql_config` and `new_auction_match_sql_config` (the one login
-  that writes auction verdicts, ADR-0014). The config may
+  that writes auction verdicts, ADR-0014), `auction_sales_live` and
+  `auction_lots_live` (by game, the auction houses whose sales come from
+  our crawl and whose live lots become a seller), and
+  `ebay_listing_max_age_hours` (how old an eBay listing may be shown).
+  An entry of the live settings this build
+  does not know is left out of the file in effect and logged, not refused.
+  The database settings and `google_credentials` are read at startup only;
+  bucket keys, Patreon and the uploader apply as soon as the file is
+  published. The config may
   set any of these keys itself, and its value wins (`Over`); code reads the
   result through `Infrastructure()`. A path in the config's own bucket is
   read with the key pair the config was read with (`BAN_CONFIG_KEY`/
@@ -486,18 +594,20 @@ save, and each has an admin tab that edits it (§5.9):
   list (`internal/access`, §3.3).
 - `affiliates_path`: the affiliate codes and lists, one file for every game.
 - `datasets_path`: the chart datasets (`[]DatasetConfig`: the stores each
-  is drawn from, its public name, provider id and colour). With none,
+  is drawn from, its public name, provider id and colour, and
+  `has_sealed`/`only_sealed`, whether it charts sealed product). With none,
   nothing charts.
 
 Saving one sends a Postgres NOTIFY on that file's channel, and the peers
 sharing the price database re-read it (access_notify.go). The same listener
 hears `patreon_poke`, whose payload is the email hash of a reader to poke
-(§3.2) rather than a file to re-read, and which no instance name skips.
+(§3.2), a space and the sender's instance name. The sender skips its own,
+as its delivery already poked its set; a reconnect pokes nothing.
 
 `instance_name` labels this deployment's telemetry and turns the feature
 counts on (none is recorded without it, and `shared` is reserved for the
 stored-state counts); `metrics_jobs`, set on one instance only, schedules
-the nightly metrics jobs there (`docs/feature-metrics.md`).
+the metrics jobs there (`docs/feature-metrics.md`).
 
 The `stores` section
 (`StoresConfig`) says which stores show where, by shorthand: `api_demo_stores`
@@ -514,27 +624,29 @@ The `stores` section
 OAuth client from `Infrastructure().Patreon` (§2.4), fetches user
 identity, and resolves the tier through `internal/pledge`: it checks the
 shared grant list (`PatreonGrants()`, loaded from the file at
-`Config.PatreonGrantsPath`) for a
-hardcoded per-email tier override; failing that it fetches
-`currently_entitled_tiers` and maps Patreon's tier labels onto four internal
+`Config.PatreonGrantsPath`) for the reader's grant: one that names a tier
+decides it without asking Patreon, and its `Overrides` go on top of the
+tier's ACL values either way; failing that it fetches
+`currently_entitled_tiers` and maps Patreon's tier labels onto the internal
 tiers (`Pioneer`, `Modern`, `Legacy`, `Vintage` — Patreon's own "Standard"
 tier folds into `Pioneer`). `Auth` then issues a **signature**.
 
 ### 3.2 Signature mechanism (`sign`, `GetParamFromSig`, auth.go)
 
 A signature is a base64-encoded query string carrying the user's identity,
-tier, per-feature flags from the ACL, an `Expires` unix timestamp (11-day
-default), and an HMAC-SHA1 `Signature` over
+tier, per-feature flags from the ACL, an `Expires` unix timestamp, and an
+HMAC-SHA1 `Signature` over
 `METHOD + Expires + BaseURL + encoded-params` keyed by `BAN_SECRET`; API
 signature checks (`enforceAPISigning`) look up a per-user secret in
 `Config.APIUserSecrets` first, falling back to `BAN_SECRET` — page
 signatures always use `BAN_SECRET` only. It is stored in the `BAN_SIG`
-cookie (31 days, shared across the sites of its apex, `*.mtgban.com` or
+cookie (shared across the sites of its apex, `*.mtgban.com` or
 `*.ban.cards`, HttpOnly, `SameSite=Lax`, always written by
 `signatureCookieFor`) and/or passed as `?sig=`. A login also stores its
-Patreon refresh token in a `patreon_sessions` row of the `user_state`
-database, which the HttpOnly `BAN_SESSION` cookie names; logout deletes the
-row, and a daily job prunes those past `max_session_days` (ADR-0008).
+Patreon refresh token in a `patreon_sessions` row of the user-state
+database (`user_state_config`), which the HttpOnly `BAN_SESSION` cookie names;
+logout deletes the
+row, and a cron job prunes those past `max_session_days` (ADR-0008).
 With `patreon_renewal.after_days` set, `signing` renews a cookie-borne
 signature that old, or one that ran out within `grace_days`, from the
 session its `BAN_SESSION` cookie names: it leases every session of the
@@ -548,8 +660,8 @@ kept in memory on every site, a `patreon_poke` NOTIFY carries it to the peers,
 a signature issued after it is left alone, so each of the reader's devices
 renews once, and it lapses after `after_days`. An edit of the
 access table or of a grant renews its readers the same way (§3.3). Each renewal
-logs `cause=due|grace|poke|acl|refresh` beside its verdict. The Account
-page (`user.go`) POSTs two actions to itself, each ending in a redirect:
+logs `cause=due|grace|poke|acl|grant|refresh` beside its verdict. The Account
+page (`user.go`) POSTs its actions to itself, each ending in a redirect:
 Refresh now runs the same renewal without the age check and says on the
 page whether it renewed, and Log out everywhere, offered to a browser
 holding a session, deletes every session of the signature cookie's email
@@ -565,15 +677,17 @@ answer, finishing in `Auth` only for the browser that started it (ADR-0006).
 
 `ACL()` (common.go) returns `Access.Table()`, a `tier → page → {flag:
 value}` map (`internal/access.Table`) loaded from the file at
-`Config.ACLPath`; ACL, the Patreon grant list, and affiliate data each live
-in their own shared file outside `ConfigType` proper (see `internal/access`),
+`Config.ACLPath`; the ACL and the Patreon grant list (`internal/access`),
+and the affiliate data, the chart datasets and the infrastructure settings
+(common.go), each live in their own file outside `ConfigType` proper,
 not inline in `Config`. Tier `"Any"` defines public access. Page flags gate
 nav visibility and handler access; feature flags (e.g. `SearchDownloadCSV`,
 `UploadCustom`, `ArbitEnabled`, store blocklists, chart-lookback tier) ride
-inside the signature. Tiers follow Magic format names, but only four exist
+inside the signature. Tiers follow Magic format names; the ones that exist
 internally: Pioneer → Modern → Legacy → Vintage (longer chart lookback, more
 stores, higher limits) — there is no separate `Standard` tier; Patreon's own
-"Standard" membership is bucketed into `Pioneer` by `Auth()`.
+"Standard" membership is bucketed into `Pioneer` by `Resolve`
+(`internal/pledge`).
 
 The page flags of a signature are baked in from the table when it is minted,
 so an edit reaches nobody until their signature is. A save (`saveACL`), or a
@@ -587,34 +701,50 @@ needed. A signature old enough to renew, or poked, goes to Patreon first and
 is re-signed (`resignStale`) when that renewal does not come; one that ran
 out is not, and renewal off (`after_days` 0) re-signs nothing. The poke set
 remembers each re-signed signature, since its `Expires` reads as issued
-before the stamp. A grant edit (`saveGrants`, `reloadGrants`) pokes and stamps
-(`Pokes.StampGrant`) each grantee whose tier or overrides changed
-(`access.GrantsChanged`); their name and category are admin labels no
+before the stamp. A re-sign is skipped, and the session cookie cleared,
+when the browser's `BAN_SESSION` names a session that is gone
+(`sessionGone`), so a logout racing the request is not undone. A grant
+edit (`saveGrants`, `reloadGrants`) pokes and stamps
+(`Pokes.StampGrant`) each reader whose grant was added, removed, or changed
+its tier or overrides (`access.GrantsChanged`); their name and category are
+admin labels no
 signature carries. The admin's config reload
 (`loadAccess`) stamps and pokes the same way, since a file edited in the bucket
 itself sends no NOTIFY. The startup load and a reload that finds the same table
-stamp nothing: a deploy restarts nine sites, and the listener re-reads every
+stamp nothing: a deploy restarts every site, and the listener re-reads every
 value after each reconnect.
 
 ### 3.4 Middleware tiers (auth.go)
 
 | Wrapper | Used for | Behavior |
 |---|---|---|
-| `noSigning` | Home, Changelog, Account (`/user`), Guide, Privacy, Offline page, the shared favorites page (`/search/shared`), a shared upload list's public page (`/upload/shared`, where a refused `GET /upload?share=` is sent with a 303), the invite page (`/invite/<code>`), suggest/userstate/opensearch/palette APIs, `/api/load/datastore` | No checks; captures `?sig=` into cookie |
-| `enforceSigning` | All feature pages, and the downloads and raw record a search links to (`/search/decklist/`, `/search/export/`, `/search/raw/`) | Validates signature, expiry, per-page flag; 3 req/s per user email, or per invite signature once checked; POST only when `NavElem.CanPOST` |
+| `noSigning` | Home, Changelog, Account (`/user`), Guide, Privacy, Offline page, the shared favorites page (`/search/shared`), a shared upload list's public page (`/upload/shared`, where a refused `GET /upload?share=` is sent with a 303), the invite page (`/invite/<code>`), suggest/userstate/opensearch/palette APIs, `/api/load/datastore`, the upload handoff (`/upload/handoff`), `/search/oembed`, the settings modal (`/api/settings/modal`, `<page>/settings-values`), `/api/upload/share`, `/api/popular/vote`, `/api/metrics`, `/api/alerts/`, the mail links and webhooks whose token or signature is the credential (`/alerts/confirm`, `/alerts/unsubscribe`, `/alerts/mail-events`, `/webhook/patreon`), `/api-plans/stores.json`, `/api/offline/` | No access check; a `?sig=` that `signatureIsValid` accepts is kept as the cookie; the body is capped at `MaxUploadBodySize` |
+| `enforceSigning` | All feature pages, and the downloads and raw record a search links to (`/search/decklist/`, `/search/export/`, `/search/raw/`) | Validates signature, expiry, per-page flag; rate-limited per user email, or per invite signature once checked; requests with no checked signature share one bucket, and `/admin` is never throttled; POST only when `NavElem.CanPOST` |
 | `enforceDataSigning` | `/data/*`, what the site's own scripts fetch (`/data/chart/`, `/data/prices/`, `/data/sales/`) | The same checks as `enforceSigning`; a refusal is a JSON error with 429 or 401 the script can test, not the error page |
-| `enforceAPISigning` | `/api/mtgban/*`, `/api/v2/*`, `/api/load/*` (except `/api/load/datastore`) | JSON content-type; 10 req/s per IP (`ratelimit` token-bucket per IP via `x/time/rate`), keyed on the peer nginx appended last to X-Forwarded-For (read only when the socket peer is loopback or private), on App Platform on the client in the header `$BAN_CLIENT_IP_HEADER` names (`DO-Connecting-IP`), or for a request the API gateway signed, on the client it put first; an IPv6 address counts as its /64; HMAC-SHA1 validation via `apisig.Verify`, per-user secret from `Config.APIUserSecrets` falling back to `BAN_SECRET`; refusals are JSON errors with 401 or 429; a price request behind it, and the stores list, answer 503 the same way until the stores load, while the sets and finishes lists come from the datastore and are served regardless |
+| `enforceAPISigning` | `/api/mtgban/*`, `/api/v2/*`, `/api/load/*` (except `/api/load/datastore`) | JSON content-type; a request with no `sig` passes unchecked, except under `/api/load/`, and the handler then reads a checked cookie or serves `api_demo_stores`; rate-limited per IP, with a `RateLimit-Limit` header on every answer (`ratelimit` token-bucket per IP via `x/time/rate`), keyed on the peer nginx appended last to X-Forwarded-For (read only when the socket peer is loopback or private), on App Platform on the client in the header `$BAN_CLIENT_IP_HEADER` names (`DO-Connecting-IP`), or for a request the API gateway signed, on the client it put first; an IPv6 address counts as its /64; HMAC-SHA1 validation via `apisig.Verify`, per-user secret from `Config.APIUserSecrets` falling back to `BAN_SECRET`; refusals are JSON errors with 401 or 429; a price request behind it, and the stores list, answer 503 the same way until the stores load, while the sets and finishes lists come from the datastore and are served regardless |
 
-Static assets (`/css/`, `/js/`, `/img/`, `/openapi/`) go through none of these four —
-they're registered directly on `ServeFile` with no wrapper.
+Static assets (`/css/`, `/js/`, `/img/`, `/openapi/`) go through none of these —
+they're registered directly on `ServeFile` with no wrapper. So are
+`/favicon.ico`, `/robots.txt`, `/sw.js`, `/go/`, `/card/`, `/sealed/`, the
+`/random*` routes, `/discord`, `/toggle-mobile`, `/monroecards`, `/auth`
+and `/healthz`.
+
+Home, Changelog, Account, Guide, Privacy and the Offline page are mounted
+through `publicPage` (telemetry.go): `noSigning`, plus a page-visit record
+for a GET of a known page. `signing` serves a page the ACL's `Any` tier
+opens through `noSigning` too (`openPage`), and `mountNav` mounts a
+sub-page marked `NoSigning` on its own `Handle` behind `noSigning`, never
+the parent's.
 
 `/api/load/datastore` instead uses its own HMAC-SHA256 scheme (`verify()` in
 api.go) over the request body with `X-Signature`/`X-Timestamp` headers,
-rejecting any timestamp more than 60s old.
+rejecting a timestamp too old.
 
 A fifth wrapper, `adminOnly`, composes behind `enforceSigning` on the
 `/debug` pprof handler: it 404s (not 401s, so the endpoint's existence isn't
-advertised) unless the signature carries the `Admin` grant.
+advertised) unless the signature carries the `Admin` grant. A dev build
+without `-sig` passes it. It is wired in `serve()` (main.go), which steers
+every `/debug` path to it and everything else to the mux.
 
 ## 4. Routing & page system
 
@@ -625,7 +755,12 @@ description, handler func, template, `CanPOST`, `AlwaysOnForDev`, optional
 `ShouldHide` (a predicate that drops the entry - and, for a section like
 Newspaper, its subpages with it - when e.g. no data is loaded yet for the
 current game), `SubPages` (e.g. `/sets`, `/sealed`, `/graded` under Search) and
-`SettingsTab` (the settings modal tab the page's gear opens on). Page
+`SettingsTab` (the settings modal tab the page's gear opens on),
+`DesktopOnly` (the page keeps its desktop layout on a phone: Global, Arbit
+and Reverse) and `NoSigning` (a sub-page served unsigned through its own
+`Handle`, which checks a credential of its own). `mountNav` (routes.go)
+mounts each entry and its sub-pages, and `<link>/settings-values` for a
+page with a `SettingsTab`. Page
 handlers are methods on `*site` (site.go); `NavElem.Handle` is
 `func(*site, http.ResponseWriter, *http.Request)`, filled with method
 expressions (`Handle: (*site).Search`) so `ExtraNavs` stays static data built
@@ -636,27 +771,39 @@ Changelog and Account, carry no `Handle`; each is routed by hand in
 for visibility only, e.g. the Sealed sub-tab hides when the loaded backend has
 no sealed product). `main()` builds `s := newSite()` and `s.registerRoutes()`
 binds it at registration: `nav.Handle(s, w, r)` for declarative pages, plain
-method values (`s.Search`, `s.palette.CardMeta`, `s.offline.Handle`, …) for
+method values (`s.SearchAPI`, `s.palette.CardMeta`, `s.offline.Handle`, …) for
 the rest.
 `genPageNav(s, r, activeTab, sig)` builds the per-request navbar by filtering
 `OrderNav` (Search, Newspaper, Screener, Sleepers, Upload, Global, Arbit,
-Reverse, Admin) against the signature/ACL; the list itself is identical across
-all 9 games, but per-entry `ShouldHide` (Newspaper hides itself whenever the
+Reverse, Alerts, API, Admin) against the signature/ACL; the list itself is
+identical across
+every game, but per-entry `ShouldHide` (Newspaper hides itself whenever the
 active game has no cached newspaper UUIDs yet) and per-deployment ACL config
-narrow what actually renders for a non-Magic site. A mobile request runs the
-result through `filterNavForMobile()` (mobile.go), called from every page
-handler right after `genPageNav`, which keeps only the handful of pages that
-render in the mobile layout. Every page handler fills a `PageVars` (pages.go): the
-nav, the messages and the fields several pages share, plus the one or two of
-each small page (changelog, screener, API plans, alerts, upload handoff). The
-six pages with many fields of their own keep them in a struct beside their
-handler, embedded in `PageVars` so templates read them unchanged: `UploadVars`
-(49 fields), `SearchVars` (48), `AdminVars` (23), `NewsVars` (17), `ArbitVars`
-(6) and `SleepVars` (5).
+narrow what actually renders for a non-Magic site. `genPageNav` runs the
+result of a phone's request through `filterNavForMobile()` (mobile.go),
+which keeps only the pages `mobileEnabledPages` lists, unless the page is
+`DesktopOnly`, which keeps the desktop layout and the whole nav. Every page
+handler fills a `PageVars` (pages.go): the
+nav, the messages and the fields several pages share, plus those of
+each small page (changelog, screener, API plans, alerts, upload handoff). A
+page with fields of its own keeps them in a struct beside its handler,
+embedded in `PageVars` so templates read them unchanged: `UploadVars`,
+`SearchVars`, `AdminVars`, `NewsVars`, `ArbitVars`, `SleepVars`,
+`GuideVars`, `SharedVars`, `InviteVars` and `URLPreviewVars`; `MetricsVars`,
+what `js/metrics.js` reads, is in pages.go.
+
+The settings modal's body comes from `/api/settings/modal`
+(`SettingsModal`, settings_modal.go, `private, no-store`): the tabs the
+reader's nav earns (`settingsTabs`; `offline` only where offline mode is
+allowed), each tab's lists built from the handlers' own key lists
+(`settingsModalData`), rendered from `templates/settings/`
+(`settingsBodyFiles`). `<page>/settings-values` (`SettingsValues`) returns
+the named cookies set on that page's path.
 
 Other routes: static `/css|/js|/img|/openapi` (plus `/favicon.ico`, `/robots.txt`)
-served from disk via `ServeFile` (`staticCacheControl`: 30 days immutable at the
-running build's `?hash=`, `no-cache` at another build's, a day with none,
+served from disk via `ServeFile` (`staticCacheControl`: long-lived and
+immutable at the
+running build's `?hash=`, `no-cache` at another build's, short with none,
 `no-store` in dev or a build without a commit, where `sw.js` also goes to the
 network first), the hash (`assetHash`: the commit, plus the start time in dev)
 baked into template asset URLs for cache-busting;
@@ -677,7 +824,18 @@ via mtgjson UUID or an external id (scryfall/tcg product id); `/card/<set>/
 <number>/<finish>` and `/sealed/<set>/<slug>` inbound-only redirects into
 `/search`/`/sealed` (`CardRedirect`/`SealedRedirect`, redirect.go); `/random`,
 `/randomsealed` and `/randomgraded`; `/discord`; `/toggle-mobile` (cookie-based mobile
-override; phone UA detection via `mileusna/useragent`).
+override; phone UA detection via `mileusna/useragent`);
+`/sw.js` (`ServeServiceWorker`, sw.go): `sw.js` with the build hash and the
+game written in front, `no-cache`; `/http:/` and `/https:/`
+(`UploadURLRedirect`), a pasted store or deck link sent to the uploader;
+`/monroecards` (`partnerRedirect`), a partner link to the screener;
+`/search/oembed` (`SearchOEmbed`, §5.1); `/api/popular/vote`
+(`PopularVoteAPI`, §5.16); `/alerts/mail-events` (`AlertsMailEvents`),
+Resend's bounce and complaint webhook (§5.10); `/api-plans/stores.json`
+(`APIStores`, §5.7), the store families the gateway reads unsigned;
+`/search/raw/<id>` (`RawCardAPI`, api_raw.go), the card's `CardObject` as
+indented JSON, `no-store`, for a signature carrying `Admin` or a dev
+build, 403 otherwise.
 
 ## 5. Major subsystems
 
@@ -685,17 +843,19 @@ override; phone UA detection via `mileusna/useragent`).
 
 - **Query language**: `parseSearchOptionsNG()` (searchfilter.go) tokenizes
   `option:value` / `option>value` / `option<value` pairs, with `-`
-  negation, against the `FilterOperations` table of **51 operators, not
-  ~35**: search-engine
+  negation, against the `FilterOperations` table of 51 operators: search-engine
   modifiers (`sm:` mode override incl. `sm:scryfall`, `skip:`
   retail/buylist/empty/index, `sort:` chrono/hybrid/alpha/number/retail/
   buylist/velocity), identity (`s:`/`set:`/`edition:`/`e:`, `cn:`/`number:` with
   ranges and `cns:` strict, `r:`, `f:`, `t:`, `c:`/`color:`, `ci:`/
   `identity:`, `name:`, regex variants `se:`/`ee:`/`cne:`/`namee:`), format
-  legality (`format:`/`legal:`, new), tags (`is:`/`not:` promo, reserved,
-  showcase, borderless…), market presence (`on:`), dates (`date:`,
+  legality (`format:`/`legal:`, with the aliases `edh` and `pdh`), tags
+  (`is:`/`not:` promo, reserved,
+  showcase, borderless…), lists a card is on (`on:` mtgstocks, tcgsyp,
+  hotlist, newhigh, cksell, ckwait, newspaper, or one of the reader's
+  backpacks by name), dates (`date:`,
   `year:`), sealed relations (`unpack:`, `contents:`, `container:`,
-  `decklist:`, `variable:`, new), UUID lookup (`id:`), store/region
+  `decklist:`, `variable:`), UUID lookup (`id:`), store/region
   (`store:`, `seller:`, `vendor:`, `region:`), entry filters (`cond:`/
   `condr:`/`condb:`, `qty>`/`quantity>`, `ratio>`), price comparisons
   (`price>`, `buy_price>`, `arb_price>`, `rev_price>`), and TCGplayer's
@@ -704,19 +864,91 @@ override; phone UA detection via `mileusna/useragent`).
   select finish (`*` foil, `~` etched, `&` nonfoil, `` ` `` alt-art foil).
   Bare hashes trigger UUID lookup mode; pipe syntax
   (`name|set|number|finish|cond`) supports the Scryfall-bot format.
-- **Execution**: parse → `searchAndFilter()` resolves UUIDs through the
+  `skip:` also takes `emptyretail`/`emptybuylist` and
+  `indexretail`/`indexbuylist` for one side; `sm:scryfall` is dropped
+  outside Magic; `cn:SET:number` and `cn:222/236` (number and set total)
+  are accepted; a price filter's value may be a store's shorthand,
+  comparing against that store's price. A bare query is also read for
+  shorthands (`set_number`, `bare_number`, `name_number`, `set_total`).
+  With no `sm:`, Magic tries exact, then prefix, then regexp, then
+  `attemptMatch`; another game defaults to `any`. `is:graded` and
+  `not:graded` are not card filters: the handler redirects a query
+  carrying one between `/search` and `/graded`. `is:lastsold` keeps the
+  cards with a graded sale on record and is locked to `SearchSales`.
+- **Pools**: `in:(query)` narrows a search to the cards another query
+  finds. `resolvePools()` runs each pool first and the outer query searches
+  inside it. Pools nest `maxPoolDepth` (3) deep, `maxPools` (8) a query,
+  and a pool that finds nothing ends the search with no results
+  (`errEmptyPool`). The `scope` parameter pins a second query the page
+  keeps across searches: `scopeConfig()` parses it and
+  `applySearchScope()` adds its filters to the reader's query.
+- **Execution**: parse → `runSearch()` resolves any `in:` pools, then
+  `searchAndFilter()` resolves UUIDs through the
   backend's `Search*` methods (exact/any/prefix/regexp/sealed/hashing
-  modes, plus `scryfall` and a sealed+card `mixed` mode) →
-  `searchParallel()` runs seller and vendor scans in
-  parallel goroutines, applying store/price/entry filter chains → optional
+  modes, plus `scryfall` and a sealed+card `mixed` mode), cut at
+  `MaxSearchTotalResults` → the post filters are judged over every card
+  found → `orderSearchKeys()` sorts and `Paginate()`s → `collectOffers()`
+  runs, for the cards of the page shown only,
+  `searchParallel()` (seller and vendor scans in
+  parallel goroutines, applying store/price/entry filter chains) and the
   custom-buylist injection (priced by the first of the reader's rules that
   applies; a tier keeps `UploadCustomMax` singles rules and as many
   sealed ones, one of each where it sets none, ten at most; a sealed one
-  may cover one product category or kind) → post-filters → sort (chrono/hybrid/alpha/
+  may cover one product category or kind; it needs `UploadCustom`, and
+  skips `customBuylistSkipSets` and printings younger than
+  `customBuylistMinAge`, 14 days). The sorts are chrono/hybrid/alpha/
   number/retail/buylist/velocity, backwards under `-sort:`, plus `odds` — a `variable:` search only, by each
-  card's `dropOdds()` expected count, ascending) → `Paginate()`
-  (utils.go) against the named constants `MaxSearchResults` (100/page)
-  and `MaxSearchTotalResults` (10k max, search.go).
+  card's `dropOdds()` expected count, ascending. The sort comes from the
+  `sort:` operator, else the `sort` parameter, else the `SearchDefaultSort`
+  cookie; the retail and buylist sorts rank by the first store of
+  `SearchSellersPriority`/`SearchVendorsPriority` that prices the card, and
+  `sortOfferRows()` orders each card's rows. `Paginate()`
+  (utils.go) works against the named constants `MaxSearchResults`
+  (100/page; `MaxSearchResultsMobile`, 25, on a phone, the size riding the
+  page links as `ps`) and `MaxSearchTotalResults` (10k max, search.go).
+  `MaxSearchQueryLen` (1000) caps the query text and `MaxUploadTransfer`
+  (9999) the results posted to Upload.
+- **Text-less searches**: a query with filters and no text starts from a
+  seed and not the whole database: the pool, a product's contents, the
+  editions named, a collector number, or a store's inventory
+  (`poolSeedUUIDs`, `contentsSeedUUIDs`, `editionSeedCodes`,
+  `numberSeedUUIDs`, `storeSeedUUIDs`), read from the datastore's
+  `numbersSnapshot` (search_numbers.go: cards by lowercased collector
+  number) and `sourcesSnapshot` (search_sources.go: the cards of each
+  product). A filter with no seed, such as a rarity alone, scans every
+  card.
+- **Post filters** ask stores about cards through `postStores`
+  (search_presence.go, built by `newPostStores` from the stores the
+  search's store filters keep). Each store is asked only about the cards
+  no store before it answered, so every card a search found is judged
+  without building its offers.
+- **No results**: `searchSuggestions` offers `suggest.Sets`,
+  `suggest.Closest`, `suggest.Tags`, and `rekeyFilters` (search_rekey.go),
+  which re-reads a filter whose key does not take its value under a key
+  that does (`is:plst` as `s:plst`), for a query of at most
+  `maxRekeyFilters` (3) filters of `maxRekeyValues` (3) values.
+  `searchFallback()` retries the text as a promo type, then as a set name.
+- **Store factors**: `applyStoreFactors()` (store_factors.go) rewrites the
+  offers of the stores in the `SearchStoreFactors` cookie, a mirror of the
+  synced preference: a retail discount of 1-90% and a credit value of
+  10-300% per store, after the price filters judged the quoted price and
+  before `sortOfferRows`; the quoted number stays beside the adjusted one.
+- **CK buylist signals** (ckbuylist.go, ckodds.go, ADR-0004): a card CK
+  buys at `ckMinBuyPrice` or more can carry a Wait or Sell now pill
+  (`ckRuleFor`), a 90d high or New high pill, and a pause label when CK
+  stopped buying; `rebuildCKSignals()` publishes them in `ckSignalsPtr`,
+  with the chances `ckodds.go` reads from `ck-odds-v2.json.xz`.
+- **TCGplayer listings**: `tcgListingsFor()` (tcglistings.go) gives a
+  TCGplayer row its sellers and copies per grade, from the newspaper's
+  nightly listings scrape (`tcgListingsPtr`); the same snapshot gives
+  TCGplayer Direct's own stock (`tcgDirectStock`).
+- **Link previews** (urlpreview.go): `/search/oembed` (`SearchOEmbed`)
+  answers a link unfurler: JSON only (501 otherwise), for a `url` on a
+  `siteorigin.Trusted` host (404 otherwise), and only where the ACL opens
+  Search to `Any`. It runs that page's search with the default blocklists
+  and fills the same `Embed` the search page's og tags use (`fillEmbed`).
+  A page the signing middleware refuses carries `refusedPreview`, the
+  title and description of the section asked for.
 - **Backpack**: `js/backpack.js` collects cards with a count and a
   condition each across searches, synced as the `backpack` user-state
   section, and posts them to Upload as `hashes`, `hashesQtys`,
@@ -752,9 +984,8 @@ override; phone UA detection via `mileusna/useragent`).
   sit beside the store's name instead. Without a signature, non-affiliate
   entries are `Locked` (link disabled), or left out under
   `search_hide_non_affiliates`, against `Affiliates().List` /
-  `Affiliates().BuylistList` (common.go) — there is no longer a
-  `Config.AffiliatesList` field; affiliates now live behind that accessor
-  as a split retail/buylist list. `SearchEntry.PriceUnit` (search.go)
+  `Affiliates().BuylistList` (common.go), a split retail/buylist list.
+  `SearchEntry.PriceUnit` (search.go)
   says what a row's number means: an offer (the default, ranked and shown
   as currency), a store's own want-count, or — under a `variable:` search
   only — a synthetic "Avg Copies (est.)" row per card, `dropOdds()`'
@@ -766,8 +997,7 @@ override; phone UA detection via `mileusna/useragent`).
   what ranking, "best price" highlighting and the embed's price columns
   ask instead of assuming every row is a dollar amount.
 - **Suggest** (`SuggestAPI` in `api_suggest.go`, matching in
-  `internal/suggest`): no longer a live prefix scan of
-  `matcher.AllNames()` per request. A `suggest.Names` is built once when
+  `internal/suggest`): a `suggest.Names` is built once when
   the datastore (re)loads (`suggest.NewNames(singles, pairs, sealed)`, called
   from `s.newDatastore()`; `pairs` are the names only a pairing of token
   faces carries, offered last, as they are in the all-names list,
@@ -777,7 +1007,7 @@ override; phone UA detection via `mileusna/useragent`).
   binary search — so a typed space or hyphen reaches either spelling
   ("blue eyed" finds "Blue-Eyed…", "fireice" finds "Fire // Ice"). Prefix
   ≥3 chars, capped at 30 results (`maxSuggestions`), 5-minute cache,
-  OpenSearch-compatible array response — all unchanged from before.
+  OpenSearch-compatible array response.
 - **Sales velocity** (`internal/salesvelocity`, `salesvelocity.go`, `docs/search-sales-velocity.md`):
   a collapsible row atop each result's Buyers with TCGplayer's copies sold
   a day over the last 30 days, from the newspaper's `tcgplayersalesdata`:
@@ -788,9 +1018,16 @@ override; phone UA detection via `mileusna/useragent`).
   The rate is coloured by the share of like-priced cards it outsells
   (`velocity-<pace>`), and an `↑` leads a card selling at least twice as
   fast in the window's last 7 days.
-  Arbitrage, Reverse and Global show a rate over `0.1/day` as text beside
+  Arbitrage, Reverse and Global show a rate of `0.15/day` or more
+  (`notableFloor`) as text beside
   the card's name, upload's optimizer in the INFO column, with the row's
   details as its tooltip, for whoever reaches those pages.
+  For a signature carrying `SearchSales` (`canSeeSales`),
+  `fillRecentSales` sets the Buyers column's mode, the reader's
+  `SearchBuyersMode` cookie or else the game's `search_buyers_default`
+  (`buylist` or `sales`), and marks which results have orders. The search
+  draws no sales: `js/search-buyers.js` fetches the panes from
+  `/data/sales/` (§5.7).
 - An auction house's seller (`ScraperInfo.AuctionMode`, also `GradedMode`)
   holds bids, not asks. Every place that compares or serves store prices
   walks `prices.storeSellers()` (or `storeSeller`, `storeSellerFold`,
@@ -811,7 +1048,9 @@ override; phone UA detection via `mileusna/useragent`).
 - `/graded` (`search_graded.go`) is the search over the sellers of slabs
   alone (`SearchConfig.GradedOnly`), shown only where a `GradedMode` seller
   is loaded or an auction house has a lot open. It finds only the cards one
-  offers or a house has a lot of open, the lots in a Live Auctions column of
+  offers, a house has a lot of open or, for a signature carrying
+  `SearchSales`, a slab of which has a sale on record
+  (`SearchConfig.GradedSales`), the lots in a Live Auctions column of
   their own between Sellers and Last Sold, never among the offers
   (`liveLots`, `gradedGroups`, `js/search-auctions.js`; ADR-0015 decision 7),
   and, for a signature carrying `SearchEbayListings`, each slab's fixed-price
@@ -842,9 +1081,9 @@ override; phone UA detection via `mileusna/useragent`).
   instead, never from both (ADR-0013); if that read fails, every house comes
   from pokemonpricetracker for the load and the job's problem says so. A
   sale whose source the site does not know is dropped and counted in the
-  graded sales job's problem: with nothing configured, a pokemonpricetracker
-  row whose source is neither `ebay` nor `fanatics` is now dropped where it
-  used to show as eBay. Each line is labelled with its source
+  graded sales job's problem: the known ones are `ebay`, `fanatics`,
+  `goldin`, `alt` and `heritage` (`sourceKeys`). Each line is labelled with
+  its source
   and links to its listing where the site can build one (eBay, Fanatics); a
   hammer price, before the buyer's premium, is marked as one and left out of
   the grade's average, as a best offer is, and so is a price whose basis the
