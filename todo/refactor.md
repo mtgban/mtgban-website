@@ -41,6 +41,7 @@ grows fast, and its tests' time in CI with it.
 | #1718 | The Sleepers hotlist, reprints and gap rankings tested on fixture stores with no datastore: `getHotlist`, `getReprints` and `getGap` are covered |
 | #1724, #1726, #1727 | Favorites' buttons answer one listener, not a global each, and admin's and the phone search page's inline scripts moved into `js/`, which cut the inline script and the `window.X =` assignments in `js/`. What stays inline is the navbar's pre-paint layout restore and the glue that hands template values to a page's script |
 | #1805 | Each newspaper edition's query runs under `newspaperQueryTimeout`, and a read cut short is an error that keeps the cached slice: `getResults` checks `rows.Err()` |
+| #1806 | Each access reload the NOTIFY listener runs gives up after `configFileTimeout`, so a stalled bucket read no longer stops the reloads and pokes after it |
 
 ## Open: the plan
 
@@ -56,11 +57,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **Access reloads share a goroutine with no deadline** (2/4/1, 30,
-  S). `runAccessReload` calls `reload(context.Background())` and the
-  bucket readers have no timeout, so one stalled read stops ACL, grants
-  and infrastructure reloads and every poke on that instance. Comes out:
-  a `configFileTimeout` context.
 - [ ] **Some routes have no wrapper** (2/3/1, 25, S). `/go/`,
   `/card/`, `/sealed/`, the `/random*` ones, `/http:/`, `/https:/`,
   `/discord`, `/toggle-mobile`, `/monroecards`, `/auth` and `/healthz`

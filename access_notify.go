@@ -250,10 +250,12 @@ func dispatchAccessNotification(n *pq.Notification, reloads map[string]func(cont
 
 func runAccessReload(channel, source string, reload func(context.Context) error) {
 	// This runs on the listener's goroutine, which has to outlive a reload
-	// that panics to serve the next notification.
+	// that panics or stalls to serve the next notification.
 	defer recoverJob("access reload " + channel)
+	ctx, cancel := context.WithTimeout(ServerContext, configFileTimeout)
+	defer cancel()
 
-	err := reload(context.Background())
+	err := reload(ctx)
 	if err != nil {
 		log.Printf("access reload: %s (%s): %v", channel, source, err)
 		return
