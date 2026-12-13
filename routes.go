@@ -85,15 +85,15 @@ func (s *site) registerRoutes() {
 	http.HandleFunc("/sw.js", ServeServiceWorker)
 
 	// custom redirector
-	http.HandleFunc("/go/", s.Redirect)
-	http.HandleFunc("/http:/", UploadURLRedirect)
-	http.HandleFunc("/https:/", UploadURLRedirect)
-	http.HandleFunc("/card/", s.CardRedirect)
-	http.HandleFunc("/sealed/", s.SealedRedirect)
-	http.HandleFunc("/random", s.RandomSearch)
-	http.HandleFunc("/randomsealed", s.RandomSealedSearch)
-	http.HandleFunc("/randomgraded", s.RandomGradedSearch)
-	http.HandleFunc("/discord", discordRedirect)
+	http.Handle("/go/", noSigning(http.HandlerFunc(s.Redirect)))
+	http.Handle("/http:/", noSigning(http.HandlerFunc(UploadURLRedirect)))
+	http.Handle("/https:/", noSigning(http.HandlerFunc(UploadURLRedirect)))
+	http.Handle("/card/", noSigning(http.HandlerFunc(s.CardRedirect)))
+	http.Handle("/sealed/", noSigning(http.HandlerFunc(s.SealedRedirect)))
+	http.Handle("/random", noSigning(http.HandlerFunc(s.RandomSearch)))
+	http.Handle("/randomsealed", noSigning(http.HandlerFunc(s.RandomSealedSearch)))
+	http.Handle("/randomgraded", noSigning(http.HandlerFunc(s.RandomGradedSearch)))
+	http.Handle("/discord", noSigning(http.HandlerFunc(discordRedirect)))
 
 	// Public changelog sourced from the Discord announcement channel.
 	http.Handle("/changelog", publicPage(http.HandlerFunc(s.Changelog)))
@@ -113,7 +113,7 @@ func (s *site) registerRoutes() {
 	http.Handle("/offline", publicPage(http.HandlerFunc(s.OfflinePage)))
 
 	// Mobile/desktop view toggle
-	http.HandleFunc("/toggle-mobile", toggleMobileView)
+	http.Handle("/toggle-mobile", noSigning(http.HandlerFunc(toggleMobileView)))
 
 	for _, nav := range ExtraNavs {
 		// Set up logging
@@ -191,11 +191,11 @@ func (s *site) registerRoutes() {
 	http.Handle("/api/palette/colors.json", noSigning(paletteList("colors", s.palette.Colors)))
 	http.Handle("/api/offline/", noSigning(http.HandlerFunc(s.offline.Handle)))
 
-	http.HandleFunc("/monroecards", partnerRedirect)
+	http.Handle("/monroecards", noSigning(http.HandlerFunc(partnerRedirect)))
 
-	http.HandleFunc("/auth", s.Auth)
+	http.Handle("/auth", noSigning(http.HandlerFunc(s.Auth)))
 
-	http.HandleFunc("/healthz", s.Healthz)
+	http.Handle("/healthz", noSigning(http.HandlerFunc(s.Healthz)))
 }
 
 // Healthz answers 200 only if dependencies are OK: the datastore, a store that

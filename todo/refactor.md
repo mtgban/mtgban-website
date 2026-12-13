@@ -42,6 +42,7 @@ grows fast, and its tests' time in CI with it.
 | #1724, #1726, #1727 | Favorites' buttons answer one listener, not a global each, and admin's and the phone search page's inline scripts moved into `js/`, which cut the inline script and the `window.X =` assignments in `js/`. What stays inline is the navbar's pre-paint layout restore and the glue that hands template values to a page's script |
 | #1805 | Each newspaper edition's query runs under `newspaperQueryTimeout`, and a read cut short is an error that keeps the cached slice: `getResults` checks `rows.Err()` |
 | #1806 | Each access reload the NOTIFY listener runs gives up after `configFileTimeout`, so a stalled bucket read no longer stops the reloads and pokes after it |
+| #1807 | The redirects, the Patreon login callback, the view toggle and `/healthz` go through `noSigning`: a panic in one is reported and serves the 500 page, and a form read has the body cap. Static files stay unwrapped |
 
 ## Open: the plan
 
@@ -57,12 +58,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **Some routes have no wrapper** (2/3/1, 25, S). `/go/`,
-  `/card/`, `/sealed/`, the `/random*` ones, `/http:/`, `/https:/`,
-  `/discord`, `/toggle-mobile`, `/monroecards`, `/auth` and `/healthz`
-  are bare `http.HandleFunc`s: a panic in one is not reported and serves
-  no 500 page, and those reading a form have no body limit. Comes out:
-  each behind `noSigning`; check a login end to end after `/auth` moves.
 - [ ] **The "Load at SCG" call can hang an upload** (2/3/1, 25, S).
   api.go posts to SCG with the request's context, no timeout, no status
   check and an unbounded decode. Comes out: a timeout, a refused non-2xx
