@@ -43,6 +43,7 @@ grows fast, and its tests' time in CI with it.
 | #1805 | Each newspaper edition's query runs under `newspaperQueryTimeout`, and a read cut short is an error that keeps the cached slice: `getResults` checks `rows.Err()` |
 | #1806 | Each access reload the NOTIFY listener runs gives up after `configFileTimeout`, so a stalled bucket read no longer stops the reloads and pokes after it |
 | #1807 | The redirects, the Patreon login callback, the view toggle and `/healthz` go through `noSigning`: a panic in one is reported and serves the 500 page, and a form read has the body cap. Static files stay unwrapped |
+| #1808 | The "Load at SCG" call gives up after `scgMassEntryTimeout`, refuses a non-2xx status or an answer with no id, and caps the body it reads (`postSCGMassEntry`) |
 
 ## Open: the plan
 
@@ -58,10 +59,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **The "Load at SCG" call can hang an upload** (2/3/1, 25, S).
-  api.go posts to SCG with the request's context, no timeout, no status
-  check and an unbounded decode. Comes out: a timeout, a refused non-2xx
-  and a `LimitReader`, tested against a server that never answers.
 - [ ] **`qty` and `ratio` take a non-number silently** (2/2/1, 20, S).
   The parser keeps the raw string and the filters parse it per
   entry with the error dropped, so `ratio>5O` reads as 0. Comes out: one

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
@@ -337,6 +338,54 @@ func TestDecklistCSVReportsAFailedWrite(t *testing.T) {
 			if err == nil {
 				t.Errorf("%s of %d ids: a failed write returned nil", name, len(ids))
 			}
+		}
+	}
+}
+
+// postSCGMassEntry returns the deck builder's id SCG answers, and an error
+// for a refusal, an answer naming no id or too large to read, and a server
+// that does not answer before the deadline, which only that row sets short.
+func TestPostSCGMassEntry(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	for _, tc := range []struct {
+		desc     string
+		answer   http.HandlerFunc
+		deadline time.Duration
+		want     string
+		fail     bool
+	}{
+		{"an id", func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{"affiliateDataId":"abc123"}`)
+		}, 0, "abc123", false},
+		{"a refusal", func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, `{"affiliateDataId":"abc123"}`, http.StatusUnauthorized)
+		}, 0, "", true},
+		{"no id", func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{}`)
+		}, 0, "", true},
+		{"past the cap", func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{"affiliateDataId":"`+strings.Repeat("a", scgMassEntryMaxBody)+`"}`)
+		}, 0, "", true},
+		{"no answer", func(w http.ResponseWriter, r *http.Request) {
+			// The server notices the client leave only once the body is read.
+			io.Copy(io.Discard, r.Body)
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+		}, 20 * time.Millisecond, "", true},
+	} {
+		server := httptest.NewServer(tc.answer)
+		ctx, cancel := context.WithCancel(context.Background())
+		if tc.deadline > 0 {
+			ctx, cancel = context.WithTimeout(context.Background(), tc.deadline)
+		}
+		got, err := postSCGMassEntry(ctx, server.URL, []byte(`{}`))
+		cancel()
+		server.Close()
+		if got != tc.want || (err != nil) != tc.fail {
+			t.Errorf("%s: got %q and error %v, want %q and an error %t", tc.desc, got, err, tc.want, tc.fail)
 		}
 	}
 }
