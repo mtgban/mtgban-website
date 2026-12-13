@@ -31,8 +31,8 @@ shape was considered for eBay and is not used.
 
 ## Decision
 
-1. `ebayListingsJob` (`ebaylistings_job.go`, "eBay listings", at minutes 20 and
-   50 and once after every datastore load, which dev mode has too) reads the live,
+1. `ebayListingsJob` (`ebaylistings_job.go`, "eBay listings", on its cron
+   and once after every datastore load, which dev mode has too) reads the live,
    dollar-priced listings of the site's game that the crawl saw within the
    maximum age, with their verdicts, through `NewNewspaperDB`, which only
    reads. It builds them into a snapshot (`internal/ebaylistings`) and
@@ -41,8 +41,9 @@ shape was considered for eBay and is not used.
 2. The snapshot has one reader, `Store.For(game, cardID, maxAge, now)`,
    which answers a card's slabs and is the only way to the listings. It is
    card-level and returns copies. A slab is a grader, a grade and a label
-   (the stores' wording, as `mtgban.SlabLabel` spells it). Per slab at most 25
-   listings are held, cheapest first by price plus shipping, a listing that
+   (the stores' wording, as `mtgban.SlabLabel` spells it). Per slab at most
+   `PerSlab` listings are held, cheapest first by price plus shipping, a
+   listing that
    states no shipping counted as shipping nothing, with the count
    the load saw before the cap (`Total`); `For` leaves out held listings
    older than the maximum age and takes them off `Total`. No seller, search
@@ -54,7 +55,7 @@ shape was considered for eBay and is not used.
    `ebay.com` or a subdomain and its image is https on `ebayimg.com` or a
    subdomain. The query reads only listings one of whose verdicts is a match,
    the only ones `Effective` can keep. The loader counts what it drops of
-   those by reason: the four no-match reasons of the library, then `product`,
+   those by reason: the no-match reasons of the library, then `product`,
    `label`, `grade`, `price`, `link` and `image`. A row the database returns
    malformed fails the whole read, not that row. A grader the Graded page does
    not list files the listing under the slab with no grader, the page's Other
@@ -63,14 +64,15 @@ shape was considered for eBay and is not used.
 4. A read that fails keeps the held snapshot, with the error as the job's
    problem, until its newest listing passes the maximum age or the card
    datastore it was matched against is replaced; then it is dropped and the
-   problem says so. A crawl that has seen no listing of the game in 12 hours,
-   or finished no cycle in twice the maximum age, is reported as a problem.
+   problem says so. A crawl that has seen no listing of the game in
+   `ebayListingsStaleAfter`, or finished no cycle in a multiple of the
+   maximum age, is reported as a problem.
 5. The Graded page shows the listings in a block of its own, headed "eBay": a
    frame after the page's other columns on a desktop, a pane of its own
    between Live Auctions and Last Sold on a phone; never among the stores'
    asks or the lots. It has a group per slab, under the slab headers the
-   Sellers use. Each slab draws five
-   listings and holds the rest of its up to 25 under "N more", which also
+   Sellers use. Each slab draws `ebayShown`
+   listings and holds the rest it has under "N more", which also
    says how many others eBay had. A row is eBay's image, the price in the
    reader's display currency, the shipping apart from it ("shipping
    unknown" where eBay calculates it at checkout or names none), a Best Offer
@@ -88,10 +90,11 @@ shape was considered for eBay and is not used.
    with only eBay listings is not brought onto the page: the block adds to
    cards the search already finds. The ordering inside a slab is decided in
    `ebaylistings.Load`, so it can change in one place.
-8. `ebay_listing_max_age_hours` (infrastructure file, default 72, zero or
-   less means the default, at most a week: more is held to 168) sets the
-   oldest listing shown. The admin editors refuse an age below 0 or above
-   168. For a reader without the flag the Graded page is unchanged
+8. `ebay_listing_max_age_hours` (infrastructure file; zero or less means
+   `ebaylistings.DefaultMaxAge`, and more than `ebaylistings.MaxMaxAge` is
+   held to it) sets the oldest listing shown. The admin editors refuse an
+   age below 0 or above that. For a reader without the flag the Graded page
+   is unchanged
    (`TestEbayBlockOnlyWithTheACLFlag`).
 9. The header is the text "eBay"; there is no logo file yet.
 
@@ -129,9 +132,9 @@ shape was considered for eBay and is not used.
   the cheapest-first order may stand is waiting on eBay's answer. If it may
   not, the order becomes eBay's own, newest listed first, and `ebaylistings.Load`
   alone decides it.
-- Each slab's up to 25 rows are in the page's HTML for a reader who is
+- Each slab's rows, up to `PerSlab`, are in the page's HTML for a reader who is
   entitled to them, drawn or not; a card with many slabs makes the page
-  larger by as many as 25 rows each.
+  larger by up to that many rows each.
 - The matching job's verdicts have a reader now. Its row on the jobs page and
   this one's are read together: a listing the match job has not filed does
   not show.

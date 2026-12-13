@@ -19,8 +19,9 @@ What the phone page already has, and this decision builds on:
 - **Mobile templates go to phones only.** `isMobileRequest` (mobile.go)
   gives tablets the desktop page unless the reader sets `MobileView`.
 - **Every row is in the page.** The server renders both lists for every
-  card (the sellers and buyers `m-tab-panel`s, every condition group), 25
-  cards a page. A layout decides which of them shows where; nothing more is
+  card (the sellers and buyers `m-tab-panel`s, every condition group),
+  `MaxSearchResultsMobile` cards a page. A layout decides which of them
+  shows where; nothing more is
   fetched. A card with no offers on one side renders no panel for it.
 - **The layout was a setting.** `MobileSearchLayout` chose `expanded` (the
   default) or `compact`, with `SearchDefaultTab` and `SearchDefaultView`
@@ -72,7 +73,7 @@ What the phone page already has, and this decision builds on:
    buyers, the desktop's Sales table (ADR-0009), or one swipe before them
    where the reader's Buyers column opens on Sales, as it does by default
    on Pokemon; the sales are fetched the first time any card is swiped
-   24 px off its picture towards them, a list early where the buyers come
+   a little off its picture towards them, a list early where the buyers come
    first, so they are there when a swipe lands on them. On the Graded page
    a card with live auction lots has its Live Auctions one swipe before Last
    Sold, as the desktop puts the column between the two, and the picture's
@@ -113,7 +114,7 @@ What the phone page already has, and this decision builds on:
    class it sets when that changes; move the deck to the card the
    scrubber points at, and its thumb to the card in view; fetch the sales
    as a card first heads their way; close the ⋮ menu when the deck scrolls.
-   The one gesture it reads is the pager's: a vertical swipe of 40 px on
+   The one gesture it reads is the pager's: a vertical swipe on
    the last card raises the drawer and a swipe down lowers it, since the
    deck has no slide past that card to snap to; while it is up the deck
    does not scroll, so the script takes every swipe: a sideways one folds
@@ -148,7 +149,7 @@ What the phone page already has, and this decision builds on:
    prices, the list headings, a wrapper for the results area, the last
    slide. The image drawer the card's name opened goes, since the picture
    is on screen.
-7. **Pictures.** The first two load eagerly, the rest lazily. A sealed
+7. **Pictures.** The first few load eagerly, the rest lazily. A sealed
    product shows its product picture; a missing picture falls back as it
    does today (card-art-fallback.js); a content-warning picture keeps its
    tap to reveal.
@@ -160,7 +161,7 @@ What the phone page already has, and this decision builds on:
     and keeps it: one card per screen wastes a wide display, and the
     desktop table compares more stores at a glance. A tablet reader who
     switches to the mobile view gets Cards too, which has to hold up at
-    768px.
+    a tablet's width.
 10. **The offline phone page is Cards too** (`templates/mobile/offline.html`).
     It loads the same script and stylesheets, its lists are the offline
     desktop page's columns (`js/offline/offline-render.js`), and the edge
@@ -170,7 +171,7 @@ What the phone page already has, and this decision builds on:
     drawing hands the new cards to `SearchCards.refresh`. Both offline pages
     sort through `js/offline/offline-page.js`. Offline has no sales, and
     none of the star, backpack and chart; Singles and Sealed share the
-    count's row, and the page's 100 results have no pager.
+    count's row, and the page's results have no pager.
 11. **Out of scope:** the sealed landing page.
 
 ## Alternatives considered
@@ -195,7 +196,7 @@ What the phone page already has, and this decision builds on:
 
 - Every phone reader gets the new layout at once, with no way back to the
   list.
-- A page can hold 25 full-size pictures. They load as the reader swipes.
+- A page holds a full-size picture per card. They load as the reader swipes.
 - A page's lists hold thousands of elements, and laying all of them out cost
   a swipe its frames in Safari, so each skips its rows until it is near
   (`content-visibility`). The pane gives it its size, so nothing moves when

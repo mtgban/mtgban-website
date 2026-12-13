@@ -10,7 +10,7 @@
 The site has no session store. Who a reader is lives in the `MTGBAN` cookie
 (or a `?sig=`): an HMAC over the fields listed in `SignedFields`
 (`OrderNav` plus `OptionalFields` in `pages.go`), written at Patreon login by
-`Auth` through `sign()`. Two properties of that cookie shape this decision:
+`Auth` through `sign()`. These properties of that cookie shape this decision:
 
 - **It is shared.** It is set for the parent domain, so every `*.mtgban.com`
   deployment (each game, and beta) reads the same signature.
@@ -41,7 +41,7 @@ register or to link that Patreon account with any local account". Discourse's
 Patreon login shipped without this check
 ([GHSA-fvj9-f67v-qpr4](https://github.com/discourse/discourse-patreon/security/advisories/GHSA-fvj9-f67v-qpr4)).
 
-Two more constraints:
+Further constraints:
 
 - **The middleware does not run on the handoff.** For the pricing page to be
   public, the shared ACL gives `"Any"` the `API` section. `enforceSigning`
@@ -107,13 +107,13 @@ page.
 | Rollout | Every new login carries a field older builds reject. During a staggered `v*` rollout, a `beta-*` deploy or a rollback, anyone who logs in on the newer build looks signed out on the older ones. Every existing session also has to log in again before the handoff works, and the mobile error page offers no button to do it |
 
 **Rejected:** it breaks the shared cookie to guard a window that is at most
-eleven days long.
+one signature's lifetime long.
 
 ### D: Mark only unconfirmed logins (`UserEmailUnverified=true`), chosen
 
 | Dimension | Assessment |
 |---|---|
-| Protects the gateway | Yes, for every session signed after the deploy. Sessions from before carry no flag and are handed over for the eleven days at most they have left (`DefaultSignatureDuration`) |
+| Protects the gateway | Yes, for every session signed after the deploy. Sessions from before carry no flag and are handed over for the time they have left, at most a signature's lifetime (`DefaultSignatureDuration`) |
 | Effect on the site | None |
 | Rollout | Only unconfirmed logins carry the field, and until every site runs this build only those few are refused by older ones |
 
@@ -148,10 +148,11 @@ Where to record is the real choice. A and C each put the cost on people who
 did nothing wrong: A on everyone whose Patreon email is unconfirmed, C on
 every reader at every staggered deploy. D puts the cost on the unconfirmed
 readers only, and only for the handoff. What it leaves open is sessions
-signed before the change, for at most eleven days. That was accepted.
+signed before the change, for at most a signature's lifetime. That was
+accepted.
 
-E sidesteps both questions by never reading the cookie: it closes the
-eleven-day window and needs no signed field. Its price is paid on every API
+E sidesteps both questions by never reading the cookie: it closes
+that window and needs no signed field. Its price is paid on every API
 sign-in, as a trip through Patreon, which is why D came first.
 
 ## Consequences

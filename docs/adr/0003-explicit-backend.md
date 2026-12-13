@@ -13,7 +13,7 @@ caller opens and holds. The site's port (4eeaae9a) put the global back on
 this side, an `atomic.Pointer` read through `backend()`; when this work
 started it had 240 calls in 25 files, reached by 195 functions. The numbers
 index, editions lists, suggest names, palette lists and load time were each
-published on their own, after the backend. That had three costs:
+published on their own, after the backend. That had these costs:
 
 - **A unit of work could see two loads.** The Discord bot picked a uuid
   from one load and read its card from the next, so a reload in between
@@ -26,7 +26,7 @@ published on their own, after the backend. That had three costs:
 ## Decision
 
 The site owns the datastore, and code below an entry point is handed it.
-Every change is reviewed against seven rules:
+Every change is reviewed against these rules:
 
 1. **One owner, one writer.** `site.ds` (site.go) is the only live
    datastore. `newSite` pre-stores an empty one; after that only
@@ -99,9 +99,9 @@ reading `testSite`, which `TestMain` loads once and never republishes; a
 production function of either name fails `go vet` and `go test` (not
 `go build`) as a duplicate declaration. A test that needs a load of its own
 builds a private site, usually over `fixtureBackend`.
-`MTGBAN_TEST_DATASTORE=off` skips the real load (7.4 s, 3.0 GB): the tests
+`MTGBAN_TEST_DATASTORE=off` skips the real load, slow and heavy: the tests
 that need real data then skip, `skipWithoutDatastore` being the standard
-guard, and the root package runs in 3 s, or 31 s under `-race`.
+guard, and the root package runs in seconds, `-race` included.
 
 ## Options considered
 
@@ -142,7 +142,7 @@ guard, and the root package runs in 3 s, or 31 s under `-race`.
   assumes one. Moving the rest is Phase D:
   - `Config`: a function handed a `b` reads its `Game`; the other
     `Config.Game` readers, and the FuncMap's `game`, `game_title`,
-    `game_badge`, `card_back`, `bantool_run_name`, the two settings paths
+    `game_badge`, `card_back`, `bantool_run_name`, the settings paths
     and texts (`datasets_text` and `infrastructure_text` read `Config()`
     through `Datasets()` and `infrastructureFile()`, and the process-wide
     `datasetsPtr`/`infrastructurePtr`) and `load_partner`, read `Config()`

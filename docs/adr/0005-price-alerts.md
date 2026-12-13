@@ -13,7 +13,7 @@ see), a reference price and an "above" and/or "below" line. Each game site
 evaluates its own alerts after a store's dump installs and sends a Discord
 DM through the bot when one fires.
 
-Two facts shape everything below. The evaluator runs in the background, so
+These facts shape everything below. The evaluator runs in the background, so
 it has no cookie to read a user's grants from and cannot ask Patreon
 either: the site keeps no Patreon tokens (AGENTS.md invariant 2; ADR-0008
 amends that, but the evaluator still reads none). And every
@@ -26,7 +26,7 @@ each for all of them.
 1. **An alert watches the best price in its stores**: the lowest ask on
    retail, the highest offer on buylist. A side fires when that price
    crosses its line, holds until the price comes back across, and waits at
-   least six hours between sends. The DM lists every store past the line,
+   least `minGap` between sends. The DM lists every store past the line,
    best first. Counting every store instead fired almost every new alert at
    once, because some store always asks more than the cheapest or pays less
    than the best: a fresh ±20% alert around the best price fired "above" on
@@ -51,7 +51,7 @@ each for all of them.
    user one tier on every site; a per-game tier would leave a user who only
    ever logs in on mtgban.com parked on every other game.
 5. **Thirty-one days without a Patreon login parks a user's alerts.** Site
-   access ends with the 11-day signature, but alerts are for users who do
+   access ends with the signature, but alerts are for users who do
    not visit; 31 days is one billing cycle, the time a cancelled patron
    keeps their benefits. Logging in again brings the alerts back at the
    next evaluation.

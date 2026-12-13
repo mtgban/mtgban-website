@@ -21,7 +21,7 @@ lookback   read     project   labels  points  gaps    inline-HTML
 Six years instead of six months costs **11ms**. One round trip, ~5ms of
 server execution. The read is not what makes the page slow.
 
-## Two things were
+## What was
 
 **The payload, most of which was padding.** Every provider got an array as
 long as the axis with `"Number.NaN"` in each day it did not quote — at max
@@ -49,7 +49,7 @@ is the common case for anything not recently viewed.
 1. **The requested range reaches the query.** It used to read the tier's
    maximum and trim the axis afterwards, so `?range=30` read six years.
 2. **The page renders the window it draws and widens through
-   `/data/chart`**, which carries an hour of cache the per-viewer search
+   `/data/chart`**, which carries a shared cache the per-viewer search
    page cannot. 207KB to 9.2KB on the measured card.
 3. **A roster's cards are read together.** Ten cards: 848ms serial, 301ms
    concurrent, bounded so one roster cannot take the whole pool.

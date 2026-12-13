@@ -10,13 +10,13 @@ gateway's part is listed under Rollout.
 `GET /api/v2/newspaper/...` on a game host, and
 `GET https://api.mtgban.com/v2/{game}/newspaper/...` through the
 gateway. One route, `/api/v2/newspaper/`, behind `enforceAPISigning`
-like the rest of v2, serves two forms:
+like the rest of v2, serves these forms:
 
 - `newspaper/reports.json` lists the reports this game carries, in the
   page's order: those the newspaper declares with a query (not the
   settings entry) and shows on this game, loaded or not. A report is not
   shown off Magic when it needs Card Kingdom's buylist (`NeedsBuylist`,
-  read by `shown()`): `combined_spike_score` and the two buylist reports
+  read by `shown()`): `combined_spike_score` and the buylist reports
   are Magic's alone. Each names its columns, the filters it takes, the
   values `set`, `finish` and `bucket` accept, and its row count before
   filtering; a report not loaded yet, and one whose query answered no
@@ -24,18 +24,18 @@ like the rest of v2, serves two forms:
   reads no options: `?page=2` or `?sort=x` on it is ignored and answers
   the same 200.
 - `newspaper/{report}.json` is one report's live edition, filtered,
-  sorted and paged at 1,000 rows (`newsPageSize`). `.csv` in place of
+  sorted and paged at `newsPageSize` rows. `.csv` in place of
   `.json` is the same rows as a table.
 
-Only the live edition is served; the page's three-day delayed edition
+Only the live edition is served; the page's delayed edition
 is not. The page's tiers (`NewsEnabled`, `NewsLarge`) do not apply: the
 signature's `APImode` carrying `newspaper` (or `all`) is the whole grant,
 through `canAccessMode`, checked before anything else, so without it
 every path under `newspaper/` is a 403. A host in dev mode with signing
 off answers as it does on every route.
 
-The rows are the page's: each report's query runs on the refresh, every
-three hours, and a row whose TCGplayer id does not match a card is
+The rows are the page's: each report's query runs on the refresh
+(`newsCron`), and a row whose TCGplayer id does not match a card is
 dropped then, as on the page, so every row served carries a card. The
 live run under What a read costs, which prints the count, dropped
 between 33 and 322 rows per report.
@@ -86,7 +86,7 @@ sees. `pct_drop_7d` holds a fall as a negative number (-18.4).
 
 ### Paging
 
-A report is filtered and sorted whole, then cut into pages of 1,000
+A report is filtered and sorted whole, then cut into pages of `newsPageSize`
 rows. `page` picks one, 1 by default; `meta.rows` counts the rows the
 filters matched, before paging, and `meta.pages` the pages they fill,
 at least 1, so a filter that matches nothing is page 1 of 1 with
@@ -106,7 +106,7 @@ included, and `Cache-Control: no-store`:
 | 400 | an unknown report (one not declared or not shown on this game, so not in `reports.json`: a report shown on Magic alone is unknown elsewhere), an option the report does not take, a value outside the report's lists, a bound that is not a finite number, `dir` other than `asc` or `desc`, a `sort` on a column that is not sortable, a `page` out of range |
 | 403 | the signature's `APImode` lacks `newspaper` (and `all`) |
 | 404 | a path under `newspaper/` that is neither `reports.json` nor `{report}.json` or `.csv`, `reports.csv` included |
-| 503 | no report's query has succeeded yet (startup, `-nonews`, or no newspaper database), with `Retry-After: 300`; and a report `reports.json` lists whose query has never succeeded, `report not loaded yet`, with the same header. A report whose query ran and found no rows is not a 503: it is a 200 with `rows: []` (CSV: the header alone), `meta.rows` 0 and no `date` |
+| 503 | no report's query has succeeded yet (startup, `-nonews`, or no newspaper database), with a `Retry-After`; and a report `reports.json` lists whose query has never succeeded, `report not loaded yet`, with the same header. A report whose query ran and found no rows is not a 503: it is a 200 with `rows: []` (CSV: the header alone), `meta.rows` 0 and no `date` |
 
 The route reads no store, so it serves before a host's stores load;
 the price API's 503 for that is its own handler's, not
@@ -197,8 +197,8 @@ for it) lists the same way, and a request for it is an empty page, a
 - `date` is the report's `calc_date`, `""` (and `X-MTGBAN-Date` unset)
   for a report with no rows. `refreshed` is when this host last
   took new rows from the newspaper, left out (and `X-MTGBAN-Refreshed`
-  unset) before the first; `stale` is true once that is 12 hours old,
-  the rule the page's notice uses. `rows` counts the rows the
+  unset) before the first; `stale` is true once that is `newspaperStaleAfter`
+  old, the rule the page's notice uses. `rows` counts the rows the
   filters matched, before paging; `page` and `pages` are under Paging.
 - A filter that matches nothing answers `"rows": []` with a 200, as does
   a report whose query found no rows.
@@ -218,7 +218,7 @@ ranking,id,name,set,number,finish,rarity,bucket_name,bucket_rank,current_price
 
 The handler reads the cached slice and encodes it, so a read costs its
 response size and its encode time; the database is read only by the
-refresh, every three hours. `TestNewspaperReadCostLive`
+refresh, on its cron. `TestNewspaperReadCostLive`
 (`news_test.go`) reads each report's live edition from the
 newspaper database, read-only, requests every page of each report
 through the handler as JSON and CSV, and prints the table below. Rerun
@@ -247,7 +247,7 @@ time, not the encode alone. Rows dropped for a failed card match (33 to
 
 Five reports are under 400 KB of JSON. The listings-decrease report
 alone is 6,428 rows and 1.5 MB (379 KB gzipped), which is why a report
-is paged at 1,000 rows. The handler's own time is tens of milliseconds
+is paged at `newsPageSize` rows. The handler's own time is tens of milliseconds
 at most, so the cost of a read is its bytes.
 
 The rate limit is the gateway's default per-key limiter: a newspaper
@@ -260,8 +260,8 @@ The newspaper is an add-on, not a package of its own: `newspaper` in
 to `starter` and `all_stores`. All Access, `all_data`, grants the mode
 itself. An add-on with `grants_mode` is bought once and grants that
 mode, unlike the counted `extra_store` and `extra_game`; `Validate`
-refuses a `grants_mode` outside `Modes`. Its price is $200 a month on
-À la carte and Base Access.
+refuses a `grants_mode` outside `Modes`. It is sold on À la carte and Base
+Access, at the price `products.json` holds.
 
 The plans page shows a checkbox for it inside the À la carte and Base
 Access cards, adding its monthly to the total and submitting
@@ -273,20 +273,21 @@ page and of the configurator's data.
 ## Caching
 
 - `Cache-Control: public, max-age=` the seconds to the next newspaper
-  refresh, `33 */3 * * *` on the host's clock (`newsCron`, which the
-  cron itself reads), at least 60.
+  refresh, `newsCron` on the host's clock (which the
+  cron itself reads), at least `newsMinMaxAge`.
 - While the cached data predates the last scheduled run, because that
-  refresh has not landed yet or failed, `max-age=60`, so a client
+  refresh has not landed yet or failed, `newsMinMaxAge`, so a client
   rechecks until the new rows arrive instead of holding the old ones to
   the next run.
-- A stale cache (refreshed 12 hours or more ago) sends `max-age=300`.
+- A stale cache (refreshed `newspaperStaleAfter` or more ago) sends
+  `newsStaleMaxAge`.
 - A deployment whose every report loads empty never stamps a refresh
   (the update time moves only when a report takes rows), so it serves
-  `max-age=60` with no `refreshed` and `stale` false until one does.
+  `newsMinMaxAge` with no `refreshed` and `stale` false until one does.
 - An `ETag` over the response body, so each page, sort and filter has
   its own. The body holds no clock-dependent field besides `refreshed`,
   which moves only when the data does, and `stale`, which turns true
-  12 hours after it.
+  `newspaperStaleAfter` after it.
   `If-None-Match` is compared weakly, so a tag nginx weakened when it
   gzipped the response still matches; a match is a 304 with the same
   headers.
@@ -312,5 +313,5 @@ a request made with an API key (step 3 of Rollout).
    `Cache-Control: private` on proxied newspaper responses. Then re-pin
    this module in the gateway's `go.mod` and seed Stripe from the
    catalog.
-4. With the price set at $200 a month, set
+4. With the price set, set
    `api_gateway.show_newspaper_addon` on the sites.

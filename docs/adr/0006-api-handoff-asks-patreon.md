@@ -36,7 +36,7 @@ apart from a site login by its OAuth state) mints the token from Patreon's
 answer, in `finishAPIHandoff`:
 
 1. **Bound to the browser.** The state carries a random nonce, also kept in
-   a ten-minute HttpOnly `MTGBAN_HANDOFF` cookie on `/auth`. The callback
+   a short-lived HttpOnly `BAN_HANDOFF` cookie on `/auth`. The callback
    finishes only when the two match, so a code from somebody else's Patreon
    account, sent to a reader in a link, hands over nobody. The cookie is
    `SameSite=Lax`, which is what lets it ride the redirect back from
@@ -94,7 +94,7 @@ answer, in `finishAPIHandoff`:
 - **The handoff needs the Patreon client configured** (`patreon.source` and
   its `client` entry), as the site login does, and the deployment's origin
   registered as a redirect URI. Without either it says the handoff is off.
-- **One handoff per browser at a time.** Each start sets `MTGBAN_HANDOFF`
+- **One handoff per browser at a time.** Each start sets `BAN_HANDOFF`
   anew, so of two tabs started together only the later one finishes,
   whichever comes back first: a callback clears the cookie only when it
   carries its nonce. The other is told its link expired, and logs

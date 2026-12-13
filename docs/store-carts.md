@@ -18,7 +18,7 @@ filled one SKU at a time. Face to Face Games' store is a Shopify one, and its
 sell cart an app of F2F's own; both take a product's variant, read off the
 product's page.
 Star City Games and Strike Zone have a CSV import, but no way to hand it a
-list from another site. The upload page reaches all fourteen through one
+list from another site. The upload page reaches all of them through one
 bookmarklet, BAN-to-Cart, run on the store's page. ABU was measured
 against a real account on 2026-10-07, CSI, Strike Zone and Hareruya
 against a guest cart and SCG and Mint against a real account on
@@ -701,7 +701,7 @@ POST /apps/f2f-omas/graphql        buyOrderCart(id), buyOrderCartCreate, buyOrde
   the visit, the cart page included, so `cartAffiliates` adds that query.
 - Shopify answered 429 after seven calls in a few seconds from a script
   without the browser's cookies, then Cloudflare's challenge; the loader
-  waits out a 429, from 2 s doubling past a minute.
+  waits out a 429, doubling its wait each time.
 
 | Sent | Result |
 |---|---|
@@ -777,7 +777,7 @@ uploads page offers takes the whole list and prices it itself:
 Each store split the upload optimizer lists gets a "Load at" button where
 the store's cart can take it: ABU's, CSI's, Strike Zone's, Hareruya's,
 Mint's, Manaleak's, Game Nerdz's, Face to Face Games' and 401 Games' buylist and store splits, Mana Pool's
-store split, Card Trader's three store splits, TCGplayer's listings and
+store split, Card Trader's store splits, TCGplayer's listings and
 Direct splits, Card Kingdom's store split,
 and SCG's and Vegas Singles' buylist splits. CSI's and Card Kingdom's store
 buttons sit beside their deck builder buttons, and Mana Pool's beside its
@@ -789,7 +789,8 @@ each section the same buttons: "Load at" for the store it buys from and
 store sells it in (`cartLoadForArbit`). Mint's feed caps its stock at
 8 and Card Trader's and TCGplayer Direct's are gone by load time
 (`cartAsksMost`), so their store buttons ask for what the buylist takes,
-or 999 where the buylist names no amount, and the store trims it to what it
+or `cartMostQuantity` where the buylist names no amount, and the store trims
+it to what it
 has, Card Trader and Direct to the listings at or under BAN's price; the link carries those quantities
 (`data-load-qtys`) for the rows left ticked. Mana Pool's feed gives no
 stock either, but its button asks for the row's quantity, as other stores'
@@ -850,8 +851,8 @@ the section's, as `scraperCompare` picks its seller.
   `u`: the redirector puts its own query before it, and a privacy tool
   that skips the redirect and opens `u` alone gets the list too. SCG's
   answers 400 past about 8,000 characters, and TCGplayer's a server error
-  between 7,464 and 8,528, so a link that would run past 7,000
-  (`redirectorMax`, a couple of hundred rows) keeps the list after it
+  between 7,464 and 8,528, so a link that would run past `redirectorMax`
+  (a couple of hundred rows) keeps the list after it
   instead (`throughRedirector`), where the browser carries it through the
   redirect and a tool that skips the redirect loses it.
   `js/load-lists.js` rewrites the list inside `u` as rows are unticked
@@ -861,12 +862,11 @@ the section's, as `scraperCompare` picks its seller.
   pressed, holding the loader to drag to the bookmarks bar:
   `js/ban-to-cart.js` as a `javascript:` link (`cart_bookmarklet`),
   minified (`minifyLoader`), which keeps it under Firefox's limit of
-  65,536 characters on a bookmark's URL: about 49,500 with fifteen
-  stores, where stripping only its comments and indentation left 64,100
-  for thirteen. CI runs `tests/ban-to-cart.test.js` on the minified code
+  65,536 characters on a bookmark's URL. CI runs `tests/ban-to-cart.test.js`
+  on the minified code
   as well as on the source, from the file `TestCartBookmarklet` writes to
   `BAN_TO_CART_JS`.
-  `TestCartBookmarklet` fails past 65,000, so the store that takes it
+  `TestCartBookmarklet` fails short of that limit, so the store that takes it
   there is a decision about the loader's size rather than a surprise. It
   says to click the bookmark after the store's page loads, since nothing
   on that page can. Its Continue @ store button continues to the store, and
@@ -909,33 +909,35 @@ Hareruya, Card Kingdom, Face to Face Games and 401 Games it:
    on Mint, stops while the page links to Mint's login page, which it
    does only for a guest, since a sell order needs an account, and
    whether a guest's store cart survives logging in was not measured;
-2. reads the cart and stops at ABU's caps, 750 buylist lines or 1,000
-   store lines, F2F's at 200 sell lines and 401's at 1,000, counting
+2. reads the cart and stops at the caps ABU's, F2F's and 401's pages
+   keep (each store's `maxLines`), counting
    what is already there, and says what was left out; the other stores
    have no cap;
-3. sends the rows in chunks with a progress banner: 300 for ABU's
-   buylist, 50 for ABU's store so each request finishes in under a
-   minute, 100 for CSI, and one at a time for Mint, 0.4 to 1 s each,
+3. sends the rows in chunks with a progress banner, each store's own
+   `chunkSize`: ABU's store's small enough that each request finishes in
+   under a minute, and one at a time for Mint, 0.4 to 1 s each,
    stopping before sending anything when the link's `side=retail` and
-   Mint's cart page disagree; 10 for Manaleak, each card a read of its page
+   Mint's cart page disagree; on Manaleak, each card a read of its page
    and an add, or for a card already in the cart one form setting it,
    with the same stop;
-   on Strike Zone, 300 per CSV import, under `Buy #` or, for a link that
+   on Strike Zone, a chunk per CSV import, under `Buy #` or, for a link that
    says `side=retail`, `Sell #`, after cards through their links until one
    stays when the cart is empty, since Strike Zone skips a card it no
    longer lists, with a plain code through its link and the cart form, and
-   a "too many requests" answer waited out for 5 minutes before the call
-   is made again; on Hareruya, 500 per store form, and on its buylist, one
-   add per card the cart page does not list, at most 20 of it, then one
-   form per 50 cards setting every quantity, so a card the page left out
+   a "too many requests" answer waited out before the call
+   is made again; on Hareruya, a chunk per store form, and on its buylist, one
+   add per card the cart page does not list, at most Hareruya's limit of
+   it, then one form per chunk setting every quantity, so a card the page left
+   out
    still ends at the list's; it stops before sending anything when the
    link's `side=retail` and the cart page disagree; on Card Kingdom, one
-   builder add per 100 cards, then the cart's own add for each card it
+   builder add per chunk, then the cart's own add for each card it
    left short, again at the stock where CK has fewer; on Face to Face
-   Games, 10 at a time, each a read of its product's page, the store one
-   add or change a card and the sell cart one update for the 10, stopping
-   at 200 sell lines; on 401 Games, 50 store rows per variant lookup,
-   then one add or change a card, and 100 sell rows per pricing call;
+   Games, a chunk at a time, each card a read of its product's page, the
+   store one add or change a card and the sell cart one update for the
+   chunk, stopping at F2F's cap of sell lines; on 401 Games, a chunk of
+   store rows per variant lookup, then one add or change a card, and a
+   chunk of sell rows per pricing call;
 4. on ABU's 422, reads the cart back and tries each row missing from it
    alone until ABU refuses one, the id it does not know, then resends the
    rest; ABU's store also leaves out rows it has none of, so the first

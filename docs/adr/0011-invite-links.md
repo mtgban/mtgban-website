@@ -38,7 +38,7 @@ What the site already has that this builds on:
 - **Signatures cross sites.** The cookie is set on the apex domain and
   `signatureLink()` is the same on every site, so a signature minted on
   one game's site is read by all of them.
-- **The signature lasts at most a month.** `signatureCookieDays` (31)
+- **The signature lasts at most a month.** `signatureCookieDays`
   caps an invite's access, because the browser drops the cookie after
   that whatever the signature says.
 - **Overrides are not filtered.** `applyACL` copies any `OptionalFields`
@@ -71,10 +71,10 @@ is chosen from these controls:
 |---|---|---|
 | Tier | The ACL tier the invite signs | Any tier in the ACL that does not open `Admin` |
 | Features | Pages and options on top of the tier, stored as overrides | What a grant's overrides accept, less the refused keys below |
-| Uses | How many times it can be accepted | 1 (default) to 25 |
-| Open for | How long it can be accepted, from minting | 1 hour to 30 days, default 7 days |
-| Access | How long each acceptance's signature lasts, from acceptance | 1 to 31 days, default 7 days |
-| Note | Who it is for, free text, shown only to admins | 200 characters |
+| Uses | How many times it can be accepted | `MinUses` to `MaxUses`, default `DefaultUses` |
+| Open for | How long it can be accepted, from minting | `MinOpenFor` to `MaxOpenFor`, default `DefaultOpenFor` |
+| Access | How long each acceptance's signature lasts, from acceptance | `MinAccessDays` to `MaxAccessDays`, default `DefaultAccessDays` |
+| Note | Who it is for, free text, shown only to admins | `MaxNote` characters |
 
 The Features control lists every page and option that any tier in the ACL
 sets (no list kept in code), prefilled with the chosen tier's values.
@@ -224,7 +224,7 @@ id and the address, so a forwarded single-use link shows
 up. A POST on an unknown code is not logged, so a stranger cannot fill
 the staff channel. Mint and revoke go to `LogPages["Admin"]` as grant
 edits do, with the log id, never the code or the note: that log reaches
-a Discord channel wider than the Admin ACL. The log id is six hex digits
+a Discord channel wider than the Admin ACL. The log id is a few hex digits
 of the code's HMAC-SHA256 under `BAN_SECRET` (`invites.LogID`), shown in
 the table's Minted cell too. A slice of the code, or an unkeyed hash of
 it, would shrink what is left to guess: every code can be hashed offline.
@@ -247,7 +247,7 @@ carries no reference back to its invite and works until its own expiry.
 
 ### 6. Rows are pruned after 90 days
 
-A daily job, registered through `addJob`, deletes invites whose
+A cron job, registered through `addJob`, deletes invites whose
 `open_until` (or `revoked_at`) is more than 90 days past, and their
 redemptions with them. Every deployment runs it; the delete is
 idempotent. The privacy page's usage-data paragraph says that accepting
@@ -257,8 +257,8 @@ an invite records the address and browser with the time, deleted about
 ### 7. Old links keep working
 
 Signatures already handed out as `/?sig=` links are not touched: they
-verify as before until their expiry, at most 31 days after the last one
-was minted. Only the minting goes.
+verify as before until their expiry, at most `signatureCookieDays` days
+after the last one was minted. Only the minting goes.
 
 ## Alternatives considered
 

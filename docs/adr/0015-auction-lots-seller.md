@@ -29,22 +29,22 @@ places that compare or serve store prices must never see one, and
    of a seller with no time or older than the one held do.
 3. A house with no live lots, one taken out of the setting, and one whose
    open lots (`live`, ending after now) the crawl last saw over
-   `auctionLotsStaleAfter` (12 hours) ago has its seller removed, not emptied.
+   `auctionLotsStaleAfter` ago has its seller removed, not emptied.
    An empty seller would still be listed, aged and walked by the places that
    read every seller (the admin table, the staleness alarm), and gives them
-   nothing to say that its absence does not. A lot the crawl last saw over 12
-   hours ago is left out of the read (`auctionlots.StaleAfter`), so a page it
+   nothing to say that its absence does not. A lot the crawl last saw longer ago
+   than that is left out of the read (`auctionlots.StaleAfter`), so a page it
    stopped reaching does not keep its bid frozen while the rest of the house
    moves on. A stale crawl is the job's problem: the newspaper ends a lot a run
    did not see on a complete read, and otherwise at its end time, so a crawl
    that stopped leaves open lots whose newest sighting ages, while a house
-   between auctions has no open lot and is no problem. Two cases read
+   between auctions has no open lot and is no problem. Some cases read
    otherwise. A crawl that died after the last lot ended looks the same as a
    house between auctions; the newspaper's own alerts cover that. A lot pulled
    from a house's index before its end, at a house with no other open lot,
    reads as a stale crawl until that end, as the newspaper's own empty-lots
    alert reads it. A read that
-   fails keeps the seller while the crawl saw its open lots within 12 hours,
+   fails keeps the seller while the crawl saw its open lots within that time,
    and takes it down with a problem after that. The
    Graded page hides a lot whose end has passed by the clock, not by the
    crawl's age: at render (`auctionLive`) and, while the page is open, in the

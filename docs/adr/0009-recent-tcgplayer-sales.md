@@ -19,7 +19,7 @@ What exists:
   TCGplayer's `latestsales` for every product of each game: English only,
   newest first, 25 orders a page. It always reads the first page, then
   pages back to its cutoff (`today - days_back`, one day) or 5,000 orders.
-  It keeps orders up to the end of yesterday (UTC) and stores two things.
+  It keeps orders up to the end of yesterday (UTC) and stores these.
   `tcgplayersalesdata` holds one row per product, sale day and printing
   (`variant`): copies, orders and price statistics, with no condition.
   `tcgplayerlastsalemodel` holds the single newest order per product and
@@ -76,18 +76,20 @@ What exists:
 4. **The site caches the orders in memory**, in `internal/salesvelocity`
    beside the velocity, with a store, snapshot and job row of their own.
    - A full load reads every order of the game, matches each pair to a
-     card id as the velocity does, and keeps 20 per card and grade, newest
+     card id as the velocity does, and keeps `recentDepth` per card and grade,
+     newest
      first.
-   - A load every three hours reads only the rows stamped after the newest
-     stamp it has seen, less ten minutes, because concurrent writers commit
+   - A load on its cron reads only the rows stamped after the newest
+     stamp it has seen, less `recentOverlap`, because concurrent writers commit
      out of order. The merge drops the repeats. It builds a new snapshot
-     that shares every card it did not touch, so orders appear within three
-     hours of the pull writing them and not a day late. The pull runs once
+     that shares every card it did not touch, so orders appear within one
+     cron interval of the pull writing them and not a day late. The pull
+     runs once
      a day, over a few hours, so the other loads find nothing and read one
      indexed range.
    - A datastore reload, the first load of a day and one after a load that
      read no order are full loads.
-   - A failed load keeps the last snapshot and is retried three hours later.
+   - A failed load keeps the last snapshot and is retried at the next load.
    - The grades are the site's: TCGplayer's `Near Mint`, `Lightly Played`,
      `Moderately Played`, `Heavily Played` and `Damaged` become NM, SP, MP,
      HP and PO, the headers the Buyers column already uses, and a sealed
@@ -98,8 +100,9 @@ What exists:
      sealed id as a card's. An id two products share answers for neither.
    - Nothing on a request path reads the newspaper.
 5. **Sales is a third column, or a switch where it has no room.** A results
-   area at least 800px wide shows Sellers, Buyers and Sales side by side.
-   Up to 960px the sellers' and buyers' rows close up as in the tight band,
+   area wide enough shows Sellers, Buyers and Sales side by side.
+   Just past that width the sellers' and buyers' rows close up as in the
+   tight band,
    so no store name is cut. Narrower, each card's Buyers header holds a
    two-way switch between Buylist and Sales, and a click sets every card on
    the page. Both show the one pane a card has. A page where no card has
@@ -116,7 +119,8 @@ What exists:
    in one same-origin request, `/data/sales/{ids}`, behind the same signing
    as the chart's data and rendered from the snapshot alone. Neither mode
    costs a search anything measurable (Consequences).
-7. **Sales shows each condition's 5 newest orders**, under `Condition: NM`
+7. **Sales shows each condition's newest orders** (`RecentShown`), under
+   `Condition: NM`
    headers, newest first.
    - Each header carries the condition's average price per copy over every
      order kept, weighted by copies. A sealed product's header is the
@@ -125,10 +129,10 @@ What exists:
      product page in that condition and printing), the date
      (white, centred: `2026-11-19`, the minute in its tooltip), and the
      price per copy with the quantity
-     beside it above one copy. Rows are half the height of a buyer's (21px),
+     beside it above one copy. Rows are half the height of a buyer's,
      since a card can have 25 on show. The third column has room for
      neither the source's name nor the quantity, and leaves them out.
-   - A condition with more than 5 folds the rest under "N more (show)", which
+   - A condition with more folds the rest under "N more (show)", which
      becomes a "Hide" drawn after the last of them. In the page the fold
      comes first, so a keyboard or screen reader goes on from it to the
      orders it opened. Shipping
@@ -140,7 +144,7 @@ What exists:
      reader's mode is Sales (ADR-0010). It lays the orders out two to a line
      to keep the list short: each is the source's icon (the link), the full
      date and the price, with no quantity. The fold takes the empty place
-     beside the fifth. A list under 360px wide goes back to one a line.
+     beside the last one. A very narrow list goes back to one a line.
 8. **Sales shows to the tiers with `SearchSales`**, a flag on the ACL's
    Search page, Admin's and Root's. A reader without it gets no switch, no
    list on a phone and a 403 from `/data/sales/`. The velocity row keeps

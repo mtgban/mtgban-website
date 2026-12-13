@@ -17,7 +17,7 @@ The source's terms let the site show the data on its own pages, and forbid
 passing it on through any API, feed, export or dataset.
 
 An audit of the stored sales (2026-11-26) found the source's filing mostly
-right and wrong in three repeatable ways on eBay; Fanatics was clean:
+right and wrong in repeatable ways on eBay; Fanatics was clean:
 
 - About 11k listings sit under two or more products. At least one filing of
   each is wrong.
@@ -28,8 +28,8 @@ right and wrong in three repeatable ways on eBay; Fanatics was clean:
 
 ## Decision
 
-The site loads the sales into a snapshot every 6 hours and on every
-datastore load, one that met a load running within 15 minutes
+The site loads the sales into a snapshot every `GradedReload` and on every
+datastore load, one that met a load running at the job's next run
 (`GradedStore`), and filters them before anything reads them:
 
 1. Only sales from 2025-09-01 on are read, where the site's price history
@@ -57,26 +57,26 @@ datastore load, one that met a load running within 15 minutes
 6. A sale whose title spells a collector number as a fraction, none of which
    is the card's digits over its printed total, is dropped. A subgrade
    ("10/10/10") and a TAG rank are not read as numbers.
-7. A card with 20 sales or more, under a fifth of whose titles carry its
-   number outside the grade, is dropped whole.
+7. A card with `catchAllSales` sales or more, under `catchAllShare` of whose
+   titles carry its number outside the grade, is dropped whole.
 8. A grader the Graded page has no group for (ACE) is left out.
 
 Outliers stay: about 0.24% of sales are ten times off their median, and
 dropping one would mean deciding a real sale is wrong.
 
-Each card and grade keeps its 20 newest sales, as the recent TCGplayer
-orders keep a condition's (ADR-0009), and Last Sold draws them with the same
-Sales pane: the grade heads its rows with their average, the newest 5
+Each card and grade keeps its newest sales, as many as the recent TCGplayer
+orders keep of a condition (ADR-0009), and Last Sold draws them with the same
+Sales pane: the grade heads its rows with their average, the newest
 follow and the rest fold away, each row linking to its listing. A best offer
 is marked and left out of the average: eBay shows its ask, not the price
 paid. Nothing reads the source's summary table.
 
 The Sales Velocity row raw cards head Buyers with is counted from these
-sales over the same 30 days: the rate is slabs sold a day, and its drawer
+sales over the same window: the rate is slabs sold a day, and its drawer
 the sales and days with one, eBay's and Fanatics's shares, and the last
 sale with its grade. On desktop it sits in the sidebar, in place of the
 products a card comes in, which no slab does, and follows the card on show;
-where the sidebar is hidden, below 900px wide and on the phone, it opens
+where the sidebar is hidden, on a narrow window and on the phone, it opens
 Last Sold. Last Sold lists the grades a store lists the card in, and those
 an auction house has a live lot of, in the page's order. Both need a signature carrying
 `SearchSales`; a reader without one gets an upsell where the card has

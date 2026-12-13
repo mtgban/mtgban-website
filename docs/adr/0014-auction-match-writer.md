@@ -22,13 +22,13 @@ neither. The site's newspaper login only reads (ADR-0009, ADR-0012).
 2. In production the login carries the newspaper writer's credentials (the
    owner's decision, 2026-12-01). That role can write every newspaper table,
    not only `auctionmatchmodel`. The code uses it only for `auctionmatch.Run`,
-   which reads the two crawl tables and writes `auctionmatchmodel`. The named
+   which reads the crawl tables and writes `auctionmatchmodel`. The named
    follow-up is a role limited to SELECT on `auctionsalemodel` and
    `auctionlotmodel` and SELECT, INSERT, UPDATE and DELETE on
    `auctionmatchmodel`; swapping it in is a configuration change, with no code
    change.
-3. The matching job (`auctionmatch_job.go`, "Auction match") runs at minutes
-   5 and 35, and once after every datastore load, through the same tracked
+3. The matching job (`auctionmatch_job.go`, "Auction match") runs on its
+   cron, and once after every datastore load, through the same tracked
    wrapper as the other loads, so the matcher is built on the new backend at
    once and the old backend is let go. It is built once per process, on
    first use, after the connections are opened, and exists only on an
@@ -49,7 +49,8 @@ neither. The site's newspaper login only reads (ADR-0009, ADR-0012).
    has been replaced. The day stamped on the
    verdicts is the UTC day of the datastore object's modification time, the
    same as the command's, where the site can know it: a local file's mtime, or
-   a b2 object's listing time (`bucketPathModTime`, bounded at 15 seconds so a
+   a b2 object's listing time (`bucketPathModTime`, bounded by
+   `bucketModTimeTimeout` so a
    hung bucket cannot stall the load). For an s3, gs or https datastore, or
    when the lookup fails or times out (logged once), it is the UTC day of the
    load. A datastore replaced while a run is going is matched by one more

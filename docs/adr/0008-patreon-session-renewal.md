@@ -7,8 +7,9 @@
 
 ## Context
 
-A Patreon login mints a `BAN_SIG` signature good for 11 days
-(`DefaultSignatureDuration`) in a cookie that lives 31 days. When the
+A Patreon login mints a `BAN_SIG` signature good for
+`DefaultSignatureDuration` in a cookie that lives longer
+(`signatureCookieDays`). When the
 signature runs out the reader is logged out and has to go through
 Patreon again, whether or not their pledge still stands. `/auth`
 receives a refresh token with every login and throws it away.
@@ -21,14 +22,14 @@ reader doing anything, if it keeps the refresh token somewhere.
 The signature is the wrong place. It is verified field by field by each
 build's own list (`SignedFields`), so a field added to every login
 breaks every older build on the one `Domain=mtgban.com` cookie that
-nine sites share, during every rollout and rollback (ADR-0001). Scripts
+every site shares, during every rollout and rollback (ADR-0001). Scripts
 can read it, every subdomain gets it, and `?sig=` links, `/go/`
 redirects and panic logs carry it (ADR-0006). A credential does not
 belong in it.
 
 The site has, since ADR-0005, a Postgres database (`user_state`) that
 every deployment shares, with a create-only schema recipe and a
-5-connection pool.
+small connection pool.
 
 ## Decision
 
@@ -68,7 +69,7 @@ without the reader.
    reaches the site after the renewal answered, still carrying the
    signature it renewed, is served on the new one; one that arrives
    while the renewal runs is served as any request that lost the lease.
-5. **Patreon's answer decides, three ways.** *Entitled*: re-sign, with
+5. **Patreon's answer decides.** *Entitled*: re-sign, with
    whatever tier Patreon reports, up or down. *Not entitled* (identity
    OK, no membership, no entitled tier or only the free one, no grant):
    delete the row, clear both cookies, log the reader out now
@@ -117,8 +118,8 @@ without the reader.
 - A paying reader who visits at least every `after_days` is never logged
   out. A reader absent longer than the signature plus `grace_days` logs
   in again.
-- A cancelled pledge is noticed at the next renewal (~day 8 at the
-  default) rather than at expiry; with the webhook (Phase 5) at the next
+- A cancelled pledge is noticed at the next renewal
+  rather than at expiry; with the webhook (Phase 5) at the next
   page load.
 - Patreon's webhook (`POST /webhook/patreon`) turns that into
   revocation within one page load. A delivery whose signature checks out
@@ -188,7 +189,7 @@ without the reader.
 
 ## Action items
 
-1. [ ] Deploy Phase 1 to all nine sites in any order; rows accrue as
+1. [ ] Deploy Phase 1 to every site in any order; rows accrue as
    readers log in.
 2. [ ] Enable `after_days` on one site (its own config overrides the
    infrastructure file); watch verdict rates; then everywhere.

@@ -40,7 +40,7 @@ The pieces, and where each lives:
 
 2. **Look at real cards.** Pull one sample image per rarity from the
    datastore's own image URLs — prefer a recent, canonical printing — and
-   crop tight on wherever the game prints its rarity mark. Zoom in. Two
+   crop tight on wherever the game prints its rarity mark. Zoom in. The
    questions: does colour actually differ by rarity, and does shape?
    Sample the most saturated pixels of a mark, not the brightest ones — a
    foil or gem highlight reads near-white and washes an average out.
@@ -67,11 +67,11 @@ The pieces, and where each lives:
    rarities.
 
    When you do draw one: `viewBox="0 0 20 20"`, `fill="currentColor"` on the
-   path, plus three attributes on the root `<svg>` that size the code text —
+   path, plus the attributes on the root `<svg>` that size the code text —
    `data-code-size` (the font size the shape was cut for), `data-code-chars`
    (how many characters that size assumes), `data-code-y` (the vertical
    centre). `fitCode` (`utils.go`) scales the font by `chars / len(code)`,
-   capped at 10 — past three characters a shape's room runs out almost
+   capped at `badgeFont` — past three characters a shape's room runs out almost
    exactly in proportion to length, so the ratio lands where measuring
    would. Watch stroked vertices: a stroke's miter at a sharp corner
    overhangs by `(strokeWidth/2) / sin(angle/2)`, which clips silently at
@@ -121,9 +121,9 @@ The pieces, and where each lives:
 | Lorcana | drawn, one per rarity | sampled from the printed symbols | added |
 | Riftbound | drawn, one per rarity | sampled from the printed gems | added |
 | One Piece | default circle | placed ladder; SEC sampled from its brass plate | added |
-| Yu-Gi-Oh | default circle | placed ladder; 35 rarity names group into ~10 tiers by the tier their name claims | added |
-| Flesh and Blood | default circle, except Fabled (diamond) and Gold (triangle) | sampled per glyph where the card prints one; placed for the four tiers that print none | added |
-| Pokemon | default circle — the card does print real per-rarity shapes (circle / diamond / star / ★★ / ★★★), not drawn here yet | 4 tiers sampled from their tinted stars; rest placed, grouped by family | added |
+| Yu-Gi-Oh | default circle | placed ladder; the rarity names group into tiers by the tier their name claims | added |
+| Flesh and Blood | default circle, except Fabled (diamond) and Gold (triangle) | sampled per glyph where the card prints one; placed for the tiers that print none | added |
+| Pokemon | default circle — the card does print real per-rarity shapes (circle / diamond / star / ★★ / ★★★), not drawn here yet | some tiers sampled from their tinted stars; rest placed, grouped by family | added |
 | Gundam | default circle — the printed banner differentiates black/silver/gold by parallel run only, not by rarity | placed ladder, in the datastore's rarity order | added |
 | Palworld | default circle — the one coloured mark is a foil watermark, not a rarity signal | placed ladder, in the datastore's rarity order; trial-deck rarities run beside their booster counterparts as their own adjacent step, not sharing its colour | added |
 
@@ -140,7 +140,7 @@ The pieces, and where each lives:
   hypothetical: every Pokemon symbol 404ed for nine days once, when the
   vendor changed where the file lived out from under a URL this site had
   already been handed.
-- `default.svg` under the empty rarity key covers two cases at once: a game
+- `default.svg` under the empty rarity key covers these cases at once: a game
   with no shapes directory at all, and one rarity within a shaped game's
   directory that the game doesn't distinguish by outline (Flesh and Blood's
   everything-but-Fabled-and-Gold).
