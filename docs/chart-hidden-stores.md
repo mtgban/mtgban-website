@@ -117,8 +117,8 @@ and what the mobile drawer and `chartMultiRef` already key on.
 
 If names ever stop being good enough:
 
-- Carry the id on `Dataset` (chart.go: `buildProviderDataset`, and
-  `buildDataset` on the legacy read, from `config.Provider`), on
+- Carry the id on `Dataset` (chart.go: `buildProviderDataset`, from the
+  registry's `providerDisplay`), on
   `ChartAPIDataset` via `chartAPIDatasets` (api_chart.go), and in the
   template's inline datasets (templates/search.html). JS needs it too:
   `chartDatasetConfig` (js/chart-range.js) and the mobile `chartDatasets`.
