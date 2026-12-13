@@ -4,9 +4,9 @@
 > `templates/csvmaker.html`, `js/csvmaker.js` — zero hits, and no `sheets`
 > section in `userstate`'s `validSections`). The machinery this plans to
 > reuse (`parseSearchOptionsNG`, the snapshot's `sellerInventory`/`vendorBuylist`,
-> `priceRowToCSV`) still exists with compatible signatures, so the plan below
-> is still buildable as written — this is a live, accurate, unstarted design
-> doc, not a stale one.
+> `priceRowToCSV`) still exists, so the plan below is still buildable — this
+> is a live, unstarted design doc, not a stale one. Checked again
+> 2026-12-13: still unbuilt.
 
 A page for building custom price sheets: identify cards with the regular
 search syntax, pick exactly one price source, preview the rows, then download
@@ -113,8 +113,9 @@ Extend the existing per-user JSONB row (`userstate/schema.go`):
 
 Both API handlers share one resolver:
 
-1. For each `q`: `parseSearchOptionsNG(q, blocklistRetail, blocklistBuylist,
-   miscOpts)` → `searchAndFilter(config)` → uuids (respecting
+1. For each `q`: `parseSearchOptionsNG(b, p, q, blocklistRetail,
+   blocklistBuylist, miscOpts)` → `searchAndFilter(ds, p, config)` → uuids
+   (respecting
    `MaxSearchTotalResults`). Concatenate, dedupe, cap total at 10,000 rows.
 2. Resolve the one source: `p.sellerInventory(shorthand)` or
    `p.vendorBuylist(shorthand)` — a single map, probed once per uuid.
@@ -157,12 +158,12 @@ omitted (Excel-hostile); the source is in the price column header.
 |---|---|
 | Handler + resolver + CSV writer | new `csvmaker.go` |
 | Page template | new `templates/csvmaker.html` (desktop; reuses search css vars + `sidebar-action` button styles) |
-| Routes | `main.go` (`/csvmaker` via `enforceSigning`, `/api/csvmaker/` likewise) |
+| Routes | the `NavElem` mounts `/csvmaker` behind `enforceSigning`; `/api/csvmaker/` goes in `registerRoutes` (routes.go) likewise |
 | Nav | `ExtraNavs["CSVMaker"]` + `OrderNav` + ACL config |
 | Sign flag | `sign()` field `CSVMaker`; `SignedFields` const list |
 | Userstate | `sheets` column + section (schema.go, store.go, api passthrough is free) |
 | Frontend | small `js/csvmaker.js`: form state, preview fetch/render, userstate GET/PATCH with version retry (pattern already in `user-state.js`) |
-| Tests | resolver unit tests (datastore-gated, synthetic seller/vendor via the `price_parity` seeding pattern); userstate section round-trip test; `TestTemplatesParse` covers the template |
+| Tests | resolver unit tests (datastore-gated, synthetic seller/vendor seeded as `parityCards` does in `api_banprice_test.go`); userstate section round-trip test; `TestTemplatesParse` covers the template |
 
 ## Deliberately out of scope (v1)
 

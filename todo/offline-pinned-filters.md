@@ -16,13 +16,14 @@ time. Offline search never sees it.
 
 Offline search is a second engine, not the same code with the network
 removed. `OfflineQuery.parse` (`js/offline/offline-query.js`) reads a query
-into a flat shape:
+into its own shape, a list per field:
 
-    {names: [], set: '', number: '', finish: '', rarity: '', unsupported: []}
+    {names: [], set: [], number: [], finish: [], rarity: [],
+     not: {set: [], finish: [], rarity: []}, unsupported: []}
 
-and `templates/offline.html` drives it from the url's `q` alone — see the
-`URLSearchParams(location.search).get('q')` at both the initial run and the
-`popstate` handler, and `buildUrl(q)`, which writes the next url back. A
+and `js/offline/offline-page.js` drives it from the url's `q` alone — see
+the `URLSearchParams(location.search).get('q')` it reads the query with,
+and `buildUrl(q)`, which writes the next url back. A
 `scope=` parameter is ignored on the way in and dropped on the way out.
 
 ## What wiring it would take
@@ -31,21 +32,20 @@ and `templates/offline.html` drives it from the url's `q` alone — see the
    draws the chip and the row. `js/scope.js` is already precached by the
    service worker (`sw.js` `SHELL_URLS`), and `/offline` already loads it
    through `base.html`, so the behaviour comes along for free.
-2. Read `scope` beside `q` in `templates/offline.html`, at all three places
-   the query is read, and carry it through `buildUrl`.
+2. Read `scope` beside `q` in `js/offline/offline-page.js`, wherever the
+   query is read, and carry it through `buildUrl`.
 3. Merge the two parses. Online nothing arbitrates: every pinned filter
    applies on top of the typed ones, and two that cannot both hold answer
-   nothing, which the empty page then explains. The flat offline shape
-   cannot express that - one `set` field cannot hold two sets - so the
-   honest equivalent is to let the pinned value fill a field the typed
-   query left empty, and to answer nothing where both are set and differ,
-   rather than quietly preferring one:
+   nothing, which the empty page then explains. Offline, `number` and
+   `finish` are lists of filters a card must pass every one of, and the
+   three `not` lists exclude, so those append:
 
-       if (!primary.set) primary.set = pinned.set;
-       else if (pinned.set && pinned.set !== primary.set) return noResults;
+       primary.finish = primary.finish.concat(pinned.finish);
 
-   and the same for `number`, `finish`, `rarity`. Names never cross over,
-   same as online.
+   `set` and `rarity` are lists a card must be in (`matchesFilters`), so
+   appending would widen the search: where both parses name one, keep
+   the values they share, and answer nothing when they share none. Names
+   never cross over, same as online.
 4. Give the offline empty state the escape hatch the online one has: a link
    that reruns the search with `scope` cleared, set apart from whatever else
    the page suggests. Without it a pinned filter that matches nothing in the
