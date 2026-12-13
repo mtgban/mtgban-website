@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -294,8 +295,8 @@ var newspaperColumnSetters = map[string]func(*NewspaperResult, string){
 	"custom_sort":           func(r *NewspaperResult, s string) { r.CustomSort = s },
 }
 
-func getResults(b *matcher.Backend, db *sql.DB, query string) ([]NewspaperResult, error) {
-	rows, err := db.Query(query)
+func getResults(ctx context.Context, b *matcher.Backend, db *sql.DB, query string) ([]NewspaperResult, error) {
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -346,6 +347,10 @@ func getResults(b *matcher.Backend, db *sql.DB, query string) ([]NewspaperResult
 
 		// Allocate a result row with all mapped fields
 		results = append(results, result)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
 	}
 
 	return results, nil
@@ -485,11 +490,17 @@ func noteNewspaperStaleness(pageVars *PageVars) {
 	pageVars.InfoMessage += " - " + notice
 }
 
+// newspaperQueryTimeout bounds one edition's query, as the other newspaper
+// loads are bounded: a hung query fails its edition, and the refresh goes on.
+const newspaperQueryTimeout = 10 * time.Minute
+
 // refreshNewspaperEdition runs one edition of a page's query. ok reports the
 // results good enough to replace the cache (not empty, not under half of the
 // cached rows); err is the failed query's, telling an empty answer from none.
 func refreshNewspaperEdition(b *matcher.Backend, label, query string, cached []NewspaperResult) ([]NewspaperResult, bool, error) {
-	results, err := getResults(b, NewNewspaperDB, query)
+	ctx, cancel := context.WithTimeout(ServerContext, newspaperQueryTimeout)
+	defer cancel()
+	results, err := getResults(ctx, b, NewNewspaperDB, query)
 	if err != nil {
 		log.Println(query, err)
 		return nil, false, err

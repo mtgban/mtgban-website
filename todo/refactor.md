@@ -40,6 +40,7 @@ grows fast, and its tests' time in CI with it.
 | #1717 | The access NOTIFY listener's dispatch and subscriptions are functions of their own, tested with no database: a reconnect reloads every value, a peer's save its own, a poke and this instance's save none. Only the connection itself still needs Postgres |
 | #1718 | The Sleepers hotlist, reprints and gap rankings tested on fixture stores with no datastore: `getHotlist`, `getReprints` and `getGap` are covered |
 | #1724, #1726, #1727 | Favorites' buttons answer one listener, not a global each, and admin's and the phone search page's inline scripts moved into `js/`, which cut the inline script and the `window.X =` assignments in `js/`. What stays inline is the navbar's pre-paint layout restore and the glue that hands template values to a page's script |
+| #1805 | Each newspaper edition's query runs under `newspaperQueryTimeout`, and a read cut short is an error that keeps the cached slice: `getResults` checks `rows.Err()` |
 
 ## Open: the plan
 
@@ -55,14 +56,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **Newspaper queries have no deadline and skip `rows.Err()`**
-  (3/4/1, 35, S). `getResults` (news.go) calls `db.Query` and its loop is
-  the one SQL row loop in the module that ends without `rows.Err()`,
-  while `cacheNewspaper` holds its single-flight flag for the run. A
-  dropped connection can publish a cut edition; a hung query stops every
-  later refresh. Comes out: `QueryContext` under a timeout and the error
-  returned; a row in the `getResults` test with a driver that fails
-  after N rows.
 - [ ] **Access reloads share a goroutine with no deadline** (2/4/1, 30,
   S). `runAccessReload` calls `reload(context.Background())` and the
   bucket readers have no timeout, so one stalled read stops ACL, grants
