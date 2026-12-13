@@ -790,7 +790,7 @@
             return;
         }
         if (action === 'delete') {
-            confirmDelete(id);
+            confirmDelete(id, row.getAttribute('data-name'));
             return;
         }
         runRowAction(id, action);
@@ -798,7 +798,7 @@
 
     // confirmDelete asks before deleting alert id, naming its card when given.
     function confirmDelete(id, name) {
-        var prompt = name ? 'Delete your ' + name + ' alert?' : 'Delete this alert?';
+        var prompt = name ? 'Delete the alert for ' + name + '?' : 'Delete this alert?';
         // js/confirm-dialog.js is callback-style: confirmDialog(message, onConfirm, opts).
         if (typeof window.confirmDialog === 'function') {
             window.confirmDialog(prompt, function () { runRowAction(id, 'delete'); }, { confirmLabel: 'Delete' });
