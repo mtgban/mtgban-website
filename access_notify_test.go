@@ -408,6 +408,7 @@ func TestAccessReloads(t *testing.T) {
 // connection was down is lost; a peer's save reloads its value; this
 // instance's own save, a poke, and a channel with no reload reload nothing:
 // a poke is taken before any reload, even one listening on its channel.
+// Every reload runs under a deadline.
 func TestDispatchAccessNotification(t *testing.T) {
 	withConfigCopy(t)
 	config := *Config()
@@ -416,8 +417,12 @@ func TestDispatchAccessNotification(t *testing.T) {
 
 	var ran []string
 	reload := func(channel string) func(context.Context) error {
-		return func(context.Context) error {
+		return func(ctx context.Context) error {
 			ran = append(ran, channel)
+			_, bounded := ctx.Deadline()
+			if !bounded {
+				t.Errorf("%s: reloaded with no deadline", channel)
+			}
 			return nil
 		}
 	}

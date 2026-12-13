@@ -59,7 +59,8 @@ func Config() *ConfigType { return liveConfig.Load() }
 // bucket that stops answering holds the lock that long at most.
 var configMu sync.Mutex
 
-// configFileTimeout bounds each read and write of the config file.
+// configFileTimeout bounds each read and write of the config file, and each
+// reload of a file the access listener reloads.
 const configFileTimeout = 30 * time.Second
 
 // APIGatewayConfig locates the API gateway the pricing page hands off to.
