@@ -183,7 +183,26 @@ func SCGRetailRedirect(ctx context.Context, b *matcher.Backend, p *prices, ids, 
 		return "", err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.starcitygames.com/ajax/affiliate", bytes.NewReader(payload))
+	return postSCGMassEntry(ctx, scgMassEntryURL, payload)
+}
+
+const (
+	// scgMassEntryURL takes a card list and answers the id of the deck
+	// builder holding it.
+	scgMassEntryURL = "https://api.starcitygames.com/ajax/affiliate"
+	// scgMassEntryTimeout bounds the call, which a reader waits on.
+	scgMassEntryTimeout = 10 * time.Second
+	// scgMassEntryMaxBody caps the answer, a small JSON object.
+	scgMassEntryMaxBody = 1 << 20
+)
+
+// postSCGMassEntry posts payload to SCG's mass entry at endpoint and returns
+// the deck builder's id, or an error for a refusal, an answer naming none, or
+// no answer within scgMassEntryTimeout.
+func postSCGMassEntry(ctx context.Context, endpoint string, payload []byte) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, scgMassEntryTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return "", err
 	}
@@ -194,13 +213,19 @@ func SCGRetailRedirect(ctx context.Context, b *matcher.Backend, p *prices, ids, 
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("scg mass entry: %s", resp.Status)
+	}
 
 	var responsePayload struct {
 		AffiliateDataID string `json:"affiliateDataId"`
 	}
-	err = json.NewDecoder(resp.Body).Decode(&responsePayload)
+	err = json.NewDecoder(io.LimitReader(resp.Body, scgMassEntryMaxBody)).Decode(&responsePayload)
 	if err != nil {
 		return "", err
+	}
+	if responsePayload.AffiliateDataID == "" {
+		return "", errors.New("scg mass entry: no affiliateDataId in the answer")
 	}
 
 	return responsePayload.AffiliateDataID, nil
