@@ -64,11 +64,16 @@ Each was read at the line named; none was reproduced.
 - [ ] **The infrastructure file publishes its pointers unserialised**
   (2/3/2, 20, S-M). `publishInfrastructure` stores the file and the part
   in effect one after the other, and nothing orders a save against a
-  NOTIFY reload; affiliates and datasets have a mutex. Infrastructure,
-  affiliates and datasets are also the documents still loaded and
-  saved by hand in common.go, each encoding straight into the bucket
-  writer. Comes out: all of them on `bucketstore.Store[T]`, as checkpoints
-  and key overrides are, which buffers before it writes.
+  NOTIFY reload; affiliates and datasets have a mutex. All three savers
+  in common.go encode straight into the bucket writer and close it
+  whatever the encode did, so a write that fails partway can still
+  upload. Comes out: a mutex for infrastructure, the file and its part
+  in effect published as one pointer, and one helper that encodes into a
+  buffer before it opens the writer, for the three savers. Not
+  `bucketstore.Store[T]`: it would need a writer lock, a refusal of an
+  unreadable first load, reads beyond the writable schemes and a loaded
+  flag, and infrastructure's part in effect and the datasets' provider
+  registry would still need a lock of their own around it.
 - [ ] **Page logs open after background work starts** (1/3/1, 20, S).
   `registerRoutes` fills `LogPages` after the datastore load, the
   scraper load, the crons and Discord have started, and the newspaper
