@@ -100,10 +100,10 @@ Boot sequence (`main()`):
    the feature counter and the script error buffer,
    `docs/feature-metrics.md`), each one's settings read from
    `Infrastructure()` (§2.4). `openDBs()` also attaches the alerts store
-   (`alerts.New` on the user-state pool) and opens `AuctionMatchDB` from
-   `new_auction_match_sql_config`, never in dev mode. A failure to open the
-   price, user-state or newspaper database is fatal; one of the
-   observability or auction match database is reported and leaves that
+   (`alerts.New` on the user-state pool). The site opens no login that can
+   write the newspaper database. A failure to open the
+   price, user-state or newspaper database is fatal; a failure to open the
+   observability database is reported and leaves that
    feature off. Then `startAccessReloadListener()` (picks up
    saves of the ACL, grants, affiliates, datasets and infrastructure files
    made by peer deployments sharing the price DB, recovering a reload that
@@ -120,15 +120,14 @@ Boot sequence (`main()`):
    building a snapshot is recovered instead of killing the process. At
    startup an error from the load ends the process, and the load closes
    `datastoreLoaded`, which the scraper goroutine waits on. `loadDatastore`
-   opens the site's game via `matcher.Open(datastoreGame(), reader)`, reads
-   the object's modification time (`bucketPathModTime`) and hands both to
-   `s.installDatastore()`. That builds every snapshot (`s.newDatastore()`,
-   site.go), publishes backend and snapshots together in one
-   `s.ds.Store()`, and starts on goroutines of their own
+   opens the site's game via `matcher.Open(datastoreGame(), reader)` and hands
+   the backend to `s.installDatastore()`. That builds every snapshot
+   (`s.newDatastore()`, site.go), publishes backend and snapshots together in
+   one `s.ds.Store()`, and starts on goroutines of their own
    `s.refreshNewspaper()`, `s.loadTCGListings()`, `s.loadRecentSales()`,
-   `s.loadGradedSales()`, the auction match, eBay match, eBay listings and
-   auction lots jobs where the site has them, and, where the observability
-   database is configured, `s.refreshPopularSearches()`. The tracker's
+   `s.loadGradedSales()`, the eBay listings and auction lots jobs where the
+   site has them, and, where the observability database is configured,
+   `s.refreshPopularSearches()`. The tracker's
    recover does not reach them: each runs under `tracked()` (recover.go),
    which recovers it.
 5. Unless `-noload` (`SkipPrices`): `s.startScraperLoad()` (load.go) opens
@@ -206,57 +205,34 @@ Boot sequence (`main()`):
      other `auction_sales_live` houses; every
      datastore load also runs it. A game with no slab sales is found out by
      one existence check (`GradedAnyQuery`) instead of the full read
-   - `auctionMatchJob.run()` (auctionmatch_job.go), and
-     once after every datastore load: only on an instance with
-     `new_auction_match_sql_config`, outside `-nonews`, never in dev
-     mode (no job, and the login is not opened), in a game with a title
-     matcher. Matches the auction sales and lots the newspaper stores that
-     have no verdict from this build's matcher, through go-mtgban's
-     `auctionmatch.Run` on the datastore the site holds, and writes them to
-     `auctionmatchmodel` through that second login. One run at a time; a run
-     before the datastore loads does nothing; a datastore that reloads mid-run
-     gets one more pass of that run on the new backend, and the old one is let go.
-     A run stops after `auctionMatchTimeout`.
-     Verdicts carry the UTC day of the datastore object's modification time
-     (local file, b2), else of its load. Keep the key on one instance per
-     game: it is read
-     from the shared infrastructure file, and an instance's own config cannot
-     unset it, so put it in that instance's own config and give the others
-     `-nonews`; writers on different matcher versions overwrite each
-     other every run. An older build's infrastructure editor rejects or drops
-     the key on save (`docs/adr/0014-auction-match-writer.md`)
-   - `ebayMatchJob.run()` (ebaymatch_job.go), and
-     once after every datastore load: on the same instance and under the
-     same conditions as the auction match job (`new_auction_match_sql_config`,
-     outside `-nonews`, never in dev mode: no job, and the login is not
-     opened), in a game with a marketplace reading. Matches the eBay
-     listings and the products without a verdict, through go-mtgban's
-     `ebaymatch.Run` on the datastore the site holds, and writes them to
-     `ebaymatchmodel` through the same login as the auction match job; it
-     reads the crawl's tables and writes nothing else. It runs whether or
-     not the game's eBay listings are shown to readers. One run at a time
-     (a start that finds one running notes "still running"); a run before
-     the datastore loads does nothing; a datastore that reloads mid-run gets
-     one more pass on the new backend. A run stops after its timeout, and a
-     run cut short by the server stopping is noted, not a failure. Its
-     result line on the jobs page ("eBay match") reads `listings read N: N
-     matched, N ambiguous, N rejected, N unmatched; products read N: N
-     matched (N by record, N by listings); N pruned`, with the error beside
-     it when the run failed. A run that finds an eBay table missing
-     (PostgreSQL's undefined table, 42P01), as before the newspaper first
-     creates them, reads "the eBay tables are not there yet" and is no
-     problem. The eBay listings job reads them, below
    - `ebayListingsJob.run()` (ebaylistings_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
-     a newspaper name and a marketplace reading): reads the game's live, dollar-priced eBay listings seen within
-     `ebay_listing_max_age_hours` with their verdicts, only
-     those one of whose verdicts is a match, and
-     publishes them as the snapshot of `internal/ebaylistings`, whose one
-     reader, `Store.For`, the Graded page's eBay block calls (ADR-0016).
-     A listing is held only for a card, printing and slab its verdicts agree
-     on, with a label the stores' wording has, a price above zero, an https
-     link on ebay.com and an https image on ebayimg.com; the rest is counted
+     a newspaper name and a marketplace reading, which go-mtgban's
+     `slabtitle.MarketplaceGames()` gives to Magic, Yu-Gi-Oh, One Piece and
+     Pokemon): reads the game's live, dollar-priced eBay listings seen within
+     `ebay_listing_max_age_hours` with their verdicts, only those one of whose
+     verdicts is a match, and publishes them as the snapshot of
+     `internal/ebaylistings`, whose one reader, `Store.For`, the Graded page's
+     eBay block calls (ADR-0016).
+     The verdicts are read from `ebaymatchmodel`, which the newspaper's runner
+     writes; the site matches nothing and writes no verdict. A listing's own
+     verdict and its eBay product's are combined on read, by go-mtgban's
+     `ebaymatch.Effective`. A listing is held only for a card, printing and
+     slab its verdicts agree on. A product verdict supplies a card only where
+     its matcher version lets the product decide, which is Pokemon's alone,
+     and only to a listing that is ambiguous with candidates, or unmatched or
+     rejected with no candidates and a reason from the library's list of
+     those that leave the card to the product (any other reason, one the
+     library does not know included, leaves the listing unmatched); the slab
+     is still read from the listing. A product verdict
+     refuses the listing when it names another product than the one the
+     listing matched, or, for a matched listing, is ambiguous with candidates
+     that leave the listing's product out; an ambiguous listing is refused
+     when the product is not among the listing's candidates or it states a
+     printing other than the product's. A listing is also held only with a
+     label the stores' wording has, a price above zero, an https link on
+     ebay.com and an https image on ebayimg.com; the rest is counted
      by reason. A grader the Graded page does not
      list is held under Other slabs, each listing naming its own slab
      ("KSA 10").
@@ -281,14 +257,16 @@ Boot sequence (`main()`):
      freshly matched lots and installs them as an in-memory seller whose
      prices are bids (`AuctionMode`), through `installAuctionSeller`, each slab
      graded as the verdict says, the title's grade where the house's field
-     differs, as Last Sold's auction sales are; any
-     other house has its seller taken down. A house with no live lots has
-     its seller removed, not emptied, and that is no problem; so is one whose
-     lots come back with a newest sighting older than
-     `auctionLotsStaleAfter`, with a problem. A read that fails keeps the
-     seller only while its lots were read within that time. A run that ends
-     on a replaced datastore goes round once more. The setting is checked and filtered like
-     `auction_sales_live` (`docs/adr/0015-auction-lots-seller.md`)
+     differs, as Last Sold's auction sales are. The verdicts are read from
+     `auctionmatchmodel`, which the newspaper's runner writes; the site
+     matches nothing (ADR-0017). Any other house has its seller taken down.
+     A house with no live lots has its seller removed, not emptied, and that
+     is no problem; so is one whose lots come back with a newest sighting
+     older than `auctionLotsStaleAfter`, with a problem. A read that fails
+     keeps the seller only while its lots were read within that time. A run
+     that ends on a replaced datastore goes round once more. The setting is
+     checked and filtered like `auction_sales_live`
+     (`docs/adr/0015-auction-lots-seller.md`)
    - `s.offline.RequestRefresh()` (backstop; normal
      refreshes are event-driven; under `recovered()`, and the refresh it
      asks for runs as `Offline refresh`)
@@ -372,9 +350,8 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   lists, each source product's counts for the search sidebar's odds
   (`product_odds.go`), the `sources` snapshot (`contents:` searches), the
   suggest names, the v2 API's `finishes`, the `bulk` rates
-  (`internal/bulkrates`), the sealed `kinds` per category, its own load
-  time and `modified`, the datastore object's modification time, which
-  `matchDay()` dates the auction verdicts by, are one `datastore` value
+  (`internal/bulkrates`), the sealed `kinds` per category and its own load
+  time are one `datastore` value
   (datastore.go), built by `s.newDatastore()` (site.go) and published in
   a single `s.ds.Store()` by `s.installDatastore()`, which
   `s.loadDatastore()` calls, itself started by
@@ -577,8 +554,8 @@ save, and each has an admin tab that edits it (§5.9):
   its URLs name a seller after; any site may hand a list over, and one not
   listed here is headed like any pasted list),
   `sql_config`, `user_state_config`, `observability_config`,
-  `new_newspaper_sql_config` and `new_auction_match_sql_config` (the one login
-  that writes auction verdicts, ADR-0014), `auction_sales_live` and
+  `new_newspaper_sql_config` (the newspaper login, which only reads),
+  `auction_sales_live` and
   `auction_lots_live` (by game, the auction houses whose sales come from
   our crawl and whose live lots become a seller), and
   `ebay_listing_max_age_hours` (how old an eBay listing may be shown).
@@ -1799,7 +1776,7 @@ The Infrastructure editor's file is read by every peer, so
 a file that drops a bucket key or a Patreon client or secret, by name and
 a blank value included, or empties one of the database settings
 (`sql_config`, `user_state_config`, `observability_config`,
-`new_newspaper_sql_config`, `new_auction_match_sql_config`) where the file it replaces holds them; the
+`new_newspaper_sql_config`) where the file it replaces holds them; the
 editor refuses `null`. Bucket keys, Patreon and the uploader apply as soon as the
 save publishes. The database clients, the NOTIFY listener and the Google
 client are built at startup (main.go), so a save that changes their keys

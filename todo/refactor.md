@@ -191,8 +191,7 @@ jobs each holding a catalog matcher.
 
 Ride along: the pair in timeseries/prices_long.go; the v2
 plan-refusal prologue shared by `NewspaperAPI` and `HistoryAPI`;
-`sellerSearchV2`/`vendorSearchV2`. When another matcher arrives: the
-auction and eBay match jobs, mostly alike.
+`sellerSearchV2`/`vendorSearchV2`.
 
 ### 5. Tests
 
@@ -295,8 +294,8 @@ root package (which root names each function reaches):
 Ride along, when the file is next changed: the functions that need only
 their package's types and sit in the root. For alerts: the tokens and
 URLs in alerts_mail.go, `fetchAlertsDashboard`, `allowanceFromValues`,
-`channelsFromValues`. For the jobs: `run` and `pass` of the auction lots,
-eBay listings and the match jobs. For sales velocity: the card
+`channelsFromValues`. For the jobs: `run` and `pass` of the auction lots
+and eBay listings jobs. For sales velocity: the card
 filters and `buyersMode`. Most of tcglistings.go and screener.go, and
 changelog.go's Discord markdown, have no package yet and reach nothing
 in the root.

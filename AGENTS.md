@@ -236,9 +236,7 @@ output, not a claim written here.
 | `tcglistings.go` | TCGplayer seller and copy counts per grade, from the newspaper's nightly listings scrape |
 | `salesvelocity.go` | The site's side of `internal/salesvelocity`: TCGplayer copies sold a day in a row atop search's Buyers, for the Newspaper tiers, from the newspaper's sales table, and the alarm on that table's pull signing out or stopping (`docs/search-sales-velocity.md`); and the load of each card's recent TCGplayer orders per grade (`docs/adr/0009-recent-tcgplayer-sales.md`); and the load of the slabs' sales on eBay and auction houses for the Graded page alone, each house from pokemonpricetracker or, where `auction_sales_live` names it, our own auction crawl (`docs/adr/0012-graded-sales.md`, `docs/adr/0013-auction-sales.md`) |
 | `auctionlots_job.go`, `internal/auctionlots` | The auction lots job: each house `auction_lots_live` names for the game has its live, freshly matched lots built into an in-memory seller whose prices are bids, and installed, replaced or removed by `installAuctionSeller` and `removeAuctionSeller` (`load.go`); the setting is checked like `auction_sales_live` (`docs/adr/0015-auction-lots-seller.md`) |
-| `auctionmatch_job.go` | The auction matching job: on its cron and after every datastore load, on an instance whose infrastructure file gives `new_auction_match_sql_config`, outside `-nonews` and never in dev mode, it matches the auction sales and lots the newspaper stores to a card, printing and grade with go-mtgban's `auctionmatch` on the datastore the site holds, and writes the verdicts Last Sold and Live Auctions read (`docs/adr/0014-auction-match-writer.md`) |
-| `ebaymatch_job.go` | The eBay matching job: on its cron and after every datastore load, on the same instance and under the same conditions as the auction matching job (`new_auction_match_sql_config`, outside `-nonews`, never in dev mode), it matches the eBay listings and product records the crawl stores to a card with go-mtgban's `ebaymatch` on the datastore the site holds, and writes only the match table through the auction matching login; it runs whether or not the game's eBay listings are shown, and the eBay listings job reads its verdicts |
-| `ebaylistings_job.go`, `ebaylistings_setting.go`, `internal/ebaylistings` | The eBay listings job: on its cron and after every datastore load, in a game with a marketplace reading, it reads the matched fixed-price eBay listings the crawl saw within `ebay_listing_max_age_hours` into a snapshot (capped per card and slab) that the Graded page's eBay block reads through `ebaylistings.Store.For`, the only reader, for a signature carrying `SearchEbayListings`; display only, no figure across listings, never a seller (`docs/adr/0016-ebay-listings-own-block.md`) |
+| `ebaylistings_job.go`, `ebaylistings_setting.go`, `internal/ebaylistings` | The eBay listings job: on its cron and after every datastore load, in a game with a marketplace reading (Magic, Yu-Gi-Oh, One Piece and Pokemon: `slabtitle.MarketplaceGames()`), it reads the matched fixed-price eBay listings the crawl saw within `ebay_listing_max_age_hours` into a snapshot (capped per card and slab) that the Graded page's eBay block reads through `ebaylistings.Store.For`, the only reader, for a signature carrying `SearchEbayListings`; display only, no figure across listings, never a seller (`docs/adr/0016-ebay-listings-own-block.md`) |
 | `alerts_*.go` | Price alerts: the Alerts page, the ACL values and login contact it reads, the site's wiring of `internal/alerts`, and alert mail delivery and the webhook (`docs/adr/0005-price-alerts.md`, `docs/adr/0007-alert-email-address.md`) |
 | `settings_modal.go` | The settings modal's body: the tabs a reader's nav earns, each tab's lists from the handlers' shared functions, served by `/api/settings/modal` and rendered from `templates/settings/` |
 | `screener.go`, `popular.go`, `guide.go`, `changelog.go` | The price-movers screener; the landing page's popular searches, ranked from signed-in users' typed searches in the observability database and padded with the config's curated list; the guide; release notes read from Discord |
@@ -405,6 +403,14 @@ commit to this repo can complete on its own.
    goroutine runs is the exception: it goes through `tracked`, so a panic
    costs its outputs (sealed pages, reprints, TCG catalog) until the next
    run, not the process.
+
+8. **The site does not match, and holds no login that can write the
+   newspaper database.** It reads the auction and eBay verdict tables
+   (`auctionmatchmodel`, `ebaymatchmodel`) with `NewNewspaperDB`, through
+   which the site only issues reads, and combines an eBay listing's two
+   verdicts on read. The verdicts are written by the newspaper's runner
+   (`docs/adr/0017-matching-on-the-newspaper-runner.md`). Don't add a match
+   job, a second database login or a write to a newspaper table here.
 
 ## Known issues / refactors pending
 
