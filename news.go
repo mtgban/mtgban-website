@@ -71,10 +71,10 @@ type NewspaperResult struct {
 	Retail         float64
 	Buylist        float64
 
-	// Seller listing fields
-	SellersToday    int
-	SellersLastWeek int
-	SellersMonthAgo int
+	// Seller listing fields, nil where the row has no count, unlike a 0
+	SellersToday    *int
+	SellersLastWeek *int
+	SellersMonthAgo *int
 
 	// Buylist level fields
 	TodaysBuylist    float64
@@ -85,8 +85,8 @@ type NewspaperResult struct {
 	// Change fields
 	WeeklyPctChange float64
 
-	// Vendor count
-	Vendors int
+	// Vendor count, nil where the row has none
+	Vendors *int
 
 	// Forecast fields
 	RecentBL            float64
@@ -142,11 +142,11 @@ func (r NewspaperResult) FieldValue(name string) string {
 		return formatFloat(r.Buylist)
 	// Sellers
 	case "sellers_Today", "Todays_Sellers":
-		return strconv.Itoa(r.SellersToday)
+		return formatCount(r.SellersToday)
 	case "sellers_d7", "Week_Ago_Sellers":
-		return strconv.Itoa(r.SellersLastWeek)
+		return formatCount(r.SellersLastWeek)
 	case "sellers_d30", "Month_Ago_Sellers":
-		return strconv.Itoa(r.SellersMonthAgo)
+		return formatCount(r.SellersMonthAgo)
 	// Buylist levels
 	case "ck_buy_price_today", "Todays_BL":
 		return formatFloat(r.TodaysBuylist)
@@ -162,7 +162,7 @@ func (r NewspaperResult) FieldValue(name string) string {
 		return formatFloat(r.WeeklyPctChange)
 	// Vendors
 	case "Vendors":
-		return strconv.Itoa(r.Vendors)
+		return formatCount(r.Vendors)
 	// Forecast
 	case "Recent_BL":
 		return formatFloat(r.RecentBL)
@@ -194,6 +194,23 @@ func formatFloat(f float64) string {
 		return ""
 	}
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// formatCount is a count as text, empty where the row has none; a 0 is "0".
+func formatCount(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// parseCount is a count cell, nil when it is not a whole number.
+func parseCount(s string) *int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return nil
+	}
+	return &n
 }
 
 type NewspaperPage struct {
@@ -262,12 +279,12 @@ var newspaperColumnSetters = map[string]func(*NewspaperResult, string){
 	"current_price":         func(r *NewspaperResult, s string) { r.CurrentPrice, _ = strconv.ParseFloat(s, 64) },
 	"Retail":                func(r *NewspaperResult, s string) { r.Retail, _ = strconv.ParseFloat(s, 64) },
 	"Buylist":               func(r *NewspaperResult, s string) { r.Buylist, _ = strconv.ParseFloat(s, 64) },
-	"sellers_today":         func(r *NewspaperResult, s string) { r.SellersToday, _ = strconv.Atoi(s) },
-	"Todays_Sellers":        func(r *NewspaperResult, s string) { r.SellersToday, _ = strconv.Atoi(s) },
-	"sellers_d7":            func(r *NewspaperResult, s string) { r.SellersLastWeek, _ = strconv.Atoi(s) },
-	"Week_Ago_Sellers":      func(r *NewspaperResult, s string) { r.SellersLastWeek, _ = strconv.Atoi(s) },
-	"sellers_d30":           func(r *NewspaperResult, s string) { r.SellersMonthAgo, _ = strconv.Atoi(s) },
-	"Month_Ago_Sellers":     func(r *NewspaperResult, s string) { r.SellersMonthAgo, _ = strconv.Atoi(s) },
+	"sellers_today":         func(r *NewspaperResult, s string) { r.SellersToday = parseCount(s) },
+	"Todays_Sellers":        func(r *NewspaperResult, s string) { r.SellersToday = parseCount(s) },
+	"sellers_d7":            func(r *NewspaperResult, s string) { r.SellersLastWeek = parseCount(s) },
+	"Week_Ago_Sellers":      func(r *NewspaperResult, s string) { r.SellersLastWeek = parseCount(s) },
+	"sellers_d30":           func(r *NewspaperResult, s string) { r.SellersMonthAgo = parseCount(s) },
+	"Month_Ago_Sellers":     func(r *NewspaperResult, s string) { r.SellersMonthAgo = parseCount(s) },
 	"Todays_BL":             func(r *NewspaperResult, s string) { r.TodaysBuylist, _ = strconv.ParseFloat(s, 64) },
 	"Yesterday_BL":          func(r *NewspaperResult, s string) { r.YesterdayBuylist, _ = strconv.ParseFloat(s, 64) },
 	"ck_buy_1d":             func(r *NewspaperResult, s string) { r.YesterdayBuylist, _ = strconv.ParseFloat(s, 64) },
@@ -281,7 +298,7 @@ var newspaperColumnSetters = map[string]func(*NewspaperResult, string){
 	"pct_decrease_7d":       func(r *NewspaperResult, s string) { r.WeeklyPctChange, _ = strconv.ParseFloat(s, 64) },
 	"Week_Ago_Sellers_Chg":  func(r *NewspaperResult, s string) { r.WeeklyPctChange, _ = strconv.ParseFloat(s, 64) },
 	"Week_Ago_BL_Chg":       func(r *NewspaperResult, s string) { r.WeeklyPctChange, _ = strconv.ParseFloat(s, 64) },
-	"Vendors":               func(r *NewspaperResult, s string) { r.Vendors, _ = strconv.Atoi(s) },
+	"Vendors":               func(r *NewspaperResult, s string) { r.Vendors = parseCount(s) },
 	"Recent_BL":             func(r *NewspaperResult, s string) { r.RecentBL, _ = strconv.ParseFloat(s, 64) },
 	"Historical_plus_minus": func(r *NewspaperResult, s string) { r.HistoricalPlusMinus, _ = strconv.ParseFloat(s, 64) },
 	"Historical_Median":     func(r *NewspaperResult, s string) { r.HistoricalMedian, _ = strconv.ParseFloat(s, 64) },

@@ -290,6 +290,25 @@ func TestNewspaperRowDropsAnUnknownID(t *testing.T) {
 	}
 }
 
+// A count the row has is shown, a 0 among them, and one it lacks (NULL, which
+// reads as an empty cell) or cannot parse is shown empty rather than as 0.
+func TestNewspaperRowKeepsAMissingCountApart(t *testing.T) {
+	cols := []string{"calc_date", "product_id", "ranking", "product_name", "set_name", "product_number", "variant", "sellers_today", "sellers_d7", "sellers_d30"}
+	raw := []string{"2026-10-13", "u-sol", "1", "Sol Ring", "CMM", "395", "Normal", "12", "0", ""}
+	for _, cell := range []string{"", "n/a"} {
+		raw[9] = cell
+		got, ok := newspaperRow(nil, cols, raw, false)
+		if !ok {
+			t.Fatalf("sellers_d30 %q: row dropped", cell)
+		}
+		for field, want := range map[string]string{"sellers_Today": "12", "sellers_d7": "0", "sellers_d30": ""} {
+			if v := got.FieldValue(field); v != want {
+				t.Errorf("sellers_d30 %q: %s = %q, want %q", cell, field, v, want)
+			}
+		}
+	}
+}
+
 // newsInitialPage is a report as newspaperPagesInitial declares it.
 func newsInitialPage(t *testing.T, option string) NewspaperPage {
 	t.Helper()

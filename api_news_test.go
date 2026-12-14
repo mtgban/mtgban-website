@@ -33,9 +33,9 @@ func newsSpikeRows() []NewspaperResult {
 // newsListingRows are greatest_increase_listings' fixture rows, in ranking order; changes are fractions.
 func newsListingRows() []NewspaperResult {
 	return []NewspaperResult{
-		{Date: newsCalcDate, UUID: "u-solring", Ranking: 1, CardName: "Sol Ring", Edition: "Commander Masters", Number: "395", Variant: "Normal", Rarity: "uncommon", SellersToday: 120, SellersLastWeek: 80, SellersMonthAgo: 60, WeeklyPctChange: 0.5},
-		{Date: newsCalcDate, UUID: "u-brainstorm", Ranking: 2, CardName: "Brainstorm", Edition: "Mercadian Masques", Number: "58", Variant: "Normal", Rarity: "common", SellersToday: 40, SellersLastWeek: 30, SellersMonthAgo: 5, WeeklyPctChange: 0.3333},
-		{Date: newsCalcDate, UUID: "u-thoughtseize", Ranking: 3, CardName: "Thoughtseize", Edition: "Theros", Number: "107", Variant: "Foil", Rarity: "rare", SellersToday: 12, SellersLastWeek: 11, SellersMonthAgo: 10, WeeklyPctChange: 0.0909},
+		{Date: newsCalcDate, UUID: "u-solring", Ranking: 1, CardName: "Sol Ring", Edition: "Commander Masters", Number: "395", Variant: "Normal", Rarity: "uncommon", SellersToday: new(120), SellersLastWeek: new(80), SellersMonthAgo: new(60), WeeklyPctChange: 0.5},
+		{Date: newsCalcDate, UUID: "u-brainstorm", Ranking: 2, CardName: "Brainstorm", Edition: "Mercadian Masques", Number: "58", Variant: "Normal", Rarity: "common", SellersToday: new(40), SellersLastWeek: new(30), SellersMonthAgo: new(5), WeeklyPctChange: 0.3333},
+		{Date: newsCalcDate, UUID: "u-thoughtseize", Ranking: 3, CardName: "Thoughtseize", Edition: "Theros", Number: "107", Variant: "Foil", Rarity: "rare", SellersToday: new(12), SellersLastWeek: new(11), SellersMonthAgo: new(10), WeeklyPctChange: 0.0909},
 	}
 }
 

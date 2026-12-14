@@ -49,6 +49,7 @@ grows fast, and its tests' time in CI with it.
 | #1811 | Each `/healthz` poll in `deploy.sh` and `bootstrap.sh` gives up after `HEALTH_TIMEOUT`, the ready wait ends at `READY_TIMEOUT` on the clock, and the droplet workflows' step timeout outlasts the lock wait |
 | #1812 | `deploy.sh --live` redeploys the serving checkout's full SHA, which origin resolves after a branch or SHA deploy; `describe` stays for the log lines |
 | #1813 | `main` fills `LogPages` from `openPageLogs()` where it creates `LogDir`, before the loads, crons and Discord that log through it; `registerRoutes` only mounts the pages |
+| #1814 | A `RetailPrice` override that does not parse leaves the chart's scaled price; the newspaper's seller and vendor counts are `*int`, so a NULL or unparsable count is empty, last in a sort and `null` in the API, and a real 0 stays 0 |
 
 ## Open: the plan
 
@@ -77,12 +78,6 @@ Each was read at the line named; none was reproduced.
   unreadable first load, reads beyond the writable schemes and a loaded
   flag, and infrastructure's part in effect and the datasets' provider
   registry would still need a lock of their own around it.
-- [ ] **A NULL or unparsable number reads as 0** (2/2/2, 16, S-M).
-  chart.go's snapshot overwrites a price with 0 when the `RetailPrice`
-  field does not parse, and that day's point is skipped; news.go's
-  column setters turn a NULL into a 0 that is shown and sorted. Of the
-  dropped `strconv` errors these are the ones where 0 changes what a
-  reader sees.
 - [ ] **`UploadShared` reads the prices more than once** (1/2/1, 15, S).
   A publish between them prices a shared list on one snapshot and
   renders it on the next (ADR-0003 rule 2). Comes out: one `p :=

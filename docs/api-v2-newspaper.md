@@ -190,7 +190,9 @@ for it) lists the same way, and a request for it is an empty page, a
   pipeline's call. Dollar, percent and number columns are JSON numbers,
   `null` where the row has none or the value is NaN or infinite, which
   JSON cannot hold; text columns are strings. The newspaper stores an
-  absent decimal and 0 alike, so a decimal column's 0 is `null` too.
+  absent decimal and 0 alike, so a decimal column's 0 is `null` too. A
+  count column (the seller counts) keeps them apart: 0 sellers is `0`,
+  and a count the row lacks is `null`.
   Hidden columns and the forecast-era fields never appear.
 - A `percent` column is a percentage: 6.5 means 6.5%, the stored value
   times 100 to two decimals, in JSON and CSV alike.
