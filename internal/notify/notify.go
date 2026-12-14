@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -39,8 +40,15 @@ type payload struct {
 // traffic stays recognizable. A message longer than Discord accepts is cut to
 // fit. Failures, a post Discord refuses among them, are logged and dropped —
 // notifications are fire-and-forget. The log never quotes hook, whose path
-// carries the webhook's token.
+// carries the webhook's token. A panic is logged and dropped too, since a
+// caller runs Post on a goroutine of its own, where it would end the process.
 func Post(hook, kind, message string, dev bool) {
+	defer func() {
+		errPanic := recover()
+		if errPanic != nil {
+			log.Printf("notify: %s post panicked: %v\n%s", kind, errPanic, debug.Stack())
+		}
+	}()
 	_ = Send(hook, kind, message, dev)
 }
 

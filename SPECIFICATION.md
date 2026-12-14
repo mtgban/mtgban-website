@@ -434,16 +434,16 @@ crons. Through `recoverJob()`: the Discord handlers, the `$$` lookup's
 fetch, the `discordHandle` lookup, the scraper reloads a key-overrides save
 starts, each access-listener reload, and the shutdown goroutines
 (Discord cleanup, recorder close). `dsreload` recovers its own panics without
-posting
-them, logging one and recording it as the reload's error, and
+posting them, logging one and recording it as the reload's error;
+`notify.Post` recovers and logs its own, so the goroutines utils.go starts
+it on, the panic report's own posts among them, cannot end the process; and
 `ObservabilityRecorder` recovers only a panic in its batch insert, which
 it logs. A few goroutines are left bare, as none can realistically panic:
 `listener.Ping` (access_notify.go), the event callback lib/pq runs for
-that listener on a goroutine of its own, the `notify.Post` goroutines
-(utils.go), the report's own posts among them, the ratelimit
-janitor, the goroutine `loadScraper` closes its reader on (load.go), and
-the admin `server` action's, which only sleeps, logs and calls
-`os.Exit(0)`, past which no deferred call would run anyway. The startup
+that listener on a goroutine of its own, the ratelimit janitor, the
+goroutine `loadScraper` closes its reader on (load.go), and the admin
+`server` action's, which only sleeps, logs and calls `os.Exit(0)`, past
+which no deferred call would run anyway. The startup
 goroutines that stay fatal on purpose, as their errors are: the scraper
 goroutine `startScraperLoad()` starts, including the
 `warmVariantCacheIfEnabled()` and `RefreshManifest()` it runs after the

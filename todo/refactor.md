@@ -45,6 +45,7 @@ grows fast, and its tests' time in CI with it.
 | #1807 | The redirects, the Patreon login callback, the view toggle and `/healthz` go through `noSigning`: a panic in one is reported and serves the 500 page, and a form read has the body cap. Static files stay unwrapped |
 | #1808 | The "Load at SCG" call gives up after `scgMassEntryTimeout`, refuses a non-2xx status or an answer with no id, and caps the body it reads (`postSCGMassEntry`) |
 | #1809 | `qty` and `ratio` parse once in the option's case, into `FilterEntryElem.ValuesInt` and `ValuesFloat64`, and a qty that is not a whole number or a ratio that is not finite drops the term; judging an entry under them no longer parses per entry |
+| #1810 | `notify.Post` recovers a panic and logs it, so the bare `go notify.Post(...)` in `ServerNotify`, `UserNotify` and `APINotify` cannot end the process |
 
 ## Open: the plan
 
@@ -60,10 +61,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **The notification goroutines do not recover** (1/3/1, 20, S).
-  `ServerNotify`, `UserNotify` and `APINotify` each `go notify.Post(...)`
-  bare, against invariant 7, and `reportPanic` posts through the first.
-  Comes out: the recover inside `notify.Post`.
 - [ ] **The infrastructure file publishes its pointers unserialised**
   (2/3/2, 20, S-M). `publishInfrastructure` stores the file and the part
   in effect one after the other, and nothing orders a save against a
