@@ -49,6 +49,7 @@ grows fast, and its tests' time in CI with it.
 | #1811 | Each `/healthz` poll in `deploy.sh` and `bootstrap.sh` gives up after `HEALTH_TIMEOUT`, the ready wait ends at `READY_TIMEOUT` on the clock, and the droplet workflows' step timeout outlasts the lock wait |
 | #1812 | `deploy.sh --live` redeploys the serving checkout's full SHA, which origin resolves after a branch or SHA deploy; `describe` stays for the log lines |
 | #1813 | `main` fills `LogPages` from `openPageLogs()` where it creates `LogDir`, before the loads, crons and Discord that log through it; `registerRoutes` only mounts the pages |
+| #1816 | `loadInfrastructure` and `saveInfrastructure` take `infrastructureMu`, and the file as written and in effect are published as one value; the savers' encoders already write only a whole value, so no buffering was added |
 
 ## Open: the plan
 
@@ -64,19 +65,6 @@ where to look, not what to enforce.
 
 Each was read at the line named; none was reproduced.
 
-- [ ] **The infrastructure file publishes its pointers unserialised**
-  (2/3/2, 20, S-M). `publishInfrastructure` stores the file and the part
-  in effect one after the other, and nothing orders a save against a
-  NOTIFY reload; affiliates and datasets have a mutex. All three savers
-  in common.go encode straight into the bucket writer and close it
-  whatever the encode did, so a write that fails partway can still
-  upload. Comes out: a mutex for infrastructure, the file and its part
-  in effect published as one pointer, and one helper that encodes into a
-  buffer before it opens the writer, for the three savers. Not
-  `bucketstore.Store[T]`: it would need a writer lock, a refusal of an
-  unreadable first load, reads beyond the writable schemes and a loaded
-  flag, and infrastructure's part in effect and the datasets' provider
-  registry would still need a lock of their own around it.
 Ride along: one `p := s.prices()` in `UploadShared`, which reads them
 for the pricing and again for the page or CSV, against ADR-0003 rule 2;
 a republish landing inside one view's pricing only labels the page from
