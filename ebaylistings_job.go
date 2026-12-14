@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/mtgban/go-mtgban/auctionmatch"
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/slabtitle"
@@ -15,8 +17,7 @@ import (
 )
 
 const (
-	// ebayListingsSchedule is minutes 20 and 50 of every hour, ten minutes after
-	// the match job's 10 and 40, so a run reads what that one has just matched.
+	// ebayListingsSchedule is minutes 20 and 50 of every hour.
 	ebayListingsSchedule = "20,50 * * * *"
 	// ebayListingsTimeout stops a read that has lost its way; a run is two
 	// small queries and one over the live listings of a game.
@@ -24,7 +25,16 @@ const (
 	// ebayListingsStaleAfter is how long the crawl may go without seeing a
 	// listing of the game before the job reports it dead.
 	ebayListingsStaleAfter = 12 * time.Hour
+	// ebayTablesMissingNote is the result of a run that found the eBay tables
+	// missing, as they are before the newspaper first creates them.
+	ebayTablesMissingNote = "the eBay tables are not there yet"
 )
+
+// ebayTablesMissing is whether err is PostgreSQL's undefined table (42P01).
+func ebayTablesMissing(err error) bool {
+	var pgErr *pq.Error
+	return errors.As(err, &pgErr) && pgErr.Code == "42P01"
+}
 
 // ebayListingsJob reads the matched fixed-price eBay listings of the site's
 // game into the snapshot the Graded page shows to readers with
@@ -80,8 +90,8 @@ func (s *site) newEbayListingsJob() *ebayListingsJob {
 }
 
 // run is one scheduled run, one at a time. A datastore that reloads during a
-// pass gets one more pass on the new backend, as the matching job's does, and
-// none once the server is stopping.
+// pass gets one more pass on the new backend, and none once the server is
+// stopping.
 func (j *ebayListingsJob) run() {
 	if !j.running.TryLock() {
 		j.note("still running")

@@ -21,9 +21,7 @@ const (
 	jobSalesVelocity   = "Sales velocity"
 	jobRecentSales     = "Recent sales"
 	jobGradedSales     = "Graded sales"
-	jobAuctionMatch    = "Auction match"
 	jobAuctionLots     = "Auction lots"
-	jobEbayMatch       = "eBay match"
 	jobEbayListings    = "eBay listings"
 	jobNewspaperSales  = "Newspaper sales"
 	jobOffline         = "Offline refresh"
@@ -144,19 +142,6 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// whole table, about 25 seconds, once 6 hours old or on another datastore,
 	// so a datastore load that met one running is read within 15 minutes.
 	addJob("*/15 * * * *", jobGradedSales, s.loadGradedSales)
-
-	// Match the auction rows the newspaper stores to cards, on the instance
-	// that holds the write login (auctionmatch_job.go).
-	match := s.auctionMatch()
-	if match != nil {
-		addJob(auctionMatchSchedule, jobAuctionMatch, match.run)
-	}
-
-	// Match the eBay listings the newspaper stores to cards, on the same
-	// instance (ebaymatch_job.go).
-	if job := s.ebayMatch(); job != nil {
-		addJob(ebayMatchSchedule, jobEbayMatch, job.run)
-	}
 
 	// Refresh the eBay listings the Graded page shows, where the newspaper is
 	// read (ebaylistings_job.go).

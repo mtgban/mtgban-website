@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// auctionLotsSchedule is every 15 minutes, off the matching job's minutes:
-	// the lots crawl runs about hourly, so a bid moves only as it saw it.
+	// auctionLotsSchedule is every 15 minutes: the lots crawl runs about
+	// hourly, so a bid moves only as it saw it.
 	auctionLotsSchedule = "7,22,37,52 * * * *"
 	// auctionLotsTimeout stops a read that has lost its way; one house's
 	// lots are a few hundred to a few thousand rows.
@@ -97,8 +97,8 @@ func (s *site) newAuctionLotsJob() *auctionLotsJob {
 }
 
 // run is one scheduled run, one at a time. A datastore that reloads during a
-// pass gets one more pass on the new backend, as the matching job's does, and
-// none once the server is stopping.
+// pass gets one more pass on the new backend, and none once the server is
+// stopping.
 func (j *auctionLotsJob) run() {
 	if !j.running.TryLock() {
 		j.note("still running")

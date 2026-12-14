@@ -44,13 +44,10 @@ type site struct {
 	offline    *offlineapi.Service
 	reloads    dsreload.Tracker
 
-	// auctionMatch and auctionLots are the auction jobs, each built once, on
-	// first use, so the datastore load and the scheduler share it; nil where
-	// the site has none. The first use follows openDBs (main).
-	auctionMatch func() *auctionMatchJob
-	auctionLots  func() *auctionLotsJob
-	// ebayMatch is the eBay matching job, built once likewise.
-	ebayMatch func() *ebayMatchJob
+	// auctionLots is the auction lots job, built once, on first use, so the
+	// datastore load and the scheduler share it; nil where the site has none.
+	// The first use follows openDBs (main).
+	auctionLots func() *auctionLotsJob
 	// ebayListings is the job that reads the eBay listings the Graded page
 	// shows, built once likewise.
 	ebayListings func() *ebayListingsJob
@@ -83,9 +80,7 @@ type site struct {
 // site's current datastore at call time rather than now.
 func newSite() *site {
 	s := &site{fetchLastSold: getLastSold}
-	s.auctionMatch = sync.OnceValue(s.newAuctionMatchJob)
 	s.auctionLots = sync.OnceValue(s.newAuctionLotsJob)
-	s.ebayMatch = sync.OnceValue(s.newEbayMatchJob)
 	s.ebayListings = sync.OnceValue(s.newEbayListingsJob)
 
 	// Pre-stored before the first load, so s.ds is never nil: nil numbers,
@@ -288,22 +283,16 @@ func (s *site) loadDatastore(path string) error {
 	if err != nil {
 		return err
 	}
-	modified, known := bucketPathModTime(context.Background(), path)
-	if !known {
-		log.Println("datastore modification time unknown, dating its auction matches by the load:", path)
-	}
-	s.installDatastore(backend, modified)
+	s.installDatastore(backend)
 	return nil
 }
 
 // installDatastore publishes backend and starts what waits for a datastore.
-// modified is when its object was last modified, zero where unknown.
-func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
+func (s *site) installDatastore(backend *matcher.Backend) {
 	// Build every derived snapshot - including the palette lists - before
 	// publishing: one read of the datastore gives the backend and the
 	// snapshots of the same load.
 	ds := s.newDatastore(backend, time.Now())
-	ds.modified = modified
 	s.ds.Store(ds)
 
 	ServerNotify("init", "Datastore installed")
@@ -315,15 +304,6 @@ func (s *site) installDatastore(backend *matcher.Backend, modified time.Time) {
 	// So do TCGplayer's recent orders, and the graded sales.
 	go tracked(jobRecentSales, s.loadRecentSales)()
 	go tracked(jobGradedSales, s.loadGradedSales)()
-	// Matching builds its matcher on the new backend at once, which drops the
-	// old one, instead of waiting for the next half hour.
-	match := s.auctionMatch()
-	if match != nil {
-		go tracked(jobAuctionMatch, match.run)()
-	}
-	if job := s.ebayMatch(); job != nil {
-		go tracked(jobEbayMatch, job.run)()
-	}
 	// Listings are matched to cards of the new backend likewise.
 	if job := s.ebayListings(); job != nil {
 		go tracked(jobEbayListings, job.run)()
