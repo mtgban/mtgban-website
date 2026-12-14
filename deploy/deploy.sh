@@ -67,8 +67,9 @@ CUR_CO="${CO_PREFIX}${CUR}"
 # every path, so the log always names the release the site is left running.
 LIVE_REF=$(git -C "$CUR_CO" describe --tags --always 2>/dev/null || echo unknown)
 # --live (self-cycle.sh) redeploys what is serving, read only now that the
-# lock is held: a ref read before it could be one a deploy just replaced.
-if [ "$REF" = "--live" ]; then REF=$LIVE_REF; fi
+# lock is held: a ref read before it could be one a deploy just replaced. Its
+# full SHA, which origin resolves whatever was deployed; describe is for logs.
+if [ "$REF" = "--live" ]; then REF=$(git -C "$CUR_CO" rev-parse HEAD); fi
 echo "==> deploying ref: $REF"
 echo "==> current=$CUR ($LIVE_REF)  new=$NEW  checkout=$NEW_CO"
 [ -d "$NEW_CO/.git" ] || { echo "!! $NEW_CO is not a git checkout — run the one-time setup"; exit 1; }

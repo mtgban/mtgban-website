@@ -47,6 +47,7 @@ grows fast, and its tests' time in CI with it.
 | #1809 | `qty` and `ratio` parse once in the option's case, into `FilterEntryElem.ValuesInt` and `ValuesFloat64`, and a qty that is not a whole number or a ratio that is not finite drops the term; judging an entry under them no longer parses per entry |
 | #1810 | `notify.Post` recovers a panic and logs it, so the bare `go notify.Post(...)` in `ServerNotify`, `UserNotify` and `APINotify` cannot end the process |
 | #1811 | Each `/healthz` poll in `deploy.sh` and `bootstrap.sh` gives up after `HEALTH_TIMEOUT`, the ready wait ends at `READY_TIMEOUT` on the clock, and the droplet workflows' step timeout outlasts the lock wait |
+| #1812 | `deploy.sh --live` redeploys the serving checkout's full SHA, which origin resolves after a branch or SHA deploy; `describe` stays for the log lines |
 
 ## Open: the plan
 
@@ -106,11 +107,6 @@ ban list, GitHub and Patreon decodes.
   on a droplet built that way the deploy key is root. Comes out:
   bootstrap's last privileged step removes the file. Check the
   droplets for it first.
-- [ ] **Let the self-cycle redeploy any ref** (2/3/1, 25, S).
-  `deploy.sh --live` redeploys `git describe --tags --always`, which
-  `git fetch origin` cannot resolve after a deploy of a branch or a SHA,
-  so the self-cycle timer fails until the next tag. Comes out: `--live` reads
-  `git rev-parse HEAD`, and describe stays for the log line.
 - [ ] **Skip the review wake on Dependabot PRs** (2/1/1, 15, S). Their
   runs get no secrets and the job fails (run 48539757498); the job's `if`
   only leaves forks out.
