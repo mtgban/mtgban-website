@@ -427,9 +427,16 @@ func cartTakes(cs cartStore, key string, buylist bool) bool {
 	return buylist || !own || named
 }
 
+// cartGradedBuylists are the buylist splits that list each grade as an offer
+// of its own, with its own price, quantity and cart id: Strike Zone's.
+var cartGradedBuylists = map[string]bool{
+	"SZ": true,
+}
+
 // cartItems is the store item id of each of a split's rows, empty for a card
-// the store lists no id for. A buylist row goes in as NM, a store row in the
-// condition it was priced at.
+// the store lists no id for. A buylist row goes in as NM, or in its own grade
+// on a split in cartGradedBuylists, a store row in the condition it was
+// priced at.
 func cartItems(p *prices, key string, buylist bool, entries []OptimizedUploadEntry) []string {
 	var lookup func(cardID string, cond mtgban.Condition) string
 	if buylist {
@@ -444,11 +451,16 @@ func cartItems(p *prices, key string, buylist bool, entries []OptimizedUploadEnt
 		if found {
 			name = named
 		}
-		// Sold as NM whatever the row says: the store grades what arrives.
-		// Sealed product carries no grade at all.
-		lookup = func(cardID string, _ mtgban.Condition) string {
+		// Sold as NM whatever the row says, the store grading what arrives,
+		// but where each grade is an offer of its own. Sealed product
+		// carries no grade at all.
+		graded := cartGradedBuylists[key]
+		lookup = func(cardID string, cond mtgban.Condition) string {
 			entries := bl[cardID]
 			grade := mtgban.NM
+			if graded && cond != "" {
+				grade = cond
+			}
 			if len(entries) > 0 && entries[0].Conditions == "" {
 				grade = ""
 			}
