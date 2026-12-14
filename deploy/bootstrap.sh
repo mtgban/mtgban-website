@@ -32,6 +32,7 @@ SUDOERS_FILE=${SUDOERS_FILE:-/etc/sudoers.d/mtgban-deploy}
 UNIT_FILE=${UNIT_FILE:-/etc/systemd/system/${UNIT}@.service}
 ENV_FILE=${ENV_FILE:-/etc/mtgban.env}
 READY_TIMEOUT=${READY_TIMEOUT:-300}
+HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-5}      # max seconds one /healthz request may take
 # The one name a game decides. Every game reads its own config from the bucket
 # under its own name, so all a droplet holds is the key to that bucket.
 CFG=${CFG:-b2://mtgban-config/${GAME}/config.json}
@@ -246,8 +247,9 @@ echo "==> enabling + starting ${UNIT}@${BOOT_PORT}"
 sudo "$SYSTEMCTL" enable --now "${UNIT}@${BOOT_PORT}"
 echo "==> waiting for :${BOOT_PORT}/healthz (up to ${READY_TIMEOUT}s)"
 ready=0
-for ((i=0; i<READY_TIMEOUT; i++)); do
-    if curl -fs "http://127.0.0.1:${BOOT_PORT}/healthz" >/dev/null 2>&1; then ready=1; break; fi
+start=$SECONDS
+while (( SECONDS-start < READY_TIMEOUT )); do
+    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${BOOT_PORT}/healthz" >/dev/null 2>&1; then ready=1; break; fi
     sleep 1
 done
 if [ "$ready" = 1 ]; then

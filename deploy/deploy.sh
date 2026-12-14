@@ -26,6 +26,7 @@ set -euo pipefail
 # droplet and a host set up by hand stays deployable.
 DRAIN_SECONDS=${DRAIN_SECONDS:-5}        # let nginx finish routing to the new port before stopping old
 READY_TIMEOUT=${READY_TIMEOUT:-300}      # max seconds to wait for the new instance's datastore
+HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-5}      # max seconds one /healthz request may take
 SETTLE_SECONDS=${SETTLE_SECONDS:-20}     # watch the new instance after the flip, while the old one can still take over
 PORT_BLUE=${PORT_BLUE:-8081}
 PORT_GREEN=${PORT_GREEN:-8082}
@@ -119,8 +120,10 @@ sudo systemctl restart "${UNIT}@${NEW}"
 #    Distinct ports, so curling :$NEW hits the new instance directly.
 echo "==> waiting for :$NEW/healthz (up to ${READY_TIMEOUT}s)"
 ready=0
-for ((i=0; i<READY_TIMEOUT; i++)); do
-    if curl -fs "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then ready=1; break; fi
+start=$SECONDS
+next=15
+while (( SECONDS-start < READY_TIMEOUT )); do
+    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then ready=1; break; fi
     if ! systemctl is-active --quiet "${UNIT}@${NEW}"; then
         echo "!! ${UNIT}@${NEW} died on startup — last 60 log lines:"
         journalctl -q -u "${UNIT}@${NEW}" -n 60 --no-pager
@@ -129,9 +132,10 @@ for ((i=0; i<READY_TIMEOUT; i++)); do
     # Heartbeat: surface the instance's own progress (datastore/scraper load,
     # "healthz: not ready (uuids=… sellers=… vendors=…)") in the Action log
     # every 15s so a slow boot is diagnosable without SSHing into the box.
-    if (( i > 0 && i % 15 == 0 )); then
-        echo "==> still waiting (${i}/${READY_TIMEOUT}s) — latest instance logs:"
+    if (( SECONDS-start >= next )); then
+        echo "==> still waiting ($((SECONDS-start))/${READY_TIMEOUT}s) — latest instance logs:"
         journalctl -q -u "${UNIT}@${NEW}" -n 4 --no-pager | sed 's/^/     /'
+        next=$((next+15))
     fi
     sleep 1
 done
@@ -164,7 +168,7 @@ sudo systemctl reload nginx
 echo "==> settling ${SETTLE_SECONDS}s on :$NEW before retiring :$CUR"
 for ((i=0; i<SETTLE_SECONDS; i++)); do
     if ! systemctl is-active --quiet "${UNIT}@${NEW}" || \
-       ! curl -fs "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then
+       ! curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then
         echo "!! :$NEW stopped answering ${i}s after the flip — last 60 log lines:"
         journalctl -q -u "${UNIT}@${NEW}" -n 60 --no-pager
         exit 1
