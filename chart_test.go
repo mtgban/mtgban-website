@@ -1485,23 +1485,34 @@ func TestWalkSnapshotPricesScalesByCondition(t *testing.T) {
 }
 
 // A scraper that knows the real NM price of a played copy puts it in
-// CustomFields, and that wins over scaling the played price up by a guess.
+// CustomFields, and that wins over scaling the played price up by a guess;
+// one that does not parse leaves the scaled price.
 func TestWalkSnapshotPricesPrefersTheScrapersOwnRetailPrice(t *testing.T) {
 	ids := nRealUUIDs(t, 1)
-	keepScrapers(t)
-	withDatasets(t, []DatasetConfig{
-		{Retail: []string{"ZZR"}, PublicName: "Retail", Provider: timeseries.ProviderTCGLow},
-	})
+	for _, tc := range []struct {
+		retail string
+		want   float64
+	}{
+		{"11.25", 11.25},
+		{"n/a", 12.5},
+	} {
+		t.Run(tc.retail, func(t *testing.T) {
+			keepScrapers(t)
+			withDatasets(t, []DatasetConfig{
+				{Retail: []string{"ZZR"}, PublicName: "Retail", Provider: timeseries.ProviderTCGLow},
+			})
 
-	now := time.Now()
-	withPrices(t, []mtgban.Seller{serveSeller("ZZR", ids[0], mtgban.InventoryEntry{
-		Price:        10, // would scale to 12.50 as SP
-		Conditions:   "SP",
-		CustomFields: map[string]string{"RetailPrice": "11.25"},
-	}, now)}, nil)
+			now := time.Now()
+			withPrices(t, []mtgban.Seller{serveSeller("ZZR", ids[0], mtgban.InventoryEntry{
+				Price:        10, // scales to 12.50 as SP
+				Conditions:   "SP",
+				CustomFields: map[string]string{"RetailPrice": tc.retail},
+			}, now)}, nil)
 
-	if got := collectSnapshotVisits(now)["Retail"].Price; got != 11.25 {
-		t.Errorf("price = %v, want the scraper's own 11.25 rather than the scaled 12.50", got)
+			if got := collectSnapshotVisits(now)["Retail"].Price; got != tc.want {
+				t.Errorf("price = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

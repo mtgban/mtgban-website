@@ -621,10 +621,14 @@ func walkSnapshotPrices(b *matcher.Backend, p *prices, start time.Time, visit sn
 			for id, entries := range seller.Inventory() {
 				price := entries[0].Price * defaultGradeMap[entries[0].Conditions]
 
-				// Check if there is a specific price entry
+				// Check if there is a specific price entry; one that does not
+				// parse leaves the scaled price.
 				realRetail, found := entries[0].CustomFields["RetailPrice"]
 				if entries[0].Conditions != "NM" && found {
-					price, _ = strconv.ParseFloat(realRetail, 64)
+					retail, err := strconv.ParseFloat(realRetail, 64)
+					if err == nil {
+						price = retail
+					}
 				}
 
 				if price == 0 {
