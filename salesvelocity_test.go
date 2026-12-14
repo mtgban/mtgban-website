@@ -21,8 +21,10 @@ import (
 	"time"
 	"weak"
 
+	"github.com/mtgban/go-mtgban/auctionmatch"
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/go-mtgban/slabtitle"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
@@ -1675,6 +1677,23 @@ func TestEveryGameHasAnAuctionName(t *testing.T) {
 		err := auctionSalesLive.check(map[string][]string{name: {"fanatics"}})
 		if err != nil {
 			t.Errorf("%s: %v", game, err)
+		}
+	}
+}
+
+// Whatever writes verdicts stores each game under the name the lot loader
+// reads: the library's StoredName and the site's AuctionGame agree for every
+// game a matcher exists for.
+func TestAuctionStoredNamesAgreeWithTheSite(t *testing.T) {
+	for _, game := range slabtitle.Games() {
+		written, found := auctionmatch.StoredName(game)
+		if !found {
+			t.Errorf("%s has a matcher but no stored name", game)
+			continue
+		}
+		read, found := salesvelocity.AuctionGame(gameMap[game])
+		if !found || read != written {
+			t.Errorf("%s: verdicts are written under %q, the site reads under %q (%v)", game, written, read, found)
 		}
 	}
 }

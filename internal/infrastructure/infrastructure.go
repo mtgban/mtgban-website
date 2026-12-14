@@ -32,10 +32,6 @@ type Config struct {
 	UserStateConfig       *userstate.SQLConfig     `json:"user_state_config,omitempty"`
 	ObservabilityConfig   *timeseries.SQLConfig    `json:"observability_config,omitempty"`
 	NewNewspaperSQLConfig *timeseries.SQLConfig    `json:"new_newspaper_sql_config,omitempty"`
-	// NewAuctionMatchSQLConfig is the one login that may write the newspaper's
-	// auction verdicts, for the matching job; NewNewspaperSQLConfig only reads
-	// and never stands in for it (docs/adr/0014-auction-match-writer.md).
-	NewAuctionMatchSQLConfig *timeseries.SQLConfig `json:"new_auction_match_sql_config,omitempty"`
 	// AuctionSalesLive names, by game, the auction houses ("fanatics") whose
 	// graded sales come from our crawl instead of pokemonpricetracker, by
 	// salesvelocity.SalesLive's rules (docs/adr/0013-auction-sales.md).
@@ -151,7 +147,6 @@ func (own Config) Over(base Config) Config {
 	base.UserStateConfig = cmp.Or(own.UserStateConfig, base.UserStateConfig)
 	base.ObservabilityConfig = cmp.Or(own.ObservabilityConfig, base.ObservabilityConfig)
 	base.NewNewspaperSQLConfig = cmp.Or(own.NewNewspaperSQLConfig, base.NewNewspaperSQLConfig)
-	base.NewAuctionMatchSQLConfig = cmp.Or(own.NewAuctionMatchSQLConfig, base.NewAuctionMatchSQLConfig)
 	if own.AuctionSalesLive != nil {
 		base.AuctionSalesLive = own.AuctionSalesLive
 	}

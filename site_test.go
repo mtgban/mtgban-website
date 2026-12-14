@@ -1,10 +1,8 @@
 package main
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -17,13 +15,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/mtgban/go-mtgban/auctionmatch"
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
-	"github.com/mtgban/go-mtgban/slabtitle"
 	"github.com/mtgban/mtgban-website/internal/palette"
 )
 
@@ -454,45 +451,34 @@ func waitForDatastoreJobs(t *testing.T) {
 	waitForGoroutines(t, 0, "created by github.com/mtgban/mtgban-website.(*site).installDatastore ")
 }
 
-// A datastore load starts one matching run when the job exists and none when
-// it does not.
-func TestInstallDatastoreStartsTheMatchingJob(t *testing.T) {
+// A datastore load runs the eBay listings job and the auction lots job once
+// each, on the new backend: the two jobs that read verdicts the newspaper's
+// runner writes. Each job's datastore hook counts its runs; the jobs stop
+// there, on a datastore that holds no card.
+func TestInstallDatastoreStartsTheReadJobs(t *testing.T) {
 	setTestJobs(t)
-	withMatchGlobals(t, new(sql.DB))
 	s := newSite()
-	ran := make(chan struct{}, 4)
-	job := s.auctionMatch()
-	job.match = func(context.Context, *sql.DB, matcher.Game, slabtitle.Matcher, time.Time, auctionmatch.Options) (auctionmatch.Result, error) {
-		ran <- struct{}{}
-		return auctionmatch.Result{}, nil
-	}
-	job.build = func(matcher.Game, *matcher.Backend) (slabtitle.Matcher, error) { return tagMatcher{}, nil }
-	if s.auctionMatch() != job {
-		t.Fatal("the site built a second job instead of sharing one")
-	}
-
-	s.installDatastore(loadedBackend(), time.Time{})
-
-	select {
-	case <-ran:
-	case <-time.After(10 * time.Second):
-		t.Fatal("a datastore load did not start a matching run")
-	}
-	// Once the run has returned, a second would already have sent
-	waitForGoroutines(t, 0, "(*auctionMatchJob).run(")
-	if len(ran) != 0 {
-		t.Error("a datastore load started more than one run")
-	}
-
-	// Without the connection: nothing.
-	setTestJobs(t)
-	AuctionMatchDB = nil
-	s = newSite()
-	s.installDatastore(loadedBackend(), time.Time{})
-	waitForDatastoreJobs(t)
-	for _, row := range backgroundJobs.Rows() {
-		if row.Name == jobAuctionMatch {
-			t.Errorf("a site without the connection ran %+v", row)
+	empty := &matcher.Backend{Game: DefaultGame}
+	var listingsRuns, lotsRuns atomic.Int32
+	s.ebayListings = func() *ebayListingsJob {
+		return &ebayListingsJob{
+			now:       time.Now,
+			datastore: func() *matcher.Backend { listingsRuns.Add(1); return empty },
 		}
+	}
+	s.auctionLots = func() *auctionLotsJob {
+		return &auctionLotsJob{
+			datastore: func() *matcher.Backend { lotsRuns.Add(1); return empty },
+		}
+	}
+
+	s.installDatastore(fixtureBackend("FIXTURE", "Fixture Edition", "2020-01-01", [][2]string{{"Fixture Card", "1"}}))
+	waitForDatastoreJobs(t)
+
+	if got := listingsRuns.Load(); got != 1 {
+		t.Errorf("the eBay listings job ran %d times after the load, want 1", got)
+	}
+	if got := lotsRuns.Load(); got != 1 {
+		t.Errorf("the auction lots job ran %d times after the load, want 1", got)
 	}
 }

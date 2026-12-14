@@ -164,18 +164,17 @@ func (r *ebayListingsRig) lastPublished(t *testing.T) *ebaylistings.Snapshot {
 }
 
 // With no read connection, a skipped newspaper or a game without a stored name
-// or a marketplace reading the site has no job. The write connection is no
-// stand-in: the job never uses it.
+// or a marketplace reading the site has no job.
 func TestEbayListingsJobNeedsTheReadConnection(t *testing.T) {
 	withConfigCopy(t)
 	Config().Game = matcher.GamePokemon
-	savedRead, savedWrite, savedSkip := NewNewspaperDB, AuctionMatchDB, SkipNewspaper
-	t.Cleanup(func() { NewNewspaperDB, AuctionMatchDB, SkipNewspaper = savedRead, savedWrite, savedSkip })
+	savedRead, savedSkip := NewNewspaperDB, SkipNewspaper
+	t.Cleanup(func() { NewNewspaperDB, SkipNewspaper = savedRead, savedSkip })
 	SkipNewspaper = false
-	NewNewspaperDB, AuctionMatchDB = nil, new(sql.DB)
+	NewNewspaperDB = nil
 
 	if job := testSite.newEbayListingsJob(); job != nil {
-		t.Fatalf("a job with only the write connection: %+v", job)
+		t.Fatalf("a job with no read connection: %+v", job)
 	}
 
 	NewNewspaperDB = new(sql.DB)
@@ -377,26 +376,17 @@ func TestEbayListingsNullCycleIsNotAProblem(t *testing.T) {
 	}
 }
 
-// The job runs ten minutes after the match job, to read what it has just
-// matched, and a run is stopped after five minutes.
-func TestEbayListingsScheduleFollowsTheMatchJob(t *testing.T) {
+// The job runs at minutes 20 and 50, and a run is stopped after five minutes.
+func TestEbayListingsSchedule(t *testing.T) {
 	schedule, err := cron.Parse(ebayListingsSchedule)
 	if err != nil {
 		t.Fatal(err)
 	}
-	match, err := cron.Parse(ebayMatchSchedule)
-	if err != nil {
-		t.Fatal(err)
-	}
 	at := time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC)
-	matched := time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC)
 	for _, want := range []string{"14:20", "14:50", "15:20"} {
-		at, matched = schedule.Next(at), match.Next(matched)
+		at = schedule.Next(at)
 		if got := at.Format("15:04"); got != want {
 			t.Errorf("next run %s, want %s", got, want)
-		}
-		if gap := at.Sub(matched); gap != 10*time.Minute {
-			t.Errorf("run at %s follows the match job at %s by %v, want 10 minutes", at.Format("15:04"), matched.Format("15:04"), gap)
 		}
 	}
 	if ebayListingsTimeout != 5*time.Minute || ebayListingsStaleAfter != 12*time.Hour {

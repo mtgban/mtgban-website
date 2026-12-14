@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -788,28 +787,49 @@ func TestAuctionSalesLiveDroppedInDevMode(t *testing.T) {
 	}
 }
 
-// The matching job's login is a database setting like the others: a save may
-// not empty it where the file it replaces holds one, and one that changes it
-// says it takes effect on restart.
-func TestAuctionMatchConfigIsGuardedLikeTheOtherDatabases(t *testing.T) {
-	running := infrastructure.Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "writer"}}
+// A file written while the site still had a matching login keeps loading, and
+// the key is ignored: the editor no longer shows it, a save drops it from the
+// file and keeps the rest, and text that still names it is refused like any
+// unknown key. The path is relative so the save works on every platform.
+func TestInfrastructureFileWithTheOldMatchKeyStillLoads(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "infrastructure.json"
+	err := os.WriteFile(path, []byte(`{
+		"google_credentials": "file.json",
+		"new_auction_match_sql_config": {"dbname": "newspaper", "user": "writer"}
+	}`), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withInfrastructureConfig(t, path)
 
-	err := validateInfrastructure(infrastructure.Config{}, running)
-	if err == nil || !strings.Contains(err.Error(), "empties new_auction_match_sql_config") {
-		t.Errorf("a save that drops the matching login passed: %v", err)
+	err = loadInfrastructure(context.Background())
+	if err != nil {
+		t.Fatalf("a file with the old matching key does not load: %v", err)
 	}
-	err = validateInfrastructure(running, running)
-	if err != nil && strings.Contains(err.Error(), "new_auction_match_sql_config") {
-		t.Errorf("a save that keeps the login was refused: %v", err)
+	if got := Infrastructure().GoogleCredentials; got != "file.json" {
+		t.Errorf("google_credentials %q, want the file's value next to the old key", got)
 	}
 
-	moved := infrastructure.Config{NewAuctionMatchSQLConfig: &timeseries.SQLConfig{DBName: "newspaper", User: "other"}}
-	keys := infrastructureRestartKeys(running, moved)
-	if !slices.Contains(keys, "new_auction_match_sql_config") {
-		t.Errorf("restart keys %v, want the matching login named", keys)
+	shown := funcMap["infrastructure_text"].(func() string)()
+	if strings.Contains(shown, "new_auction_match_sql_config") || strings.Contains(shown, "writer") {
+		t.Errorf("the editor shows %s, want the old key gone", shown)
 	}
-	if !slices.Contains(infrastructureRestartKeys(infrastructure.Config{}, moved), "new_auction_match_sql_config") {
-		t.Error("adding the login does not say it takes effect on restart")
+	pv := postInfrastructureEditor(strings.Replace(shown, "file.json", "edited.json", 1))
+	if pv.WarningMessage != "" {
+		t.Fatalf("a save of the text the editor shows was refused: %q", pv.WarningMessage)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(written), "new_auction_match_sql_config") || !strings.Contains(string(written), "edited.json") {
+		t.Errorf("wrote %s, want the edit kept and the old key dropped", written)
+	}
+
+	pv = postInfrastructureEditor(`{"new_auction_match_sql_config": {"dbname": "newspaper"}}`)
+	if !strings.Contains(pv.WarningMessage, "new_auction_match_sql_config") {
+		t.Errorf("text naming the old key: warning %q, want it refused as an unknown key", pv.WarningMessage)
 	}
 }
 
