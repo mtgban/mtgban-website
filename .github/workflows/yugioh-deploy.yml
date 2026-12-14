@@ -44,7 +44,10 @@ jobs:
           username: ${{ secrets.DROPLET_SSH_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           script_stop: true
-          command_timeout: 20m
+          # Past deploy.sh's LOCK_WAIT plus a build, its READY_TIMEOUT and
+          # the settle, so a deploy queued behind another is never cut off
+          # mid-swap.
+          command_timeout: 40m
           script: |
             set -e
             REF="${{ github.event.inputs.ref || github.ref_name }}"

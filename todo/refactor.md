@@ -46,6 +46,7 @@ grows fast, and its tests' time in CI with it.
 | #1808 | The "Load at SCG" call gives up after `scgMassEntryTimeout`, refuses a non-2xx status or an answer with no id, and caps the body it reads (`postSCGMassEntry`) |
 | #1809 | `qty` and `ratio` parse once in the option's case, into `FilterEntryElem.ValuesInt` and `ValuesFloat64`, and a qty that is not a whole number or a ratio that is not finite drops the term; judging an entry under them no longer parses per entry |
 | #1810 | `notify.Post` recovers a panic and logs it, so the bare `go notify.Post(...)` in `ServerNotify`, `UserNotify` and `APINotify` cannot end the process |
+| #1811 | Each `/healthz` poll in `deploy.sh` and `bootstrap.sh` gives up after `HEALTH_TIMEOUT`, the ready wait ends at `READY_TIMEOUT` on the clock, and the droplet workflows' step timeout outlasts the lock wait |
 
 ## Open: the plan
 
@@ -110,11 +111,6 @@ ban list, GitHub and Patreon decodes.
   `git fetch origin` cannot resolve after a deploy of a branch or a SHA,
   so the self-cycle timer fails until the next tag. Comes out: `--live` reads
   `git rev-parse HEAD`, and describe stays for the log line.
-- [ ] **Bound the health polls** (2/3/1, 25, S). Both `curl -fs
-  .../healthz` loops in `deploy.sh` have no `--max-time`, and the
-  workflows' `command_timeout` equals `LOCK_WAIT`, so a deploy
-  queued behind a self-cycle can be cut off mid-swap. Comes out:
-  a `--max-time` on each and a step timeout longer than the lock wait.
 - [ ] **Skip the review wake on Dependabot PRs** (2/1/1, 15, S). Their
   runs get no secrets and the job fails (run 48539757498); the job's `if`
   only leaves forks out.
