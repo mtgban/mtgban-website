@@ -821,9 +821,14 @@ the section's, as `scraperCompare` picks its seller.
   store whose loader escapes ids where it sends them (`cartAnyIDs`, Game
   Nerdz's store alone), and the loader's report counts any pair it could
   not read.
-  - A buylist row always goes in as NM, and the store grades what
-    arrives, so the cart quotes NM prices and reads higher than the
-    split's total when the list has played cards; the panel says so.
+  - A buylist row goes in as NM, and the store grades what arrives, so
+    the cart quotes NM prices and reads higher than the split's total
+    when the list has played cards; the panel says so. Strike Zone's
+    buylist lists each grade as an offer of its own, with its own price,
+    "Need" and cart id, so there a row goes in at its own grade
+    (`cartGradedBuylists`). A grade with no offer stays out rather than
+    taking NM's: neither the optimizer nor arbitrage prices a row there
+    in a grade the store does not list.
     Sealed product carries no grade and goes in as listed. ABU lists an
     NM row for every card but prices a few at $0, which the scraper
     drops, so those cards are left out: on 2026-10-08, 24 of the 123,818

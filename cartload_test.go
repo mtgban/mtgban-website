@@ -64,6 +64,7 @@ func stubCartStores(t *testing.T) {
 	// import takes, one id for buying and selling
 	sz := mtgban.BuylistRecord{}
 	sz.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 1, InstanceID: "USCIDU-637-F-978240-993-XAK-QHC"})
+	sz.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.SP, BuyPrice: 0.8, InstanceID: "USCIDU-637-F-978240-995-XAK-YYY"})
 	sz.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.MP, BuyPrice: 0.5, InstanceID: "USCIDU-637-F-978240-997-XAK-ZZZ"})
 	// Hareruya sells each condition of a lot under its own class, and buys a
 	// card under one class whatever its grade
@@ -256,7 +257,9 @@ func TestCartRows(t *testing.T) {
 		{"TCGPlayer", false, "1828-15955-25-m:3,1828-15956-20-m:1"},
 		{"TCGDirect", false, "590519-8313277-40-d:3"},
 		{"TCGTrends", false, ""},
-		{"SZ", true, "USCIDU-637-F-978240-993-XAK-QHC:4"},
+		// Each grade its own offer on Strike Zone's buylist, a row with no
+		// grade going in as NM
+		{"SZ", true, "USCIDU-637-F-978240-993-XAK-QHC:3,USCIDU-637-F-978240-995-XAK-YYY:1"},
 		{"SZ", false, "USCIDU-637-F-978240-993-XAK-QHC:3"},
 		// Each condition its own class in the store, one class on the buylist
 		{"HA", false, "27947:3,27948:1"},
@@ -282,6 +285,12 @@ func TestCartRows(t *testing.T) {
 		}
 	}
 
+	// A grade Strike Zone's buylist has no offer for stays out, not at NM's
+	hp := []OptimizedUploadEntry{{CardID: "card-a", Condition: mtgban.HP, Quantity: 1}}
+	sz := cartItems(currentPrices(), "SZ", true, hp)
+	if len(sz) != 1 || sz[0] != "" {
+		t.Errorf("SZ HP items = %q, want one empty", sz)
+	}
 	ck := ckCartID(mtgban.InventoryEntry{Conditions: mtgban.SP, OriginalID: "10190"})
 	if ck != "10190-EX" {
 		t.Errorf("ckCartID = %q, want 10190-EX", ck)
