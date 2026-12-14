@@ -77,17 +77,15 @@ Each was read at the line named; none was reproduced.
   unreadable first load, reads beyond the writable schemes and a loaded
   flag, and infrastructure's part in effect and the datasets' provider
   registry would still need a lock of their own around it.
-- [ ] **`UploadShared` reads the prices more than once** (1/2/1, 15, S).
-  A publish between them prices a shared list on one snapshot and
-  renders it on the next (ADR-0003 rule 2). Comes out: one `p :=
-  s.prices()`. The palette's and offline API's `Sellers`/`Vendors`
-  closures split one snapshot the same way; one closure returning both
-  rides along with the next change there.
-
-Ride along: a deadline on the background reads that have none (the
-price stash, the set analysis, the datastore load, the odds, checkpoints
-and overrides loads, each from `ServerContext`); a `LimitReader` on the
-ban list, GitHub and Patreon decodes.
+Ride along: one `p := s.prices()` in `UploadShared`, which reads them
+for the pricing and again for the page or CSV, against ADR-0003 rule 2;
+a republish landing inside one view's pricing only labels the page from
+a snapshot one refresh newer. The palette's and offline API's
+`Sellers`/`Vendors` closures split one snapshot the same way; one
+closure returning both. A deadline on the background reads that have
+none (the price stash, the set analysis, the datastore load, the odds,
+checkpoints and overrides loads, each from `ServerContext`); a
+`LimitReader` on the ban list, GitHub and Patreon decodes.
 
 ### 2. Deploy and CI
 
