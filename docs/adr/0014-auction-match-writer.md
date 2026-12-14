@@ -1,6 +1,6 @@
 # ADR-0014: The site writes auction verdicts to the newspaper
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0017
 **Date:** 2026-12-01
 **Deciders:** Robert Pratt
 

@@ -7,12 +7,12 @@
 ## Context
 
 The newspaper's lots crawl stores each auction house's open lots in
-`auctionlotmodel`, and the matching job (ADR-0014) files a verdict for each in
-`auctionmatchmodel`. The Graded page is to show them, in a group of their own,
-with the current bid, the bid count and the time left. A bid is not an ask: the
-places that compare or serve store prices must never see one, and
-`prices.storeSellers()` and the walking test keep them out
-(`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
+`auctionlotmodel`, and the matching (ADR-0014, since moved off the site by
+ADR-0017) files a verdict for each in `auctionmatchmodel`. The Graded page is
+to show them, in a group of their own, with the current bid, the bid count and
+the time left. A bid is not an ask: the places that compare or serve store
+prices must never see one, and `prices.storeSellers()` and the walking test
+keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
 
 ## Decision
 

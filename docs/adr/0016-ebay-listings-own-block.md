@@ -7,10 +7,11 @@
 ## Context
 
 The newspaper crawls eBay for fixed-price listings of graded cards, and the
-site's matching job (`ebaymatch_job.go`) files a verdict for each in
-`ebaymatchmodel`. The Graded page is to show them. The terms eBay's programme
-sets are narrow: a listing may be shown on our own pages, as itself, and may
-not be handed on or turned into a figure of ours. So:
+matching (at first the site's own job, since ADR-0017 the newspaper's runner)
+files a verdict for each in `ebaymatchmodel`. The Graded page is to show
+them. The terms eBay's programme sets are narrow: a listing may be shown on
+our own pages, as itself, and may not be handed on or turned into a figure of
+ours. So:
 
 - eBay data is display only, as the pokemonpricetracker sales are (ADR-0012).
   It is not in the price API, an export, a feed, the arbitrage, upload or
@@ -135,10 +136,9 @@ shape was considered for eBay and is not used.
 - Each slab's rows, up to `PerSlab`, are in the page's HTML for a reader who is
   entitled to them, drawn or not; a card with many slabs makes the page
   larger by up to that many rows each.
-- The matching job's verdicts have a reader now. Its row on the jobs page and
-  this one's are read together: a listing the match job has not filed does
-  not show.
+- The matching's verdicts have a reader now: a listing that has no verdict yet
+  does not show.
 - Rollout is by a person, through the ACL: grant `SearchEbayListings` to a
   tier, read fifty blocks against eBay, widen it, and watch the "eBay
-  listings" and "eBay match" rows and the `ui.graded.ebay` count. A newly
+  listings" row and the `ui.graded.ebay` count. A newly
   granted flag reaches a reader at their next login or signature renewal.
