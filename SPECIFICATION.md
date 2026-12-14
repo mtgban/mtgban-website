@@ -89,7 +89,8 @@ Boot sequence (`main()`):
    publishes from an upload, and `s.loadAlertMail()`, which loads the mail
    templates, checks `mail.from` and decodes `RESEND_WEBHOOK_SECRET`; a bad
    template or address is fatal outside `-dev`.
-3. `loadKeyOverrides()`, create `LogDir`, load Google credentials,
+3. `loadKeyOverrides()`, create `LogDir` and open each page's log in it
+   (`openPageLogs()`, pages.go), load Google credentials,
    `openDBs()` → `PricesArchiveDB` (PostgreSQL, `timeseries` package, price
    history for charts, which the tcgcsv workflow writes too),
    `NewNewspaperDB` (PostgreSQL),

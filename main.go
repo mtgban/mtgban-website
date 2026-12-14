@@ -768,7 +768,7 @@ func main() {
 	if err != nil {
 		log.Fatalln("unable to create necessary folders", err)
 	}
-	LogPages = map[string]*log.Logger{}
+	LogPages = openPageLogs()
 
 	GoogleDocsClient, err = loadGoogleCredentials()
 	if err != nil {
