@@ -376,9 +376,9 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   live as written: `saveConfig` does not re-apply the `-port`, `-ds`,
   `-acl` and `-grants` values a reload keeps.
 - Affiliate data sits behind `affiliatesMu`/`affiliatesPtr`. The same
-  pattern holds the chart datasets (`datasetsPtr`), the infrastructure file
-  as written and as in effect (`infrastructurePtr`,
-  `infrastructureInEffect`), the access table and grants
+  pattern holds the chart datasets (`datasetsMu`/`datasetsPtr`), the
+  infrastructure file as written and as in effect, published as one value
+  (`infrastructureMu`/`infrastructurePtr`), the access table and grants
   (`internal/access`), the currency rates (`site.rates`), TCGplayer's
   listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`,
   `recentSalesStore`, `gradedSalesStore`), the eBay listings

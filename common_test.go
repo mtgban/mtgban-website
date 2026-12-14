@@ -293,14 +293,12 @@ func TestAdminDatasetsUpdateNeedsAPath(t *testing.T) {
 func withInfrastructureConfig(t *testing.T, path string) {
 	t.Helper()
 	withConfigCopy(t)
-	savedValue, savedInEffect, savedNote := infrastructurePtr.Load(), infrastructureInEffect.Load(), auctionSalesLive.dropped.Load()
+	savedValue, savedNote := infrastructurePtr.Load(), auctionSalesLive.dropped.Load()
 	t.Cleanup(func() {
 		infrastructurePtr.Store(savedValue)
-		infrastructureInEffect.Store(savedInEffect)
 		auctionSalesLive.dropped.Store(savedNote)
 	})
 	infrastructurePtr.Store(nil)
-	infrastructureInEffect.Store(nil)
 	Config().InfrastructurePath = path
 	Config().Config = infrastructure.Config{}
 }

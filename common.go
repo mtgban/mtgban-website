@@ -77,27 +77,33 @@ func loadAccess(ctx context.Context, sources access.Sources) error {
 	return nil
 }
 
-// infrastructurePtr holds the infrastructure_path file as last read or saved,
-// as written: what the admin editor shows. infrastructureInEffect holds it less
-// the live settings' entries this build does not know: what the site runs on.
-var (
-	infrastructurePtr      atomic.Pointer[infrastructure.Config]
-	infrastructureInEffect atomic.Pointer[infrastructure.Config]
-)
+// publishedInfrastructureFile is the infrastructure_path file as last read or
+// saved: as written, what the admin editor shows, and in effect, less the live
+// settings' entries this build does not know, what the site runs on. The two
+// are published together, so no reader sees one without the other.
+type publishedInfrastructureFile struct {
+	written  infrastructure.Config
+	inEffect infrastructure.Config
+}
+
+// infrastructureMu serialises the writers (loadInfrastructure,
+// saveInfrastructure); readers go through the atomic and never block.
+var infrastructureMu sync.Mutex
+var infrastructurePtr atomic.Pointer[publishedInfrastructureFile]
 
 // infrastructureFile returns the infrastructure_path file as last read or
 // saved, as written, empty when the config names none. The result is shared
 // and must not be modified.
 func infrastructureFile() infrastructure.Config {
-	return publishedInfrastructure(&infrastructurePtr)
+	return publishedInfrastructure().written
 }
 
-// publishedInfrastructure is ptr's file, empty when the config names none or
-// none is published.
-func publishedInfrastructure(ptr *atomic.Pointer[infrastructure.Config]) infrastructure.Config {
-	value := ptr.Load()
+// publishedInfrastructure is the published file, empty when the config names
+// none or none is published.
+func publishedInfrastructure() publishedInfrastructureFile {
+	value := infrastructurePtr.Load()
 	if Config().InfrastructurePath == "" || value == nil {
-		return infrastructure.Config{}
+		return publishedInfrastructureFile{}
 	}
 	return *value
 }
@@ -106,7 +112,7 @@ func publishedInfrastructure(ptr *atomic.Pointer[infrastructure.Config]) infrast
 // effect, with every key its own config sets in place of the file's. The
 // result is shared and must not be modified.
 func Infrastructure() infrastructure.Config {
-	return Config().Config.Over(publishedInfrastructure(&infrastructureInEffect))
+	return Config().Config.Over(publishedInfrastructure().inEffect)
 }
 
 // publishInfrastructure makes value, read from or saved to path, the file as
@@ -116,14 +122,16 @@ func publishInfrastructure(path string, value infrastructure.Config) {
 	inEffect := value
 	inEffect.AuctionSalesLive = auctionSalesLive.known(path, value.AuctionSalesLive)
 	inEffect.AuctionLotsLive = auctionLotsLive.known(path, value.AuctionLotsLive)
-	infrastructurePtr.Store(&value)
-	infrastructureInEffect.Store(&inEffect)
+	infrastructurePtr.Store(&publishedInfrastructureFile{written: value, inEffect: inEffect})
 }
 
 // loadInfrastructure reads the infrastructure_path file, when the config
 // names one. A path that cannot be read is an error, and the previous value
 // stays published.
 func loadInfrastructure(ctx context.Context) error {
+	infrastructureMu.Lock()
+	defer infrastructureMu.Unlock()
+
 	path := Config().InfrastructurePath
 	if path == "" {
 		return nil
@@ -146,6 +154,9 @@ func loadInfrastructure(ctx context.Context) error {
 // tells the peers to reload it, unless validateInfrastructure refuses it
 // against the file as last read or saved.
 func saveInfrastructure(ctx context.Context, value infrastructure.Config) error {
+	infrastructureMu.Lock()
+	defer infrastructureMu.Unlock()
+
 	path := Config().InfrastructurePath
 	if path == "" {
 		return errors.New("infrastructure: no path configured")
