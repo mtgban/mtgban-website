@@ -77,12 +77,6 @@ Each was read at the line named; none was reproduced.
   unreadable first load, reads beyond the writable schemes and a loaded
   flag, and infrastructure's part in effect and the datasets' provider
   registry would still need a lock of their own around it.
-- [ ] **A NULL or unparsable number reads as 0** (2/2/2, 16, S-M).
-  chart.go's snapshot overwrites a price with 0 when the `RetailPrice`
-  field does not parse, and that day's point is skipped; news.go's
-  column setters turn a NULL into a 0 that is shown and sorted. Of the
-  dropped `strconv` errors these are the ones where 0 changes what a
-  reader sees.
 - [ ] **`UploadShared` reads the prices more than once** (1/2/1, 15, S).
   A publish between them prices a shared list on one snapshot and
   renders it on the next (ADR-0003 rule 2). Comes out: one `p :=
@@ -400,6 +394,11 @@ before and after; neither is enforced.
   builders, dedupe, batching, partition math, ids) is fully tested, and
   the rest needs Postgres. The live tests run by hand against the archive
   with `TCGLIVE_*`; no scratch or fake database is built for CI.
+- Telling a NULL or unparsable number from 0 (#1814, closed): the only
+  scraper that sets `RetailPrice` writes it with `fmt.Sprint` of a
+  decoded float, which always parses, and nothing shows the newspaper
+  writing NULL seller counts; changing the v2 API's 0 to `null` for it
+  was not worth it.
 - Splitting `search.go` or `upload.go` for their size:
   their handlers are split for what comes out, and a file's length alone is
   no reason to move code (see "Splitting functions").
