@@ -93,11 +93,13 @@ func listingVerdict(status slabtitle.Status, product int64, printing, reason str
 	}
 }
 
-// productVerdict is a fresh product verdict; product verdicts carry no slab.
+// productVerdict is a fresh product verdict of the Pokemon marketplace
+// matcher, the one whose product verdict may supply a listing's match;
+// product verdicts carry no slab.
 func productVerdict(status slabtitle.Status, product int64, printing string, candidates ...int64) *ebaymatch.Verdict {
 	return &ebaymatch.Verdict{
 		Kind: ebaymatch.KindProduct, ItemID: "500", Status: status, ProductID: product, Printing: printing,
-		Candidates: candidates, MatchedAt: testNow.Add(-time.Hour),
+		Candidates: candidates, MatcherVersion: slabtitle.PokemonMarketVersion, MatchedAt: testNow.Add(-time.Hour),
 	}
 }
 
@@ -321,7 +323,13 @@ func TestLoadThroughEffective(t *testing.T) {
 		{"matched with a grader but no grade", func() *ebaymatch.Verdict { v := matched(1003, "Normal", "PSA", 10, ""); v.Grade = 0; return v }(), nil, "", ebaymatch.NoMatchNoSlab},
 		{"matched to no product", matched(0, "Normal", "PSA", 10, ""), productVerdict(slabtitle.Matched, 1003, "Normal"), "", ebaymatch.NoMatchUnmatched},
 		// An ambiguous listing.
-		{"ambiguous with P among candidates, product matched to P takes the product's printing", listingVerdict(slabtitle.Ambiguous, 0, "Reverse Holofoil", "", 1003, 1002), productVerdict(slabtitle.Matched, 1003, "Normal"), cardThreeNormal, ""},
+		{"ambiguous with P among candidates, product matched to P takes the product's printing", listingVerdict(slabtitle.Ambiguous, 0, "", "", 1003, 1002), productVerdict(slabtitle.Matched, 1003, "Normal"), cardThreeNormal, ""},
+		{"ambiguous with P among candidates, product matched to P by a Magic reading, which may not supply a card the title left open", listingVerdict(slabtitle.Ambiguous, 0, "", "", 1003, 1002), func() *ebaymatch.Verdict {
+			v := productVerdict(slabtitle.Matched, 1003, "Normal")
+			v.MatcherVersion = slabtitle.MagicMarketVersion
+			return v
+		}(), "", ebaymatch.NoMatchUnmatched},
+		{"ambiguous with P among candidates stating another printing than the product's", listingVerdict(slabtitle.Ambiguous, 0, "Reverse Holofoil", "", 1003, 1002), productVerdict(slabtitle.Matched, 1003, "Normal"), "", ebaymatch.NoMatchMismatch},
 		{"ambiguous with candidates leaving P out, product matched to P", listingVerdict(slabtitle.Ambiguous, 0, "", "", 1001, 1002), productVerdict(slabtitle.Matched, 1003, "Normal"), "", ebaymatch.NoMatchMismatch},
 		{"ambiguous with no candidates, product matched", listingVerdict(slabtitle.Ambiguous, 0, "", ""), productVerdict(slabtitle.Matched, 1003, "Normal"), "", ebaymatch.NoMatchUnmatched},
 		{"ambiguous with candidates, no product verdict", listingVerdict(slabtitle.Ambiguous, 0, "", "", 1003, 1002), nil, "", ebaymatch.NoMatchUnmatched},
