@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leemcloughlin/logfile"
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
@@ -155,6 +156,28 @@ var OrderNav = []string{
 
 // The Loggers where each page may log to
 var LogPages map[string]*log.Logger
+
+// openPageLogs opens each page's log in LogDir, or standard error where the
+// file cannot be created. main fills LogPages with it before the loads,
+// crons and Discord start, as they log through it too.
+func openPageLogs() map[string]*log.Logger {
+	logs := map[string]*log.Logger{}
+	for _, nav := range ExtraNavs {
+		logFile, err := logfile.New(&logfile.LogFile{
+			FileName:    path.Join(LogDir, nav.Name+".log"),
+			MaxSize:     500 * 1024,
+			Flags:       logfile.FileOnly,
+			OldVersions: 2,
+		})
+		if err != nil {
+			log.Printf("Failed to create logFile for %s: %s", nav.Name, err)
+			logs[nav.Name] = log.New(os.Stderr, "", log.LstdFlags)
+		} else {
+			logs[nav.Name] = log.New(logFile, "", log.LstdFlags)
+		}
+	}
+	return logs
+}
 
 // All the page properties
 var ExtraNavs map[string]*NavElem

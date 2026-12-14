@@ -48,6 +48,7 @@ grows fast, and its tests' time in CI with it.
 | #1810 | `notify.Post` recovers a panic and logs it, so the bare `go notify.Post(...)` in `ServerNotify`, `UserNotify` and `APINotify` cannot end the process |
 | #1811 | Each `/healthz` poll in `deploy.sh` and `bootstrap.sh` gives up after `HEALTH_TIMEOUT`, the ready wait ends at `READY_TIMEOUT` on the clock, and the droplet workflows' step timeout outlasts the lock wait |
 | #1812 | `deploy.sh --live` redeploys the serving checkout's full SHA, which origin resolves after a branch or SHA deploy; `describe` stays for the log lines |
+| #1813 | `main` fills `LogPages` from `openPageLogs()` where it creates `LogDir`, before the loads, crons and Discord that log through it; `registerRoutes` only mounts the pages |
 
 ## Open: the plan
 
@@ -76,11 +77,6 @@ Each was read at the line named; none was reproduced.
   unreadable first load, reads beyond the writable schemes and a loaded
   flag, and infrastructure's part in effect and the datasets' provider
   registry would still need a lock of their own around it.
-- [ ] **Page logs open after background work starts** (1/3/1, 20, S).
-  `registerRoutes` fills `LogPages` after the datastore load, the
-  scraper load, the crons and Discord have started, and the newspaper
-  job reads `LogPages["Newspaper"]`. Not seen to fail. Comes out: the
-  logs opened before the loads.
 - [ ] **A NULL or unparsable number reads as 0** (2/2/2, 16, S-M).
   chart.go's snapshot overwrites a price with 0 when the `RetailPrice`
   field does not parse, and that day's point is skipped; news.go's

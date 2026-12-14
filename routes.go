@@ -4,11 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"path"
 	"strconv"
-
-	"github.com/leemcloughlin/logfile"
 )
 
 // staticCacheControl: nothing kept in dev or a build without a commit, a day
@@ -116,20 +112,6 @@ func (s *site) registerRoutes() {
 	http.Handle("/toggle-mobile", noSigning(http.HandlerFunc(toggleMobileView)))
 
 	for _, nav := range ExtraNavs {
-		// Set up logging
-		logFile, err := logfile.New(&logfile.LogFile{
-			FileName:    path.Join(LogDir, nav.Name+".log"),
-			MaxSize:     500 * 1024,
-			Flags:       logfile.FileOnly,
-			OldVersions: 2,
-		})
-		if err != nil {
-			log.Printf("Failed to create logFile for %s: %s", nav.Name, err)
-			LogPages[nav.Name] = log.New(os.Stderr, "", log.LstdFlags)
-		} else {
-			LogPages[nav.Name] = log.New(logFile, "", log.LstdFlags)
-		}
-
 		s.mountNav(http.DefaultServeMux, nav)
 	}
 
