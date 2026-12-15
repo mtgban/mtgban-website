@@ -370,6 +370,17 @@ test('upload rows: the host of a url, the file picker, the page results, an expo
     expect(p.named('ui.palette.close')).toEqual([['acted']]);
 });
 
+// The alerts page lists a card watched on both sides in two forms.
+test('page results count and send each card once', () => {
+    const p = open({ path: '/alerts', hashes: ['a', 'b', 'a'] });
+    p.type('+ ');
+    expect(p.html()).toContain('Send 2 results to Uploader');
+    p.key({ key: 'ArrowDown' });
+    p.key({ key: 'ArrowDown' });
+    p.key({ key: 'Enter' });
+    expect(p.made.filter(el => el.name === 'hashes').map(el => el.value)).toEqual(['a', 'b']);
+});
+
 test('nothing the reader typed or stored is sent', () => {
     const saved = [{ id: 'cmd_1', name: 'My Secret List', query: 'private query', chips: [] }];
     const p = open({ cards: ['Lightning Bolt'], stored: { mtgban_saved_commands: saved } });

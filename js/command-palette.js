@@ -251,7 +251,11 @@
         // Search results render hashes as hidden inputs in a sidebar /upload form.
         // Upload-results pages render them as tr[data-hash] rows.
         var inputs = document.querySelectorAll('form[action="/upload"] input[name="hashes"], form[action^="/upload?"] input[name="hashes"]');
-        if (inputs.length > 0) return inputs;
+        // The alerts page has a form a side, and a card may be in both.
+        var seen = {};
+        if (inputs.length > 0) return Array.from(inputs).filter(function (el) {
+            return !seen[el.value] && (seen[el.value] = true);
+        });
         return document.querySelectorAll('tr[data-hash]');
     }
 

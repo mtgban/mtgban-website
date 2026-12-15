@@ -35,10 +35,11 @@ type AlertsPageVars struct {
 	UnsubscribeURL string
 	// Cards is each alert's card by its id, for the rows' hover image.
 	Cards cardMetadata
-	// Optimize is what the Optimize button posts, a row a card and grade.
-	Optimize []alerts.OptimizeRow
-	// OptimizeBuylist is the side Upload opens on, most alerts' side.
-	OptimizeBuylist bool
+	// OptimizeRetail and OptimizeBuylist are what Optimize's two buttons
+	// post, each its own side's alerts; a card watched on both is in both.
+	// OptimizeBuylist stays empty where Upload has no buylist side.
+	OptimizeRetail  []alerts.OptimizeRow
+	OptimizeBuylist []alerts.OptimizeRow
 }
 
 // alertChannelList is alertChannels comma-joined, as the pages hand it to
@@ -133,7 +134,11 @@ func (s *site) Alerts(w http.ResponseWriter, r *http.Request) {
 	for _, view := range views {
 		vars.Cards[view.CardID] = uuid2card(b, p, view.CardID, false, nil)
 	}
-	vars.Optimize, vars.OptimizeBuylist = alerts.OptimizeRows(liveAlerts(views, vars.Cards))
+	live := liveAlerts(views, vars.Cards)
+	vars.OptimizeRetail = alerts.OptimizeRows(live, alerts.SideRetail)
+	if canUploadBuylist(sig) {
+		vars.OptimizeBuylist = alerts.OptimizeRows(live, alerts.SideBuylist)
+	}
 }
 
 // liveAlerts are the views whose card the datastore still has, the ones
