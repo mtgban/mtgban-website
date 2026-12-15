@@ -55,6 +55,7 @@ grows fast, and its tests' time in CI with it.
 | #1820 | The deck-link loaders build their rows in one `scryfallEntry`; one that left names off unmatched cards fills them in |
 | #1822 | What the three base templates share is written once, in `templates/partials/base-shared.html`; the tests that read a base as text read it filled in (`tests/base-template.js`) |
 | #1823 | The files no test names were read against the coverage profile: what stays uncovered is mostly start-up, network and database code. Reading the rest found an upload's card sorts scrambled by a row that matched nothing, fixed and pinned, and the unused `altname` filter, gone |
+| #1824 | `sortScreenerRows` compares the fields as numbers; `newsSort` still goes through text, over too few rows to matter |
 
 ## Open: the plan
 
@@ -127,9 +128,6 @@ major version behind the archive's.
 
 Read from the code, not profiled; each names the benchmark to run first.
 
-- [ ] **The screener sorts on formatted strings** (2/1/1, 15, S).
-  `sortScreenerRows` formats and parses floats on every comparison through
-  `FieldValue`. Comes out: a typed key per row. Needs a benchmark first.
 - [ ] **v1's price API encodes after building everything** (3/2/3, 15,
   M). Full retail takes several times longer to its first byte than v2's
   (`docs/api-v2-performance.md`). Comes out: v1 on v2's streaming writer.
