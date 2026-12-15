@@ -2682,8 +2682,6 @@ func applyCardFilter(b *matcher.Backend, p *prices, name string, filters []strin
 		return cardFilterDateGreaterThan(b, filters, co)
 	case "date_less_than":
 		return cardFilterDateLessThan(b, filters, co)
-	case "altname":
-		return cardFilterAltname(filters, co)
 	case "on":
 		return cardFilterOn(p, filters, co)
 	case "is":
@@ -2999,11 +2997,6 @@ func cardFilterDateLessThan(b *matcher.Backend, filters []string, co *matcher.Ca
 	return compareReleaseDate(b, filters, co, func(i, j time.Time) bool {
 		return i.After(j)
 	})
-}
-
-func cardFilterAltname(filters []string, co *matcher.CardObject) bool {
-	return (co.FlavorName != "" && matcher.Normalize(co.FlavorName) != filters[0]) ||
-		(co.FaceFlavorName != "" && matcher.Normalize(co.FaceFlavorName) != filters[0])
 }
 
 func cardFilterOn(p *prices, filters []string, co *matcher.CardObject) bool {
