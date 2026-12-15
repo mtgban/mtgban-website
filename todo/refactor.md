@@ -121,11 +121,6 @@ major version behind the archive's.
 
 Read from the code, not profiled; each names the benchmark to run first.
 
-- [ ] **Arbitrage filters its held rows by value** (3/1/1, 20, S).
-  `arbitRowFilter.keep` takes each `ArbitEntry` by value and rounds
-  fields through `FormatFloat` and `ParseFloat` a row, for every row a
-  view holds. Comes out: the rounded values kept with the cached rows.
-  `BenchmarkArbitPages`.
 - [ ] **Read the signature once a request** (4/2/3, 18, M).
   `GetParamFromSig(` and `verifiedSignature(` have dozens of call sites: a
   signed search view parses the signature, runs the HMAC and parses the
@@ -152,7 +147,10 @@ holding its mutex across searches, `FilterPriceElem`'s lock per entry,
 `cartLoadForArbit` building rows before it checks `cartTakes`. Measure
 before believing: the eBay listings job reading every row to keep a few a
 slab, the alerts evaluator's statements per reader, the match
-jobs each holding a catalog matcher.
+jobs each holding a catalog matcher, `arbitRowFilter.keep` rounding three
+values through text for every held row (a fraction of a microsecond a row,
+so it shows only if a view holds hundreds of thousands; `BenchmarkArbitPages`
+would say).
 
 ### 4. Duplicates
 
