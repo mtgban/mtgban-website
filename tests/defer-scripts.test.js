@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { readBase } from './base-template.js';
 
 const root = join(import.meta.dir, '..', 'templates');
 const SYNC = ['/js/cookies.js', '/js/utils.js', '/js/card-art-fallback.js'];
@@ -25,7 +26,7 @@ test('every local script tag is deferred, except the three head helpers', () => 
 
 test('the lucide tag is deferred and icons.js follows it in every base', () => {
     for (const f of ['base.html', 'mobile/base-mobile.html', 'base-landing.html']) {
-        const html = readFileSync(join(root, f), 'utf8');
+        const html = readBase(f);
         const lucide = html.indexOf('unpkg.com/lucide@1.47.0/dist/umd/lucide.js');
         expect(lucide).toBeGreaterThan(-1);
         const tagStart = html.lastIndexOf('<script', lucide);
@@ -41,7 +42,7 @@ test('the lucide tag is deferred and icons.js follows it in every base', () => {
 });
 
 test('the phone base guards the theme inline before the navbar', () => {
-    const html = readFileSync(join(root, 'mobile', 'base-mobile.html'), 'utf8');
+    const html = readBase('mobile/base-mobile.html');
     const guard = html.indexOf("localStorage.getItem('theme')");
     const navbar = html.indexOf('{{template "navbar" .}}');
     expect(guard).toBeGreaterThan(-1);
@@ -58,5 +59,5 @@ test('every inline theme guard sets data-theme-pref before paint', () => {
             expect(m[1]).toMatch(/document\.body\.setAttribute\(\s*'data-theme-pref',\s*pref\s*\)/);
         }
     }
-    expect(guards.length).toBeGreaterThanOrEqual(4);
+    expect(guards.length).toBeGreaterThanOrEqual(3);
 });

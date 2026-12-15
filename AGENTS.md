@@ -176,7 +176,7 @@ output, not a claim written here.
   `search.html`). A file in `js/` is cached between pages, bun can test it
   without regexing it out of a template, and CodeQL scans it, which it
   does not do for templates. Keep inline only what has to run before
-  anything loads (the theme guard in `base.html`) or a few lines of glue.
+  anything loads (the theme guard in `partials/base-shared.html`) or a few lines of glue.
 - **A new control gets a `data-track` mark or a `BAN.track` call** with a
   name registered in `observability/names.go`, and a new cookie or
   localStorage key goes in the settings registry

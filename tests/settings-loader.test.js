@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
+import { readBase } from './base-template.js';
 
 const source = readFileSync(new URL('../js/settings-loader.js', import.meta.url), 'utf8');
 const t = (f) => readFileSync(new URL('../templates/' + f, import.meta.url), 'utf8');
@@ -146,7 +147,7 @@ test('a sheet that fails to load is dropped and linked again on the next open', 
 });
 
 test('the base hands the modal to the loader; the pages with the alert dialog keep its sheet', () => {
-    const base = t('base.html');
+    const base = readBase('base.html');
     expect(base).toContain('/js/settings-loader.js');
     for (const gone of ['/js/settings.js', '/js/settings-shell.js', '/js/editions-picker.js',
         '/css/settings-modal.css', '/css/editions-picker.css']) {

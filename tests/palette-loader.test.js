@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
+import { readBase } from './base-template.js';
 
 const source = readFileSync(new URL('../js/palette-loader.js', import.meta.url), 'utf8');
 
@@ -176,7 +177,7 @@ test('a window narrower than the palette allows leaves the keys alone', () => {
 
 test('every base loads the providers for the search box and the loader, and nothing more of the palette', () => {
     for (const f of ['base.html', 'base-landing.html']) {
-        const html = readFileSync(new URL('../templates/' + f, import.meta.url), 'utf8');
+        const html = readBase(f);
         expect(html).toContain('/js/palette-providers.js');
         expect(html).toContain('/js/palette-loader.js');
         for (const gone of ['/js/command-palette.js', '/js/palette-chips.js', '/js/guide-data.js', '/css/command-palette.css']) {

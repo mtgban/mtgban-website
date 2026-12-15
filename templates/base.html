@@ -4,16 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="{{block "description" .}}{{template "meta-description" .}}{{end}}">
-    <!-- Start the Geist font fetch in parallel with the CSS. The
-         display=optional value tells the browser: either use the font
-         from frame 1 (if cached or it arrives within ~100ms) or fall
-         back for the whole session and never swap. Swap mid-render
-         was reflowing section-button labels and rippling through flex
-         into the search bar, causing a visible width change on first
-         load. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=optional">
+    {{template "base-fonts"}}
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" type="text/css" href="/css/main.css?hash={{.Hash}}">
     <link rel="stylesheet" type="text/css" href="/css/navbar.css?hash={{.Hash}}">
@@ -21,29 +12,15 @@
     {{if not .NoBackpack}}<link rel="stylesheet" type="text/css" href="/css/backpack.css?hash={{.Hash}}">{{end}}
     <link href="//cdn.jsdelivr.net/npm/keyrune@latest/css/keyrune.css" rel="stylesheet" type="text/css">
 
-    <link rel="apple-touch-icon" sizes="120x120" href="/img/favicon/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/img/favicon/favicon-16x16.png">
-    <link rel="manifest" href="/img/favicon/site.webmanifest">
-    <link rel="mask-icon" href="/img/favicon/safari-pinned-tab.svg" color="#5bbad5">
-    <link rel="shortcut icon" href="/img/favicon/favicon.ico">
-    <meta name="msapplication-TileColor" content="#da532c">
-    <meta name="msapplication-config" content="/img/favicon/browserconfig.xml">
-    <meta name="theme-color">
+    {{template "base-favicons" .}}
 
     <script type="text/javascript" src="/js/cookies.js?hash={{.Hash}}"></script>
     {{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
     <script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
     <!-- Before content: search's modal decorates links with sameSiteURL as it loads. -->
     <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
-    <script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>
-    <script type="text/javascript" src="/js/metrics.js?hash={{.Hash}}" defer></script>
-    {{if not .NoBackpack}}
-    <script>window.BAN_BACKPACK = {canUpload: {{if .CanUpload}}true{{else}}false{{end}}};</script>
-    <script type="text/javascript" src="/js/list-storage.js?hash={{.Hash}}" defer></script>
-    <script type="text/javascript" src="/js/user-state.js?hash={{.Hash}}" defer></script>
-    <script type="text/javascript" src="/js/confirm-dialog.js?hash={{.Hash}}" defer></script>
-    {{end}}
+    {{template "base-metrics" .}}
+    {{template "base-backpack" .}}
 
     {{block "extra-meta" .}}{{end}}
 
@@ -55,7 +32,7 @@
 </head>
 
 <body class="light-theme{{if .ModalMode}} modal-embed{{end}}{{if .SearchScope}} has-scope{{end}}" data-game="{{game}}">
-<script>(function(){try{var v=localStorage.getItem('theme');var pref=(v==='light'||v==='dark'||v==='system')?v:'system';var dark=pref==='dark'||(pref==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.body.setAttribute('data-theme-pref',pref);if(dark){document.body.classList.remove('light-theme');document.body.classList.add('dark-theme');}}catch(e){}})();</script>
+{{template "base-theme"}}
 {{if not .ModalMode}}{{template "navbar" .}}{{end}}
 
 {{template "set-symbol-defs"}}
@@ -75,39 +52,12 @@
 {{block "settings-modal-slot" .}}{{end}}
 
 {{block "extra-scripts" .}}{{end}}
+{{template "base-palette" .}}
 <script>
-window.__BAN_PALETTE = {
-    nav: [{{range .Nav}}{ name:"{{.Name}}", link:"{{.Link}}", icon:"{{.Short}}" },{{end}}],
-    hash: "{{.Hash}}",
-    user: "{{.UserNav.Short}}"
-};
 window.__BAN_NAV = [{{range .Nav}}{ tool:"{{slug .Name}}", icon:"{{.Short}}", name:"{{.Name}}", desc:"{{.Description}}", href:"{{.Link}}", admin:{{if eq .Name "Admin"}}true{{else}}false{{end}} },{{end}}];
 </script>
-<script>
-window.__BAN_PALETTE_TARGETS = {
-    newspaper: {{palette_newspaper_targets}},
-    sleepers: {{palette_sleepers_targets}},
-    arbit: {{palette_arbit_targets}},
-    reverse: {{palette_arbit_targets}},
-    global: {{palette_arbit_targets}}
-};
-</script>
 {{block "icons" .}}
-<!-- Load lucide and paint the server-rendered <i data-lucide> placeholders.
-     Pages carry icons whether or not any of their own scripts calls
-     createIcons(). A page with none of its own overrides this block to skip
-     the bundle; the override has to emit something, because an empty
-     definition loses to this default rather than replacing it.
-
-     Pinned rather than @latest: this runs on nearly every page, so an
-     unpinned tag hands whatever lucide publishes next straight to
-     production on the first cold load after it lands, reviewed by nobody.
-     It also costs a 302 through unpkg's version resolver on every cold
-     load. Bump deliberately; the icon names in `data-lucide` attributes
-     are the compatibility surface to check when you do. Deferred, with
-     js/icons.js painting on DOM ready, so neither blocks first paint. -->
-<script src="https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js" defer></script>
-<script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
+{{template "base-icons" .}}
 {{end}}
 <script type="text/javascript" src="/js/fetchnames.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/autocomplete.js?hash={{.Hash}}" defer></script>

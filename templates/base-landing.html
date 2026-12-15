@@ -4,26 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="{{block "description" .}}{{template "meta-description" .}}{{end}}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=optional">
+    {{template "base-fonts"}}
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" type="text/css" href="/css/main.css?hash={{.Hash}}">
     {{block "extra-css" .}}{{end}}
     <link href="//cdn.jsdelivr.net/npm/keyrune@latest/css/keyrune.css" rel="stylesheet" type="text/css">
 
-    <link rel="apple-touch-icon" sizes="120x120" href="/img/favicon/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/img/favicon/favicon-16x16.png">
-    <link rel="manifest" href="/img/favicon/site.webmanifest">
-    <link rel="mask-icon" href="/img/favicon/safari-pinned-tab.svg" color="#5bbad5">
-    <link rel="shortcut icon" href="/img/favicon/favicon.ico">
-    <meta name="msapplication-TileColor" content="#da532c">
-    <meta name="msapplication-config" content="/img/favicon/browserconfig.xml">
-    <meta name="theme-color">
+    {{template "base-favicons" .}}
 
-    <script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>
-    <script type="text/javascript" src="/js/metrics.js?hash={{.Hash}}" defer></script>
+    {{template "base-metrics" .}}
 
     {{block "extra-meta" .}}{{end}}
 
@@ -51,38 +40,9 @@
 {{block "content" .}}{{end}}
 
 {{block "extra-scripts" .}}{{end}}
-<script>
-window.__BAN_PALETTE = {
-    nav: [{{range .Nav}}{ name:"{{.Name}}", link:"{{.Link}}", icon:"{{.Short}}" },{{end}}],
-    hash: "{{.Hash}}",
-    user: "{{.UserNav.Short}}"
-};
-</script>
-<script>
-window.__BAN_PALETTE_TARGETS = {
-    newspaper: {{palette_newspaper_targets}},
-    sleepers: {{palette_sleepers_targets}},
-    arbit: {{palette_arbit_targets}},
-    reverse: {{palette_arbit_targets}},
-    global: {{palette_arbit_targets}}
-};
-</script>
+{{template "base-palette" .}}
 {{block "icons" .}}
-<!-- Load lucide and paint the server-rendered <i data-lucide> placeholders.
-     Pages carry icons whether or not any of their own scripts calls
-     createIcons(). A page with none of its own overrides this block to skip
-     the bundle; the override has to emit something, because an empty
-     definition loses to this default rather than replacing it.
-
-     Pinned rather than @latest: this runs on nearly every page, so an
-     unpinned tag hands whatever lucide publishes next straight to
-     production on the first cold load after it lands, reviewed by nobody.
-     It also costs a 302 through unpkg's version resolver on every cold
-     load. Bump deliberately; the icon names in `data-lucide` attributes
-     are the compatibility surface to check when you do. Deferred, with
-     js/icons.js painting on DOM ready, so neither blocks first paint. -->
-<script src="https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js" defer></script>
-<script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
+{{template "base-icons" .}}
 {{end}}
 <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
 <!-- The search boxes read the providers for their filter completions; the

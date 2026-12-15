@@ -2359,8 +2359,10 @@ Plumbing:
   the mobile base sets none. `templates/mail/` holds the alert mail templates,
   parsed by `alerts.LoadMailTemplates`.
 - **Base templates** (`renderTemplateFiles`, pages.go): `render` executes one
-  base with the page, the navbar partial, `set-symbol`, `meta-description` and
-  the partials that page names. The base is `templates/base.html`; desktop
+  base with the page, the navbar partial, `set-symbol`, `meta-description`,
+  `base-shared` (the blocks the bases have in common: the font, favicons,
+  metrics, backpack, theme guard, palette globals and Lucide) and the partials that
+  page names. The base is `templates/base.html`; desktop
   `home.html` gets `base-landing.html`, which draws no navbar; a mobile
   request gets `mobile/base-mobile.html`, `mobile/partials/navbar.html` and
   `templates/mobile/<page>.html` where one exists, the desktop page otherwise.

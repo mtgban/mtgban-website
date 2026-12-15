@@ -53,6 +53,7 @@ grows fast, and its tests' time in CI with it.
 | #1818 | `getSellerPrices` and `getVendorPrices` are one `getStorePrices` with a side flag, kept as the two names; only the per-side lines differ |
 | #1819 | The review wake skips runs Dependabot starts, which get no secrets and failed |
 | #1820 | The deck-link loaders build their rows in one `scryfallEntry`; one that left names off unmatched cards fills them in |
+| #1822 | What the three base templates share is written once, in `templates/partials/base-shared.html`; the tests that read a base as text read it filled in (`tests/base-template.js`) |
 
 ## Open: the plan
 
@@ -195,11 +196,6 @@ link tags. The palette and settings loaders took weight off the desktop
 base, and backpack.js, metrics.js and custom-rules.js put it back; the
 phone base grew the most.
 
-- [ ] **The bases repeat their head and boot blocks** (2/2/1, 20,
-  S). The same lines sit in each, and base.html and the mobile
-  base keep changing together. Comes out: `define`d
-  partials for the shared head, the palette globals and the icons block,
-  wired into `renderTemplateFiles`. Prove with the byte-diff render probe.
 - [ ] **Upload's part of backpack.js loads on every page** (3/1/2, 16,
   M). The file's "Upload results and optimizer" section is used by
   `/upload` alone. Comes out: a file upload.html loads. The panel and

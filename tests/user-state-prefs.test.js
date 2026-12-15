@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
+import { readBase } from './base-template.js';
 
 const source = readFileSync(new URL('../js/user-state.js', import.meta.url), 'utf8');
 
@@ -11,7 +12,7 @@ test('upload presets ride the synced preferences', () => {
 
 test('every base loads list-storage.js before user-state.js', () => {
     for (const f of ['base.html', 'mobile/base-mobile.html', 'home.html']) {
-        const html = readFileSync(new URL('../templates/' + f, import.meta.url), 'utf8');
+        const html = readBase(f);
         const listStorageIdx = html.indexOf('/js/list-storage.js');
         const userStateIdx = html.indexOf('/js/user-state.js');
         expect(listStorageIdx).toBeGreaterThan(-1);
@@ -488,7 +489,7 @@ test('a sync hands the store adjustments to their mirror', () => {
 });
 
 test('base.html loads store-factors.js with the page and settings.js through its loader', () => {
-    const html = readFileSync(new URL('../templates/base.html', import.meta.url), 'utf8');
+    const html = readBase('base.html');
     expect(html).toContain('/js/store-factors.js');
     expect(html).not.toContain('/js/settings.js');
     const loader = readFileSync(new URL('../js/settings-loader.js', import.meta.url), 'utf8');
@@ -496,7 +497,7 @@ test('base.html loads store-factors.js with the page and settings.js through its
 });
 
 test('base-mobile.html loads store-factors.js after cookies.js', () => {
-    const html = readFileSync(new URL('../templates/mobile/base-mobile.html', import.meta.url), 'utf8');
+    const html = readBase('mobile/base-mobile.html');
     const cookiesIdx = html.indexOf('/js/cookies.js');
     const factorsIdx = html.indexOf('/js/store-factors.js');
     expect(cookiesIdx).toBeGreaterThan(-1);
