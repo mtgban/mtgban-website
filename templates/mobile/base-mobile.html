@@ -13,8 +13,7 @@
     {{template "base-favicons" .}}
 
     <script type="text/javascript" src="/js/cookies.js?hash={{.Hash}}"></script>
-    {{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
-    <script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
+    {{template "base-currency" .}}
     {{template "base-metrics" .}}
     {{template "base-backpack" .}}
 
@@ -48,15 +47,6 @@
 {{block "icons" .}}
 {{template "base-icons" .}}
 {{end}}
-<script type="text/javascript" src="/js/offline/offline-prefer.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-live.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-db.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-mode.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-watch.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/store-factors.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/custom-rules.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/tooltips.js?hash={{.Hash}}" defer></script>
-<script>window.BAN_BACKPACK_MAX = {{.BackpackMax}}; window.BAN_BACKPACK_TABS = {{.BackpackTabs}};</script>
-{{if not .NoBackpack}}<script type="text/javascript" src="/js/backpack.js?hash={{.Hash}}" defer></script>{{end}}
+{{template "base-scripts" .}}
 </body>
 </html>

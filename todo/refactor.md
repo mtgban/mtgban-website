@@ -236,7 +236,10 @@ alike, but ids and field paths differ). Ride along: the identical rule
 bodies within the desktop sheets and within the phone ones (the active
 pill most of all), the locked-row block repeated in
 search-columns.html, what chartopts.js and mobile-chart.js
-share, the extra `escapeHtml` copies, `migrateUploadPrefs`.
+share, the extra `escapeHtml` copies, `migrateUploadPrefs`, and what the
+desktop and phone copies of a page write twice (`BAN_SEARCH_RESULT` and the
+card's `data-*` attributes on search, the offline banner, the shared
+favorites' hand-off, the admin key durations).
 
 ### 7. Where code lives
 
