@@ -1377,17 +1377,12 @@ filed under `mtgban_id`, the matcher's id, with the alias columns
 `is_alt` marks the Alternate Fourth Edition copies, and non-Magic by TCGplayer
 product + sub-type, with no `mtgban_id`), and a
 `prices(ban_id, date, provider, price)` table with one row per provider. It
-is partitioned by month until the repartition's swap
-(`db_migration/repartition/`) and by `ban_id` range after it: the sequence
+is partitioned by `ban_id` range (`db_migration/repartition/`): the sequence
 block cut by a census, and one partition per non-Magic category, created by
-the writer. The client reads which column `prices` is partitioned on and
-serves both layouts.
-Charts, buylist metrics and the screener read only these. The wide Magic table
-`product_prices` is still in the database, but nothing reads or writes it. The
-non-Magic wide table
-`tcgplayer_nonmagic_product_prices` is to be dropped by
-`db_migration/wide_tables/drop_nonmagic.sql`: the tcgcsv ingest writes only
-the long tables and takes its resume and freshness dates from `price_dates`.
+the writer. The client also serves a `prices` partitioned by month.
+Charts, buylist metrics and the screener read only these. The tcgcsv ingest
+writes only the long tables and takes its resume and freshness dates from
+`price_dates`.
 Datasets carry a `provider` id and no `index`.
 
 `stashInTimeseries()` (a cron, §2.1) snapshots current prices,

@@ -89,8 +89,8 @@ build that still reads it.
 
 ## 5. Drop the legacy write path
 
-The snapshot writes only the long tables, so nothing writes `product_prices`
-and it can be archived or dropped. The tcgcsv ingest writes only the long
+The snapshot writes only the long tables, and `product_prices` is dropped. The
+tcgcsv ingest writes only the long
 tables and takes its dates from `price_dates`, and the `index` field of
 datasets is gone: the screener and the buylist metrics key on `provider`.
 The deployed datasets files may still carry `"index"` keys, which
@@ -98,9 +98,7 @@ The deployed datasets files may still carry `"index"` keys, which
 them is pasted (remove the key). During a rolling deploy an older build
 reading a datasets file the new editor saved sees no index and charts nothing
 until it is redeployed, so deploy all sites before editing datasets.
-`tcgplayer_nonmagic_product_prices` is left to drop, which
-`wide_tables/drop_nonmagic.sql` does after two nights of the ingest and with a
-volume snapshot in hand (`wide_tables/README.md`).
+`tcgplayer_nonmagic_product_prices` is dropped too.
 
 ## 6. Validate + finalize the FK
 

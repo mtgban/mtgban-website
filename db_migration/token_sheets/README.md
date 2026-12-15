@@ -19,10 +19,6 @@ Until `ids.sql` runs, the snapshot refuses each sheet as respelled and its
 chart is empty. Until `user_state.sql` runs, a saved sheet resolves to
 nothing and the evaluator marks its alerts unresolvable.
 
-`prices.sql` is for a row filed under face a's uuid, before the sheets had
-an alias of their own. It needs a map from a build before v0.16.0 and has
-already run on production.
-
 ## Running ids.sql
 
 Export `variant_map.tsv` from a build on go-mtgban v0.16.0 or later, against

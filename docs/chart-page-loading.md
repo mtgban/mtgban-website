@@ -65,14 +65,3 @@ A window with no prices in it renders the whole span instead. A retired
 printing, or a product no longer priced, has history only further back,
 and hiding its chart would also hide the select that widens it. The
 mobile drawer does the same, with a second request to `/data/chart`.
-
-## Still open
-
-- 28 empty future partitions are scanned by every query against `prices`.
-  Small at execution (~0.7ms), mostly a planning cost the prepared
-  statement already covers.
-- The legacy wide tables (`product_prices` 38GB, the non-Magic TCGplayer
-  price tables ~20GB) are a quarter of the database and compete for that
-  979MB. Nothing reads or writes `product_prices`, and the non-Magic ones are no
-  longer written by the tcgcsv ingest; they are dropped in Phase A's last
-  step.

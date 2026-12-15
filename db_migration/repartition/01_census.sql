@@ -9,7 +9,7 @@
 -- It reads the whole table in one scan (hours): run it off-peak. A failure
 -- leaves the previous census and bounds in place.
 -- Raises when prices is already partitioned by ban_id, and when
--- prices_default holds a row (repair it first, ../partitions/README.md).
+-- prices_default holds a row (move it out first).
 -- Re-running is safe: it replaces the census, and the bounds too until
 -- prices_v2 exists; after that it keeps the bounds 02_create.sql cut it by.
 

@@ -1,3 +1,5 @@
+\echo 'Retired: a one-off repair that has already run against production. See retired/README.md.'
+\quit
 -- Give each variants row the alias the datastore's map files its mtgban_id
 -- under, where the map names another uuid: the two-sided token sheets that
 -- took one face's alias. Runs against the price archive (the sql_config database)
