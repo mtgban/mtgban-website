@@ -123,6 +123,7 @@ func prepareDecklist(deck *Deck, maxRows int) []Item {
 			} else {
 				items = append(items, Item{
 					ScryfallID: card.Card.ScryfallID,
+					Name:       card.Card.Name,
 					IsFoil:     card.Finish == "foil",
 					IsEtched:   card.Finish == "etched",
 					Quantity:   card.Quantity,

@@ -3510,6 +3510,10 @@ func loadMoxfield(ctx context.Context, b *matcher.Backend, link string, maxRows 
 	for _, item := range items {
 		cardID, err := resolveMoxItem(b, item)
 		entry := UploadEntry{
+			Card: matcher.InputCard{
+				Name: item.Name,
+				Foil: item.IsFoil,
+			},
 			HasQuantity:       true,
 			Quantity:          item.Quantity,
 			CardID:            cardID,
