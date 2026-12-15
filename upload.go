@@ -3531,21 +3531,27 @@ func loadManabox(ctx context.Context, b *matcher.Backend, link string, maxRows i
 
 	var uploadEntries []UploadEntry
 	for _, item := range items {
-		cardID, err := b.MatchID(item.ScryfallID, item.IsFoil, item.IsEtched)
-		entry := UploadEntry{
-			Card: matcher.InputCard{
-				Name: item.Name,
-				Foil: item.IsFoil,
-			},
-			HasQuantity:   true,
-			Quantity:      item.Quantity,
-			CardID:        cardID,
-			MismatchError: err,
-		}
-		uploadEntries = append(uploadEntries, entry)
+		uploadEntries = append(uploadEntries, scryfallEntry(b, item.ScryfallID, item.Name, item.Quantity, item.IsFoil, item.IsEtched))
 	}
 
 	return uploadEntries, deckName, nil
+}
+
+// scryfallEntry is the upload row of a deck link's card, matched by its
+// Scryfall id. It keeps the name the site gave it, which is all an unmatched
+// row has to show.
+func scryfallEntry(b *matcher.Backend, scryfallID, name string, quantity int, foil, etched bool) UploadEntry {
+	cardID, err := b.MatchID(scryfallID, foil, etched)
+	return UploadEntry{
+		Card: matcher.InputCard{
+			Name: name,
+			Foil: foil,
+		},
+		HasQuantity:   true,
+		Quantity:      quantity,
+		CardID:        cardID,
+		MismatchError: err,
+	}
 }
 
 func loadArchidekt(ctx context.Context, b *matcher.Backend, link string, maxRows int) ([]UploadEntry, string, error) {
@@ -3556,18 +3562,7 @@ func loadArchidekt(ctx context.Context, b *matcher.Backend, link string, maxRows
 
 	var uploadEntries []UploadEntry
 	for _, item := range items {
-		cardID, err := b.MatchID(item.ScryfallID, item.IsFoil, item.IsEtched)
-		entry := UploadEntry{
-			Card: matcher.InputCard{
-				Name: item.Name,
-				Foil: item.IsFoil,
-			},
-			HasQuantity:   true,
-			Quantity:      item.Quantity,
-			CardID:        cardID,
-			MismatchError: err,
-		}
-		uploadEntries = append(uploadEntries, entry)
+		uploadEntries = append(uploadEntries, scryfallEntry(b, item.ScryfallID, item.Name, item.Quantity, item.IsFoil, item.IsEtched))
 	}
 
 	return uploadEntries, deckName, nil
@@ -3581,18 +3576,7 @@ func loadCubeCobra(ctx context.Context, b *matcher.Backend, link string, maxRows
 
 	var uploadEntries []UploadEntry
 	for _, item := range items {
-		cardID, err := b.MatchID(item.ScryfallID, item.IsFoil, item.IsEtched)
-		entry := UploadEntry{
-			Card: matcher.InputCard{
-				Name: item.Name,
-				Foil: item.IsFoil,
-			},
-			HasQuantity:   true,
-			Quantity:      1,
-			CardID:        cardID,
-			MismatchError: err,
-		}
-		uploadEntries = append(uploadEntries, entry)
+		uploadEntries = append(uploadEntries, scryfallEntry(b, item.ScryfallID, item.Name, 1, item.IsFoil, item.IsEtched))
 	}
 
 	return uploadEntries, cubeName, nil
@@ -3606,18 +3590,8 @@ func loadMythicTools(ctx context.Context, b *matcher.Backend, link string, maxRo
 
 	var uploadEntries []UploadEntry
 	for _, item := range items {
-		cardID, err := b.MatchID(item.ScryfallID, item.IsFoil, item.IsEtched)
-		entry := UploadEntry{
-			Card: matcher.InputCard{
-				Name: item.Name,
-				Foil: item.IsFoil,
-			},
-			HasQuantity:       true,
-			Quantity:          item.Quantity,
-			CardID:            cardID,
-			MismatchError:     err,
-			OriginalCondition: item.Condition,
-		}
+		entry := scryfallEntry(b, item.ScryfallID, item.Name, item.Quantity, item.IsFoil, item.IsEtched)
+		entry.OriginalCondition = item.Condition
 		uploadEntries = append(uploadEntries, entry)
 	}
 
