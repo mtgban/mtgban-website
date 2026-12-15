@@ -152,6 +152,42 @@ func TestResolveMoxItemPrinting(t *testing.T) {
 	}
 }
 
+// A deck link's card matches by its Scryfall id and finish, and one that
+// matches nothing keeps the name and copies the site gave it.
+func TestScryfallEntry(t *testing.T) {
+	const unknown = "00000000-0000-0000-0000-000000000000"
+	got := scryfallEntry(backend(), unknown, "No Such Card", 3, true, false)
+	if got.MismatchError == nil || got.CardID != "" {
+		t.Errorf("unknown id: CardID = %q, error = %v, want no card and an error", got.CardID, got.MismatchError)
+	}
+	if got.Card.Name != "No Such Card" || !got.Card.Foil || !got.HasQuantity || got.Quantity != 3 {
+		t.Errorf("unknown id: row = %+v, want 3 foil copies of No Such Card", got)
+	}
+
+	skipWithoutDatastore(t)
+	uuid, err := backend().Match(&matcher.InputCard{Name: "Island", Edition: "UNF", Variation: "236"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	co, err := backend().GetUUID(uuid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, foil := range []bool{false, true} {
+		got := scryfallEntry(backend(), co.Identifiers["scryfallId"], "Island", 1, foil, false)
+		if got.MismatchError != nil {
+			t.Fatalf("foil=%v: %v", foil, got.MismatchError)
+		}
+		matched, err := backend().GetUUID(got.CardID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if matched.SetCode != co.SetCode || matched.Number != co.Number || matched.Foil != foil {
+			t.Errorf("foil=%v: matched %s %s foil=%v, want %s %s", foil, matched.SetCode, matched.Number, matched.Foil, co.SetCode, co.Number)
+		}
+	}
+}
+
 // A "hide above" cap stands on its own while the floor filter is off; the
 // floor's amount only overrules it once that filter is switched on.
 func TestUpperBound(t *testing.T) {

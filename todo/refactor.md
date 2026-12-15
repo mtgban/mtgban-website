@@ -52,6 +52,7 @@ grows fast, and its tests' time in CI with it.
 | #1816 | `loadInfrastructure` and `saveInfrastructure` take `infrastructureMu`, and the file as written and in effect are published as one value; the savers' encoders already write only a whole value, so no buffering was added |
 | #1818 | `getSellerPrices` and `getVendorPrices` are one `getStorePrices` with a side flag, kept as the two names; only the per-side lines differ |
 | #1819 | The review wake skips runs Dependabot starts, which get no secrets and failed |
+| #1820 | The deck-link loaders build their rows in one `scryfallEntry`; one that left names off unmatched cards fills them in |
 
 ## Open: the plan
 
@@ -144,10 +145,6 @@ would say).
 
 ### 4. Duplicates
 
-- [ ] **The deck-link loaders** (2/2/2, 16, S-M). They are in upload.go;
-  the ManaBox, Archidekt and CubeCobra ones share nearly every line, and
-  their packages each declare the same `maxBody`. Comes out: one
-  conversion from a reader's item to an upload row, tested once.
 - [ ] **One `newspaperGame()`** (1/2/1, 15, S). The guard (`gameMap`
   lookup, `SkipNewspaper`, a nil `NewNewspaperDB`) is written out in each
   loader (salesvelocity.go, tcglistings.go, the lots and
