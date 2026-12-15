@@ -121,14 +121,6 @@ major version behind the archive's.
 
 Read from the code, not profiled; each names the benchmark to run first.
 
-- [ ] **Read the signature once a request** (4/2/3, 18, M).
-  `GetParamFromSig(` and `verifiedSignature(` have dozens of call sites: a
-  signed search view parses the signature, runs the HMAC and parses the
-  User-Agent many times over. Comes out: the signing wrapper
-  leaves the checked values on the request context, and handlers have
-  less to re-derive. It touches auth, so the handler-level probe of
-  "Splitting functions" applies. `BenchmarkGetParamFromSig`,
-  `BenchmarkGenPageNav`.
 - [ ] **The screener sorts on formatted strings** (2/1/1, 15, S).
   `sortScreenerRows` formats and parses floats on every comparison through
   `FieldValue`. Comes out: a typed key per row. Needs a benchmark first.
@@ -380,6 +372,10 @@ before and after; neither is enforced.
   decoded float, which always parses, and nothing shows the newspaper
   writing NULL seller counts; changing the v2 API's 0 to `null` for it
   was not worth it.
+- Reading the signature once a request: counted through the signing
+  middleware, a signed search decodes it a handful of times and checks
+  its HMAC twice, about two percent of a median search
+  (`BenchmarkGetParamFromSig`), too little for a change across auth.
 - Splitting `search.go` or `upload.go` for their size:
   their handlers are split for what comes out, and a file's length alone is
   no reason to move code (see "Splitting functions").
