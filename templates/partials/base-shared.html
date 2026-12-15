@@ -31,6 +31,13 @@
 <meta name="theme-color">
 {{- end}}
 
+{{/* The display currency's rates and the script that applies them. The
+     offline shell reads the copy an online page kept in localStorage. */}}
+{{define "base-currency" -}}
+{{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
+<script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
+{{- end}}
+
 {{/* The feature counter and what it knows about the page. */}}
 {{define "base-metrics" -}}
 <script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>
@@ -90,4 +97,19 @@ window.__BAN_PALETTE_TARGETS = {
      js/icons.js painting on DOM ready, so neither blocks first paint. -->
 <script src="https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js" defer></script>
 <script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
+{{- end}}
+
+{{/* The scripts the desktop and phone bases end with, ahead of the navbar's and
+     the palette's, which read the offline ones. */}}
+{{define "base-scripts" -}}
+<script type="text/javascript" src="/js/offline/offline-prefer.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/offline/offline-live.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/offline/offline-db.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/offline/offline-mode.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/offline/offline-watch.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/store-factors.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/custom-rules.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/tooltips.js?hash={{.Hash}}" defer></script>
+<script>window.BAN_BACKPACK_MAX = {{.BackpackMax}}; window.BAN_BACKPACK_TABS = {{.BackpackTabs}};</script>
+{{if not .NoBackpack}}<script type="text/javascript" src="/js/backpack.js?hash={{.Hash}}" defer></script>{{end}}
 {{- end}}

@@ -15,8 +15,7 @@
     {{template "base-favicons" .}}
 
     <script type="text/javascript" src="/js/cookies.js?hash={{.Hash}}"></script>
-    {{if not .OfflineShell}}<script>window.BAN_CURRENCY = {{.CurrencyClient}};</script>{{end}}
-    <script type="text/javascript" src="/js/currency.js?hash={{.Hash}}" defer></script>
+    {{template "base-currency" .}}
     <!-- Before content: search's modal decorates links with sameSiteURL as it loads. -->
     <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
     {{template "base-metrics" .}}
@@ -61,27 +60,18 @@ window.__BAN_NAV = [{{range .Nav}}{ tool:"{{slug .Name}}", icon:"{{.Short}}", na
 {{end}}
 <script type="text/javascript" src="/js/fetchnames.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/autocomplete.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-prefer.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-live.js?hash={{.Hash}}" defer></script>
+{{template "base-scripts" .}}
 <script type="text/javascript" src="/js/navbar.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/scope.js?hash={{.Hash}}" defer></script>
 <!-- The search boxes read the providers for their filter completions; the
      palette itself loads on the first Ctrl+K or "/", through the loader. -->
 <script type="text/javascript" src="/js/palette-providers.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/palette-loader.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-db.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-mode.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-watch.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/offline/offline-images.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/offline/offline-images-ui.js?hash={{.Hash}}" defer></script>
 <script>window.BAN_SETTINGS = { tab: "{{.SettingsTab}}" };</script>
-<script>window.BAN_BACKPACK_MAX = {{.BackpackMax}}; window.BAN_BACKPACK_TABS = {{.BackpackTabs}};</script>
-{{if not .NoBackpack}}<script type="text/javascript" src="/js/backpack.js?hash={{.Hash}}" defer></script>{{end}}
-<script type="text/javascript" src="/js/store-factors.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/custom-rules.js?hash={{.Hash}}" defer></script>
 <!-- The modal's own scripts and sheets come with its first open, through the loader. -->
 <script type="text/javascript" src="/js/settings-loader.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/tooltips.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-type-focus.js?hash={{.Hash}}" defer></script>
 </body>
 </html>
