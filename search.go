@@ -3718,8 +3718,7 @@ func fileReprintsUnderParent(sortData map[string]*SortingData, parents map[strin
 // front, so the N log N comparisons of a sort look each card up instead
 // of re-resolving it every time they see it; a sort visits all of its
 // elements, so nothing is saved by resolving lazily. Unknown ids get a
-// nil entry, which the cmp* comparators order like the lookup error it
-// stands for.
+// nil entry, which the cmp* comparators sort last.
 func resolveSortingData(b *matcher.Backend, cardIDs []string) map[string]*SortingData {
 	data := make(map[string]*SortingData, len(cardIDs))
 	for _, cardID := range cardIDs {
@@ -3855,7 +3854,7 @@ func sortSets(b *matcher.Backend, uuidI, uuidJ string) bool {
 // cmpSets is sortSets over already-resolved sorting data.
 func cmpSets(sortingI, sortingJ *SortingData) bool {
 	if sortingI == nil || sortingJ == nil {
-		return false
+		return sortingI != nil
 	}
 	cI, setDateI := sortingI.co, sortingI.releaseDate
 	cJ, setDateJ := sortingJ.co, sortingJ.releaseDate
@@ -3921,7 +3920,7 @@ func cmpSets(sortingI, sortingJ *SortingData) bool {
 // under P, chapters away from "Alabaster Potion".
 func cmpSetsAlphabetical(sortingI, sortingJ *SortingData) bool {
 	if sortingI == nil || sortingJ == nil {
-		return false
+		return sortingI != nil
 	}
 	cI, setDateI := sortingI.co, sortingI.releaseDate
 	cJ, setDateJ := sortingJ.co, sortingJ.releaseDate
@@ -3949,7 +3948,7 @@ func cmpSetsAlphabetical(sortingI, sortingJ *SortingData) bool {
 // sorts right after the parent, once fileReprintsUnderParent has run.
 func cmpSetsAlphabeticalSet(sortingI, sortingJ *SortingData) bool {
 	if sortingI == nil || sortingJ == nil {
-		return false
+		return sortingI != nil
 	}
 	cI := sortingI.co
 	cJ := sortingJ.co

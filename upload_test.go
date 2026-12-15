@@ -2270,6 +2270,39 @@ func TestSortByProfitabilityLeadsWithOffersOverTheBase(t *testing.T) {
 	}
 }
 
+// A row that matched no card sorts after every one that did, whichever card
+// sort is picked, and leaves their order as it would be without it.
+func TestSortResultsPutsUnmatchedRowsLast(t *testing.T) {
+	skipWithoutDatastore(t)
+	var cards []UploadEntry
+	for _, name := range []string{"Wrath of God", "Armageddon", "Dark Ritual", "Counterspell"} {
+		cardID, err := backend().Match(&matcher.InputCard{Name: name, Edition: "LEB"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cards = append(cards, UploadEntry{CardID: cardID})
+	}
+	ids := func(entries []UploadEntry) []string {
+		var out []string
+		for _, entry := range entries {
+			out = append(out, entry.CardID)
+		}
+		return out
+	}
+	for _, sorting := range []string{"alphabetical", "setalpha", "setchrono"} {
+		matched := slices.Clone(cards)
+		sortResults(backend(), nil, matched, nil, sorting)
+		want := append(ids(matched), "")
+		for at := range len(cards) + 1 {
+			rows := slices.Insert(slices.Clone(cards), at, UploadEntry{MismatchError: errors.New("unknown card")})
+			sortResults(backend(), nil, rows, nil, sorting)
+			if got := ids(rows); !slices.Equal(got, want) {
+				t.Errorf("%s, unmatched row at %d: sorted as %v, want %v", sorting, at, got, want)
+			}
+		}
+	}
+}
+
 // numberSortTies gives the rows a sort cannot tell apart one group, for
 // the page to break their ties, uploaded and optimized rows alike. A list
 // the setting does not sort stays ungrouped (0), so the page's tie-breakers

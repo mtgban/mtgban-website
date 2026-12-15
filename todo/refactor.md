@@ -54,6 +54,7 @@ grows fast, and its tests' time in CI with it.
 | #1819 | The review wake skips runs Dependabot starts, which get no secrets and failed |
 | #1820 | The deck-link loaders build their rows in one `scryfallEntry`; one that left names off unmatched cards fills them in |
 | #1822 | What the three base templates share is written once, in `templates/partials/base-shared.html`; the tests that read a base as text read it filled in (`tests/base-template.js`) |
+| #1823 | The files no test names were read against the coverage profile: what stays uncovered is mostly start-up, network and database code. Reading the rest found an upload's card sorts scrambled by a row that matched nothing, fixed and pinned, and the unused `altname` filter, gone |
 
 ## Open: the plan
 
@@ -163,11 +164,6 @@ plan-refusal prologue shared by `NewspaperAPI` and `HistoryAPI`;
 
 ### 5. Tests
 
-- [ ] **Cover the files tests reach least** (2/3/2, 20, M).
-  checkpoints.go, changelog.go, overrides.go, search_rekey.go and
-  api_banprice_v2.go have the largest share of functions no test names.
-  That is a proxy: read the coverage profile (below) first, then add
-  rows.
 - [ ] **Fixed waits** (1/2/1, 15, S).
   internal/alerts/store_test.go sleeps so `created_at`
   differs. Comes out: the rows set `created_at` themselves.
@@ -409,6 +405,7 @@ working directory (symlink it into a worktree), and `USERSTATE_TEST=1` and
 root package reads lower and every session-renewal test skips.
 
 ```bash
+# with ci.yml's USERSTATE_TEST_* set, or the files behind the database read as uncovered
 go test -count=1 -coverprofile=c.out ./... && go tool cover -func=c.out
 govulncheck ./...                  # under the Go that go.mod names
 go list -m -u -f '{{if and .Update (not .Indirect)}}{{.Path}} {{.Version}} -> {{.Update.Version}}{{end}}' all
