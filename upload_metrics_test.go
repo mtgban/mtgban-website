@@ -31,7 +31,7 @@ func TestEveryListPostNamesItsOrigin(t *testing.T) {
 		"templates/search.html":               {`<form action="/upload?from=search_sidebar" method="post"`},
 		"templates/news.html":                 {`<form action="/upload?from=news" method="post">`},
 		"templates/screener.html":             {`<form action="/upload?from=screener" method="post">`},
-		"templates/partials/alerts-body.html": {`<form class="alerts-optimize" action="/upload?from=alerts" method="post">`},
+		"templates/partials/alerts-body.html": {`<form action="/upload?from=alerts" method="post">`},
 		"templates/upload.html": {
 			`action="/upload{{if .CardHashes}}?from=upload_form{{end}}" method="post" id="upload_form"`,
 			`<form id="upload_form" action="/upload?from=results_reload" method="post" style="display:none">`,

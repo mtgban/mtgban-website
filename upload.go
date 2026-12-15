@@ -621,10 +621,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	blMode := readSetFlag(w, r, "mode", "uploadMode")
 
 	// Disable buylist if not permitted
-	canBuylist, _ := strconv.ParseBool(GetParamFromSig(sig, "UploadBuylistEnabled"))
-	if DevMode && !SigCheck {
-		canBuylist = true
-	}
+	canBuylist := canUploadBuylist(sig)
 	if !canBuylist {
 		blMode = false
 	}
@@ -826,6 +823,16 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Touchdown!
 	render(w, "upload.html", pageVars)
+}
+
+// canUploadBuylist reports whether Upload prices on buylist for sig's
+// reader; everyone else gets retail whatever mode asks.
+func canUploadBuylist(sig string) bool {
+	if DevMode && !SigCheck {
+		return true
+	}
+	can, _ := strconv.ParseBool(GetParamFromSig(sig, "UploadBuylistEnabled"))
+	return can
 }
 
 // errTagWithoutCards is serveUploadTag's error for a store's tag posted with

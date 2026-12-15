@@ -254,43 +254,55 @@ func TestLiveAlerts(t *testing.T) {
 	}
 }
 
-// The Optimize button posts each row with its grade and price, and shows
-// only to a reader who can reach Upload and has a row to send.
+// Each Optimize button posts its own side's rows with their grade and price
+// in that side's mode, and shows only to a reader who can reach Upload, where
+// its side has a row to send.
 func TestAlertsPageOffersOptimize(t *testing.T) {
 	tmpl, err := template.New("").Funcs(funcMap).ParseFiles("templates/partials/alerts-body.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	one := []alerts.View{{Alert: alerts.Alert{ID: 1, CardID: "card-1", Status: alerts.StatusActive}}}
-	rows := []alerts.OptimizeRow{{CardID: "card-1", Quantity: 4, Condition: "SP", Price: "12.00"}}
+	// The same card on both sides.
+	retail := []alerts.OptimizeRow{{CardID: "card-1", Quantity: 4, Condition: "SP", Price: "12.00"}}
+	buylist := []alerts.OptimizeRow{{CardID: "card-1", Quantity: 2, Condition: "NM", Price: "20.00"}}
+	retailFields := []string{`name="mode" value="false"`, `name="hashes" value="card-1"`, `name="hashesQtys" value="4"`,
+		`name="hashesCond" value="SP"`, `name="hashesPrice" value="12.00"`, `data-track-value="retail"`, `>Retail</button>`}
+	buylistFields := []string{`name="mode" value="true"`, `name="hashes" value="card-1"`, `name="hashesQtys" value="2"`,
+		`name="hashesCond" value="NM"`, `name="hashesPrice" value="20.00"`, `data-track-value="buylist"`, `>Buylist</button>`}
 	for name, tc := range map[string]struct {
-		canUpload bool
-		rows      []alerts.OptimizeRow
-		want      bool
+		canUpload       bool
+		retail, buylist []alerts.OptimizeRow
+		want            [][]string
 	}{
-		"can upload":      {true, rows, true},
-		"cannot upload":   {false, rows, false},
-		"no card to send": {true, nil, false},
+		"both sides":      {true, retail, buylist, [][]string{retailFields, buylistFields}},
+		"retail alone":    {true, retail, nil, [][]string{retailFields}},
+		"buylist alone":   {true, nil, buylist, [][]string{buylistFields}},
+		"cannot upload":   {false, retail, buylist, nil},
+		"no card to send": {true, nil, nil, nil},
 	} {
-		vars := AlertsPageVars{SignedIn: true, Allowed: true, Allowance: 5, Alerts: one, Optimize: tc.rows, OptimizeBuylist: true}
+		vars := AlertsPageVars{SignedIn: true, Allowed: true, Allowance: 5, Alerts: one, OptimizeRetail: tc.retail, OptimizeBuylist: tc.buylist}
 		var out strings.Builder
 		err := tmpl.ExecuteTemplate(&out, "alerts-body", PageVars{CanUpload: tc.canUpload, AlertsPage: &vars})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		page := out.String()
-		if got := strings.Contains(page, `action="/upload?from=alerts"`); got != tc.want {
-			t.Errorf("%s: Optimize offered %v, want %v", name, got, tc.want)
+		got := strings.Contains(page, ">Optimize</span>")
+		if got != (tc.want != nil) {
+			t.Errorf("%s: Optimize label shown %v, want %v", name, got, tc.want != nil)
 		}
-		if !tc.want {
+		forms := strings.Split(page, `action="/upload?from=alerts"`)[1:]
+		if len(forms) != len(tc.want) {
+			t.Errorf("%s: %d forms, want %d", name, len(forms), len(tc.want))
 			continue
 		}
-		for _, field := range []string{
-			`name="mode" value="true"`, `name="hashes" value="card-1"`, `name="hashesQtys" value="4"`,
-			`name="hashesCond" value="SP"`, `name="hashesPrice" value="12.00"`,
-		} {
-			if !strings.Contains(page, field) {
-				t.Errorf("%s: the form lacks %s:\n%s", name, field, page)
+		for i, fields := range tc.want {
+			form, _, _ := strings.Cut(forms[i], "</form>")
+			for _, field := range fields {
+				if strings.Count(form, field) != 1 {
+					t.Errorf("%s: form %d does not hold %s once:\n%s", name, i, field, form)
+				}
 			}
 		}
 	}

@@ -53,24 +53,50 @@
     font-size: var(--text-sm);
 }
 /* The sort takes the free space when it is there, the buttons otherwise. */
-.alerts-sort:not([hidden]) + .alerts-optimize,
+.alerts-sort:not([hidden]) + .alerts-optimize-group,
 .alerts-sort:not([hidden]) + .alerts-delete-all,
-.alerts-optimize + .alerts-delete-all { margin-left: 0; }
+.alerts-optimize-group + .alerts-delete-all { margin-left: 0; }
 .alerts-delete-all {
     margin-left: auto;
     align-self: center;
     padding: 0.3em 0.7em;
     font-size: var(--text-sm);
 }
-.alerts-optimize { margin-left: auto; align-self: center; }
+.alerts-optimize-group {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    margin-left: auto;
+    align-self: center;
+    color: var(--text-dim);
+    font-size: var(--text-sm);
+}
 .alerts-optimize-btn {
     padding: 0.3em 0.7em;
     font-size: var(--text-sm);
-    background: var(--dodgerblue-fill);
-    border-color: var(--dodgerblue-fill);
-    color: #fff;
 }
-/* A phone has no room for the sort beside both buttons: it takes a line. */
+/* The sides' text colors, as on the search sidebar's Upload buttons. */
+.alerts-optimize-retail {
+    background: color-mix(in srgb, var(--asuccess) 10%, transparent);
+    border-color: color-mix(in srgb, var(--asuccess) 25%, transparent);
+    color: var(--asuccess);
+}
+.alerts-optimize-buylist {
+    background: color-mix(in srgb, var(--awarning) 10%, transparent);
+    border-color: color-mix(in srgb, var(--awarning) 25%, transparent);
+    color: var(--awarning);
+}
+.alerts-optimize-retail:hover {
+    background: color-mix(in srgb, var(--asuccess) 18%, transparent);
+    border-color: var(--asuccess);
+    color: var(--asuccess);
+}
+.alerts-optimize-buylist:hover {
+    background: color-mix(in srgb, var(--awarning) 18%, transparent);
+    border-color: var(--awarning);
+    color: var(--awarning);
+}
+/* A phone has no room for the sort beside the buttons: it takes a line. */
 body.mobile .alerts-sort:not([hidden]) { flex: 1 0 100%; }
 body.mobile .alerts-sort .alert-input { flex: 1; }
 .alerts-notice,

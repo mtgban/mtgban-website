@@ -12,41 +12,26 @@ type OptimizeRow struct {
 	Price     string
 }
 
-// OptimizeRows are views as the Optimize button's rows, and whether Upload
-// opens on buylist: the side of most of them, buylist on a tie. Upload
-// merges rows of one card and grade, so each gets one row, from an alert on
-// the opening side if any.
-func OptimizeRows(views []View) ([]OptimizeRow, bool) {
-	buylist := 0
-	for _, view := range views {
-		if view.Side == SideBuylist {
-			buylist++
-		}
-	}
-	side := SideRetail
-	if buylist*2 >= len(views) {
-		side = SideBuylist
-	}
-
+// OptimizeRows are the side's alerts among views as rows of Upload. Two
+// alerts on one card and grade watch the same copies, so the first listed
+// gives the row.
+func OptimizeRows(views []View, side Side) []OptimizeRow {
 	var rows []OptimizeRow
-	at := map[[2]string]int{}
+	seen := map[[2]string]bool{}
 	for _, view := range views {
-		row := OptimizeRow{
+		key := [2]string{view.CardID, view.Condition}
+		if view.Side != side || seen[key] {
+			continue
+		}
+		seen[key] = true
+		rows = append(rows, OptimizeRow{
 			CardID:    view.CardID,
 			Quantity:  max(view.Quantity, 1),
 			Condition: view.Condition,
 			Price:     strconv.FormatFloat(view.Target(), 'f', 2, 64),
-		}
-		key := [2]string{view.CardID, view.Condition}
-		i, seen := at[key]
-		if !seen {
-			at[key] = len(rows)
-			rows = append(rows, row)
-		} else if view.Side == side {
-			rows[i] = row
-		}
+		})
 	}
-	return rows, side == SideBuylist
+	return rows
 }
 
 // DeepLink names what the alerts page was opened on, "" for the list.

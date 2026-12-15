@@ -33,7 +33,7 @@ function fakeElement() {
 }
 
 // opts: nav, guide (sections), stored ({ localStorage key: value }), cards and
-// sealed (name lists), path, hashes (count of result hashes on the page),
+// sealed (name lists), path, hashes (count of result hashes on the page, or their ids),
 // exports (the export fields the upload page shows), confirm, noBAN.
 export function palette(opts = {}) {
     const tracked = [];
@@ -50,7 +50,7 @@ export function palette(opts = {}) {
         // The upload page's export buttons, and the hashes a results page carries.
         querySelector: sel => ((opts.exports || []).some(f => sel.indexOf("'" + f + "'") >= 0) ? {} : null),
         querySelectorAll: sel => (sel.indexOf('input[name="hashes"]') >= 0
-            ? Array.from({ length: opts.hashes || 0 }, () => ({ tagName: 'INPUT', value: 'h' })) : []),
+            ? (Array.isArray(opts.hashes) ? opts.hashes : Array.from({ length: opts.hashes || 0 }, (_, i) => 'h' + i)).map(h => ({ tagName: 'INPUT', value: h })) : []),
         addEventListener: (type, fn) => { docHandlers[type] = fn; },
     };
     const location = { href: 'https://mtgban.test/search', origin: 'https://mtgban.test', pathname: opts.path || '/search', search: '' };

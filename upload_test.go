@@ -337,6 +337,25 @@ func TestSpreadsheetID(t *testing.T) {
 	}
 }
 
+// The buylist side of Upload follows its own grant, not Upload's.
+func TestCanUploadBuylist(t *testing.T) {
+	withSigMode(t, true, true)
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{{"true", true}, {"false", false}, {"", false}} {
+		sig := testSig(map[string]string{"Upload": "true", "UploadBuylistEnabled": tc.value})
+		got := canUploadBuylist(sig)
+		if got != tc.want {
+			t.Errorf("UploadBuylistEnabled=%q: canUploadBuylist = %v, want %v", tc.value, got, tc.want)
+		}
+	}
+	withSigMode(t, true, false)
+	if !canUploadBuylist("") {
+		t.Error("dev without signing lost the buylist side")
+	}
+}
+
 // An export lifts the row cap only for a reader it runs for: one it refuses
 // falls through to the priced page, which keeps the tier's cap.
 func TestUploadModesExportsLiftTheCapWhereTheyRun(t *testing.T) {
