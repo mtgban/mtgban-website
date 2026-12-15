@@ -950,6 +950,16 @@ func banPricesFromRows(b *matcher.Backend, p *prices, cardIDs []string, found ma
 }
 
 func getSellerPrices(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, qty, conds, sealed bool, tagName string) map[string]map[string]*BanPrice {
+	return getStorePrices(b, p, false, mode, lang, enabledStores, filterByEdition, filterByHash, filterByFinish, qty, conds, sealed, tagName)
+}
+
+func getVendorPrices(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, qty, conds, sealed bool, tagName string) map[string]map[string]*BanPrice {
+	return getStorePrices(b, p, true, mode, lang, enabledStores, filterByEdition, filterByHash, filterByFinish, qty, conds, sealed, tagName)
+}
+
+// getStorePrices prices the enabled stores of one side: their buylists with
+// vendorSide set, their inventories otherwise.
+func getStorePrices(b *matcher.Backend, p *prices, vendorSide bool, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, qty, conds, sealed bool, tagName string) map[string]map[string]*BanPrice {
 	out := map[string]map[string]*BanPrice{}
 
 	// Filtered requests funnel through the shared search gathering: resolve
@@ -965,52 +975,72 @@ func getSellerPrices(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 		uuids := resolveEditionFilter(b, filterByEdition, filterByHash, sealed)
 		config := apiSearchConfig(b, uuids, enabledStores, filterByFinish, sealed)
 		cardIDs := filterUUIDs(b, p, config.UUIDs, config.CardFilters)
-		return banPricesFromRows(b, p, cardIDs, searchSellers(p, cardIDs, config), mode, lang, tagName, qty, conds, false)
+		var found map[string]map[mtgban.Condition][]SearchEntry
+		if vendorSide {
+			found = searchVendors(p, cardIDs, config)
+		} else {
+			found = searchSellers(p, cardIDs, config)
+		}
+		return banPricesFromRows(b, p, cardIDs, found, mode, lang, tagName, qty, conds, vendorSide)
 	}
 
 	var finishFilter []string
 	if filterByFinish != "" {
 		finishFilter = fixupFinishNG(filterByFinish)
 	}
-
-	for _, seller := range p.storeSellers() {
-		// Only keep the right product type
-		if (!sealed && seller.Info().SealedMode) ||
-			(sealed && !seller.Info().SealedMode) {
-			continue
-		}
-
-		// Skip any seller that are not enabled
-		if !slices.Contains(enabledStores, seller.Info().Shorthand) {
-			continue
-		}
-
-		// Get inventory
-		inventory := seller.Inventory()
-
-		var sellerTag string
-		switch tagName {
-		case "names":
-			sellerTag = gradedName(seller.Info(), seller.Info().Name)
-		default:
-			sellerTag = seller.Info().Shorthand
-		}
-
-		// Determine whether the response should include qty information
-		// Needs to be explicitly requested, all the index prices are skipped,
-		// and of course any seller without quantity information
-		shouldQty := qty && !seller.Info().MetadataOnly && !seller.Info().NoQuantityInventory
-		shouldBaseCond := pricesByCondition(seller.Info()) && !seller.Info().SealedMode
-
-		rule := EntryRule{
-			Finish: finishFilter,
-		}
-		for cardID := range inventory {
-			processEntry(b, p, out, inventory[cardID], mode, lang, cardID, sellerTag, shouldQty, conds, shouldBaseCond, rule)
-		}
+	rule := EntryRule{
+		Finish: finishFilter,
 	}
 
+	if vendorSide {
+		for _, vendor := range p.vendors {
+			info := vendor.Info()
+			if !priceStore(info, enabledStores, sealed) {
+				continue
+			}
+			tag := info.Shorthand
+			if tagName == "names" {
+				tag = info.Name
+			}
+			// A quantity only where it was asked for, and an index only if
+			// it ranks by quantity
+			shouldQty := qty && (!info.MetadataOnly || info.QuantityPriority)
+			shouldBaseCond := pricesByCondition(info) && !info.SealedMode
+
+			buylist := vendor.Buylist()
+			for cardID := range buylist {
+				processEntry(b, p, out, buylist[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond, rule)
+			}
+		}
+		return out
+	}
+
+	for _, seller := range p.storeSellers() {
+		info := seller.Info()
+		if !priceStore(info, enabledStores, sealed) {
+			continue
+		}
+		tag := info.Shorthand
+		if tagName == "names" {
+			tag = gradedName(info, info.Name)
+		}
+		// A quantity only where it was asked for, never from an index, and
+		// never from a seller publishing none
+		shouldQty := qty && !info.MetadataOnly && !info.NoQuantityInventory
+		shouldBaseCond := pricesByCondition(info) && !info.SealedMode
+
+		inventory := seller.Inventory()
+		for cardID := range inventory {
+			processEntry(b, p, out, inventory[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond, rule)
+		}
+	}
 	return out
+}
+
+// priceStore reports whether a full dump prices a store: one of the enabled
+// stores, of the product type asked for.
+func priceStore(info mtgban.ScraperInfo, enabledStores []string, sealed bool) bool {
+	return info.SealedMode == sealed && slices.Contains(enabledStores, info.Shorthand)
 }
 
 type EntryRule struct {
@@ -1221,62 +1251,6 @@ func setGrade(price *BanPrice, condTag string, value float64, quantity int, buy,
 		}
 		price.Quantities.Set(condTag, price.Quantities.Get(condTag)+quantity)
 	}
-}
-
-func getVendorPrices(b *matcher.Backend, p *prices, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, qty, conds, sealed bool, tagName string) map[string]map[string]*BanPrice {
-	out := map[string]map[string]*BanPrice{}
-
-	// Filtered requests funnel through the shared search gathering, exactly
-	// like getSellerPrices (see its comment for why filterUUIDs stands in
-	// for searchAndFilter here).
-	if filterByEdition != "" || filterByHash != nil {
-		uuids := resolveEditionFilter(b, filterByEdition, filterByHash, sealed)
-		config := apiSearchConfig(b, uuids, enabledStores, filterByFinish, sealed)
-		cardIDs := filterUUIDs(b, p, config.UUIDs, config.CardFilters)
-		return banPricesFromRows(b, p, cardIDs, searchVendors(p, cardIDs, config), mode, lang, tagName, qty, conds, true)
-	}
-
-	var finishFilter []string
-	if filterByFinish != "" {
-		finishFilter = fixupFinishNG(filterByFinish)
-	}
-
-	for _, vendor := range p.vendors {
-		// Only keep the right product type
-		if (!sealed && vendor.Info().SealedMode) ||
-			(sealed && !vendor.Info().SealedMode) {
-			continue
-		}
-
-		// Skip any vendor that are not enabled
-		if !slices.Contains(enabledStores, vendor.Info().Shorthand) {
-			continue
-		}
-
-		// Get buylist
-		buylist := vendor.Buylist()
-
-		var vendorTag string
-		switch tagName {
-		case "names":
-			vendorTag = vendor.Info().Name
-		default:
-			vendorTag = vendor.Info().Shorthand
-		}
-
-		// Loop through cards
-		shouldQty := qty && (!vendor.Info().MetadataOnly || vendor.Info().QuantityPriority)
-		shouldBaseCond := pricesByCondition(vendor.Info()) && !vendor.Info().SealedMode
-
-		rule := EntryRule{
-			Finish: finishFilter,
-		}
-		for cardID := range buylist {
-			processEntry(b, p, out, buylist[cardID], mode, lang, cardID, vendorTag, shouldQty, conds, shouldBaseCond, rule)
-		}
-	}
-
-	return out
 }
 
 // BanPrice2CSV is a convenience wrapper around SimplePrice2CSV that
