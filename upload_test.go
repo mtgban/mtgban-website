@@ -188,6 +188,34 @@ func TestScryfallEntry(t *testing.T) {
 	}
 }
 
+// A deck's card that matches nothing is listed by its name, whether the deck
+// names its printing by Scryfall id or by set and number.
+func TestLoadMoxfieldNamesWhatItCannotMatch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"name":"Deck","boards":{"mainboard":{"cards":{
+			"a":{"quantity":2,"finish":"foil","card":{"scryfall_id":"00000000-0000-0000-0000-000000000000","name":"By Id"}},
+			"b":{"quantity":1,"card":{"name":"By Printing"},"printingData":[{"quantity":1,"finish":"nonFoil","set":"zzz","cn":"1"}]}}}}}`)
+	}))
+	defer srv.Close()
+	withInfrastructureConfig(t, "infrastructure.json")
+	publishInfrastructure("infrastructure.json", infrastructure.Config{Uploader: map[string]string{"moxfield": srv.URL}})
+
+	entries, _, err := loadMoxfield(t.Context(), backend(), "/decks/abc", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		if entry.MismatchError == nil {
+			t.Errorf("%+v matched, want an error", entry)
+		}
+		got = append(got, fmt.Sprintf("%s foil=%v", entry.Card.Name, entry.Card.Foil))
+	}
+	if want := []string{"By Id foil=true", "By Printing foil=false"}; !slices.Equal(got, want) {
+		t.Errorf("unmatched rows = %q, want %q", got, want)
+	}
+}
+
 // A "hide above" cap stands on its own while the floor filter is off; the
 // floor's amount only overrules it once that filter is switched on.
 func TestUpperBound(t *testing.T) {
