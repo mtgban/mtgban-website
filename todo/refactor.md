@@ -80,12 +80,17 @@ checkpoints and overrides loads, each from `ServerContext`); a
 
 ### 2. Deploy and CI
 
-- [ ] **Remove the bootstrap sudo rule** (1/4/1, 25, S). `cloud-init.sh`
-  writes `NOPASSWD:ALL` to `/etc/sudoers.d/99-<user>-bootstrap` and says
-  bootstrap's scoped rule replaces it; `bootstrap.sh` never deletes it, so
-  on a droplet built that way the deploy key is root. Comes out:
-  bootstrap's last privileged step removes the file. Check the
-  droplets for it first.
+- [ ] **The deploy user can become root** (1/4/2, 20, M). Three ways, and
+  closing one alone changes nothing: `bootstrap.sh` never deletes the
+  `NOPASSWD:ALL` rule `cloud-init.sh` writes (new droplets only); the
+  hourly self-cycle job runs as root a script from a checkout the deploy
+  user owns; and that user owns the nginx upstream file and may reload
+  nginx, which opens the logs it names as root (read, not tested). The site
+  runs as the same user, who can already read the signing secret and the
+  bucket keys, so root adds the TLS key and persistence. Comes out: a
+  root-owned copy of self-cycle.sh, a root-owned helper for the upstream
+  flip, the bootstrap rule deleted once bootstrap succeeds, and a step to
+  run on each droplet.
 - [ ] **Pass the deploy ref through `envs:`** (1/2/1, 15, S). The
   droplet workflows interpolate the dispatch input into the remote script.
 - [ ] **Pin the b2 CLI and bun, and print what was tested** (1/2/1, 15,
