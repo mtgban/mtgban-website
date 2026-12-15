@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { readBase } from '../base-template.js';
 
 const src = readFileSync(join(import.meta.dir, '..', '..', 'sw.js'), 'utf8');
 
@@ -96,7 +97,7 @@ test('the worker caches every script and sheet the offline pages load', async ()
     const read = (file) => readFileSync(join(root, file), 'utf8');
     for (const [file, base] of [['offline.html', 'base.html'], ['mobile/offline.html', 'mobile/base-mobile.html']]) {
         const page = read(file);
-        const html = page + renderedBase(read(base), page);
+        const html = page + renderedBase(readBase(base), page);
         const assets = [...html.matchAll(/(?:src|href)="(\/(?:js|css)\/[^"?]+)/g)].map((m) => m[1]);
         expect(assets.length).toBeGreaterThan(5);
         expect(assets.filter((path) => !cached.has(path))).toEqual([]);

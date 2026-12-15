@@ -22,7 +22,7 @@ func TestServiceWorkerPrecachesShellAssets(t *testing.T) {
 	assetRE := regexp.MustCompile(`(?:src|href)="(/(?:js|css)/[^"?]+)`)
 	// base.html leaves these out of the shell, under NoBackpack.
 	notInShell := []string{"/js/list-storage.js", "/js/user-state.js", "/js/confirm-dialog.js", "/js/backpack.js", "/css/backpack.css"}
-	for _, tmpl := range []string{"templates/base.html", "templates/partials/navbar.html"} {
+	for _, tmpl := range []string{"templates/base.html", "templates/partials/base-shared.html", "templates/partials/navbar.html"} {
 		body, err := os.ReadFile(tmpl)
 		if err != nil {
 			t.Fatal(err)

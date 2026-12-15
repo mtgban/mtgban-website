@@ -782,8 +782,9 @@ func renderTemplateFiles(tmpl string, isMobile bool) (baseName string, files []s
 	// built from its own base, so the block cannot live in one of them.
 	files = append(files, "templates/partials/set-symbol.html")
 
-	// Same reasoning for the description meta tag: every base needs it.
-	files = append(files, "templates/partials/meta-description.html")
+	// Same reasoning for the description meta tag and the blocks the bases
+	// share: every base needs them.
+	files = append(files, "templates/partials/meta-description.html", "templates/partials/base-shared.html")
 
 	// Every desktop page carries the settings modal's shell, and the mobile
 	// pages that link to it; its body is fetched from /api/settings/modal on

@@ -1,0 +1,93 @@
+{{/* What base.html, base-landing.html and mobile/base-mobile.html share, each
+     block written once. */}}
+
+{{/* The Geist font, fetched in parallel with the CSS. display=optional uses it
+     from the first frame when it is cached or arrives at once, and otherwise
+     keeps the fallback for the session: a swap mid-render reflowed the section
+     buttons and changed the search bar's width. */}}
+{{define "base-fonts" -}}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=optional">
+{{- end}}
+
+{{/* The icons and manifest. The phone's manifest opens full screen from a home
+     screen; the pinned tab and tile lines are for desktop browsers. */}}
+{{define "base-favicons" -}}
+<link rel="apple-touch-icon" sizes="120x120" href="/img/favicon/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/img/favicon/favicon-16x16.png">
+{{if .IsMobile -}}
+<link rel="manifest" href="/img/favicon/site-mobile.webmanifest">
+{{else -}}
+<link rel="manifest" href="/img/favicon/site.webmanifest">
+<link rel="mask-icon" href="/img/favicon/safari-pinned-tab.svg" color="#5bbad5">
+{{end -}}
+<link rel="shortcut icon" href="/img/favicon/favicon.ico">
+{{if not .IsMobile -}}
+<meta name="msapplication-TileColor" content="#da532c">
+<meta name="msapplication-config" content="/img/favicon/browserconfig.xml">
+{{end -}}
+<meta name="theme-color">
+{{- end}}
+
+{{/* The feature counter and what it knows about the page. */}}
+{{define "base-metrics" -}}
+<script>window.BAN_METRICS = {on: {{if .MetricsOn}}true{{else}}false{{end}}, page: "{{if not (or .ModalMode .ErrorMessage)}}{{.MetricsPage}}{{end}}", build: "{{.MetricsBuild}}"};</script>
+<script type="text/javascript" src="/js/metrics.js?hash={{.Hash}}" defer></script>
+{{- end}}
+
+{{/* The reader's lists: their storage and sync, and whether they may upload. */}}
+{{define "base-backpack" -}}
+{{if not .NoBackpack}}
+<script>window.BAN_BACKPACK = {canUpload: {{if .CanUpload}}true{{else}}false{{end}}};</script>
+<script type="text/javascript" src="/js/list-storage.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/user-state.js?hash={{.Hash}}" defer></script>
+<script type="text/javascript" src="/js/confirm-dialog.js?hash={{.Hash}}" defer></script>
+{{end}}
+{{- end}}
+
+{{/* The theme guard, inline and first in the body so the page never paints in
+     the wrong theme. The landing page has its own. */}}
+{{define "base-theme" -}}
+<script>(function(){try{var v=localStorage.getItem('theme');var pref=(v==='light'||v==='dark'||v==='system')?v:'system';var dark=pref==='dark'||(pref==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.body.setAttribute('data-theme-pref',pref);if(dark){document.body.classList.remove('light-theme');document.body.classList.add('dark-theme');}}catch(e){}})();</script>
+{{- end}}
+
+{{/* The command palette's pages and filter targets. */}}
+{{define "base-palette" -}}
+<script>
+window.__BAN_PALETTE = {
+    nav: [{{range .Nav}}{ name:"{{.Name}}", link:"{{.Link}}", icon:"{{.Short}}" },{{end}}],
+    hash: "{{.Hash}}",
+    user: "{{.UserNav.Short}}"
+};
+</script>
+<script>
+window.__BAN_PALETTE_TARGETS = {
+    newspaper: {{palette_newspaper_targets}},
+    sleepers: {{palette_sleepers_targets}},
+    arbit: {{palette_arbit_targets}},
+    reverse: {{palette_arbit_targets}},
+    global: {{palette_arbit_targets}}
+};
+</script>
+{{- end}}
+
+{{/* The icons block's default in every base. */}}
+{{define "base-icons" -}}
+<!-- Load lucide and paint the server-rendered <i data-lucide> placeholders.
+     Pages carry icons whether or not any of their own scripts calls
+     createIcons(). A page with none of its own overrides this block to skip
+     the bundle; the override has to emit something, because an empty
+     definition loses to this default rather than replacing it.
+
+     Pinned rather than @latest: this runs on nearly every page, so an
+     unpinned tag hands whatever lucide publishes next straight to
+     production on the first cold load after it lands, reviewed by nobody.
+     It also costs a 302 through unpkg's version resolver on every cold
+     load. Bump deliberately; the icon names in `data-lucide` attributes
+     are the compatibility surface to check when you do. Deferred, with
+     js/icons.js painting on DOM ready, so neither blocks first paint. -->
+<script src="https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js" defer></script>
+<script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
+{{- end}}
