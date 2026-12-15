@@ -15,14 +15,14 @@ mtgban-website
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
 
-# Dependency directories (remove the comment below to include it)
-vendor/
-
 # Scraper daily cache
 cache_*
 
 # Configuration files
 *.json
+
+# Datastores
+*.json.xz
 
 # Offline-mode wire-format fixtures (exempt from the *.json ignore above)
 !tests/offline/fixtures/*.json
@@ -58,6 +58,3 @@ pg-data/
 # Claude Workspaces; the skills are checked in
 .claude/*
 !.claude/skills/
-
-# Visual parity harness package manifest (exempt from the *.json ignore above)
-!scripts/visual-diff/package.json
