@@ -12,8 +12,6 @@ everything stored under the old ids onto the new ones, one per database:
 | | | `user_state` favorites, recents, backpack | full ids in JSON | each whole id replaced; `version` bumped where something changed |
 | | | `upload_shares.rows` | full ids in text | each whole id replaced |
 
-`product_prices` is left as it is: nothing writes or reads it.
-
 ## Running it
 
 Download the map into this directory and check it first:

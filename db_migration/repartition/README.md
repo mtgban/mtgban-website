@@ -21,11 +21,6 @@ block is `[n<<40, (n+1)<<40)`. `prices_v2` has:
 The names never collide with the monthly ones. There are no indexes and no
 constraints yet; they come after the copy.
 
-The monthly partition script, `../partitions/drop_future.sql`, and its
-README apply to `prices` only until the swap: after it there is no monthly
-partition and no default one. They are retired in the docs pass after
-`prices_old` is dropped.
-
 ## Before the census: the build, the disk and the WAL
 
 The Phase C build serves every writer before the census starts: the
@@ -177,8 +172,7 @@ psql -v target_rows=1000 -f 01_census.sql   # a rehearsal with small cuts
 
 It runs in one transaction, so a failure leaves the previous census in
 place. It raises, before the scan, when `prices` is already partitioned by
-`ban_id` and when `prices_default` holds a row: move the row out first, as
-"Repairing a stray row" in `../partitions/README.md` shows. The report
+`ban_id` and when `prices_default` holds a row: move the row out first. The report
 lists rows per source month, rows per category, the bounds with
 `est_rows`, the totals and the time of the run. Run it again to refresh
 the census, which it replaces. It replaces the bounds too until

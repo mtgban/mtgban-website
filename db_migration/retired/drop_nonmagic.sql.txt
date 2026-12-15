@@ -1,3 +1,5 @@
+\echo 'Retired: the table it drops is gone from production. See retired/README.md.'
+\quit
 -- Drop the non-Magic wide table tcgplayer_nonmagic_product_prices and its
 -- partitions from the price archive (the sql_config database). Nothing reads
 -- or writes it since the ingest gates on price_dates. See README.md. Run from
@@ -6,7 +8,7 @@
 --   psql -v apply=0 -f drop_nonmagic.sql    report and roll back
 --   psql -v apply=1 -f drop_nonmagic.sql    commit
 --
--- Not yet run. Do not run it before the soak and the volume snapshot
+-- Do not run it before the soak and the volume snapshot
 -- README.md names. The only rollback is that snapshot.
 -- Do not run a build that still calls EnsureTCGSchema after it, the site or
 -- /usr/local/bin/tcgcsvd: it recreates the table and writes to it again.

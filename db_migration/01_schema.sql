@@ -1,9 +1,7 @@
 -- card_prices redesign — schema (build alongside the existing tables).
 -- Idempotent: safe to re-run. Creates providers, variants, prices (+partitions),
--- and the migration progress/checkpoint objects. Does NOT touch product_prices
--- or tcgplayer_nonmagic_product_prices.
+-- and the migration progress/checkpoint objects.
 --
--- Reference: ~/Desktop/card_prices_redesign_plan.md (consolidated DDL 17.9).
 -- Load-speed note: prices is created WITHOUT its PK / secondary index / FKs so the
 -- bulk backfill runs fast; those are added afterward by 05_indexes.sql.
 

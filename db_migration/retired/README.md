@@ -9,8 +9,8 @@ they are now.
 ## Backfill tools
 
 These built the long tables (`variants`, `prices`) from the wide
-`product_prices` and `tcgplayer_nonmagic_product_prices` (to be dropped by
-`db_migration/wide_tables/drop_nonmagic.sql`), and checked the two
+`product_prices` and `tcgplayer_nonmagic_product_prices`, both dropped since,
+and checked the two
 against each other. The site has read only the long tables since 2026-10-02, so
 they have nothing left to do, and each would now do harm:
 
@@ -33,6 +33,14 @@ so anything rebuilt from them brings the old split back.
 | `11_wide_only_prices.sql.txt` | Copied in the 385,857 Magic prices only `product_prices` held (2026-08-27 and six from September 2026) | with #1118 |
 | `12_native_language.sql.txt` | Folded the empty-language variant of 1,668 printings native to another language into their language variant, the one the stash writes | 2026-10-26 |
 | `13_foil_only_cards.sql.txt` | Moved the backfill's nonfoil prices of 13,376 foil-only and etched-only cards onto their foil or etched variant | 2026-10-26 |
+| `token_sheet_prices.sql.txt` | Moved the two-sided token sheets filed under one face's uuid onto an alias of their own | before go-mtgban v0.16.0 |
+
+## Dropped tables and partitions
+
+| File | What it did | Since |
+|---|---|---|
+| `drop_future.sql.txt` | Dropped the empty monthly partitions of `prices` past next month, 2027 and 2028 among them | The repartition left `prices` with no monthly partitions |
+| `drop_nonmagic.sql.txt` | Dropped `tcgplayer_nonmagic_product_prices`, once every recent day in it was in `price_dates` | The table is gone from production |
 
 ## How the backfill worked
 

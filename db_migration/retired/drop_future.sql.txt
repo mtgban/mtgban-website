@@ -1,3 +1,5 @@
+\echo 'Retired: prices has no monthly partitions any more. See retired/README.md.'
+\quit
 -- Drop the empty future partitions of prices in the price archive (the
 -- sql_config database): every month from the one after next on. Writers
 -- create their own months now (UpsertLongPrices). See README.md. Run from this
@@ -6,7 +8,7 @@
 --   psql -v apply=0 -f drop_future.sql    report and roll back
 --   psql -v apply=1 -f drop_future.sql    commit
 --
--- Not yet run. Do not run it before every writer is on the build that
+-- Do not run it before every writer is on the build that
 -- creates its own partitions, or a stash lands in prices_default.
 -- Do not run a writer that does not create its own partitions after it:
 -- its first write past next month lands in prices_default.

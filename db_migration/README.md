@@ -1,20 +1,27 @@
 # card_prices long tables
 
-Implements `~/Desktop/card_prices_redesign_plan.md`: one identity space
-(`variants`) and a long `prices(ban_id, date, provider, price)` table
-partitioned by `ban_id` range, with a `providers` lookup, in place of the
-two wide price tables (`product_prices`,
-`tcgplayer_nonmagic_product_prices`).
+One identity space (`variants`) and a long
+`prices(ban_id, date, provider, price)` table partitioned by `ban_id` range,
+with a `providers` lookup, in place of the two wide price tables (`product_prices`,
+`tcgplayer_nonmagic_product_prices`), which production no longer has.
 
 Magic rows are filed under `variants.mtgban_id`, the matcher's id, with the
 five alias columns kept for lookups; non-Magic rows have none (`mtgban_id/`
 adds the column and backfills it).
 
-The site reads and writes only the long tables for Magic; nothing touches
-`product_prices` any more. The tcgcsv ingest writes only the long tables, and
-takes its dates from `price_dates`. Everything that has already run against
-production, the backfill tools and the one-off repairs alike, is in `retired/`
-as text and must not run again; its README says why.
+The site and the tcgcsv ingest read and write only the long tables, and the
+ingest takes its dates from `price_dates`.
+
+## What has run
+
+| Directory | On production | Retire when |
+|---|---|---|
+| `mtgban_id/` | Done | Kept: a database with rows from before the column needs it |
+| `price_dates/` | Done | Kept: a test runs its script |
+| `repartition/` | Swapped, old table dropped, back on the main volume. Steps 12 and 13, validating the two foreign keys, have not run | Both foreign keys read `convalidated` |
+| `language_copy_ids/` | `prices.sql` done. `user_state.sql` unconfirmed | No id in the user state database ends in `_jpn` or `_ita` |
+| `token_sheets/` | `ids.sql` done. `user_state.sql` unconfirmed | No id in the user state database holds `_tp_` |
+| `retired/` | Nothing left to do, kept as text that stops on its first line | |
 
 ## A fresh database
 
@@ -32,8 +39,7 @@ that ("cannot add NOT VALID foreign key on partitioned table").
 `prices_uk UNIQUE (ban_id, date, provider) INCLUDE (price)`, range partitions on
 `ban_id` bigint: `prices_seq` covers the sequence ids and the writers create
 `prices_cat_<n>` for each non-Magic category on its first write. Production's
-`prices_seq` bounds are cut by the census in `repartition/`. See the plan for
-D1-D10.
+`prices_seq` bounds are cut by the census in `repartition/`.
 
 For psql, set `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE/PGSSLMODE` from the
 `sql_config` block of `../config.json` (the deployed configs keep it in
