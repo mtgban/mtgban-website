@@ -93,16 +93,26 @@ type ScreenerResult struct {
 
 func (r ScreenerResult) FieldValue(name string) string {
 	switch name {
-	case "current":
-		return strconv.FormatFloat(r.Current, 'f', -1, 64)
-	case "prior":
-		return strconv.FormatFloat(r.Prior, 'f', -1, 64)
-	case "pct":
-		return strconv.FormatFloat(r.PctChange, 'f', -1, 64)
-	case "abs":
-		return strconv.FormatFloat(r.AbsChange, 'f', -1, 64)
+	case "current", "prior", "pct", "abs":
+		return strconv.FormatFloat(r.number(name), 'f', -1, 64)
 	default:
 		return ""
+	}
+}
+
+// number is the named field as FieldValue formats it, 0 for an unknown name.
+func (r ScreenerResult) number(name string) float64 {
+	switch name {
+	case "current":
+		return r.Current
+	case "prior":
+		return r.Prior
+	case "pct":
+		return r.PctChange
+	case "abs":
+		return r.AbsChange
+	default:
+		return 0
 	}
 }
 
@@ -196,8 +206,7 @@ func sortScreenerRows(rows []ScreenerResult, field, dir string) {
 		field = "pct"
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		a, _ := strconv.ParseFloat(rows[i].FieldValue(field), 64)
-		b, _ := strconv.ParseFloat(rows[j].FieldValue(field), 64)
+		a, b := rows[i].number(field), rows[j].number(field)
 		if dir == "asc" {
 			return a < b
 		}
