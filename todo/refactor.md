@@ -56,6 +56,7 @@ grows fast, and its tests' time in CI with it.
 | #1822 | What the three base templates share is written once, in `templates/partials/base-shared.html`; the tests that read a base as text read it filled in (`tests/base-template.js`) |
 | #1823 | The files no test names were read against the coverage profile: what stays uncovered is mostly start-up, network and database code. Reading the rest found an upload's card sorts scrambled by a row that matched nothing, fixed and pinned, and the unused `altname` filter, gone |
 | #1824 | `sortScreenerRows` compares the fields as numbers; `newsSort` still goes through text, over too few rows to matter |
+| #1825 | `.gitignore` no longer skips new scripts in `js/vendor/`, ignores a downloaded datastore, and drops an exemption for a directory that is gone |
 
 ## Open: the plan
 
@@ -101,11 +102,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   reason the workflow gives for pinning staticcheck. A run prints the
   sha256 of the other games' datastores and not Magic's, and not bun's version.
   The datastores stay fresh on purpose; this only names them.
-- [ ] **`.gitignore` matches the tree** (1/2/1, 15, S). The unanchored
-  `vendor/` ignores `js/vendor/`, so a new vendored script is skipped
-  silently; `testdata/banlist_history.json` is tracked with no exemption;
-  one exemption names a directory that is gone; CI's `datastore/` and
-  `game-datastores/` and AGENTS.md's do-not-commit list have no lines.
 - [ ] **Say what ran in `db_migration/`** (2/1/1, 15, S). The README says
   everything that ran is in `retired/`, while `token_sheets/` says its
   script ran and still sits live, and it points at a plan outside the
