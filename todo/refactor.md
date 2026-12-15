@@ -50,6 +50,7 @@ grows fast, and its tests' time in CI with it.
 | #1812 | `deploy.sh --live` redeploys the serving checkout's full SHA, which origin resolves after a branch or SHA deploy; `describe` stays for the log lines |
 | #1813 | `main` fills `LogPages` from `openPageLogs()` where it creates `LogDir`, before the loads, crons and Discord that log through it; `registerRoutes` only mounts the pages |
 | #1816 | `loadInfrastructure` and `saveInfrastructure` take `infrastructureMu`, and the file as written and in effect are published as one value; the savers' encoders already write only a whole value, so no buffering was added |
+| #1818 | `getSellerPrices` and `getVendorPrices` are one `getStorePrices` with a side flag, kept as the two names; only the per-side lines differ |
 
 ## Open: the plan
 
@@ -155,10 +156,6 @@ jobs each holding a catalog matcher.
 
 ### 4. Duplicates
 
-- [ ] **`getSellerPrices` and `getVendorPrices`** (2/2/1, 20, S). Nearly
-  all their lines are the same, in the file with the most churn after
-  search.go. Comes out: one function. The
-  other seller/vendor pairs were read and stay (below).
 - [ ] **The deck-link loaders** (2/2/2, 16, S-M). They are in upload.go;
   the ManaBox, Archidekt and CubeCobra ones share nearly every line, and
   their packages each declare the same `maxBody`. Comes out: one
