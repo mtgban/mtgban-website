@@ -51,6 +51,7 @@ grows fast, and its tests' time in CI with it.
 | #1813 | `main` fills `LogPages` from `openPageLogs()` where it creates `LogDir`, before the loads, crons and Discord that log through it; `registerRoutes` only mounts the pages |
 | #1816 | `loadInfrastructure` and `saveInfrastructure` take `infrastructureMu`, and the file as written and in effect are published as one value; the savers' encoders already write only a whole value, so no buffering was added |
 | #1818 | `getSellerPrices` and `getVendorPrices` are one `getStorePrices` with a side flag, kept as the two names; only the per-side lines differ |
+| #1819 | The review wake skips runs Dependabot starts, which get no secrets and failed |
 
 ## Open: the plan
 
@@ -84,9 +85,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   on a droplet built that way the deploy key is root. Comes out:
   bootstrap's last privileged step removes the file. Check the
   droplets for it first.
-- [ ] **Skip the review wake on Dependabot PRs** (2/1/1, 15, S). Their
-  runs get no secrets and the job fails (run 48539757498); the job's `if`
-  only leaves forks out.
 - [ ] **Pass the deploy ref through `envs:`** (1/2/1, 15, S). The
   droplet workflows interpolate the dispatch input into the remote script.
 - [ ] **Pin the b2 CLI and bun, and print what was tested** (1/2/1, 15,
