@@ -2498,7 +2498,8 @@ Plumbing:
   drains and stops the old one; any failure before the flip leaves the
   previous release serving. `deploy/` also holds `cloud-init.sh` (droplet
   user-data), `host-packages.sh`, `bootstrap.sh` (one-time setup, `GAME=`
-  picks the site), `mtgban.service.in`, and `self-cycle.sh`, which a
+  picks the site), `mtgban.service.in`, `flip-upstream.sh`, whose root-owned
+  copy `deploy.sh` switches nginx with, and `self-cycle.sh`, which a
   timer runs to cycle the live instance through `deploy.sh` when
   `needrestart` flags it. `scripts/` holds `lint.sh`, `gen-ofp1-fixture`
   (the OFP1 fixtures the Go encoder and JS decoder share) and

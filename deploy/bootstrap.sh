@@ -169,6 +169,14 @@ EOF
     sudo chown root:root "$ENV_FILE"
 fi
 
+# 3a. Root's own copy of flip-upstream.sh, which deploy.sh points nginx with.
+FLIP_BIN="/usr/local/sbin/${UNIT}-flip"
+echo "==> installing $FLIP_BIN"
+sed -e "s|^NAME=.*|NAME=${UPSTREAM_NAME}|" -e "s|^CONF=.*|CONF=${UPSTREAM_CONF}|" \
+    "$REPO_DIR/deploy/flip-upstream.sh" | sudo tee "$FLIP_BIN" >/dev/null
+sudo chown root:root "$FLIP_BIN"
+sudo chmod 755 "$FLIP_BIN"
+
 # 4. Scoped passwordless sudoers for the deploy commands (one clean line).
 echo "==> writing sudoers -> $SUDOERS_FILE"
 cmds=""
@@ -179,18 +187,23 @@ for verb in start restart stop enable disable; do
     done
 done
 cmds+=", $SYSTEMCTL reload nginx, $NGINX -t"
+for port in "${PORTS[@]}"; do
+    cmds+=", $FLIP_BIN $port"
+done
 echo "$DEPLOY_USER ALL=(root) NOPASSWD: $cmds" | sudo tee "$SUDOERS_FILE" >/dev/null
 sudo chmod 440 "$SUDOERS_FILE"
 sudo visudo -cf "$SUDOERS_FILE"
 
 # 5. nginx upstream include (create if missing; point at the boot port).
 if [ -f "$UPSTREAM_CONF" ]; then
-    echo "==> upstream include exists, leaving untouched: $UPSTREAM_CONF"
+    echo "==> upstream include exists, leaving its port: $UPSTREAM_CONF"
 else
     echo "==> creating upstream include -> $UPSTREAM_CONF (-> $BOOT_PORT)"
     echo "upstream ${UPSTREAM_NAME} { server 127.0.0.1:${BOOT_PORT}; }" | sudo tee "$UPSTREAM_CONF" >/dev/null
-    sudo chown "$DEPLOY_USER:$DEPLOY_USER" "$UPSTREAM_CONF"
 fi
+# Root's, or the deploy user could have nginx write files as root.
+sudo chown root:root "$UPSTREAM_CONF"
+sudo chmod 644 "$UPSTREAM_CONF"
 
 # 5a. Hourly timer: cycle through deploy.sh, at the current ref, whenever
 #     needrestart flags this host's instance as running stale libraries -

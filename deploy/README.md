@@ -163,11 +163,30 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/healthz
 
 ### 4. nginx upstream + server block
 
-Create the upstream include and make it writable by `koda` (the deploy script
-rewrites just this file, no sudo needed for the write):
+Create the upstream include, and install the script that rewrites it. Both stay
+root's: nginx opens the log files its config names as root, so a deploy user
+who could write the include could write files as root.
 
 ```bash
 echo 'upstream mtgban { server 127.0.0.1:8081; }' | sudo tee /etc/nginx/conf.d/mtgban_upstream.conf
+sudo install -o root -g root -m 755 /home/koda/src/mtgban-website/deploy/flip-upstream.sh /usr/local/sbin/mtgban-flip
+```
+
+A deploy does not update that copy: after a change to `flip-upstream.sh`, read
+it and run the `install` line again.
+
+On a host set up before this script, `koda` owns the include and `deploy.sh`
+writes it directly. To move the host over, run the `install` line above, then
+the sudoers block in step 5, and only then:
+
+```bash
+sudo chown root:root /etc/nginx/conf.d/mtgban_upstream.conf
+```
+
+A release from before this script cannot switch nginx on a host moved over. To
+deploy one, hand the include back first, and take it back afterwards:
+
+```bash
 sudo chown koda:koda /etc/nginx/conf.d/mtgban_upstream.conf
 ```
 
@@ -231,7 +250,9 @@ koda ALL=(root) NOPASSWD: /usr/bin/systemctl start mtgban@8081, \
     /usr/bin/systemctl disable mtgban@8081, \
     /usr/bin/systemctl disable mtgban@8082, \
     /usr/bin/systemctl reload nginx, \
-    /usr/sbin/nginx -t
+    /usr/sbin/nginx -t, \
+    /usr/local/sbin/mtgban-flip 8081, \
+    /usr/local/sbin/mtgban-flip 8082
 EOF
 sudo visudo -cf /etc/sudoers.d/mtgban-deploy   # validate
 ```

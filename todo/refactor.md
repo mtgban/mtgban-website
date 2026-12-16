@@ -65,6 +65,7 @@ grows fast, and its tests' time in CI with it.
 | #1836 | The offline image picker's two scripts load with the settings modal, through `settings-loader.js`, not with every page |
 | #1837 | Search and upload load the alert bells alone; the dialog's script and sheets come with the first bell pressed. The helpers the on-demand loaders share are in `js/utils.js` |
 | #1838 | Two alerts store tests no longer sleep between rows: the ranking breaks a tie by id |
+| #1839 | `deploy.sh` switches nginx through a root-owned script that takes a port, so the deploy user no longer writes nginx config; each droplet needs the one-time step in `deploy/README.md` |
 
 ## Open: the plan
 
@@ -92,13 +93,15 @@ checkpoints and overrides loads, each from `ServerContext`); a
 
 ### 2. Deploy and CI
 
-- [ ] **The deploy user may still reach root through nginx** (1/3/2, 15,
-  M). Its sudo rules are limited and were read on the three droplets. It
-  owns the nginx upstream file and may reload nginx, which opens the logs
-  a config names as root (read, not tested). Test that on a throwaway host
-  first; if it holds, a root-owned helper does the flip. Apart from that,
+- [ ] **Drop the deploy's old paths once every droplet is moved over**
+  (1/1/1, 10, S). `deploy.sh` still writes the nginx include itself where
+  it can, and says so in its log; `self-cycle.sh` still finds the checkout
+  from its own location. Comes out: both, with the README's notes on
+  moving a host over and handing the include back.
+- [ ] **A new droplet keeps its setup sudo rule** (1/2/1, 10, S).
   `bootstrap.sh` never deletes the `NOPASSWD:ALL` rule `cloud-init.sh`
-  writes; no droplet has it, so only a new one would.
+  writes. None of the three droplets has it. Dropping it leaves the deploy
+  user, who has no password there, unable to run `bootstrap.sh` again.
 - [ ] **Deploy workflows are copies** (1/1/1, 10, S). The App Platform
   ones differ in a few lines, the droplet ones likewise, and a `v*` tag
   starts a `ci-passed` job per game, all watching one run.
