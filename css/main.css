@@ -315,14 +315,6 @@ tr:hover {
     background-color: var(--hover);
 }
 
-tr:nth-child(even).no-hover:hover{
-    background-color: var(--tralternate);
-}
-
-tr:nth-child(odd).no-hover:hover{
-    background-color: var(--background);
-}
-
 th.wrap {
     text-overflow: ellipsis;
     overflow: hidden;
@@ -588,19 +580,6 @@ body:not([data-theme-pref])    .theme-icon-system {
   overflow: hidden;
 }
 
-/* Style the dropdown button to fit inside the topnav */
-.dropdown .dropbtn {
-  font-size: var(--text-3xl);
-  border: none;
-  outline: none;
-  color: var(--activetext);
-  padding: 14px 16px;
-  background-color: inherit;
-  font-family: inherit;
-  margin: 0;
-  height: 48px;
-}
-
 .active {
     background-color: var(--background);
     color: var(--activetext);
@@ -697,13 +676,6 @@ a.selected:hover{
     padding: 2em var(--page-gutter);
     font-size: var(--text-4xl);
     color: var(--adanger);
-}
-
-.page-sticky-toolbar {
-    position: sticky;
-    top: var(--nav-height);
-    z-index: 50;
-    background: var(--background);
 }
 
 /* ═══ Page width tiers ═══ */
@@ -1360,23 +1332,6 @@ table.tiers td div {
     gap: 4px;
 }
 
-/* Upload results table */
-.label-caps {
-    font-size: var(--text-xs);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-dim);
-}
-
-.label-caps-sm {
-    font-size: var(--text-sm);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-dim);
-}
-
 .mono {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
@@ -1387,41 +1342,6 @@ table.tiers td div {
     height: 22px;
     background: var(--border-moderate);
     flex-shrink: 0;
-}
-
-.hover-arrow {
-    color: var(--text-dim);
-    font-size: var(--text-2xl);
-    opacity: 0;
-    transition: all 0.2s;
-}
-
-/* Apply to parent: .card-with-arrow:hover .hover-arrow */
-.card-with-arrow:hover .hover-arrow {
-    opacity: 1;
-    color: var(--ainfo);
-    transform: translateX(2px);
-}
-
-.card-accent-bar {
-    position: relative;
-    overflow: hidden;
-}
-
-.card-accent-bar::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: var(--ainfo);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.card-accent-bar:hover::before {
-    opacity: 1;
 }
 
 /* Every [title], shown as soon as the pointer is over it (js/tooltips.js) */
@@ -1497,36 +1417,10 @@ table.tiers td div {
     position: relative;
     display: inline-block;
 }
-.tooltip .tooltiptext {
-    visibility: hidden;
-    width: 120px;
-    background-color: var(--navbackground);
-    color: var(--almostwhite);
-    text-align: center;
-    vertical-align: center;
-    border-radius: 6px;
-    padding: 5px 0;
-    position: absolute;
-    z-index: 1;
-    top: 0px;
-    left: 105%;
-}
-.tooltip:hover .tooltiptext {
-    visibility: visible;
-}
 
 /* ═══════════════════════════════════════════════════
    Mobile Foundation
    ═══════════════════════════════════════════════════ */
-
-/* Horizontal scroll wrapper for data tables on mobile */
-.table-scroll-wrap {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-@media (min-width: 769px) {
-    .table-scroll-wrap { overflow-x: visible; }
-}
 
 /* ── Mobile layout token overrides ── */
 @media (max-width: 768px) {

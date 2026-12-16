@@ -17,12 +17,6 @@
     margin: 0 0 4px 0;
 }
 
-.upload-subtitle {
-    color: var(--activetext);
-    font-size: var(--text-xl);
-    margin: 0 0 32px 0;
-}
-
 /* ── Card Surfaces ── */
 .upload-card {
     padding: 28px;
@@ -56,16 +50,6 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     margin: 0;
-}
-
-.upload-badge {
-    margin-left: auto;
-    font-size: var(--text-base);
-    font-weight: 500;
-    padding: 3px 10px;
-    border-radius: 20px;
-    background: var(--accent-muted);
-    color: var(--ainfo);
 }
 
 /* ── Mode Toggle ── */
@@ -231,10 +215,6 @@
     grid-column: 1;
     align-self: start;
 }
-.upload-sealed-note {
-    grid-row: 2;
-    grid-column: 1;
-}
 
 .upload-store-hidden {
     display: none !important;
@@ -245,13 +225,6 @@
 .upload-store-grid.upload-store-hidden {
     display: grid !important;
     visibility: hidden;
-}
-
-.upload-sealed-note {
-    display: block;
-    font-size: var(--text-base);
-    color: var(--text-dim);
-    margin-top: 0.6em;
 }
 
 /* ── Store Selector Grid ── */
@@ -611,47 +584,6 @@
     cursor: not-allowed;
 }
 
-.upload-opt-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 10px 14px;
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    font-size: var(--text-md);
-    color: var(--activetext);
-    line-height: 1.4;
-    margin: 0;
-}
-
-.upload-opt-item input[type="checkbox"] {
-    accent-color: var(--ainfo);
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
-.upload-opt-item input[type="text"],
-.upload-opt-item select {
-    background: var(--surface-3);
-    border: 1px solid var(--border-moderate);
-    border-radius: 4px;
-    color: var(--normal);
-    font-family: var(--font-mono);
-    font-size: var(--text-base);
-    padding: 2px 6px;
-    width: 50px;
-    text-align: center;
-}
-
-.upload-opt-item select {
-    width: auto;
-}
-
-.upload-opt-wide {
-    grid-column: 1 / -1;
-}
-
 /* ── Help Panel (Right Column) ── */
 .upload-help-panel {
     background: var(--surface-1);
@@ -788,12 +720,6 @@
     color: var(--normal);
 }
 
-/* ── Results Section (full-width, below layout) ── */
-.upload-results-section {
-    padding: 20px 40px;
-    clear: both;
-}
-
 /* ── Responsive ── */
 @media (max-width: 1000px) {
     .upload-layout {
@@ -845,14 +771,6 @@
     .upload-help-card[open] { padding-bottom: 14px; }
     .upload-help-card[open] summary h3::after { content: "\2212"; }
     .upload-help-divider { display: none; }
-
-    .upload-opt-wide {
-        grid-column: span 1;
-    }
-
-    .upload-results-section {
-        padding: 20px 16px;
-    }
 
     .upload-mode-stores-row {
         flex-direction: column;
@@ -1316,7 +1234,6 @@
 .opt-loaded .loaded > a:not(.opt-altlink):hover {
     color: var(--ainfo);
 }
-.ures-price.no-data { color: var(--text-dim); }
 .ures-price.best,
 .ures-price.best a { color: var(--asuccess); font-weight: 600; }
 
@@ -1684,14 +1601,6 @@ body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 .opt-spread { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-base); font-weight: 600; text-align: right; white-space: nowrap; }
 .opt-spread.hot { color: var(--awarning); }
 .opt-spread.ok { color: var(--activetext); }
-
-/* ── Summary grid ── */
-.sum-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.sum-card { background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 16px; }
-.sum-card h3 { font-size: var(--text-md); font-weight: 700; margin-bottom: 8px; }
-.sum-card .s-total { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-7xl); font-weight: 700; color: var(--asuccess); margin-bottom: 4px; }
-.sum-card .s-total.idx { color: var(--ainfo); }
-.sum-card .s-detail { font-size: var(--text-sm); color: var(--text-dim); }
 
 /* ── Error and alias rows ── */
 .ures-error-row { opacity: 0.5; }

@@ -10,17 +10,6 @@
     margin: 0 0 6px;
 }
 
-.sets-stats {
-    font-size: var(--text-md);
-    color: var(--activetext);
-    margin: 0 0 20px;
-}
-
-.sets-stats strong {
-    color: var(--normal);
-    font-weight: 600;
-}
-
 /* ── Toolbar ── */
 
 .sets-toolbar {

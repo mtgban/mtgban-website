@@ -479,10 +479,6 @@
     opacity: 0.6;
 }
 
-.landing-item-arrow {
-    display: none;
-}
-
 .landing-item-delete {
     display: inline-flex;
     background: transparent;
