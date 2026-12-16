@@ -59,6 +59,7 @@ grows fast, and its tests' time in CI with it.
 | #1825 | `.gitignore` no longer skips new scripts in `js/vendor/`, ignores a downloaded datastore, and drops an exemption for a directory that is gone |
 | #1826 | `db_migration/README.md` says what has run, read off production; three finished scripts moved to `retired/`, and the docs stop describing tables that are gone |
 | #1827 | `timeseries` writes only to a `prices` partitioned by `ban_id`, as production and a fresh database have it: the monthly partitions' code and the hourly alarm on `prices_default` are gone |
+| #1828 | The CSS rules whose classes no template, script or Go file names are gone, and two unused constants |
 
 ## Open: the plan
 
@@ -154,11 +155,6 @@ plan-refusal prologue shared by `NewspaperAPI` and `HistoryAPI`;
 - [ ] **Fold `search_graded_ebay_test.go`** (1/1/1, 10, S). Its tests
   have no source file; they are the eBay block's render
   tests and belong in `search_graded_render_test.go`.
-- [ ] **Test-only code out of production files** (1/1/1, 10, S). Root
-  functions only tests call (`changelogEntryFromMessage`,
-  `renderDiscordMarkdown`, `checkForLinks`, `resetDiscordHandles`,
-  `buildScraperIndex`, `dimsSignature`, `groupBySlab`) and unused
-  constants (`ErrMsgRestart`, `MaxBeforeShrink`).
 
 Ride along: the `database/sql/driver` fake written in several test files,
 as are the `pg_blocking_pids` wait and the user-state test env
@@ -188,10 +184,6 @@ phone base grew the most.
   S-M). arbit-presets.js and upload-presets.js share functions byte for
   byte that `js/list-storage.js` already holds. The
   stored format must not change: user-state sync merges by tombstone.
-- [ ] **Unused CSS** (2/1/1, 15, S). Classes in upload.css, main.css,
-  arbit.css and search.css name nothing in templates, scripts or Go.
-  Each was searched for as a whole word; those that look assembled from
-  parts are left out. Delete, then run the device-check sweep.
 - [ ] **Offline image scripts load for the settings modal alone** (2/1/1,
   15, S). They load in the desktop base, and one of them returns
   unless the modal's picker exists. Comes out: settings-loader.js loads
@@ -358,6 +350,8 @@ before and after; neither is enforced.
 - A rarity or finish seed for search: a query naming only one of those
   walks the whole pool, up to a second, but was about one in two thousand
   of the searches in the Magic site's log, none by a signed-in reader.
+- Moving the root functions only tests call into the test files: most are
+  a line or two over code that runs, and moving them changes nothing.
 - Splitting `search.go` or `upload.go` for their size:
   their handlers are split for what comes out, and a file's length alone is
   no reason to move code (see "Splitting functions").
