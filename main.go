@@ -525,20 +525,12 @@ func (s *site) openDBs() (err error) {
 		if err != nil {
 			return fmt.Errorf("error opening the timeseries SQL client: %w", err)
 		}
-		// Make sure price_dates and the current and next month's price
-		// partitions exist ahead of any write. Writes-only.
+		// Make sure price_dates exists ahead of any write. Writes-only.
 		if serr := PricesArchiveDB.EnsurePriceDatesSchema(context.Background()); serr != nil {
 			log.Println("warning: could not ensure price_dates:", serr)
 		}
 		if serr := PricesArchiveDB.EnsureVariantsSchema(context.Background()); serr != nil {
 			log.Println("warning: could not ensure variants.mtgban_id:", serr)
-		}
-		now := time.Now()
-		if serr := PricesArchiveDB.EnsurePricePartition(context.Background(), now); serr != nil {
-			log.Println("warning: could not ensure current price partition:", serr)
-		}
-		if serr := PricesArchiveDB.EnsurePricePartition(context.Background(), now.AddDate(0, 1, 0)); serr != nil {
-			log.Println("warning: could not ensure next price partition:", serr)
 		}
 		// A chart read over a column the ensure just added failed to prepare in NewClient.
 		if serr := PricesArchiveDB.PrepareStatements(context.Background()); serr != nil {

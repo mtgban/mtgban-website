@@ -87,17 +87,7 @@ func TestLongFormLive(t *testing.T) {
 	_ = unprepared.stmtHGetAllLong.Close()
 	_ = unprepared.stmtHGetAllByBanID.Close()
 
-	// The month after next, so the write is accepted and its partition is new.
 	scratch := os.Getenv("TCGLIVE_SCRATCH") == "1"
-	now := time.Now().UTC()
-	mon := time.Date(now.Year(), now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
-	monthDay, strayDay := mon.Format("2006-01")+"-15", mon.AddDate(0, 1, 0).Format("2006-01")+"-15"
-	monthTable, strayTable := "prices_"+mon.Format("2006_01"), "prices_"+mon.AddDate(0, 1, 0).Format("2006_01")
-
-	layout, err := c.priceLayout(ctx)
-	if err != nil {
-		t.Fatalf("priceLayout: %v", err)
-	}
 	catTable := fmt.Sprintf("prices_cat_%d", liveSentinelCatDerived)
 
 	cleanup := func() {
@@ -106,10 +96,7 @@ func TestLongFormLive(t *testing.T) {
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE provider BETWEEN $1 AND $2 AND ban_id IN (SELECT ban_id FROM variants WHERE tcgp_category_id=$3)`,
 			ProviderTCGLow, ProviderTCGDirectLow, liveSentinelCatLong)
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM price_dates WHERE category=$1`, liveSentinelCatLong)
-		if scratch && layout == "date" {
-			_, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS `+monthTable+`, `+strayTable)
-		}
-		if scratch && layout == "ban_id" {
+		if scratch {
 			_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE ban_id IN (SELECT ban_id FROM variants WHERE tcgp_category_id=$1)`, liveSentinelCatDerived)
 			_, _ = c.db.ExecContext(ctx, `DELETE FROM variants WHERE tcgp_category_id=$1`, liveSentinelCatDerived)
 			_, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS `+catTable)
@@ -185,8 +172,8 @@ func TestLongFormLive(t *testing.T) {
 	}
 
 	// --- partition-creating cases, on the scratch database only ---
-	if scratch && layout == "ban_id" {
-		// The category's partition is made by the write, and no month's is.
+	if scratch {
+		// The category's partition is made by the write.
 		_, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS `+catTable)
 		catBan, err := c.ResolveTCGBanID(ctx, TCGVariant{CategoryID: liveSentinelCatDerived, ProductID: liveSentinelProdLong, SubType: "Normal"})
 		if err != nil {
@@ -203,69 +190,8 @@ func TestLongFormLive(t *testing.T) {
 		if err := c.db.QueryRowContext(ctx, `SELECT tableoid::regclass::text FROM prices WHERE ban_id=$1`, catBan).Scan(&home); err != nil || home != catTable {
 			t.Fatalf("row lives in %q, %v; want %s", home, err, catTable)
 		}
-		if err := c.EnsurePricePartition(ctx, mon); err != nil {
-			t.Fatalf("EnsurePricePartition on ban_id: %v", err)
-		}
-		var month bool
-		if err := c.db.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, monthTable).Scan(&month); err != nil || month {
-			t.Fatalf("%s exists = %v, %v; want false on the ban_id layout", monthTable, month, err)
-		}
-		if n, err := c.StrayPriceRows(ctx); err != nil || n != 0 {
-			t.Fatalf("StrayPriceRows = %d, %v; want 0", n, err)
-		}
-		// During the soak prices_default is prices_old's, and no partition of prices.
-		var haveDefault bool
-		if err := c.db.QueryRowContext(ctx, `SELECT to_regclass('public.prices_default') IS NOT NULL`).Scan(&haveDefault); err != nil {
-			t.Fatalf("look for prices_default: %v", err)
-		}
-		if !haveDefault {
-			if _, err := c.db.ExecContext(ctx, `CREATE TABLE prices_default (LIKE prices)`); err != nil {
-				t.Fatalf("create a detached prices_default: %v", err)
-			}
-			t.Cleanup(func() { _, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS prices_default`) })
-			if _, err := c.db.ExecContext(ctx, `INSERT INTO prices_default VALUES ($1, '2024-02-08', $2, 1)`, catBan, liveSentinelProvider); err != nil {
-				t.Fatalf("fill the detached prices_default: %v", err)
-			}
-			if n, err := c.StrayPriceRows(ctx); err != nil || n != 0 {
-				t.Fatalf("StrayPriceRows beside prices_old's default = %d, %v; want 0", n, err)
-			}
-		}
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE ban_id=$1`, catBan)
-	} else if scratch {
-		t.Log("ban_id cases skipped: prices is still partitioned by month")
-		// A stray row in the month after does not stop the write.
-		if _, err := c.db.ExecContext(ctx, `INSERT INTO prices (ban_id, date, provider, price) VALUES ($1, $2, $3, 1)`,
-			banBase, strayDay, liveSentinelProvider); err != nil {
-			t.Fatalf("insert stray row: %v", err)
-		}
-		var inDefault int
-		if err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM prices_default WHERE provider=$1`, liveSentinelProvider).Scan(&inDefault); err != nil || inDefault != 1 {
-			t.Fatalf("stray rows in prices_default = %d, %v; want 1", inDefault, err)
-		}
-		if n, err := c.StrayPriceRows(ctx); err != nil || n < 1 {
-			t.Fatalf("StrayPriceRows = %d, %v; want the stray row", n, err)
-		}
-		if _, err := c.UpsertLongPrices(ctx, []LongPrice{{BanID: banBase, Date: monthDay, Provider: liveSentinelProvider, Price: 1}}, 0); err != nil {
-			t.Fatalf("upsert beside a stray row: %v", err)
-		}
-		var month, next bool
-		if err := c.db.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL, to_regclass($2) IS NOT NULL`, monthTable, strayTable).Scan(&month, &next); err != nil || !month || next {
-			t.Fatalf("%s exists = %v, %s exists = %v, %v; want true, false", monthTable, month, strayTable, next, err)
-		}
-		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices_default WHERE provider=$1`, liveSentinelProvider)
-
-		// A write in the month after next creates its own partitions.
-		if _, err := c.UpsertLongPrices(ctx, []LongPrice{{BanID: banBase, Date: monthDay, Provider: liveSentinelProvider, Price: 1}}, 0); err != nil {
-			t.Fatalf("future upsert: %v", err)
-		}
-		var both bool
-		if err := c.db.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`, monthTable, strayTable).Scan(&both); err != nil || !both {
-			t.Fatalf("partitions %s and %s exist = %v, %v; want true", monthTable, strayTable, both, err)
-		}
-		// Later assertions read the sentinel's series, so take the probe row out.
-		_, _ = c.db.ExecContext(ctx, `DELETE FROM prices WHERE provider=$1 AND date=$2`, liveSentinelProvider, monthDay)
-		_, _ = c.db.ExecContext(ctx, `DELETE FROM price_dates WHERE provider=$1 AND date=$2`, liveSentinelProvider, monthDay)
-	} else if !scratch {
+	} else {
 		t.Log("partition-creating cases skipped: set TCGLIVE_SCRATCH=1 on a scratch database to run them")
 	}
 
@@ -540,16 +466,6 @@ func TestMoversLongGameScopingLive(t *testing.T) {
 		tcgCur     = "2024-06-19"
 		tcgPrior   = "2024-06-12"
 	)
-	for _, day := range []string{magicCur, magicPrior, tcgCur, tcgPrior} {
-		d, err := time.Parse("2006-01-02", day)
-		if err != nil {
-			t.Fatalf("parse %s: %v", day, err)
-		}
-		if err := c.EnsurePricePartition(ctx, d); err != nil {
-			t.Fatalf("EnsurePricePartition %s: %v", day, err)
-		}
-	}
-
 	magicBan, err := c.ResolveMagicBanID(ctx, scopeSentinelUUID, MagicVariant{MtgjsonUUID: scopeSentinelUUID})
 	if err != nil {
 		t.Fatalf("ResolveMagicBanID: %v", err)
@@ -708,10 +624,6 @@ func TestEnsureTCGVariantsLive(t *testing.T) {
 	}
 
 	scratch := os.Getenv("TCGLIVE_SCRATCH") == "1"
-	layout, err := c.priceLayout(ctx)
-	if err != nil {
-		t.Fatalf("priceLayout: %v", err)
-	}
 	catTable := fmt.Sprintf("prices_cat_%d", derivedSentinelCat)
 
 	cleanup := func() {
@@ -720,8 +632,8 @@ func TestEnsureTCGVariantsLive(t *testing.T) {
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM variants WHERE tcgp_category_id IN ($1,$2)`,
 			derivedSentinelCat, derivedSentinelCatOver)
 		_, _ = c.db.ExecContext(ctx, `DELETE FROM providers WHERE id=$1`, derivedSentinelProvider)
-		// The derived-id write creates its category's partition on the ban_id layout.
-		if scratch && layout == "ban_id" {
+		// The derived-id write creates its category's partition.
+		if scratch {
 			_, _ = c.db.ExecContext(ctx, `DROP TABLE IF EXISTS `+catTable)
 		}
 	}
@@ -789,9 +701,6 @@ func TestEnsureTCGVariantsLive(t *testing.T) {
 
 	// The prices FK takes a row on the derived id.
 	day := time.Now().UTC()
-	if err := c.EnsurePricePartition(ctx, day); err != nil {
-		t.Fatalf("EnsurePricePartition: %v", err)
-	}
 	if n, err := c.UpsertLongPrices(ctx, []LongPrice{
 		{BanID: want, Date: day.Format("2006-01-02"), Provider: derivedSentinelProvider, Price: 1.23},
 	}, 0); err != nil || n != 1 {

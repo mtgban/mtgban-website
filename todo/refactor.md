@@ -58,6 +58,7 @@ grows fast, and its tests' time in CI with it.
 | #1824 | `sortScreenerRows` compares the fields as numbers; `newsSort` still goes through text, over too few rows to matter |
 | #1825 | `.gitignore` no longer skips new scripts in `js/vendor/`, ignores a downloaded datastore, and drops an exemption for a directory that is gone |
 | #1826 | `db_migration/README.md` says what has run, read off production; three finished scripts moved to `retired/`, and the docs stop describing tables that are gone |
+| #1827 | `timeseries` writes only to a `prices` partitioned by `ban_id`, as production and a fresh database have it: the monthly partitions' code and the hourly alarm on `prices_default` are gone |
 
 ## Open: the plan
 
@@ -103,11 +104,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   reason the workflow gives for pinning staticcheck. A run prints the
   sha256 of the other games' datastores and not Magic's, and not bun's version.
   The datastores stay fresh on purpose; this only names them.
-- [ ] **The monthly price partitions' code** (1/2/1, 15, S).
-  Production's `prices` is partitioned by `ban_id`, and `timeseries` still
-  creates monthly partitions and watches `prices_default` for a database
-  partitioned by month. Check nothing else runs on that layout first: the
-  gateway and tcgcsv import the package.
 - [ ] **`update-mtgban.sh` arguments** (1/1/1, 10, S). It tests `-e` (a
   file exists) where it means a non-empty argument, does its network
   lookup before `local` and `remote`, which need none, and `go get -u`

@@ -10,27 +10,6 @@ import (
 	"time"
 )
 
-func TestPartitionMonthsCoversRowsAndTheNextMonth(t *testing.T) {
-	rows := []LongPrice{
-		{Date: "2026-11-30"}, {Date: "2026-10-01"}, {Date: "2026-11-02"},
-	}
-	got := partitionMonths(rows)
-	want := []time.Time{
-		time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("partitionMonths = %v, want %v", got, want)
-	}
-	if partitionMonths(nil) != nil {
-		t.Error("no rows should need no partitions")
-	}
-	if got := partitionMonths([]LongPrice{{Date: "garbage"}, {Date: ""}}); got != nil {
-		t.Errorf("unparseable dates gave %v, want none", got)
-	}
-}
-
 func TestUpsertRefusesFarFutureDates(t *testing.T) {
 	now := time.Date(2026, 10, 30, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -168,7 +147,7 @@ func TestPartitionCategoriesSkipsSequenceIDs(t *testing.T) {
 	}
 }
 
-func TestUpsertFailsWhenTheLayoutIsUnknown(t *testing.T) {
+func TestUpsertReportsAClosedDatabase(t *testing.T) {
 	db, err := sql.Open("postgres", "")
 	if err != nil {
 		t.Fatal(err)
