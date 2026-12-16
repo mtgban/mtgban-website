@@ -120,17 +120,6 @@ major version behind the archive's.
 
 ### 3. Request cost
 
-Read from the code, not profiled; each names the benchmark to run first.
-
-- [ ] **v1's price API encodes after building everything** (3/2/3, 15,
-  M). Full retail takes several times longer to its first byte than v2's
-  (`docs/api-v2-performance.md`). Comes out: v1 on v2's streaming writer.
-- [ ] **Search has no rarity or finish seed** (3/1/3, 12, M). A query
-  naming only a rarity or a finish walks the whole pool through
-  `shouldSkipCard`; an edition, a number, sealed contents and a store
-  filter each seed it. Measure with the `Search*` benchmarks, card pinned,
-  before starting.
-
 Ride along with the next change to the file: the `map[Condition]string`
 literal built per row (api_deckbox.go, upload.go), `curatedPopularSearches`
 holding its mutex across searches, `FilterPriceElem`'s lock per entry,
@@ -363,6 +352,12 @@ before and after; neither is enforced.
   middleware, a signed search decodes it a handful of times and checks
   its HMAC twice, about two percent of a median search
   (`BenchmarkGetParamFromSig`), too little for a change across auth.
+- Moving v1's price API onto v2's card-by-card walk: only full dumps
+  gain much, and they are well under one percent of v1's calls. Streaming
+  the encoding alone sends the first byte sooner and finishes no earlier.
+- A rarity or finish seed for search: a query naming only one of those
+  walks the whole pool, up to a second, but was about one in two thousand
+  of the searches in the Magic site's log, none by a signed-in reader.
 - Splitting `search.go` or `upload.go` for their size:
   their handlers are split for what comes out, and a file's length alone is
   no reason to move code (see "Splitting functions").
