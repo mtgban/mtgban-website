@@ -36,7 +36,7 @@ function loader({ activeTag = 'BODY', BAN } = {}) {
     };
     const window = { location: { search: '' }, console: { error() {} } };
     if (BAN) window.BAN = BAN;
-    new Function('window', 'document', 'sessionStorage', read('js/settings-loader.js'))(window, document, { getItem: () => null });
+    new Function('window', 'document', 'sessionStorage', read('js/utils.js') + read('js/settings-loader.js'))(window, document, { getItem: () => null });
     const press = (init) => {
         const e = Object.assign({ preventDefault() {} }, init);
         (listeners.keydown || []).forEach((fn) => fn(e));
