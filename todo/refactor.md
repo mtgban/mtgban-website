@@ -61,6 +61,7 @@ grows fast, and its tests' time in CI with it.
 | #1827 | `timeseries` writes only to a `prices` partitioned by `ban_id`, as production and a fresh database have it: the monthly partitions' code and the hourly alarm on `prices_default` are gone |
 | #1828 | The CSS rules whose classes no template, script or Go file names are gone, and two unused constants |
 | #1834 | The hourly self-cycle job runs a root-owned copy of its script, not one the deploy user can edit; each droplet needs the one-time step in `deploy/README.md` |
+| #1835 | `update-mtgban.sh` refuses an argument it does not know, where a typo moved go-mtgban to the last tag. `-u` stays: the sibling modules move through it. So does the tag lookup ahead of every argument |
 
 ## Open: the plan
 
@@ -95,10 +96,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   first; if it holds, a root-owned helper does the flip. Apart from that,
   `bootstrap.sh` never deletes the `NOPASSWD:ALL` rule `cloud-init.sh`
   writes; no droplet has it, so only a new one would.
-- [ ] **`update-mtgban.sh` arguments** (1/1/1, 10, S). It tests `-e` (a
-  file exists) where it means a non-empty argument, does its network
-  lookup before `local` and `remote`, which need none, and `go get -u`
-  moves go-mtgban's own dependencies too.
 - [ ] **Deploy workflows are copies** (1/1/1, 10, S). The App Platform
   ones differ in a few lines, the droplet ones likewise, and a `v*` tag
   starts a `ci-passed` job per game, all watching one run.

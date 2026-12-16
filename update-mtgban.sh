@@ -19,9 +19,9 @@ elif [[ "${1}" == "latest" ]]
 then
     echo "Using latest hash"
     TIP=$(git ls-remote https://github.com/mtgban/go-mtgban.git HEAD | awk '{ print $1}')
-elif [[ -e "${1}" ]]
+elif [[ -n "${1}" ]]
 then
-    echo "unknown argument"
+    echo "unknown argument: ${1} (want local, remote, latest, or none for the latest tag)" >&2
     exit 1
 fi
 
