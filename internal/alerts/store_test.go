@@ -659,7 +659,6 @@ func TestMarkOverAllowanceKeepsTheNewest(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		a, _ := s.Create(ctx, sample(h))
 		ids = append(ids, a.ID)
-		time.Sleep(5 * time.Millisecond)
 	}
 	moved, err := s.MarkOverAllowance(ctx, h, "magic", 2)
 	if err != nil || len(moved) != 1 || moved[0].ID != ids[0] || moved[0].Status != StatusOverAllowance ||
@@ -2185,7 +2184,6 @@ func TestChannelParkSitsOutOfTheAllowance(t *testing.T) {
 	emailAlert.Delivery = DeliveryEmail
 	email, err := s.Create(ctx, emailAlert)
 	must(t, err)
-	time.Sleep(5 * time.Millisecond)
 	discord, err := s.Create(ctx, sample(h))
 	must(t, err)
 
