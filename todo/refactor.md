@@ -60,6 +60,7 @@ grows fast, and its tests' time in CI with it.
 | #1826 | `db_migration/README.md` says what has run, read off production; three finished scripts moved to `retired/`, and the docs stop describing tables that are gone |
 | #1827 | `timeseries` writes only to a `prices` partitioned by `ban_id`, as production and a fresh database have it: the monthly partitions' code and the hourly alarm on `prices_default` are gone |
 | #1828 | The CSS rules whose classes no template, script or Go file names are gone, and two unused constants |
+| #1831 | The droplet workflows hand the deploy ref to the remote script as a quoted variable, and CI pins the b2 CLI and bun. A run already names its bun version and the Magic datastore's ETag |
 
 ## Open: the plan
 
@@ -98,13 +99,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   root-owned copy of self-cycle.sh, a root-owned helper for the upstream
   flip, the bootstrap rule deleted once bootstrap succeeds, and a step to
   run on each droplet.
-- [ ] **Pass the deploy ref through `envs:`** (1/2/1, 15, S). The
-  droplet workflows interpolate the dispatch input into the remote script.
-- [ ] **Pin the b2 CLI and bun, and print what was tested** (1/2/1, 15,
-  S). `pipx install b2` runs in the step holding the datastore key, the
-  reason the workflow gives for pinning staticcheck. A run prints the
-  sha256 of the other games' datastores and not Magic's, and not bun's version.
-  The datastores stay fresh on purpose; this only names them.
 - [ ] **`update-mtgban.sh` arguments** (1/1/1, 10, S). It tests `-e` (a
   file exists) where it means a non-empty argument, does its network
   lookup before `local` and `remote`, which need none, and `go get -u`

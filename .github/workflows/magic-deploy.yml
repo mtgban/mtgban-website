@@ -39,10 +39,15 @@ jobs:
     steps:
       - name: Deploy to droplet over SSH
         uses: appleboy/ssh-action@v1.2.5
+        # Passed as a variable, which the action quotes, so the shell on the
+        # droplet never reads the name as code.
+        env:
+          REF: ${{ github.event.inputs.ref || github.ref_name }}
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_SSH_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: REF
           script_stop: true
           # Past deploy.sh's LOCK_WAIT plus a build, its READY_TIMEOUT and
           # the settle, so a deploy queued behind another is never cut off
@@ -50,7 +55,6 @@ jobs:
           command_timeout: 40m
           script: |
             set -e
-            REF="${{ github.event.inputs.ref || github.ref_name }}"
             # Update the control repo so we run this ref's deploy.sh. Nothing
             # serves from this dir — it's just the orchestrator; the script
             # checks out and builds the per-port runtime checkouts itself.
