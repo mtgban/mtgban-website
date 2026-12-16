@@ -1,9 +1,10 @@
-{{/* The price alert dialog, filled by js/alerts.js from /api/alerts/options.
+{{/* The price alert dialog, filled and unhidden by js/alerts.js, from
+     /api/alerts/options.
      Built on the settings modal's shell and controls so it reads as the
      same family; only the IDs differ so both can sit on one page. */}}
 {{define "alert-modal"}}
-<div class="settings-backdrop" id="alert-modal-backdrop"></div>
-<div class="settings-modal alert-modal" id="alert-modal" role="dialog" aria-modal="true" aria-labelledby="alert-modal-title"{{if not .AlertsPage}} data-alert-channels="{{.AlertChannelList}}"{{end}}>
+<div class="settings-backdrop" id="alert-modal-backdrop" hidden></div>
+<div class="settings-modal alert-modal" id="alert-modal" role="dialog" aria-modal="true" aria-labelledby="alert-modal-title"{{if not .AlertsPage}} data-alert-channels="{{.AlertChannelList}}"{{end}} hidden>
     <div class="settings-modal-header">
         <h2 id="alert-modal-title">Price alert</h2>
         <p class="alert-modal-card" id="alert-modal-card"></p>
