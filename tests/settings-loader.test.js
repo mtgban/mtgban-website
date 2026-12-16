@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { readBase } from './base-template.js';
 
+const utils = readFileSync(new URL('../js/utils.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../js/settings-loader.js', import.meta.url), 'utf8');
 const t = (f) => readFileSync(new URL('../templates/' + f, import.meta.url), 'utf8');
 
@@ -27,7 +28,7 @@ function page({ search = '', toast = false, activeTag = 'BODY', linked = [] } = 
     const sessionStorage = { getItem: (k) => (toast && k === 'settingsSavedToast' ? '1' : null) };
     const tracked = [];
     const window = { location: { search }, console: { error(m) { errors.push(m); } }, BAN: { track: (...a) => tracked.push(a) } };
-    new Function('window', 'document', 'sessionStorage', source)(window, document, sessionStorage);
+    new Function('window', 'document', 'sessionStorage', utils + source)(window, document, sessionStorage);
     const press = (init) => {
         const e = Object.assign({ defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, init);
         (listeners.keydown || []).slice().forEach(fn => fn(e));

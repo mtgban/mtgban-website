@@ -8,48 +8,6 @@
 
     if (!window.__BAN_PALETTE) return;
 
-    // The same ?hash= cache-buster the templates give every asset
-    var src = document.currentScript ? document.currentScript.src : '';
-    var hash = (/[?&]hash=([^&]*)/.exec(src) || [])[1] || '';
-    function url(path) { return path + '?hash=' + hash; }
-
-    function stylesheet(path) {
-        return new Promise(function (resolve, reject) {
-            // The guide page links the palette's sheet itself
-            if (document.querySelector('link[href^="' + path + '"]')) { resolve(); return; }
-            var link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.type = 'text/css';
-            link.href = url(path);
-            link.onload = function () { resolve(); };
-            link.onerror = function () {
-                // Gone from the head, so the next press links it again
-                link.remove();
-                reject(new Error(path + ' did not load'));
-            };
-            document.head.appendChild(link);
-        });
-    }
-
-    function preload(path) {
-        var link = document.createElement('link');
-        link.rel = 'preload';
-        link.as = 'script';
-        link.href = url(path);
-        document.head.appendChild(link);
-    }
-
-    function script(path) {
-        return new Promise(function (resolve, reject) {
-            var s = document.createElement('script');
-            s.src = url(path);
-            s.async = false;
-            s.onload = function () { resolve(); };
-            s.onerror = function () { reject(new Error(path + ' did not load')); };
-            document.head.appendChild(s);
-        });
-    }
-
     var loading = null;
 
     function load() {
@@ -59,11 +17,11 @@
         var scripts = ['/js/palette-chips.js'];
         if (!window.__BAN_GUIDE) scripts.push('/js/guide-data.js');
         scripts.push('/js/command-palette.js');
-        scripts.forEach(preload);
+        scripts.forEach(preloadScript);
         // The palette builds its overlay as its script runs, so the
         // stylesheet has to be in place before any script executes.
-        loading = stylesheet('/css/command-palette.css').then(function () {
-            var runs = scripts.map(script);
+        loading = loadStylesheet('/css/command-palette.css').then(function () {
+            var runs = scripts.map(loadScript);
             // The palette runs without the others, and once it ran a retry
             // would run it twice, so only its own failure is one
             runs.slice(0, -1).forEach(function (run) { run.catch(failed); });

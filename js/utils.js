@@ -76,3 +76,47 @@ function fitSuggestions(input, list) {
     list.style.maxHeight = available + 'px';
     list.style.overflowY = 'auto';
 }
+
+// What the loaders of the palette, the settings and the alert dialog fetch a
+// file with, under the ?hash= cache-buster the templates give every asset.
+var ASSET_HASH = (/[?&]hash=([^&]*)/.exec(document.currentScript ? document.currentScript.src : '') || [])[1] || '';
+
+function assetURL(path) { return path + '?hash=' + ASSET_HASH; }
+
+// Resolves at once for a sheet the page already links.
+function loadStylesheet(path) {
+    return new Promise(function (resolve, reject) {
+        if (document.querySelector('link[href^="' + path + '"]')) { resolve(); return; }
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.type = 'text/css';
+        link.href = assetURL(path);
+        link.onload = function () { resolve(); };
+        link.onerror = function () {
+            // Gone from the head, so the next try links it again
+            link.remove();
+            reject(new Error(path + ' did not load'));
+        };
+        document.head.appendChild(link);
+    });
+}
+
+function preloadScript(path) {
+    var link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'script';
+    link.href = assetURL(path);
+    document.head.appendChild(link);
+}
+
+// Scripts loaded one after another run in that order.
+function loadScript(path) {
+    return new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = assetURL(path);
+        s.async = false;
+        s.onload = function () { resolve(); };
+        s.onerror = function () { reject(new Error(path + ' did not load')); };
+        document.head.appendChild(s);
+    });
+}

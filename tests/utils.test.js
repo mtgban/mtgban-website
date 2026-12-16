@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 
 // utils.js is a plain script the page loads, so its helpers are globals.
+globalThis.document = globalThis.document || {};
 (0, eval)(readFileSync(new URL('../js/utils.js', import.meta.url), 'utf8'));
 
 test('escapeHtml escapes text and both quote styles', () => {

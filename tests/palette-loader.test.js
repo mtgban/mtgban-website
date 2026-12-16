@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { readBase } from './base-template.js';
 
+const utils = readFileSync(new URL('../js/utils.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../js/palette-loader.js', import.meta.url), 'utf8');
 
 class KeyboardEvent {
@@ -33,7 +34,7 @@ function page({ guide = false, activeTag = 'BODY', width = 1024, linked = [] } =
     };
     const window = { __BAN_PALETTE: { nav: [] }, innerWidth: width, console: { error() {} } };
     if (guide) window.__BAN_GUIDE = { sections: [] };
-    new Function('window', 'document', 'KeyboardEvent', source)(window, document, KeyboardEvent);
+    new Function('window', 'document', 'KeyboardEvent', utils + source)(window, document, KeyboardEvent);
     const press = (init) => {
         const e = new KeyboardEvent('keydown', init);
         (listeners.keydown || []).slice().forEach(fn => fn(e));
