@@ -14,14 +14,12 @@ ingest takes its dates from `price_dates`.
 
 ## What has run
 
-| Directory | On production | Retire when |
-|---|---|---|
-| `mtgban_id/` | Done | Kept: a database with rows from before the column needs it |
-| `price_dates/` | Done | Kept: a test runs its script |
-| `repartition/` | Swapped, old table dropped, back on the main volume. Steps 12 and 13, validating the two foreign keys, have not run | Both foreign keys read `convalidated` |
-| `language_copy_ids/` | Done: neither database holds an id ending in `_jpn` or `_ita` | Now |
-| `token_sheets/` | Done: the user state database holds no `_tp_` id. The price archive keeps one, on a sheet missing from the map, which `ids.sql` leaves alone | Now |
-| `retired/` | Nothing left to do, kept as text that stops on its first line | |
+Everything here has run on production. What has nothing left to do is in
+`retired/`, as text that stops on its first line; its README lists it. Two
+directories stay:
+
+- `mtgban_id/`: a database with rows from before the column needs it.
+- `price_dates/`: a test runs its script.
 
 ## A fresh database
 
@@ -39,7 +37,7 @@ that ("cannot add NOT VALID foreign key on partitioned table").
 `prices_uk UNIQUE (ban_id, date, provider) INCLUDE (price)`, range partitions on
 `ban_id` bigint: `prices_seq` covers the sequence ids and the writers create
 `prices_cat_<n>` for each non-Magic category on its first write. Production's
-`prices_seq` bounds are cut by the census in `repartition/`.
+`prices_seq` bounds are cut by the census in `retired/repartition/`.
 
 For psql, set `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE/PGSSLMODE` from the
 `sql_config` block of `../config.json` (the deployed configs keep it in

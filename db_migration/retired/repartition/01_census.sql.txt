@@ -1,3 +1,5 @@
+\echo 'Retired: prices has been partitioned by ban_id since November 2026. See retired/README.md.'
+\quit
 -- Count the rows of prices in the price archive (the sql_config database) by
 -- source partition and ban_id range, then cut the sequence block into the
 -- partitions of prices_v2. See README.md. Run from this directory; it writes

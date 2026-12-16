@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS public.prices (
 ) PARTITION BY RANGE (ban_id);
 
 -- One block for the sequence ids. Production's block is cut by the census
--- (db_migration/repartition/); the writers create prices_cat_<n> for each
+-- (db_migration/retired/repartition/); the writers create prices_cat_<n> for each
 -- non-Magic category's block [n<<40, (n+1)<<40) on its first write. No default.
 CREATE TABLE IF NOT EXISTS public.prices_seq PARTITION OF public.prices
     FOR VALUES FROM (1) TO (1099511627776);

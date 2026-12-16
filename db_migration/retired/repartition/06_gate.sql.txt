@@ -1,3 +1,5 @@
+\echo 'Retired: prices has been partitioned by ban_id since November 2026. See retired/README.md.'
+\quit
 -- The second gate, in the price archive (the sql_config database): EXPLAIN
 -- ANALYZE of the three reads the swap could slow, against prices or
 -- prices_v2. See README.md. Run from this directory, on the direct port, for

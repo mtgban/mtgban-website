@@ -1,3 +1,5 @@
+\echo 'Retired: prices has been partitioned by ban_id since November 2026. See retired/README.md.'
+\quit
 -- Create prices_v2 in the price archive (the sql_config database): an empty
 -- copy of prices partitioned by ban_id range, one partition per row of
 -- migration.repartition_bounds and one per category in variants. See
