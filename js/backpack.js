@@ -1545,7 +1545,7 @@
         emptySwitch.addEventListener("change", function () {
             if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack", emptySwitch.checked ? "empty_after_on" : "empty_after_off");
         });
-        label.append(emptySwitch, text("span", null, "Empty the backpack after sending"));
+        label.append(emptySwitch, text("span", null, "Empty the backpack on submit"));
 
         // One row: the sort, Undo and Clear as icons, the sends taking the rest.
         buildSortBar();
