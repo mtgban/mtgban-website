@@ -2381,9 +2381,9 @@ Plumbing:
   window wide enough for it; the first press loads `command-palette.css`,
   `palette-chips.js`, `guide-data.js` and `command-palette.js`, then replays
   the key. `settings-loader.js` holds `window.openSettings`; the first open
-  loads the modal's sheets, `editions-picker.js`, `settings-shell.js`,
-  `settings-changes.js` and `settings.js`, which fetches the body from
-  `/api/settings/modal` (§4).
+  loads the modal's sheets, `editions-picker.js`, the offline image picker's
+  two scripts, `settings-shell.js`, `settings-changes.js` and `settings.js`,
+  which fetches the body from `/api/settings/modal` (§4).
 - **Metrics marks**: `metrics.js` counts a click or submit on the nearest
   element marked `data-track`, and scripts call `BAN.track`; counts post to
   `/api/metrics`. Names are registered in `observability/names.go`, stored

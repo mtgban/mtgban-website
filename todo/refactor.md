@@ -62,6 +62,7 @@ grows fast, and its tests' time in CI with it.
 | #1828 | The CSS rules whose classes no template, script or Go file names are gone, and two unused constants |
 | #1834 | The hourly self-cycle job runs a root-owned copy of its script, not one the deploy user can edit; each droplet needs the one-time step in `deploy/README.md` |
 | #1835 | `update-mtgban.sh` refuses an argument it does not know, where a typo moved go-mtgban to the last tag. `-u` stays: the sibling modules move through it. So does the tag lookup ahead of every argument |
+| #1836 | The offline image picker's two scripts load with the settings modal, through `settings-loader.js`, not with every page |
 
 ## Open: the plan
 
@@ -171,10 +172,6 @@ phone base grew the most.
   S-M). arbit-presets.js and upload-presets.js share functions byte for
   byte that `js/list-storage.js` already holds. The
   stored format must not change: user-state sync merges by tombstone.
-- [ ] **Offline image scripts load for the settings modal alone** (2/1/1,
-  15, S). They load in the desktop base, and one of them returns
-  unless the modal's picker exists. Comes out: settings-loader.js loads
-  them.
 - [ ] **Per-card inline handlers** (3/2/3, 15, M). The phone search page
   writes its `on*=` handlers out on every card, upload on every row,
   arbit too. Comes out: one delegated listener per
