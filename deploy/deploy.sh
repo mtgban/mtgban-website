@@ -32,7 +32,8 @@ PORT_BLUE=${PORT_BLUE:-8081}
 PORT_GREEN=${PORT_GREEN:-8082}
 UNIT=${UNIT:-mtgban}                     # systemd template: ${UNIT}@<port>
 UPSTREAM_NAME=${UPSTREAM_NAME:-mtgban}   # the nginx server block proxy_passes to this
-UPSTREAM_CONF=${UPSTREAM_CONF:-/etc/nginx/conf.d/mtgban_upstream.conf}   # chown'd to the deploy user, see README
+UPSTREAM_CONF=${UPSTREAM_CONF:-/etc/nginx/conf.d/mtgban_upstream.conf}
+FLIP=${FLIP:-/usr/local/sbin/${UNIT}-flip}   # root's copy of flip-upstream.sh, see README
 ERRORS_DIR=${ERRORS_DIR:-/var/www/mtgban/errors}   # nginx's own error pages, chown'd to the deploy user, see README
 
 # The per-port checkouts sit beside this control repo, so the deploy user's
@@ -74,6 +75,18 @@ echo "==> deploying ref: $REF"
 echo "==> current=$CUR ($LIVE_REF)  new=$NEW  checkout=$NEW_CO"
 [ -d "$NEW_CO/.git" ] || { echo "!! $NEW_CO is not a git checkout — run the one-time setup"; exit 1; }
 
+# Point nginx at port $1 (graceful reload - no dropped connections). A host set
+# up before flip-upstream.sh has an include the deploy user writes itself.
+flip() {
+    if [ -w "$UPSTREAM_CONF" ]; then
+        echo "!! $(id -un) can write $UPSTREAM_CONF: run the one-time step in deploy/README.md"
+        printf 'upstream %s { server 127.0.0.1:%s; }\n' "$UPSTREAM_NAME" "$1" > "$UPSTREAM_CONF"
+        sudo nginx -t && sudo systemctl reload nginx
+    else
+        sudo "$FLIP" "$1"
+    fi
+}
+
 # Undo whatever this run changed and leave the previous release serving. Safe to
 # call at any point: each line states what should be true, not what to undo, so
 # it does not matter how far the deploy got before it failed.
@@ -81,8 +94,7 @@ FLIPPED=0
 rollback() {
     echo "!! rolling back to :$CUR ($LIVE_REF)"
     if [ "$FLIPPED" = 1 ]; then
-        printf 'upstream %s { server 127.0.0.1:%s; }\n' "$UPSTREAM_NAME" "$CUR" > "$UPSTREAM_CONF"
-        sudo nginx -t && sudo systemctl reload nginx
+        flip "$CUR" || true
     fi
     # The old instance is normally still running — it is only stopped once the
     # new one has proven itself — but start it anyway, in case the failure came
@@ -155,12 +167,10 @@ else
     echo "!! $ERRORS_DIR is missing or not writable, error pages not updated (see deploy/README.md)"
 fi
 
-# 5. Flip nginx to the new port (graceful reload — no dropped connections).
+# 5. Flip nginx to the new port.
 echo "==> flipping nginx to :$NEW"
 FLIPPED=1
-printf 'upstream %s { server 127.0.0.1:%s; }\n' "$UPSTREAM_NAME" "$NEW" > "$UPSTREAM_CONF"
-sudo nginx -t
-sudo systemctl reload nginx
+flip "$NEW"
 
 # 6. Watch the new instance while the old one is still there to take over.
 #    Passing /healthz once only says it started; a release that dies on its
