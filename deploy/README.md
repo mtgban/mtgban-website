@@ -236,6 +236,22 @@ EOF
 sudo visudo -cf /etc/sudoers.d/mtgban-deploy   # validate
 ```
 
+The hourly self-cycle job runs as root, so it runs a root-owned copy of
+`self-cycle.sh` in `/usr/local/sbin` rather than the checkout's, which `koda`
+can write to. `bootstrap.sh` installs it. On a host set up before it did, and
+again after any change to `self-cycle.sh`, read the script and install it:
+
+```bash
+sudo install -o root -g root -m 755 /home/koda/src/mtgban-website/deploy/self-cycle.sh /usr/local/sbin/mtgban-self-cycle
+```
+
+A host set up before then also needs its unit pointed at the copy, once:
+
+```bash
+sudo sed -i -e 's|^ExecStart=.*|ExecStart=/usr/local/sbin/mtgban-self-cycle|' -e 's|^WorkingDirectory=|Environment=REPO_DIR=|' /etc/systemd/system/mtgban-self-cycle.service
+sudo systemctl daemon-reload
+```
+
 ### 6. Deploy SSH key for GitHub Actions
 
 On the droplet, create a dedicated keypair and authorize it for `koda`:
