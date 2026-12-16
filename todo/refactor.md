@@ -63,6 +63,7 @@ grows fast, and its tests' time in CI with it.
 | #1834 | The hourly self-cycle job runs a root-owned copy of its script, not one the deploy user can edit; each droplet needs the one-time step in `deploy/README.md` |
 | #1835 | `update-mtgban.sh` refuses an argument it does not know, where a typo moved go-mtgban to the last tag. `-u` stays: the sibling modules move through it. So does the tag lookup ahead of every argument |
 | #1836 | The offline image picker's two scripts load with the settings modal, through `settings-loader.js`, not with every page |
+| #1837 | Search and upload load the alert bells alone; the dialog's script and sheets come with the first bell pressed. The helpers the on-demand loaders share are in `js/utils.js` |
 
 ## Open: the plan
 
@@ -162,12 +163,6 @@ phone base grew the most.
   `/upload` alone. Comes out: a file upload.html loads. The panel and
   its sorting could load on first open as the palette does, but
   the file is changing fast: leave that for a quiet spell.
-- [ ] **Alerts load whole on search and upload** (3/1/2, 16, M).
-  alerts.js, settings-modal.css and alerts.css all load for a reader
-  with alerts, and at load the page only marks bells and exposes
-  `openAlertModal`. Comes out: a small bells file and one more loader,
-  with what palette-loader.js and settings-loader.js share
-  written once.
 - [ ] **The preset modules carry their own list storage** (2/2/2, 16,
   S-M). arbit-presets.js and upload-presets.js share functions byte for
   byte that `js/list-storage.js` already holds. The

@@ -20,6 +20,7 @@ var scripts = []string{
 	"admin-metrics.js",
 	"admin-people.js",
 	"admin.js",
+	"alerts-bells.js",
 	"alerts.js",
 	"api-plans.js",
 	"arbit-filters.js",

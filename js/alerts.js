@@ -178,7 +178,34 @@
         backdrop = document.getElementById('alert-modal-backdrop');
         form = document.getElementById('alert-form');
         saveBtn = modal ? modal.querySelector('[data-role="save"]') : null;
-        return !!(modal && backdrop && form && saveBtn);
+        if (!(modal && backdrop && form && saveBtn)) return false;
+        wire();
+        return true;
+    }
+
+    function wire() {
+        // Hidden until now, as its stylesheets may load with this script; the
+        // read lets the first open fade in
+        modal.hidden = false;
+        backdrop.hidden = false;
+        void modal.offsetWidth;
+        modal.addEventListener('click', onModalClick);
+        backdrop.addEventListener('click', close);
+        document.addEventListener('keydown', onKeydown);
+        form.addEventListener('submit', function (e) { e.preventDefault(); save(); });
+        form.elements.reference_price.addEventListener('input', function () {
+            state.referenceStore = 'custom';
+            document.getElementById('alert-reference-pick').value = 'custom';
+        });
+        form.addEventListener('change', function (e) {
+            if (e.target.id === 'alert-reference-pick') {
+                state.referenceStore = e.target.value;
+                renderReference();
+                if (state.referenceStore === 'custom') form.elements.reference_price.focus();
+            } else if (e.target.name === 'stores') {
+                renderReference();
+            }
+        });
     }
 
     // ── Rendering ────────────────────────────────────────────
@@ -357,7 +384,7 @@
             if (document.getElementById('alerts-page')) { window.location.reload(); return; }
             state.existing = (state.existing || []).filter(function (a) { return String(a.id) !== String(id); });
             renderExisting();
-            markExistingBells();
+            if (window.markAlertBells) window.markAlertBells();
             toast(note);
         };
         var run = function () {
@@ -654,7 +681,7 @@
             closingAfterSave = true;
             close();
             toast(state.alertId ? 'Alert saved' : 'Alert created');
-            if (!state.alertId) markExistingBells();
+            if (!state.alertId && window.markAlertBells) window.markAlertBells();
             if (document.getElementById('alerts-page')) setTimeout(function () { window.location.reload(); }, 600);
         }).catch(function (err) {
             setError(err.message);
@@ -1238,70 +1265,12 @@
         if (action === 'enable') { enableEmailChannel(btn); return; }
     }
 
-    // Bells on result rows fill in, like the star, for cards that already
-    // have an alert; a bell with data-side only for an alert on that side.
-    function markBells(list) {
-        var bells = document.querySelectorAll('.alert-link[data-card-id], .m-actions-alert[data-card-id]');
-        var set = {};
-        list.forEach(function (a) {
-            set[a.card_id] = true;
-            set[a.side + ' ' + a.card_id] = true;
-        });
-        Array.prototype.forEach.call(bells, function (b) {
-            var id = b.getAttribute('data-card-id');
-            var side = b.getAttribute('data-side');
-            var on = set[side ? side + ' ' + id : id] === true;
-            b.classList.toggle('active', on);
-            b.title = on ? 'Price alert set' : 'Set a price alert';
-        });
-    }
-
-    function markExistingBells() {
-        if (!document.querySelector('.alert-link[data-card-id], .m-actions-alert[data-card-id]')) return;
-        api('GET', '/api/alerts/').then(function (list) { markBells(list || []); }).catch(function () {});
-    }
-
-    // Upload's bells sit in Filtered out's bulk rows and in Not bought, under
-    // every store's rows, so their alerts are read when the first section
-    // holding one comes into view.
-    function markBellsOnSight() {
-        var section = document.getElementById('opt-filtered-out');
-        if (!section || !section.querySelector('.alert-link')) section = document.getElementById('opt-not-bought');
-        if (!section || !window.IntersectionObserver) { markExistingBells(); return; }
-        var seen = new window.IntersectionObserver(function (entries) {
-            if (!entries.some(function (e) { return e.isIntersecting; })) return;
-            seen.disconnect();
-            markExistingBells();
-        });
-        seen.observe(section);
-    }
-
     document.addEventListener('DOMContentLoaded', function () {
-        if (els()) {
-            modal.addEventListener('click', onModalClick);
-            backdrop.addEventListener('click', close);
-            document.addEventListener('keydown', onKeydown);
-            form.addEventListener('submit', function (e) { e.preventDefault(); save(); });
-            form.elements.reference_price.addEventListener('input', function () {
-                state.referenceStore = 'custom';
-                document.getElementById('alert-reference-pick').value = 'custom';
-            });
-            form.addEventListener('change', function (e) {
-                if (e.target.id === 'alert-reference-pick') {
-                    state.referenceStore = e.target.value;
-                    renderReference();
-                    if (state.referenceStore === 'custom') form.elements.reference_price.focus();
-                } else if (e.target.name === 'stores') {
-                    renderReference();
-                }
-            });
-        }
         var table = document.querySelector('.alerts-table');
         if (table) table.addEventListener('click', onTableClick);
         var deleteAll = document.querySelector('.alerts-delete-all');
         if (deleteAll) deleteAll.addEventListener('click', onDeleteAllClick);
         initSort();
-        markBellsOnSight();
 
         var channelsBox = channelsHost();
         if (channelsBox) {

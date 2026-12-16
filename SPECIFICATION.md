@@ -1860,7 +1860,8 @@ an email. `docs/adr/0005-price-alerts.md` and
   hidden while the service has no store. `Alerts` lists the reader's
   alerts and serves the `?card=`, `?edit=` and `?remove=` forms.
   `/api/alerts/` (`noSigning`, `s.alerts.API()`) is the JSON API under
-  the page and the search results' bell (`js/alerts.js`): alerts, store
+  the page and the search results' bell (`js/alerts.js`, which
+  `js/alerts-bells.js` loads when a bell is pressed): alerts, store
   `options` and the reader's `channels`. It identifies the caller itself
   (`alertsIdentity`: 401 with no `UserEmail`, 403 while
   `UserEmailUnverified`) by `userstate.HashEmail`, limits each reader and
@@ -2383,7 +2384,10 @@ Plumbing:
   the key. `settings-loader.js` holds `window.openSettings`; the first open
   loads the modal's sheets, `editions-picker.js`, the offline image picker's
   two scripts, `settings-shell.js`, `settings-changes.js` and `settings.js`,
-  which fetches the body from `/api/settings/modal` (§4).
+  which fetches the body from `/api/settings/modal` (§4). `alerts-bells.js`
+  holds `window.openAlertModal` on search and upload; the first bell pressed
+  loads `settings-modal.css`, `alerts.css` and `alerts.js`. The three fetch
+  files with the helpers in `utils.js`.
 - **Metrics marks**: `metrics.js` counts a click or submit on the nearest
   element marked `data-track`, and scripts call `BAN.track`; counts post to
   `/api/metrics`. Names are registered in `observability/names.go`, stored

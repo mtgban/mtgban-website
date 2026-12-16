@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { read } from './metrics-helpers.js';
 
-const source = read('js/alerts.js');
+const source = read('js/alerts-bells.js');
 const BELLS = '.alert-link[data-card-id], .m-actions-alert[data-card-id]';
 
 function bell(card, side) {
@@ -12,7 +12,7 @@ function bell(card, side) {
     return b;
 }
 
-// Loads js/alerts.js on a page with only these bells; section is what
+// Loads js/alerts-bells.js on a page with only these bells; section is what
 // #opt-not-bought answers, filtered what #opt-filtered-out does, and
 // observers collects each IntersectionObserver.
 function load(bells, { section = null, filtered = null, observers } = {}) {
@@ -90,4 +90,69 @@ test('a page without Not bought, or a browser without the observer, reads them a
     const old = load([bell('card-a', 'buylist')], { section: {} });
     old.ready();
     expect(old.calls.length).toBe(1);
+});
+
+// Loads utils.js and alerts-bells.js on a page whose head records what is
+// appended to it.
+function dialogPage() {
+    const head = [];
+    const errors = [];
+    const opened = [];
+    const document = {
+        currentScript: { src: 'http://localhost/js/alerts-bells.js?hash=abc123' },
+        head: { appendChild(el) { head.push(el); } },
+        createElement(tag) { return { tagName: tag, remove() { head.splice(head.indexOf(this), 1); } }; },
+        querySelector: () => null,
+        addEventListener() {},
+    };
+    const window = { console: { error: m => errors.push(m) } };
+    new Function('window', 'document', 'fetch', read('js/utils.js') + source)(window, document, () => {});
+    const of = (tag, rel) => head.filter(el => el.tagName === tag && (!rel || el.rel === rel));
+    return { window, errors, opened, of, takeOver: () => { window.openAlertModal = opts => opened.push(opts); } };
+}
+
+test('a bell loads both sheets, then the dialog, which opens once for the last bell pressed', async () => {
+    const p = dialogPage();
+    expect(p.of('link')).toHaveLength(0);
+    const press = p.window.openAlertModal;
+    press({ cardId: 'card-a' });
+    press({ cardId: 'card-b' });
+    const sheets = p.of('link', 'stylesheet');
+    expect(sheets.map(l => l.href)).toEqual(['/css/settings-modal.css?hash=abc123', '/css/alerts.css?hash=abc123']);
+    // alerts.js unhides the dialog, so it waits for the sheets
+    expect(p.of('script')).toHaveLength(0);
+    sheets.forEach(l => l.onload());
+    await settle();
+    expect(p.of('script').map(s => s.src)).toEqual(['/js/alerts.js?hash=abc123']);
+    p.takeOver();
+    p.of('script')[0].onload();
+    await settle();
+    expect(p.opened).toEqual([{ cardId: 'card-b' }]);
+    expect(p.errors).toEqual([]);
+});
+
+test('a dialog that fails to load is reported and fetched again on the next press', async () => {
+    const p = dialogPage();
+    p.window.openAlertModal({ cardId: 'card-a' });
+    p.of('link', 'stylesheet').forEach(l => l.onload());
+    await settle();
+    p.of('script')[0].onerror();
+    await settle();
+    expect(p.errors).toEqual(['alerts: /js/alerts.js did not load']);
+    p.window.openAlertModal({ cardId: 'card-a' });
+    p.of('link', 'stylesheet').slice(2).forEach(l => l.onload());
+    await settle();
+    expect(p.of('script')).toHaveLength(2);
+});
+
+test('search and upload load the bells alone, and the dialog starts hidden', () => {
+    for (const f of ['search.html', 'mobile/search.html', 'upload.html']) {
+        const html = read('templates/' + f);
+        expect(html).toContain('/js/alerts-bells.js');
+        for (const gone of ['/js/alerts.js', '/css/alerts.css', '/css/settings-modal.css']) expect(html).not.toContain(gone);
+    }
+    const modal = read('templates/partials/alert-modal.html');
+    expect(modal).toContain('id="alert-modal-backdrop" hidden>');
+    expect(modal).toMatch(/id="alert-modal" [^>]* hidden>/);
+    expect(read('js/alerts.js')).toContain('modal.hidden = false;');
 });

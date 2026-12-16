@@ -1,6 +1,4 @@
 {{define "extra-css"}}
-    {{if .CanAlerts}}<link rel="stylesheet" type="text/css" href="/css/settings-modal.css?hash={{.Hash}}">
-    <link rel="stylesheet" type="text/css" href="/css/alerts.css?hash={{.Hash}}">{{end}}
     <link rel="stylesheet" type="text/css" href="/css/search-rows.css?hash={{.Hash}}">
     <link rel="stylesheet" type="text/css" href="/css/search-landing.css?hash={{.Hash}}">
     {{if and .IsGraded (not .SearchRan)}}<link rel="stylesheet" type="text/css" href="/css/carousel.css?hash={{.Hash}}">{{end}}
@@ -567,7 +565,7 @@
 {{end}}
 
 {{define "extra-scripts"}}
-{{if .CanAlerts}}<script type="text/javascript" src="/js/alerts.js?hash={{.Hash}}" defer></script>{{end}}
+{{if .CanAlerts}}<script type="text/javascript" src="/js/alerts-bells.js?hash={{.Hash}}" defer></script>{{end}}
 <script type="text/javascript" src="/js/search-quick-icons.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-track.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-velocity.js?hash={{.Hash}}" defer></script>

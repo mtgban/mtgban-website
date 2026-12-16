@@ -162,7 +162,7 @@ test('the base hands the modal to the loader; the pages with the alert dialog ke
         expect(source).toContain("'" + path + "'");
     }
     // The alert dialog borrows the modal's sheet (css/alerts.css)
-    for (const f of ['search.html', 'alerts.html', 'alerts_confirm.html']) {
+    for (const f of ['alerts.html', 'mobile/alerts.html', 'alerts_confirm.html']) {
         expect(t(f)).toContain('/css/settings-modal.css');
     }
     // The shell is hidden until settings.js, with its sheet in, shows it

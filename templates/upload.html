@@ -1,8 +1,6 @@
 {{define "extra-css"}}
     <link rel="stylesheet" type="text/css" href="/css/upload.css?hash={{.Hash}}">
     <link rel="stylesheet" type="text/css" href="/css/phone-cards.css?hash={{.Hash}}">
-    {{if .CanAlerts}}<link rel="stylesheet" type="text/css" href="/css/settings-modal.css?hash={{.Hash}}">
-    <link rel="stylesheet" type="text/css" href="/css/alerts.css?hash={{.Hash}}">{{end}}
     <link href="//cdn.jsdelivr.net/npm/keyrune@latest/css/keyrune.css" rel="stylesheet" type="text/css" />
 {{end}}
 
@@ -1324,7 +1322,7 @@
     <script type="text/javascript" src="/js/section-fold.js?hash={{.Hash}}" defer></script>
     {{end}}
     {{if .CanAlerts}}{{template "alert-modal" .}}
-    <script type="text/javascript" src="/js/alerts.js?hash={{.Hash}}" defer></script>{{end}}
+    <script type="text/javascript" src="/js/alerts-bells.js?hash={{.Hash}}" defer></script>{{end}}
 
     {{if not .PublicShare}}
     <!-- Printing picker overlay -->
