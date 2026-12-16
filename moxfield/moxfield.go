@@ -164,6 +164,7 @@ type Collection struct {
 		Notes         string  `json:"notes"`
 		Card          struct {
 			ScryfallID string `json:"scryfall_id"`
+			Name       string `json:"name"`
 			Lang       string `json:"lang"`
 			IsToken    bool   `json:"isToken"`
 		} `json:"card,omitempty"`
@@ -240,6 +241,7 @@ func getMoxCollection(ctx context.Context, collectionURL string, maxRows int) ([
 
 			items = append(items, Item{
 				ScryfallID: card.Card.ScryfallID,
+				Name:       card.Card.Name,
 				IsFoil:     card.Finish == "foil",
 				IsEtched:   card.Finish == "etched",
 				Quantity:   card.Quantity,
