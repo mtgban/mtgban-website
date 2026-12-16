@@ -52,8 +52,8 @@
 
     function load() {
         if (loading) return loading;
-        // settings.js wires the picker and the shell as the body lands, so it goes last
-        var scripts = ['/js/editions-picker.js', '/js/settings-shell.js', '/js/settings-changes.js', '/js/settings.js'];
+        // settings.js wires the pickers and the shell as the body lands, so it goes last
+        var scripts = ['/js/editions-picker.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js', '/js/settings-shell.js', '/js/settings-changes.js', '/js/settings.js'];
         scripts.forEach(preload);
         // Sheets first: settings.js unhides the modal's shell as it runs
         loading = Promise.all([stylesheet('/css/settings-modal.css'), stylesheet('/css/editions-picker.css')])

@@ -67,8 +67,6 @@ window.__BAN_NAV = [{{range .Nav}}{ tool:"{{slug .Name}}", icon:"{{.Short}}", na
      palette itself loads on the first Ctrl+K or "/", through the loader. -->
 <script type="text/javascript" src="/js/palette-providers.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/palette-loader.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-images.js?hash={{.Hash}}" defer></script>
-<script type="text/javascript" src="/js/offline/offline-images-ui.js?hash={{.Hash}}" defer></script>
 <script>window.BAN_SETTINGS = { tab: "{{.SettingsTab}}" };</script>
 <!-- The modal's own scripts and sheets come with its first open, through the loader. -->
 <script type="text/javascript" src="/js/settings-loader.js?hash={{.Hash}}" defer></script>

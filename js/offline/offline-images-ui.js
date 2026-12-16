@@ -253,5 +253,4 @@
         fetchManifest();
         renderEstimates();
     }
-    document.addEventListener('DOMContentLoaded', init);
 })();

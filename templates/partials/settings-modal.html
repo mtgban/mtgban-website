@@ -2,8 +2,6 @@
      base carries its own */}}
 {{define "settings-modal-scripts"}}
     <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
-    <script type="text/javascript" src="/js/offline/offline-images.js?hash={{.Hash}}" defer></script>
-    <script type="text/javascript" src="/js/offline/offline-images-ui.js?hash={{.Hash}}" defer></script>
     <script>window.BAN_SETTINGS = { tab: "{{.SettingsTab}}" };</script>
     <script type="text/javascript" src="/js/settings-loader.js?hash={{.Hash}}" defer></script>
 {{end}}

@@ -704,7 +704,7 @@ func TestPhoneSettingsLinksOpenTheModal(t *testing.T) {
 	for _, name := range []string{"upload.html", "news.html", "sleep.html", "user.html"} {
 		pv := PageVars{IsMobile: true, UserNav: &NavElem{}, User: &UserVars{}, SettingsTab: "the-tab"}
 		page := renderPage(t, name, true, pv)
-		for _, want := range []string{`id="settings-modal"`, `src="/js/settings-loader.js`, `src="/js/utils.js`, `src="/js/offline/offline-images-ui.js`, `src="/js/icons.js`, `BAN_SETTINGS = { tab: "the-tab" }`} {
+		for _, want := range []string{`id="settings-modal"`, `src="/js/settings-loader.js`, `src="/js/utils.js`, `src="/js/icons.js`, `BAN_SETTINGS = { tab: "the-tab" }`} {
 			n := strings.Count(page, want)
 			if n != 1 {
 				t.Errorf("%s on a phone: %d of %s, want 1", name, n, want)
