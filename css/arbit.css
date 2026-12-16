@@ -22,16 +22,6 @@
     margin: 0 0 6px;
 }
 
-.arb-landing-desc {
-    font-size: var(--text-md);
-    color: var(--activetext);
-    margin: 0 0 24px;
-    max-width: 600px;
-    line-height: 1.55;
-}
-
-.arb-landing-desc a { color: var(--ainfo); text-decoration: none; }
-
 .arb-store-group { margin-bottom: 24px; }
 
 .arb-store-group-label {
@@ -162,40 +152,6 @@
 .arb-preset-pin[aria-disabled="true"] { cursor: default; background: transparent; color: var(--text-dim); opacity: 0.45; }
 .arb-preset-pin.arb-preset-pinned { color: var(--ainfo); opacity: 1; }
 
-.arb-change-btn {
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-moderate);
-    background: var(--surface-2);
-    color: var(--activetext);
-    font-size: var(--text-md);
-    font-weight: 500;
-    text-decoration: none;
-    transition: all 0.12s;
-}
-
-.arb-change-btn:hover { border-color: var(--accent-border); color: var(--normal); }
-
-.arb-alt-stores { display: flex; gap: 4px; margin-left: 4px; }
-
-.arb-alt-pill {
-    padding: 5px 12px;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-subtle);
-    background: var(--surface-1);
-    color: var(--activetext);
-    font-size: var(--text-md);
-    font-weight: 500;
-    text-decoration: none;
-    transition: all 0.12s;
-}
-
-.arb-alt-pill:hover {
-    border-color: var(--accent-border);
-    color: var(--ainfo);
-    background: var(--accent-muted);
-}
-
 /* Preset names are short, so the select would be the narrowest pill of the
    row; it takes the room of a store name instead */
 #arbPresetSelect {
@@ -218,27 +174,6 @@
     background-color: var(--surface-2);
     color: var(--normal);
 }
-
-.arb-opts-link {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 16px;
-    border-radius: 10px;
-    background: var(--surface-3);
-    border: 1px solid var(--border-subtle);
-    color: var(--activetext);
-    font-size: var(--text-md);
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: all 0.15s;
-    flex-shrink: 0;
-}
-
-.arb-opts-link:hover { color: var(--normal); border-color: var(--accent-border); background: var(--surface-2); }
-
 
 .arb-filter-bar {
     margin-bottom: 14px;
@@ -736,9 +671,6 @@ button.arb-filter-reset:disabled {
 /* A flagged price inside one is still the link: its warning stays on hover */
 .arb-table .arb-price-link .arb-price-warn { cursor: pointer; }
 
-.arb-legend { display: flex; gap: 16px; font-size: var(--text-base); color: var(--text-dim); margin-top: 8px; }
-.arb-legend a { color: var(--text-dim); }
-
 .arb-back-top {
     display: inline-flex;
     align-items: center;
@@ -767,7 +699,6 @@ button.arb-filter-reset:disabled {
     .arb-filter-group { --arb-filter-line: 38px; }
     .arb-filter-check { padding: 0 14px; }
     .arb-filter-form, .arb-filter-head { grid-template-columns: minmax(0, 1fr); }
-    .arb-alt-pill { padding: 8px 14px; }
 }
 
 @media (max-width: 640px) {
@@ -781,8 +712,6 @@ button.arb-filter-reset:disabled {
     .arb-current-store .store-type { min-width: 8em; }
     .arb-current-store .arb-store-select,
     #arbPresetSelect { flex: 1 1 0; width: 0; min-width: 0; }
-    .arb-opts-link { margin-left: 0; justify-content: center; }
-    .arb-alt-stores { flex-wrap: wrap; margin-left: 0; justify-content: center; }
 
     /* Card cell tighter */
     .arb-card-cell { min-width: 140px; gap: 4px; }

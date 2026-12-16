@@ -2,48 +2,11 @@
     padding: 20px 48px 80px;
 }
 
-.sleepers-page-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 24px;
-}
-
 .sleepers-page h1 {
     font-size: var(--text-11xl);
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 0 0 4px 0;
-}
-
-.sleepers-page-subtitle {
-    color: var(--activetext);
-    font-size: var(--text-2xl);
-    margin: 0;
-}
-
-.sleepers-filters-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 16px;
-    border-radius: 10px;
-    background: var(--surface-3);
-    border: 1px solid var(--border-subtle);
-    text-decoration: none;
-    color: var(--activetext);
-    font-size: var(--text-base);
-    font-weight: 600;
-    white-space: nowrap;
-    transition: all 0.15s;
-    flex-shrink: 0;
-    margin-top: 4px;
-}
-
-.sleepers-filters-btn:hover {
-    border-color: var(--accent-border);
-    color: var(--normal);
-    background: var(--surface-2);
 }
 
 /* ── Tool strip: horizontal row of cards ── */
@@ -376,12 +339,6 @@
     filter: brightness(1.1);
 }
 
-/* Dark theme: brighten faint text */
-.dark-theme .sleepers-page-subtitle,
-.dark-theme .sleepers-filters-btn {
-    color: var(--normal);
-}
-
 .sleepers-comp-go:disabled {
     opacity: 0.35;
     cursor: not-allowed;
@@ -491,13 +448,6 @@
     padding: 0 32px 40px;
 }
 
-.sleepers-results-header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-
 .sleepers-back-link {
     font-size: var(--text-md);
     color: var(--ainfo);
@@ -510,15 +460,6 @@
 .sleepers-back-link:hover {
     text-decoration: underline;
 }
-
-.sleepers-results-header h1 {
-    font-size: var(--text-8xl);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    margin: 0;
-    color: var(--headingtext);
-}
-
 
 /* ═══════════════════════════════════════
    Responsive
@@ -560,9 +501,6 @@
 
     /* Tier table horizontal scroll */
     table.tiers { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-
-    /* Results header */
-    .sleepers-results-header h1 { font-size: var(--text-6xl); }
 }
 
 /* Card image rounding; scans cut rounder override --card-radius (main.css). */

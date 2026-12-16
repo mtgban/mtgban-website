@@ -233,7 +233,6 @@ body.has-scope {
 .nav2-section-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
 
 /* ── Utility icon group (right side) ─────────────────────── */
-.nav2-spacer { display: none; }
 .nav2-utility {
     display: flex; align-items: center; gap: 4px;
     flex-shrink: 0;
@@ -298,16 +297,6 @@ body.has-scope {
     background: var(--surface-3, var(--navbackground));
     color: var(--ainfo);
 }
-.ban-settings-btn.is-disabled {
-    color: var(--text-dim);
-    opacity: 0.4;
-    cursor: not-allowed;
-    pointer-events: none;
-}
-.ban-settings-btn.is-disabled:hover {
-    background: transparent;
-    color: var(--text-dim);
-}
 /* Inside the navbar, docked in the Tools menu, or atop the hamburger menu,
    the 7px padding would blow the hit/hover box up to 50×50, and the accent
    hover colour would set the gear apart from the other utility icons; both
@@ -361,9 +350,6 @@ body.has-scope {
 }
 
 /* Quick-actions strip at the bottom of the dropdown */
-.tools-divider-h {
-    display: none;
-}
 .tools-quick {
     display: flex;
     align-items: center;
@@ -593,7 +579,6 @@ body.has-scope {
 }
 
 @media (max-width: 900px) {
-    .nav2-search-hint { display: none; }
     .nav2-section-btn { padding: 7px 10px; font-size: var(--text-sm); }
     .nav2-brand-lockup { display: none; }
 }

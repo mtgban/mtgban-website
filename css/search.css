@@ -153,28 +153,6 @@ body:has(.search-layout) {
     white-space: nowrap;
 }
 
-.search-opts-link {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 16px;
-    border-radius: 10px;
-    background: var(--surface-3);
-    border: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
-    color: var(--activetext);
-    font-size: var(--text-base);
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: all 0.15s;
-}
-.search-opts-link:hover {
-    color: var(--normal);
-    border-color: var(--accent-border, rgba(91,141,239,0.25));
-    background: var(--surface-2);
-}
-
-
 /* ═══ Sidebar ═══ */
 .search-sidebar {
     padding: 20px;
@@ -988,12 +966,6 @@ body:has(.search-layout) {
     color: var(--activetext);
 }
 
-.sidebar-action-row {
-    display: flex;
-    gap: 6px;
-}
-.sidebar-action-row > * { flex: 1; }
-
 .sidebar-actions-compact {
     display: flex;
     flex-direction: column;
@@ -1022,32 +994,6 @@ body:has(.search-layout) {
     white-space: nowrap;
     min-width: 3.5em;
 }
-
-.sidebar-section-label {
-    font-size: var(--text-sm);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--search-text-dim);
-    margin-bottom: 2px;
-}
-
-.sidebar-divider {
-    border: none;
-    border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
-    margin: 12px 0;
-}
-
-.sidebar-legend {
-    font-size: var(--text-sm);
-    color: var(--search-text-dim);
-    line-height: 1.6;
-}
-.sidebar-legend a {
-    color: var(--search-text-dim);
-    text-decoration: none;
-}
-
 
 /* ═══ Landing page (no query) ═══ */
 .search-landing {
@@ -1364,13 +1310,6 @@ body:has(.search-layout) {
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
 }
 
-.result-source-sealed {
-    font-size: var(--text-sm);
-    color: var(--search-text-dim);
-}
-.result-source-sealed a { color: var(--search-link); text-decoration: none; }
-
-
 /* The search page carries its own palette (--search-*), so the shared
    .pagination keeps its shape here and only the colours are restated. */
 .search-pagination a { background: var(--search-surface-2); }
@@ -1510,36 +1449,6 @@ body:has(.search-layout) {
     margin: 0;
     color: var(--adanger);
     font-size: var(--text-lg);
-}
-.chart-pill {
-    display: inline-block;
-    padding: 4px 12px;
-    border-radius: 14px;
-    font-size: var(--text-base);
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-    color: var(--activetext);
-    border: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
-    transition: all 0.12s;
-}
-.chart-pill:hover {
-    border-color: var(--accent-border, rgba(91,141,239,0.25));
-    color: var(--search-link, var(--normal));
-}
-.chart-pill-warning {
-    border-color: var(--awarning);
-    color: var(--awarning);
-}
-.chart-pill-warning:hover {
-    background: rgba(255,165,0,0.1);
-}
-.chart-pill-danger {
-    border-color: var(--adanger);
-    color: var(--adanger);
-}
-.chart-pill-danger:hover {
-    background: rgba(255,0,0,0.1);
 }
 
 /* ═══ Chart tooltip (glass) ═══ */

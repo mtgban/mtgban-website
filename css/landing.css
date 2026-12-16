@@ -256,13 +256,6 @@
     .landing-brand-game { font-size: 11px; letter-spacing: 0.1em; }
     .landing-search-wrap { display: flex; flex-direction: column; gap: 8px; }
     .landing-search { font-size: 15px; padding: 14px 104px 14px 20px; }
-    .landing-lucky {
-        position: static;
-        transform: none;
-        align-self: center;
-        padding: 10px 24px;
-        font-size: 13px;
-    }
     .landing-tools { gap: 4px; }
     .landing-tool { font-size: 12px; padding: 8px 14px; }
     .landing-login-btn { padding: 12px 24px; }

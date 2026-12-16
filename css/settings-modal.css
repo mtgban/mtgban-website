@@ -82,26 +82,6 @@ html:has(.settings-modal.open) { overflow: hidden; }
     align-items: center;
     gap: 0.5em;
 }
-.settings-modal-close {
-    background: transparent;
-    border: 1px solid var(--border-subtle);
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: var(--text-4xl);
-    line-height: 1;
-    width: 1.75em;
-    height: 1.75em;
-    border-radius: var(--radius-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
-}
-.settings-modal-close:hover {
-    color: var(--headingtext);
-    border-color: var(--border-moderate);
-    background: var(--bg-hover);
-}
 
 /* ── Body + scrollbar ────────────────────────────────────── */
 .settings-modal-body {
