@@ -98,13 +98,6 @@ checkpoints and overrides loads, each from `ServerContext`); a
   root-owned copy of self-cycle.sh, a root-owned helper for the upstream
   flip, the bootstrap rule deleted once bootstrap succeeds, and a step to
   run on each droplet.
-- [ ] **Pass the deploy ref through `envs:`** (1/2/1, 15, S). The
-  droplet workflows interpolate the dispatch input into the remote script.
-- [ ] **Pin the b2 CLI and bun, and print what was tested** (1/2/1, 15,
-  S). `pipx install b2` runs in the step holding the datastore key, the
-  reason the workflow gives for pinning staticcheck. A run prints the
-  sha256 of the other games' datastores and not Magic's, and not bun's version.
-  The datastores stay fresh on purpose; this only names them.
 - [ ] **`update-mtgban.sh` arguments** (1/1/1, 10, S). It tests `-e` (a
   file exists) where it means a non-empty argument, does its network
   lookup before `local` and `remote`, which need none, and `go get -u`
@@ -364,6 +357,10 @@ before and after; neither is enforced.
   `getSellerPrices`/`getVendorPrices` is a twin.
 - Moving search.go or utils.go into packages: many of search.go's
   top-level names are used by other files, and most of utils.go's.
+- Passing the deploy ref through `envs:`, or pinning the b2 CLI and bun
+  (#1831, closed): only someone who can already push a tag or start a
+  deploy picks the ref, and a run already prints bun's version and the
+  Magic datastore's ETag.
 - Pinning CI's datastores to a version: a run tests the files published
   that day on purpose, and states which bytes it had.
 - A `concurrency` group on ci.yml: cancelling a master run would leave a
