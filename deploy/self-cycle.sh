@@ -14,7 +14,10 @@
 # old one - so cycling through it is safe to run unattended, on a schedule,
 # unlike a raw `systemctl restart`.
 #
-# Invoked by <UNIT>-self-cycle.timer, hourly, as root - see bootstrap.sh.
+# Invoked by <UNIT>-self-cycle.timer, hourly, as root - see bootstrap.sh,
+# which installs a root-owned copy for the timer to run: the deploy user can
+# write to this checkout, and must not choose what root runs. A deploy does
+# not update that copy; after a change here, install it again (README.md).
 # needrestart -b needs root to see every unit's process, not just ones the
 # deploy user owns: confirmed live, as the deploy user it prints only the
 # NEEDRESTART-VER line and nothing else, so a non-root run of this script
@@ -28,7 +31,7 @@ set -euo pipefail
 UNIT=${UNIT:-mtgban}
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_DIR=$(dirname "$SCRIPT_DIR")
+REPO_DIR=${REPO_DIR:-$(dirname "$SCRIPT_DIR")}
 DEPLOY_USER=${DEPLOY_USER:-$(stat -c '%U' "$REPO_DIR")}
 
 if ! needrestart -b 2>/dev/null | grep -q "^NEEDRESTART-SVC: ${UNIT}@"; then
@@ -38,4 +41,4 @@ fi
 # deploy.sh reads the live ref once it holds the deploy lock, so a deploy
 # running now is waited for, not undone.
 echo "==> needrestart flags ${UNIT}@ - cycling at the live ref"
-exec sudo -u "$DEPLOY_USER" -H "$SCRIPT_DIR/deploy.sh" --live
+exec sudo -u "$DEPLOY_USER" -H "$REPO_DIR/deploy/deploy.sh" --live

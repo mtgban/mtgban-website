@@ -199,8 +199,10 @@ fi
 #     hardcoded to "mtgban", so it stays correct on a host bootstrapped
 #     with an overridden unit template.
 SELF_CYCLE_UNIT="${UNIT}-self-cycle"
+SELF_CYCLE_BIN="/usr/local/sbin/${SELF_CYCLE_UNIT}"
 echo "==> installing ${SELF_CYCLE_UNIT}.timer"
-chmod +x "$REPO_DIR/deploy/self-cycle.sh"
+# Root's own copy: the deploy user can write to the checkout's.
+sudo install -o root -g root -m 755 "$REPO_DIR/deploy/self-cycle.sh" "$SELF_CYCLE_BIN"
 sudo tee "/etc/systemd/system/${SELF_CYCLE_UNIT}.service" >/dev/null <<EOF
 [Unit]
 Description=Cycle ${UNIT}@ through blue-green if needrestart flags it
@@ -214,8 +216,8 @@ Description=Cycle ${UNIT}@ through blue-green if needrestart flags it
 Type=oneshot
 Environment=DEPLOY_USER=${DEPLOY_USER}
 Environment=UNIT=${UNIT}
-WorkingDirectory=${REPO_DIR}
-ExecStart=${REPO_DIR}/deploy/self-cycle.sh
+Environment=REPO_DIR=${REPO_DIR}
+ExecStart=${SELF_CYCLE_BIN}
 EOF
 sudo tee "/etc/systemd/system/${SELF_CYCLE_UNIT}.timer" >/dev/null <<EOF
 [Unit]

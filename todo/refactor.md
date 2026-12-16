@@ -60,6 +60,7 @@ grows fast, and its tests' time in CI with it.
 | #1826 | `db_migration/README.md` says what has run, read off production; three finished scripts moved to `retired/`, and the docs stop describing tables that are gone |
 | #1827 | `timeseries` writes only to a `prices` partitioned by `ban_id`, as production and a fresh database have it: the monthly partitions' code and the hourly alarm on `prices_default` are gone |
 | #1828 | The CSS rules whose classes no template, script or Go file names are gone, and two unused constants |
+| #1834 | The hourly self-cycle job runs a root-owned copy of its script, not one the deploy user can edit; each droplet needs the one-time step in `deploy/README.md` |
 
 ## Open: the plan
 
@@ -87,17 +88,13 @@ checkpoints and overrides loads, each from `ServerContext`); a
 
 ### 2. Deploy and CI
 
-- [ ] **The deploy user can become root** (1/4/2, 20, M). Three ways, and
-  closing one alone changes nothing: `bootstrap.sh` never deletes the
-  `NOPASSWD:ALL` rule `cloud-init.sh` writes (new droplets only); the
-  hourly self-cycle job runs as root a script from a checkout the deploy
-  user owns; and that user owns the nginx upstream file and may reload
-  nginx, which opens the logs it names as root (read, not tested). The site
-  runs as the same user, who can already read the signing secret and the
-  bucket keys, so root adds the TLS key and persistence. Comes out: a
-  root-owned copy of self-cycle.sh, a root-owned helper for the upstream
-  flip, the bootstrap rule deleted once bootstrap succeeds, and a step to
-  run on each droplet.
+- [ ] **The deploy user may still reach root through nginx** (1/3/2, 15,
+  M). Its sudo rules are limited and were read on the three droplets. It
+  owns the nginx upstream file and may reload nginx, which opens the logs
+  a config names as root (read, not tested). Test that on a throwaway host
+  first; if it holds, a root-owned helper does the flip. Apart from that,
+  `bootstrap.sh` never deletes the `NOPASSWD:ALL` rule `cloud-init.sh`
+  writes; no droplet has it, so only a new one would.
 - [ ] **`update-mtgban.sh` arguments** (1/1/1, 10, S). It tests `-e` (a
   file exists) where it means a non-empty argument, does its network
   lookup before `local` and `remote`, which need none, and `go get -u`
