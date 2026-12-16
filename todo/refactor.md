@@ -64,6 +64,7 @@ grows fast, and its tests' time in CI with it.
 | #1835 | `update-mtgban.sh` refuses an argument it does not know, where a typo moved go-mtgban to the last tag. `-u` stays: the sibling modules move through it. So does the tag lookup ahead of every argument |
 | #1836 | The offline image picker's two scripts load with the settings modal, through `settings-loader.js`, not with every page |
 | #1837 | Search and upload load the alert bells alone; the dialog's script and sheets come with the first bell pressed. The helpers the on-demand loaders share are in `js/utils.js` |
+| #1838 | Two alerts store tests no longer sleep between rows: the ranking breaks a tie by id |
 
 ## Open: the plan
 
@@ -123,21 +124,12 @@ would say).
 
 ### 4. Duplicates
 
-- [ ] **One `newspaperGame()`** (1/2/1, 15, S). The guard (`gameMap`
-  lookup, `SkipNewspaper`, a nil `NewNewspaperDB`) is written out in each
-  loader (salesvelocity.go, tcglistings.go, the lots and
-  eBay listings jobs). Comes out: one helper returning the game's name
-  and whether to run.
-
 Ride along: the pair in timeseries/prices_long.go; the v2
 plan-refusal prologue shared by `NewspaperAPI` and `HistoryAPI`;
 `sellerSearchV2`/`vendorSearchV2`.
 
 ### 5. Tests
 
-- [ ] **Fixed waits** (1/2/1, 15, S).
-  internal/alerts/store_test.go sleeps so `created_at`
-  differs. Comes out: the rows set `created_at` themselves.
 - [ ] **The last inline script a test regexes out** (2/1/1, 15, S).
   upload.html's submit block, read by bun tests. Comes
   out: `js/upload-submit.js` behind a `window.BAN_*` hand-off.
@@ -163,10 +155,6 @@ phone base grew the most.
   `/upload` alone. Comes out: a file upload.html loads. The panel and
   its sorting could load on first open as the palette does, but
   the file is changing fast: leave that for a quiet spell.
-- [ ] **The preset modules carry their own list storage** (2/2/2, 16,
-  S-M). arbit-presets.js and upload-presets.js share functions byte for
-  byte that `js/list-storage.js` already holds. The
-  stored format must not change: user-state sync merges by tombstone.
 - [ ] **Per-card inline handlers** (3/2/3, 15, M). The phone search page
   writes its `on*=` handlers out on every card, upload on every row,
   arbit too. Comes out: one delegated listener per
@@ -347,6 +335,11 @@ before and after; neither is enforced.
   (#1831, closed): only someone who can already push a tag or start a
   deploy picks the ref, and a run already prints bun's version and the
   Magic datastore's ETag.
+- One `newspaperGame()` for the loaders' guard: two lines at each, and the
+  jobs' have conditions of their own.
+- Sharing the preset modules' list storage: arbit-presets.js and
+  upload-presets.js have three small functions in common, and the ones
+  that read, match and save differ.
 - Pinning CI's datastores to a version: a run tests the files published
   that day on purpose, and states which bytes it had.
 - A `concurrency` group on ci.yml: cancelling a master run would leave a
