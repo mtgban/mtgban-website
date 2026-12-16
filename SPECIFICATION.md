@@ -285,8 +285,7 @@ Boot sequence (`main()`):
      every store whose data is older than `DropAfter` through
      `s.dropStaleStores()`, keeping the freshest one when a side would be
      left with none, then announces the stores that turned stale
-     (`StaleAfter`), were dropped or came back, and the rows
-     found in `prices_default` (`checkStrayPrices`)
+     (`StaleAfter`), were dropped or came back
    - `checkJobHealth()` (jobs.go): the same alarm for the
      background jobs, below; under `recovered()`, not a job itself
    - `s.refreshPopularSearches()`, where the observability
@@ -1379,7 +1378,7 @@ product + sub-type, with no `mtgban_id`), and a
 `prices(ban_id, date, provider, price)` table with one row per provider. It
 is partitioned by `ban_id` range (`db_migration/repartition/`): the sequence
 block cut by a census, and one partition per non-Magic category, created by
-the writer. The client also serves a `prices` partitioned by month.
+the writer.
 Charts, buylist metrics and the screener read only these. The tcgcsv ingest
 writes only the long tables and takes its resume and freshness dates from
 `price_dates`.
@@ -1819,8 +1818,7 @@ The map is in memory only, so a restart's first check may announce every
 already-stale row once. A store past `DropAfter` leaves the
 snapshots until a fresh load (`dropStaleStores`) and the alarm announces
 it; the scraper tables list it with a "dropped <age>" badge. Auction
-sellers are exempt. `checkStrayPrices` reports rows left in
-`prices_default`.
+sellers are exempt.
 
 **Background jobs** (jobs.go, `internal/jobs`): every cron job above, and
 the goroutines that run the same jobs off schedule (the startup set

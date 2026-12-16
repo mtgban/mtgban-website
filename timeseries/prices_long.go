@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -448,27 +447,10 @@ func (c *Client) UpsertLongPrices(ctx context.Context, rows []LongPrice, batchSi
 	}
 	rows = dedupeLongPrices(rows)
 
-	layout, err := c.priceLayout(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("partitions: %w", err)
-	}
-	if layout == "ban_id" {
-		for _, cat := range partitionCategories(rows) {
-			err := c.ensureCategoryPartition(ctx, cat)
-			if err != nil {
-				return 0, fmt.Errorf("partitions: %w", err)
-			}
-		}
-	} else {
-		months := partitionMonths(rows)
-		for i, m := range months {
-			err := c.ensureMonthPartition(ctx, m)
-			if err != nil && i == len(months)-1 {
-				// No row in this batch lands in the month after, so its failure must not stop the write.
-				log.Printf("timeseries: ensure next month's partition: %v", err)
-			} else if err != nil {
-				return 0, fmt.Errorf("partitions: %w", err)
-			}
+	for _, cat := range partitionCategories(rows) {
+		err := c.ensureCategoryPartition(ctx, cat)
+		if err != nil {
+			return 0, fmt.Errorf("partitions: %w", err)
 		}
 	}
 
@@ -498,7 +480,7 @@ func (c *Client) UpsertLongPrices(ctx context.Context, rows []LongPrice, batchSi
 }
 
 // futureDated returns the first row date past the last day of the month after
-// next, so a typo cannot create a permanent partition.
+// next, so a typo cannot file a day the screener then anchors on.
 func futureDated(rows []LongPrice, now time.Time) (string, bool) {
 	limit := time.Date(now.Year(), now.Month()+3, 1, 0, 0, 0, 0, time.UTC)
 	for _, r := range rows {
@@ -508,43 +490,6 @@ func futureDated(rows []LongPrice, now time.Time) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// partitionMonths returns the sorted first-of-month (UTC) of every month a
-// row falls in, plus the month after the latest. Unparseable dates are skipped.
-func partitionMonths(rows []LongPrice) []time.Time {
-	seen := map[time.Time]bool{}
-	for _, r := range rows {
-		d, err := time.Parse("2006-01-02", r.Date)
-		if err != nil {
-			continue
-		}
-		seen[time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC)] = true
-	}
-	if len(seen) == 0 {
-		return nil
-	}
-	months := slices.SortedFunc(maps.Keys(seen), time.Time.Compare)
-	return append(months, months[len(months)-1].AddDate(0, 1, 0))
-}
-
-// StrayRowLimit bounds the stray-row count, so the hourly check stays cheap.
-const StrayRowLimit = 10000
-
-// StrayPriceRows counts the rows that reached the default partition of
-// prices, up to StrayRowLimit. The ban_id layout has none: 0, uncounted.
-func (c *Client) StrayPriceRows(ctx context.Context) (int64, error) {
-	// Found by its parent, not its name: during the soak prices_default is prices_old's.
-	var def sql.NullString
-	err := c.db.QueryRowContext(ctx, `SELECT nullif(partdefid, 0)::regclass::text FROM pg_partitioned_table
- WHERE partrelid = 'public.prices'::regclass`).Scan(&def)
-	if err != nil || !def.Valid {
-		return 0, err
-	}
-	var n int64
-	// The name comes quoted from regclass.
-	err = c.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM `+def.String+` LIMIT $1) s`, StrayRowLimit).Scan(&n)
-	return n, err
 }
 
 func buildLongUpsertQuery(batch []LongPrice) (string, []any) {
@@ -568,7 +513,7 @@ func buildLongUpsertQuery(batch []LongPrice) (string, []any) {
 var priceDatesSchemaSQL string
 
 // EnsurePriceDatesSchema creates price_dates if it does not exist. Every
-// UpsertLongPrices writes to it, so call it at startup with the partitions.
+// UpsertLongPrices writes to it, so call it at startup.
 // Idempotent; no-op on a read-only client.
 func (c *Client) EnsurePriceDatesSchema(ctx context.Context) error {
 	if c.readOnly {
@@ -578,55 +523,6 @@ func (c *Client) EnsurePriceDatesSchema(ctx context.Context) error {
 		return fmt.Errorf("timeseries: ensure price_dates: %w", err)
 	}
 	return nil
-}
-
-// EnsurePricePartition creates the monthly range partition of prices covering
-// the given day if it does not already exist, behind the DDL advisory lock so
-// concurrent creators serialize. UpsertLongPrices runs it before every write;
-// the startup calls stay as a courtesy. It applies to the monthly layout and
-// is a no-op once prices is partitioned by ban_id. Idempotent; no-op on a
-// read-only client.
-func (c *Client) EnsurePricePartition(ctx context.Context, day time.Time) error {
-	if c.readOnly {
-		return nil
-	}
-	layout, err := c.priceLayout(ctx)
-	if err != nil {
-		return err
-	}
-	if layout != "date" {
-		return nil
-	}
-	return c.ensureMonthPartition(ctx, day)
-}
-
-func (c *Client) ensureMonthPartition(ctx context.Context, day time.Time) error {
-	start := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
-	end := start.AddDate(0, 1, 0)
-	name := fmt.Sprintf("prices_%04d_%02d", start.Year(), start.Month())
-	// name/bounds derive from a calendar month, safe to interpolate.
-	q := fmt.Sprintf(
-		`CREATE TABLE IF NOT EXISTS %s PARTITION OF prices FOR VALUES FROM ('%s') TO ('%s')`,
-		name, start.Format("2006-01-02"), end.Format("2006-01-02"))
-	if err := c.execDDL(ctx, q); err != nil {
-		return fmt.Errorf("timeseries: ensure price partition %s: %w", name, err)
-	}
-	return nil
-}
-
-// priceLayout names the column prices is partitioned by first: "date" or "ban_id".
-func (c *Client) priceLayout(ctx context.Context) (string, error) {
-	var col string
-	err := c.db.QueryRowContext(ctx, `SELECT a.attname FROM pg_partitioned_table p
-  JOIN pg_attribute a ON a.attrelid = p.partrelid AND a.attnum = p.partattrs[0]
- WHERE p.partrelid = 'public.prices'::regclass`).Scan(&col)
-	if err != nil {
-		return "", fmt.Errorf("timeseries: price layout: %w", err)
-	}
-	if col != "date" && col != "ban_id" {
-		return "", fmt.Errorf("timeseries: price layout: prices is partitioned by %q", col)
-	}
-	return col, nil
 }
 
 // partitionCategories returns the sorted distinct category (ban_id >> 40) of
@@ -645,8 +541,8 @@ func partitionCategories(rows []LongPrice) []int {
 }
 
 // ensureCategoryPartition creates the ban_id partition holding one non-Magic
-// category's block, if missing. The caller has read that prices is
-// partitioned by ban_id.
+// category's block, if missing, behind the DDL advisory lock so concurrent
+// creators serialize.
 func (c *Client) ensureCategoryPartition(ctx context.Context, category int) error {
 	// Name and bounds are integers, safe to interpolate.
 	q := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS prices_cat_%d PARTITION OF prices FOR VALUES FROM (%d) TO (%d)`,

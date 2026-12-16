@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"maps"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/mtgban/mtgban-website/internal/notify"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
-	"github.com/mtgban/mtgban-website/timeseries"
 )
 
 // StaleAfter is how long a store's retail or buylist data may go without a
@@ -76,47 +74,9 @@ func classifyStaleTransition(was, is bool) staleTransition {
 // checkStaleness notifies only on a transition. In-memory only: a restart
 // may announce every already-stale row once more.
 var staleAlarmState = struct {
-	mu          sync.Mutex
-	stale       map[string]bool
-	strayPrices bool
+	mu    sync.Mutex
+	stale map[string]bool
 }{stale: map[string]bool{}}
-
-// strayNotify announces a stray-rows change; overridable in tests.
-var strayNotify = func(kind, message string) { ServerNotify(kind, message) }
-
-// strayRowLimit is where the stray-row count stops; overridable in tests.
-var strayRowLimit = int64(timeseries.StrayRowLimit)
-
-// strayPriceRows counts the archive rows in prices_default; overridable in tests.
-var strayPriceRows = func(ctx context.Context) (int64, error) {
-	if PricesArchiveDB == nil {
-		return 0, nil
-	}
-	return PricesArchiveDB.StrayPriceRows(ctx)
-}
-
-// checkStrayPrices announces rows in prices_default when they appear and when
-// they clear. Callers must hold staleAlarmState.mu.
-func checkStrayPrices() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	n, err := strayPriceRows(ctx)
-	if err != nil {
-		log.Println("stray price rows:", err)
-		return
-	}
-	switch stray := n > 0; {
-	case stray && !staleAlarmState.strayPrices:
-		count := fmt.Sprint(n)
-		if n >= strayRowLimit {
-			count = "at least " + count
-		}
-		strayNotify("timeseries", fmt.Sprintf("%s price rows sit in prices_default: a month's partition was missing when they were written", count))
-	case !stray && staleAlarmState.strayPrices:
-		strayNotify("timeseries", "prices_default is empty again")
-	}
-	staleAlarmState.strayPrices = n > 0
-}
 
 // staleMessageBudget is how much of the alarm one message carries: under
 // the 2000 characters Discord takes, with room for notify's dev marker.
@@ -389,7 +349,6 @@ func (s *site) checkStaleness() {
 		changes = appendDropChanges(changes, p, kind, now)
 	}
 	announceStaleChanges(changes)
-	checkStrayPrices()
 }
 
 // appendDropChanges announces each of kind's dropped stores once when it
