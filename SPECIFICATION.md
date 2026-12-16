@@ -1376,7 +1376,7 @@ filed under `mtgban_id`, the matcher's id, with the alias columns
 `is_alt` marks the Alternate Fourth Edition copies, and non-Magic by TCGplayer
 product + sub-type, with no `mtgban_id`), and a
 `prices(ban_id, date, provider, price)` table with one row per provider. It
-is partitioned by `ban_id` range (`db_migration/repartition/`): the sequence
+is partitioned by `ban_id` range (`db_migration/retired/repartition/`): the sequence
 block cut by a census, and one partition per non-Magic category, created by
 the writer.
 Charts, buylist metrics and the screener read only these. The tcgcsv ingest

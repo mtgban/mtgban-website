@@ -1,3 +1,5 @@
+\echo 'Retired: a one-off repair that has already run against production. See retired/README.md.'
+\quit
 -- Re-key the Japanese and Italian language copies in the user_state_config
 -- database (alerts, user_state, upload_shares) to the ids go-mtgban now gives
 -- them (mtgjson's foreignData uuid). See README.md. Run from this directory;

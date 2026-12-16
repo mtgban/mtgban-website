@@ -1,3 +1,5 @@
+\echo 'Retired: prices has been partitioned by ban_id since November 2026. See retired/README.md.'
+\quit
 -- Copy the rows of one prices table into another since a date, in the price
 -- archive (the sql_config database): the rows written to the old table
 -- while 03_copy.sql ran, and again at the swap. See README.md. Run from this

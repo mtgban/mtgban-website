@@ -1,3 +1,5 @@
+\echo 'Retired: prices has been partitioned by ban_id since November 2026. See retired/README.md.'
+\quit
 -- Swap prices_v2 in for prices in the price archive (the sql_config
 -- database): prices becomes prices_old, prices_v2 becomes prices, and the
 -- indexes and foreign keys take the names the monthly layout had. See

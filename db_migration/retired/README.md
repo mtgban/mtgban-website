@@ -35,6 +35,16 @@ so anything rebuilt from them brings the old split back.
 | `13_foil_only_cards.sql.txt` | Moved the backfill's nonfoil prices of 13,376 foil-only and etched-only cards onto their foil or etched variant | 2026-10-26 |
 | `token_sheet_prices.sql.txt` | Moved the two-sided token sheets filed under one face's uuid onto an alias of their own | before go-mtgban v0.16.0 |
 
+## Migrations in their own directory
+
+Each keeps the README it was run from.
+
+| Directory | What it did | Result |
+|---|---|---|
+| `repartition/` | Rebuilt `prices`, partitioned by month, as one partitioned by `ban_id`, and dropped the old table | Both foreign keys validated on 2026-12-16, over 1.88 billion rows with none refused |
+| `language_copy_ids/` | Moved what was stored under go-mtgban's `_jpn` and `_ita` ids to mtgjson's | Neither database holds an old id |
+| `token_sheets/` | Moved what was stored under the token sheets' `_tp_` ids to their uuids | The archive keeps one, on a sheet missing from the map |
+
 ## Dropped tables and partitions
 
 | File | What it did | Since |

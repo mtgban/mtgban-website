@@ -22,7 +22,7 @@ nothing and the evaluator marks its alerts unresolvable.
 ## Running ids.sql
 
 Export `variant_map.tsv` from a build on go-mtgban v0.16.0 or later, against
-the datastore production serves, as in `../mtgban_id/README.md`:
+the datastore production serves, as in `../../mtgban_id/README.md`:
 
 ```sh
 go build -o mtgban-website .

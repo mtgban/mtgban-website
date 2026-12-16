@@ -1,3 +1,5 @@
+\echo 'Retired: a one-off repair that has already run against production. See retired/README.md.'
+\quit
 -- Re-key the two-sided token sheets in the user_state_config database
 -- (alerts, user_state, upload_shares) from "<face a>_tp_<face b>" to the
 -- uuid go-mtgban gives a sheet: the version 5 uuid of face b in face a's
