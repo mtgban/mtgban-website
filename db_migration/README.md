@@ -19,8 +19,8 @@ ingest takes its dates from `price_dates`.
 | `mtgban_id/` | Done | Kept: a database with rows from before the column needs it |
 | `price_dates/` | Done | Kept: a test runs its script |
 | `repartition/` | Swapped, old table dropped, back on the main volume. Steps 12 and 13, validating the two foreign keys, have not run | Both foreign keys read `convalidated` |
-| `language_copy_ids/` | `prices.sql` done. `user_state.sql` unconfirmed | No id in the user state database ends in `_jpn` or `_ita` |
-| `token_sheets/` | `ids.sql` done. `user_state.sql` unconfirmed | No id in the user state database holds `_tp_` |
+| `language_copy_ids/` | Done: neither database holds an id ending in `_jpn` or `_ita` | Now |
+| `token_sheets/` | Done: the user state database holds no `_tp_` id. The price archive keeps one, on a sheet missing from the map, which `ids.sql` leaves alone | Now |
 | `retired/` | Nothing left to do, kept as text that stops on its first line | |
 
 ## A fresh database
