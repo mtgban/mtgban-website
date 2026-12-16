@@ -755,9 +755,6 @@ func editionTitle(b *matcher.Backend, cardID string) string {
 }
 
 const (
-	// 9 per line for default size, otherwise 19-21 depending on size
-	MaxBeforeShrink = 18
-
 	// After this amount just stop adding symbols
 	MaxRuneSymbols = 57
 )

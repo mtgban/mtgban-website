@@ -31,7 +31,6 @@ const (
 	ErrMsgPlus    = "Increase your pledge to gain access to this feature!"
 	ErrMsgDenied  = "Something went wrong while accessing this page"
 	ErrMsgExpired = "You've been logged out"
-	ErrMsgRestart = "Website is restarting, please try again in a few minutes"
 	ErrMsgUseAPI  = "Slow down, you're making too many requests! For heavy data use consider the BAN API"
 
 	APIRequestsPerSec  = 10
