@@ -197,7 +197,8 @@ Boot sequence (`main()`):
    - `s.loadRecentSales()` (salesvelocity.go): reads the
      TCGplayer orders the newspaper wrote since the last load, or all of
      them on a new day or datastore, for search's recent sales and
-     Arbitrage's Median Sales (`docs/adr/0009-recent-tcgplayer-sales.md`)
+     the Median Sales of Arbitrage and Global
+     (`docs/adr/0009-recent-tcgplayer-sales.md`)
    - `s.loadGradedSales()` (salesvelocity.go): reads the
      slabs' sales the newspaper pulls, filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
@@ -1223,7 +1224,8 @@ product).
   retail → sell to buylist), **Reverse** (same `mtgban.Arbit()` call with
   source/scraper roles swapped: pick a vendor buylist to sell into, compare
   against every seller's retail), and **Global** (`mtgban.Mismatch()`,
-  seller vs seller mismatches above a minimum spread).
+  seller vs seller mismatches above a minimum spread, and `mtgban.Arbit()`
+  for its singles' Median Sales section).
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.
@@ -1247,7 +1249,8 @@ product).
   legit, stable, tradable). Unset fields take the page's defaults
   (`arbitDefaults`), and
   the spread and difference are held to per-page floors
-  (`arbitMode.floors`; Global's spread floor is the AnySpread tier gate).
+  (`arbitMode.floors`; Global's spread floor is the AnySpread tier gate,
+  a quarter of it for the Median Sales section).
   Price, max-spread and quantity limits are row checks on the shown
   columns (`arbitRowFilter`). Every generated link
   carries the state plus `f=1`. Applying, sorting or restoring the

@@ -334,15 +334,23 @@ heap, the same way the velocity's live test does:
 
     NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> go test ./internal/salesvelocity -run TestRecentSalesLive -v
 
-### The median sale on Arbitrage
+### The median sale on Arbitrage and Global
 
-Arbitrage, and neither Reverse nor Global, ends with a section selling at the
-median sale, `Median Sales`, for a reader with `SearchSales`, never naming
-the marketplace the sales come from. Each row compares the store's price with
-the median of the card's order prices in the row's condition, per copy, before
-shipping and fees. The choices below were backtested on the stores' Magic
-prices, pricing each card without its newest order and checking the rows
-against that order:
+Arbitrage and Global singles, not Reverse, have a section selling at the
+median sale, `Median Sales`, for a reader with `SearchSales`. The page never
+names the marketplace the sales come from. Each row compares the store's
+price with the median of the card's order prices in the row's condition, per
+copy, before shipping and fees; Global compares it as Arbitrage does, grade
+against grade (`mtgban.Arbit`), not regraded as its other sections are.
+
+On Global the section's spread floor is a quarter of the page's: 50%, or
+25% with `AnySpread`. A median is harder to beat threefold than one listing,
+so at the page's floor the section kept a handful of rows for most stores,
+and most rows the lower floor adds still sell above the store's price after
+fees, by the newest sale, nearly as often as those above the page's floor.
+
+The choices below were backtested on the stores' Magic prices, pricing each
+card without its newest order and checking the rows against that order:
 
 - **The median** over the average, which one stray sale moves though the two
   do about as well. A lower percentile lists fewer cards and loses less, and a

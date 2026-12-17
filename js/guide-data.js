@@ -1100,7 +1100,7 @@ window.__BAN_GUIDE = {
             icon: 'globe',
             summary: 'Cross-store arbitrage at the index level - pick a reference index and see where else is cheaper.',
             snippets: [],
-            keywords: ['global', 'arbitrage', 'index', 'reference', 'card kingdom', 'star city games', 'tcg market', 'CT zero', 'TCG direct', 'TCG low', 'EV', 'sealed', 'spread', 'profit', 'difference', 'yield', 'bucks', 'SYP', 'stocks', 'legit', 'cross-store', 'stable', 'decklist'],
+            keywords: ['global', 'arbitrage', 'index', 'reference', 'card kingdom', 'star city games', 'tcg market', 'CT zero', 'TCG direct', 'TCG low', 'EV', 'sealed', 'spread', 'profit', 'difference', 'yield', 'bucks', 'SYP', 'stocks', 'legit', 'cross-store', 'stable', 'decklist', 'median', 'median sales', 'sales'],
             content: {
                 table: [
                     { value: 'Condition, Finish, Rarity', short: 'Untick what to hide' },

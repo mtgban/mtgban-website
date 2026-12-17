@@ -182,7 +182,11 @@ func (c *arbitCache) evict() {
 // compareStores runs the comparison scraperCompare shows for one store
 // against the source, for the page m is.
 func compareStores(b *matcher.Backend, opts *mtgban.ArbitOpts, m arbitMode, source, scraper mtgban.Scraper) []mtgban.ArbitEntry {
+	_, isSeller := scraper.(mtgban.Seller)
 	switch {
+	case m.Global && !isSeller:
+		// A vendor's price per grade is compared with the copy's own grade
+		return asReference(mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller)))
 	case m.Global && m.Sealed:
 		return mtgban.Mismatch(b, opts, source.(mtgban.Seller), scraper.(mtgban.Seller))
 	case m.Global:
@@ -191,6 +195,17 @@ func compareStores(b *matcher.Backend, opts *mtgban.ArbitOpts, m arbitMode, sour
 		return mtgban.Arbit(b, opts, source.(mtgban.Vendor), scraper.(mtgban.Seller))
 	}
 	return mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller))
+}
+
+// asReference moves each row's buylist entry to its reference entry, the
+// price Global compares against.
+func asReference(rows []mtgban.ArbitEntry) []mtgban.ArbitEntry {
+	for i := range rows {
+		bl := rows[i].BuylistEntry
+		rows[i].ReferenceEntry = mtgban.InventoryEntry{Conditions: bl.Conditions, Price: bl.BuyPrice}
+		rows[i].BuylistEntry = mtgban.BuylistEntry{}
+	}
+	return rows
 }
 
 // unwrapDirectStock is the published store under Direct's stock, or s.

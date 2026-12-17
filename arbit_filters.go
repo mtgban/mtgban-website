@@ -284,6 +284,9 @@ type arbitMode struct {
 
 	// The reader's AnySpread grant, which lowers Global's spread floor
 	AnySpread bool
+
+	// Global singles' Median Sales section, which has floors of its own
+	Median bool
 }
 
 // arbitLimits are the thresholds one comparison runs with: the reader's,
@@ -321,9 +324,14 @@ func arbitDefaults(m arbitMode) arbitLimits {
 
 // floors are the lowest spread and difference a reader can ask the mode
 // for: arbit's "only Negative" reach, on Global sealed too. Global singles'
-// spread floor is a tier gate, the AnySpread grant's.
+// spread floor is a tier gate, the AnySpread grant's, and its Median Sales
+// section's is a quarter of it.
 func (m arbitMode) floors() (float64, float64) {
 	switch {
+	case m.Global && !m.Sealed && m.Median && m.AnySpread:
+		return MinSpreadMedianPro, 0
+	case m.Global && !m.Sealed && m.Median:
+		return MinSpreadMedian, 0
 	case m.Global && !m.Sealed && m.AnySpread:
 		return MinSpreadGlobalPro, 0
 	case m.Global && !m.Sealed:

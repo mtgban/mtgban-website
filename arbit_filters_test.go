@@ -76,8 +76,9 @@ func TestArbitDefaultsMatchToday(t *testing.T) {
 }
 
 // TestArbitFloors pins the lowest spread and difference each page honours.
-// Global's spread floor is the AnySpread grant's tier gate; its 1000% cap is
-// the engine's, whatever the reader asks.
+// Global's spread floor is the AnySpread grant's tier gate, a quarter of it
+// for its Median Sales section; its 1000% cap is the engine's, whatever the
+// reader asks.
 func TestArbitFloors(t *testing.T) {
 	for _, tt := range []struct {
 		desc            string
@@ -91,6 +92,9 @@ func TestArbitFloors(t *testing.T) {
 		{"sealed arbit has no difference floor", arbitMode{Sealed: true}, "minspread=-500&mindiff=-500", -30, -500, 0},
 		{"global", arbitMode{Global: true}, "minspread=0&mindiff=-5&maxspread=0", 200, 0, 1000 + shownStep},
 		{"global with AnySpread", arbitMode{Global: true, AnySpread: true}, "minspread=0&maxspread=5000", 50, 5, 1000 + shownStep},
+		{"global's median sales", arbitMode{Global: true, Median: true}, "minspread=0", 50, 5, 1000 + shownStep},
+		{"global's median sales with AnySpread", arbitMode{Global: true, AnySpread: true, Median: true}, "minspread=0", 25, 5, 1000 + shownStep},
+		{"a value above the median's floor stands", arbitMode{Global: true, Median: true}, "minspread=80", 80, 5, 1000 + shownStep},
 		{"global sealed", arbitMode{Global: true, Sealed: true}, "minspread=-500&mindiff=-500", -30, -100, 0},
 		{"a value above the floor stands", arbitMode{Global: true}, "minspread=350&mindiff=12", 350, 12, 1000 + shownStep},
 	} {
