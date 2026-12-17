@@ -84,6 +84,8 @@ func tierPages(s *site, entry map[string]map[string]string) []TierPage {
 			flags = globalFlags(flags)
 		case "Newspaper":
 			flags = newsFlags(flags)
+		case "Upload":
+			flags = uploadFlags(flags)
 		}
 		page := TierPage{Name: nav.Name, Description: nav.Description}
 		for _, flag := range slices.Sorted(maps.Keys(flags)) {
@@ -113,7 +115,8 @@ type TierRow struct {
 
 // tierComparison lays the tier cards side by side: a group per page in nav
 // order, a row per perk from the most tiers to the fewest, then in flag
-// order, cells in the order of tiers; a key the registry lacks is skipped.
+// order, with the upload list size last, cells in the order of tiers; a key
+// the registry lacks is skipped.
 func tierComparison(tiers []TierSummary) []TierGroup {
 	var groups []TierGroup
 	for _, key := range OrderNav {
@@ -146,8 +149,14 @@ func tierComparison(tiers []TierSummary) []TierGroup {
 			continue
 		}
 		slices.Sort(flags)
+		rank := func(flag string) int {
+			if flag == "UploadRows" {
+				return 0
+			}
+			return granted(rows[flag].Cells)
+		}
 		slices.SortStableFunc(flags, func(a, b string) int {
-			return granted(rows[b].Cells) - granted(rows[a].Cells)
+			return rank(b) - rank(a)
 		})
 		for _, flag := range flags {
 			group.Rows = append(group.Rows, *rows[flag])
@@ -208,6 +217,19 @@ func newsFlags(flags map[string]string) map[string]string {
 	return out
 }
 
+// uploadFlags is a tier's Upload flags with UploadRows added, the rows a
+// list may have under the two flags that raise it. No signature carries it.
+func uploadFlags(flags map[string]string) map[string]string {
+	out := maps.Clone(flags)
+	if out == nil {
+		out = map[string]string{}
+	}
+	optimizer, _ := strconv.ParseBool(flags["UploadOptimizer"])
+	noLimit, _ := strconv.ParseBool(flags["UploadNoLimit"])
+	out["UploadRows"] = strconv.Itoa(uploadMaxRows(optimizer, noLimit))
+	return out
+}
+
 // TierPerk is what one of a tier's flags gives: the pill its card shows,
 // if any, and the row and cell it takes when the tiers are compared.
 type TierPerk struct {
@@ -238,8 +260,11 @@ func aclFlagPerk(flag, value string) (TierPerk, bool) {
 		return on("Choose which stores to price")
 	case "UploadOptimizer":
 		return on("Access the Optimizer")
-	case "UploadNoLimit":
-		return on("Unlimited list size")
+	case "UploadRows":
+		if n > 0 {
+			rows := thousands(n) + " rows"
+			return perk("Lists up to "+rows, "Maximum list size", rows)
+		}
 	case "UploadCustom":
 		return on("Import custom searches")
 	case "UploadCustomMax":

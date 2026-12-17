@@ -103,7 +103,7 @@ func TestTierSummariesFollowTheACL(t *testing.T) {
 		t.Fatalf("Upload description %q", upload.Description)
 	}
 	// Sorted by flag name; the unknown flag adds nothing.
-	wantPerks := []string{"Show Buylist prices", "Choose which stores to price", "Access the Optimizer"}
+	wantPerks := []string{"Show Buylist prices", "Choose which stores to price", "Access the Optimizer", "Lists up to 1,000 rows"}
 	if !slices.Equal(perkLabels(upload.Perks), wantPerks) {
 		t.Fatalf("Upload perks %v, want %v", perkLabels(upload.Perks), wantPerks)
 	}
@@ -189,7 +189,8 @@ func TestACLFlagLabels(t *testing.T) {
 		{"UploadBuylistEnabled", "", "", false},
 		{"UploadChangeStoresEnabled", "true", "Choose which stores to price", true},
 		{"UploadOptimizer", "true", "Access the Optimizer", true},
-		{"UploadNoLimit", "true", "Unlimited list size", true},
+		{"UploadRows", "350", "Lists up to 350 rows", true},
+		{"UploadRows", "15000", "Lists up to 15,000 rows", true},
 		{"UploadCustom", "true", "Import custom searches", true},
 		{"UploadPublish", "true", "Publish an upload as a store", true},
 		{"NewsEnabled", "0day", "Same-day data", true},
@@ -272,6 +273,7 @@ func TestACLFlagRowsAndCells(t *testing.T) {
 		{"NewsLarge", "", "Entries per page", "25"},
 		{"AnySpread", "true", "Lowest spread", "50%"},
 		{"AnySpread", "false", "Lowest spread", "200%"},
+		{"UploadRows", "1000", "Maximum list size", "1,000 rows"},
 		{"UploadCustomMax", "50", "Custom buylist rules", "10"},
 		{"AlertsMax", "5", "Alerts", "5"},
 		{"AlertChannels", "discord,email", "Delivery", "Discord and email"},
@@ -315,12 +317,17 @@ func TestTierComparisonLinesUpTheCards(t *testing.T) {
 		rows[r.Name] = r.Cells
 		order = append(order, r.Name)
 	}
-	// From the most tiers to the fewest, then in flag order
-	if want := []string{"Choose which stores to price", "Show Buylist prices", "Unlimited list size", "Access the Optimizer"}; !slices.Equal(order, want) {
+	// From the most tiers to the fewest, then in flag order, the list size last
+	if want := []string{"Choose which stores to price", "Show Buylist prices", "Access the Optimizer", "Maximum list size"}; !slices.Equal(order, want) {
 		t.Errorf("Upload rows %v, want %v", order, want)
 	}
 	if want := []string{"", "", "✓", "✓", ""}; !slices.Equal(rows["Choose which stores to price"], want) {
 		t.Errorf("store choice cells %v, want %v", rows["Choose which stores to price"], want)
+	}
+
+	// Every tier with Upload shows the rows its flags allow
+	if want := []string{"", "350 rows", "350 rows", "1,000 rows", "15,000 rows"}; !slices.Equal(rows["Maximum list size"], want) {
+		t.Errorf("list size cells %v, want %v", rows["Maximum list size"], want)
 	}
 
 	// Every tier has a backpack, and keeps one where its card says nothing
