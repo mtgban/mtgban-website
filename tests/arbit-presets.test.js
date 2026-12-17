@@ -175,6 +175,10 @@ function fakePin(addEventListener) {
     };
 }
 
+function fakeLink(href) {
+    return { getAttribute: () => href, setAttribute: (k, v) => { href = v; } };
+}
+
 // The preset row's elements, as arbit.html has them
 function fakePage(formQuery, dom = fakeFormDOM()) {
     const listeners = {};
@@ -201,6 +205,7 @@ function fakePage(formQuery, dom = fakeFormDOM()) {
         arbPresetRename: button('rename'),
         arbPresetDelete: button('delete'),
         arbPresetPin: fakePin(on('pin')),
+        arbFilterReset: fakeLink('?source=CK&f=1&reset=1'),
         arbFilters: form,
     };
     return { elements, options, listeners, form };
@@ -221,6 +226,29 @@ test('the select shows the matching preset, and a changed page reads modified', 
     const changed = fakePage('f=1&minsell=3');
     load({ query: 'f=1&minsell=3' }, { local, session, elements: changed.elements });
     expect(changed.options.map((o) => o.textContent)).toEqual(['Presets', 'Default', 'Two (modified)']);
+});
+
+test('Restore defaults goes back to the selected preset, else to the page\'s defaults', () => {
+    const local = fakeStorage();
+    const session = fakeStorage();
+    load({}, { local }).P.store.save({ name: 'Two', q: 'f=1&minsell=2' });
+    const href = (query, opts) => {
+        const page = fakePage(query);
+        load({ query, sort: 'spread' }, Object.assign({ local, session, elements: page.elements }, opts));
+        return page.elements.arbFilterReset.getAttribute();
+    };
+    const defaults = '?source=CK&f=1&reset=1';
+    // No preset selected yet
+    expect(href('f=1&minsell=3')).toBe(defaults);
+    expect(href('f=1&minsell=2')).toBe('?source=CK&f=1&minsell=2&reset=1');
+    // Selected and modified
+    expect(href('f=1&minsell=3')).toBe('?source=CK&f=1&minsell=2&reset=1');
+    expect(href('f=1&minsell=3', { sameSiteURL: () => '' })).toBe(defaults);
+
+    const page = fakePage('f=1&minsell=3');
+    load({ query: 'f=1&minsell=3' }, { local, session, elements: page.elements }).window.confirm = () => true;
+    page.listeners['delete:click']();
+    expect(page.elements.arbFilterReset.getAttribute()).toBe(defaults);
 });
 
 test('saving the page as it stands saves its own state and stays put', () => {

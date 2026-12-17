@@ -222,7 +222,15 @@
     // latest thing the reader applied
     var reset = document.getElementById('arbFilterReset');
     if (reset) {
-        reset.addEventListener('click', function () { save('f=1'); });
+        reset.addEventListener('click', function () {
+            // The state the link opens: the page's defaults, or those of the
+            // preset arbit-presets.js points it at
+            var href = reset.getAttribute('href');
+            var state = new URLSearchParams(href.slice(href.indexOf('?') + 1));
+            state.delete('source');
+            state.delete('reset');
+            save(state.toString());
+        });
     }
 
     window.ArbitFilters = { sortURL: sortURL, dropEmpty: dropEmpty, restore: restore, setOpen: setOpen, save: save, formQuery: formQuery, refresh: refresh };

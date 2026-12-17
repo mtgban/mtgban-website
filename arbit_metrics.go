@@ -37,14 +37,14 @@ func arbitPage(global, reverse bool) string {
 }
 
 // arbitApply is arbit.apply's value: the filter form, the reset link, or "".
-func arbitApply(form url.Values, st arbitState) string {
+func arbitApply(form url.Values) string {
 	if !form.Has(arbitMarker) {
 		return ""
 	}
 	switch {
 	case form.Has("toggles_on"):
 		return "apply"
-	case form.Has(arbitResetKey) && st.isZero():
+	case form.Has(arbitResetKey):
 		return "reset"
 	}
 	return ""
@@ -64,7 +64,7 @@ func arbitFacts(run arbitRun) []fact {
 		return []fact{newFact(page, "arbit.view", "landing"), excluded}
 	}
 	facts := []fact{newFact(page, "arbit.view", "store"), newFact(page, "arbit.source", run.source)}
-	if v := arbitApply(run.form, run.state); v != "" {
+	if v := arbitApply(run.form); v != "" {
 		facts = append(facts, newFact(page, "arbit.apply", v))
 	}
 	st := run.state
