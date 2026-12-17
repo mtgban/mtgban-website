@@ -13,7 +13,7 @@ require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/leemcloughlin/logfile v0.0.0-20201123203928-cff1c8a30a10
 	github.com/lib/pq v1.12.3
-	github.com/mackerelio/go-osstat v0.2.8
+	github.com/mackerelio/go-osstat v0.2.9
 	github.com/mileusna/useragent v1.3.5
 	github.com/mtgban/go-cardmarket v0.5.1
 	github.com/mtgban/go-mtgban v0.17.2
@@ -24,7 +24,7 @@ require (
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
 	gopkg.in/Iwark/spreadsheet.v2 v2.0.0-20230915040305-7677e8164883
 	gopkg.in/robfig/cron.v2 v2.0.0-20150107220207-be2e0b0deed5
