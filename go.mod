@@ -16,7 +16,7 @@ require (
 	github.com/mackerelio/go-osstat v0.2.8
 	github.com/mileusna/useragent v1.3.5
 	github.com/mtgban/go-cardmarket v0.5.1
-	github.com/mtgban/go-mtgban v0.17.2-0.20261214114648-a6536c7200af
+	github.com/mtgban/go-mtgban v0.17.2
 	github.com/mtgban/simplecloud v0.1.4
 	github.com/richardlehane/mscfb v1.0.10
 	github.com/tdewolff/minify/v2 v2.25.0
