@@ -2521,9 +2521,6 @@ type uploadModes struct {
 func readUploadModes(r *http.Request, canBuylist, magicOnlyExports bool) uploadModes {
 	sig := verifiedSignature(r)
 
-	// Set upload limit
-	maxRows := MaxUploadEntries
-
 	// Load optional modes
 	download, _ := strconv.ParseBool(r.FormValue("download"))
 	estimate, _ := strconv.ParseBool(r.FormValue("estimate"))
@@ -2535,9 +2532,6 @@ func readUploadModes(r *http.Request, canBuylist, magicOnlyExports bool) uploadM
 	// Increase upload limit if allowed
 	optimizerOpt, _ := strconv.ParseBool(GetParamFromSig(sig, "UploadOptimizer"))
 	increaseMaxRows := optimizerOpt || (DevMode && !SigCheck)
-	if increaseMaxRows {
-		maxRows = MaxUploadProEntries
-	}
 	// Allow a larger upload limit if set, if dev, or if it's an external call.
 	// UploadPublish carries no row-count privilege of its own - a store
 	// published site-wide is capped the same as any other upload unless the
@@ -2545,17 +2539,26 @@ func readUploadModes(r *http.Request, canBuylist, magicOnlyExports bool) uploadM
 	// lifts it only where it runs, since a refused one falls through to the page.
 	noLimitOpt, _ := strconv.ParseBool(GetParamFromSig(sig, "UploadNoLimit"))
 	uploadNoLimit := noLimitOpt || (DevMode && !SigCheck) || estimate || ((deckbox || tcgpCSV || download) && canBuylist)
-	if uploadNoLimit {
-		maxRows = MaxUploadTotalEntries
-	}
 
 	return uploadModes{
 		download: download,
 		estimate: estimate,
 		deckbox:  deckbox,
 		tcgpCSV:  tcgpCSV,
-		maxRows:  maxRows,
+		maxRows:  uploadMaxRows(increaseMaxRows, uploadNoLimit),
 	}
+}
+
+// uploadMaxRows is the most rows a list may have: pro is what the Optimizer
+// grants, noLimit what UploadNoLimit does.
+func uploadMaxRows(pro, noLimit bool) int {
+	switch {
+	case noLimit:
+		return MaxUploadTotalEntries
+	case pro:
+		return MaxUploadProEntries
+	}
+	return MaxUploadEntries
 }
 
 // loadUploadEntries reads the rows of the list the request carries, up to
