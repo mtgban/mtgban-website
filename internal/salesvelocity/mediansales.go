@@ -8,10 +8,10 @@ import (
 )
 
 // MedianSalesStore is the shorthand MedianSalesVendor's prices go by.
-const MedianSalesStore = "TCGSales"
+const MedianSalesStore = "MedianSales"
 
 // MedianSalesTip says what MedianSalesVendor's prices are.
-const MedianSalesTip = "Median of recent TCGplayer sales in the condition\nFrom 5 to 20 orders in the last 90 days\nBefore fees and shipping"
+const MedianSalesTip = "Median of recent sales in the condition\nFrom 5 to 20 orders in the last 90 days\nBefore fees and shipping"
 
 const (
 	// The fewest orders a grade is priced from, and how far back they go.
@@ -24,7 +24,7 @@ const (
 // orders.
 func (s *RecentSnapshot) MedianSalesVendor(seller mtgban.Seller, now time.Time) mtgban.Vendor {
 	info := mtgban.ScraperInfo{
-		Name:       "TCG Median Sales",
+		Name:       "Median Sales",
 		Shorthand:  MedianSalesStore,
 		SealedMode: seller.Info().SealedMode,
 	}
