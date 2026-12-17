@@ -967,8 +967,7 @@
         // Card Trader's grades as go-mtgban reads them
         var grades = {"": "NM", "Mint": "NM", "Near Mint": "NM", "Slightly Played": "SP", "Lightly Played": "SP",
             "Moderately Played": "MP", "Played": "HP", "Heavily Played": "HP", "Poor": "PO", "Damaged": "PO"};
-        // The page's own locale; a listing's price in its own currency
-        // reads the same in every one
+        // The page's own locale
         var locale = (/^\/([a-z]{2}-[A-Z]{2})\//.exec(location.pathname) || [null, "en-EU"])[1];
         // row reads a row's id: <blueprint>-<grade>-<price cents><currency>-
         // <split>-<base64url properties>, or null for one it cannot read
@@ -1056,7 +1055,7 @@
                 });
             }
             next = Date.now() + pace;
-            var page = await call("/" + locale + "/cards/" + want.blueprint + "/filter.json", body);
+            var page = await call("/" + locale + "/cards/" + want.blueprint + "/filter.json?currency=" + want.currency, body);
             var found = want.split === "d" ? page.odr_product_groups : page.products;
             return (found || []).filter(function (p) {
                 var props = p.properties_hash || {};
@@ -1070,10 +1069,10 @@
                 want.props.forEach(function (value, key) {
                     same = same && (props[key] ? String(props[key]) : "") === value;
                 });
-                // The price a buyer is shown, in the listing's own currency,
-                // whatever the page's
+                // The price a buyer is shown, in the currency asked for
+                var price = p.price || {};
                 return same && grade(p) === want.grade &&
-                    p.price_currency === want.currency && p.layered_price_cents <= want.cents;
+                    price.currency === want.currency && price.cents <= want.cents;
             });
         }
         return {
