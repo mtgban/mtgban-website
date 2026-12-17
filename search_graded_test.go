@@ -264,6 +264,62 @@ func TestSearchIsGraded(t *testing.T) {
 	}
 }
 
+// Each card links to the other page: from Search where the Graded page lists
+// it for this reader, and from Graded always. The phone, the sealed page and
+// the chart pop-up have no links, nor does a site with no slabs.
+func TestGradedSwitch(t *testing.T) {
+	withSigMode(t, true, false)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Search"] == nil {
+		LogPages["Search"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Search") })
+	}
+	b := fixtureBackend("FIXTUREW", "Fixture Edition Switch", "2020-01-01", [][2]string{{"Fixture Card Slab", "1"}, {"Fixture Card Bare", "2"}})
+	stock := func(name string, graded bool, inv mtgban.InventoryRecord) mtgban.Seller {
+		return mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Name: name, Shorthand: name, GradedMode: graded})
+	}
+	raw := stock("RAWSHOP", false, mtgban.InventoryRecord{
+		"FIXTUREW-1": {{Conditions: "NM", Price: 10, URL: "u"}},
+		"FIXTUREW-2": {{Conditions: "NM", Price: 10, URL: "u"}},
+	})
+	slabs := stock("SLABSHOP", true, mtgban.InventoryRecord{
+		"FIXTUREW-1": {{Conditions: "NM", Price: 40, URL: "u", Slab: &mtgban.Slab{Grader: "PSA", Score: 9}}},
+	})
+	const toGraded, toSingles = "Show graded copies", "Show raw singles"
+	const both = "q=FIXTUREW-1,FIXTUREW-2"
+	phone := "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
+	for _, tc := range []struct {
+		name, path, agent, hidden string
+		sellers                   []mtgban.Seller
+		want                      [2]int
+	}{
+		{"search", "/search?" + both, "", "", []mtgban.Seller{raw, slabs}, [2]int{1, 0}},
+		{"search, the store hidden", "/search?" + both, "", "SLABSHOP", []mtgban.Seller{raw, slabs}, [2]int{}},
+		{"graded", "/graded?" + both, "", "", []mtgban.Seller{raw, slabs}, [2]int{0, 1}},
+		{"phone", "/search?" + both, phone, "", []mtgban.Seller{raw, slabs}, [2]int{}},
+		{"chart pop-up", "/search?modal=1&" + both, "", "", []mtgban.Seller{raw, slabs}, [2]int{}},
+		{"no slabs", "/search?" + both, "", "", []mtgban.Seller{raw}, [2]int{}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Header.Set("User-Agent", tc.agent)
+		if tc.hidden != "" {
+			req.AddCookie(&http.Cookie{Name: "SearchGradedSellersList", Value: tc.hidden})
+		}
+		rec := httptest.NewRecorder()
+		fixtureSite(t, b, tc.sellers, nil).Search(rec, req)
+		body := rec.Body.String()
+		got := [2]int{strings.Count(body, toGraded), strings.Count(body, toSingles)}
+		if got != tc.want {
+			t.Errorf("%s: to graded, to singles = %v, want %v", tc.name, got, tc.want)
+		}
+		if tc.want[0] > 0 && !strings.Contains(body, `href="/graded?q=Fixture`) {
+			t.Errorf("%s: no link to the card on the Graded page", tc.name)
+		}
+	}
+}
+
 // is:graded is a search of graded stores, never a card property, so beside
 // another is: value it leaves that value's filter alone.
 func TestParseIsGraded(t *testing.T) {

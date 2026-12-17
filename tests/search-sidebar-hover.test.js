@@ -74,6 +74,12 @@ class FakeTemplate extends FakeElement {
             velocity.append(new FakeElement('velocity-child'));
             frag.append(velocity);
         }
+        // The link to its graded copies, on the same card.
+        if (this.velocity) {
+            const graded = new FakeElement('hover-switch');
+            graded.append(new FakeElement('switch-child'));
+            frag.append(graded);
+        }
         return frag;
     }
 }
@@ -134,6 +140,7 @@ function load(dom, opts) {
         get textContent() { return this._text; },
     };
     const velocityStub = { replaceChildren(...nodes) { this.lastReplace = nodes; } };
+    const switchStub = { replaceChildren(...nodes) { this.lastReplace = nodes; } };
     const document = {
         querySelector: sel => (sel === '.search-results' ? dom.results : null),
         getElementById: id => {
@@ -141,6 +148,7 @@ function load(dom, opts) {
             if (id === 'printings') return printingsStub;
             if (id === 'products') return productsStub;
             if (id === 'sidebarVelocity') return velocityStub;
+            if (id === 'sidebarSwitch') return switchStub;
             return null;
         },
         addEventListener: (ev, fn) => {
@@ -168,7 +176,7 @@ function load(dom, opts) {
     const fn = new Function('document', 'window', 'self', 'performance',
         utilsSource + '\n' + source + '\n' + stubTail);
     const w = fn(document, window, window, window.performance);
-    return { w, calls: w.__hoverCalls, cardArtCalls, printingsStub, productsStub, velocityStub, cardImageStub, docListeners };
+    return { w, calls: w.__hoverCalls, cardArtCalls, printingsStub, productsStub, velocityStub, switchStub, cardImageStub, docListeners };
 }
 
 test('hoverDataFor finds the header from a nested body element and parses once', () => {
@@ -284,6 +292,18 @@ test("the Graded page's Sales Velocity follows the card on show, and empties for
     dom.listeners.mouseover({ target: dom.h1 });
     w.updateSidebar.apply(null, w.__hoverCalls[w.__hoverCalls.length - 1]);
     expect(velocityStub.lastReplace.map(n => n.cls)).toEqual(['velocity-child']);
+});
+
+test('the graded link follows the card on show, and empties for one without', () => {
+    const dom = fakeDom();
+    const { w, switchStub } = load(dom);
+    dom.listeners.mouseover({ target: dom.h2 });
+    w.updateSidebar.apply(null, w.__hoverCalls[w.__hoverCalls.length - 1]);
+    expect(switchStub.lastReplace).toEqual([]);
+
+    dom.listeners.mouseover({ target: dom.h1 });
+    w.updateSidebar.apply(null, w.__hoverCalls[w.__hoverCalls.length - 1]);
+    expect(switchStub.lastReplace.map(n => n.cls)).toEqual(['switch-child']);
 });
 
 test('with no results, the sidebar seed still reaches setCardArtSource with an empty src', () => {

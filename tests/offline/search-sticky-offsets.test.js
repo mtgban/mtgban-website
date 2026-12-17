@@ -252,6 +252,25 @@ test('running short collapses Available In to its title, it does not delete it',
     expect(hidesFooter.join(' ')).toContain('none');
 });
 
+test('the graded link goes before anything else in a short column', () => {
+    // The taller the column a box gives up at, the sooner it goes.
+    const gives = selector => {
+        const at = [];
+        for (const block of css.split('@container search-sidebar-space (max-height: ').slice(1)) {
+            const body = block.slice(0, block.indexOf('\n    }\n'));
+            if (body.includes(selector + ' {')) at.push(parseInt(block, 10));
+        }
+        expect(at.length, `expected a container rule for ${selector}`).toBeGreaterThan(0);
+        return Math.min(...at);
+    };
+    expect(gives('.search-sidebar .sidebar-products-card ~ .sidebar-switch'))
+        .toBeGreaterThan(gives('.search-sidebar .sidebar-products-list'));
+    expect(gives('.search-sidebar .sidebar-switch'))
+        .toBeGreaterThan(gives('.search-sidebar .sidebar-footer'));
+    const expanded = rules('.search-sidebar .sidebar-products-card[data-expanded="true"] ~ .sidebar-switch');
+    expect(expanded.join(' ')).toContain('none');
+});
+
 test('the editions panel is placed against the viewport, not a box that can clip it', () => {
     // It hangs below the symbol row, over the boxes underneath. Absolutely
     // positioned, it belonged to the first scrollable ancestor: the pinned

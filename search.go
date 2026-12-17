@@ -793,6 +793,11 @@ type SearchVars struct {
 	// EbayAt is when the eBay block was drawn, in UTC, for the script to
 	// keep the listings' ages by.
 	EbayAt string
+	// CanSwitchGraded says whether the desktop sidebar links the card on show
+	// to the other of the Search and Graded pages, and HasGraded the cards
+	// the Graded page would list for this reader.
+	CanSwitchGraded bool
+	HasGraded       map[string]bool
 	// VelocityNotice says a velocity filter needs a higher tier, for the phone's
 	// empty page, which quotes the query instead of listing the notices.
 	VelocityNotice string
@@ -998,6 +1003,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
+	fillGradedSwitch(&pageVars, r, ds, p, shown.keys, miscSearchOpts, sig)
 
 	fillSearchResults(&pageVars.SearchVars, b, query, config, result, shown.keys)
 
@@ -1081,14 +1087,7 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
 		config.SearchMode = "sealed"
 	}
 	if pageVars.IsGraded {
-		gradedSearch(config)
-		// A reader the stores' gating hides the houses from is not shown a
-		// card for its lots alone
-		config.GradedLots = !pageVars.ListingLocked || !Config().SearchHideNonAffiliates
-		if canSeeSales(sig) {
-			config.GradedSales = gradedSalesStore.Snapshot()
-			unlockLastSold(config.CardFilters, config.GradedSales)
-		}
+		gateGradedSearch(config, pageVars.ListingLocked, sig)
 	}
 	if lockedLastSoldFilter(config.CardFilters) {
 		notice := LastSoldGradedMessage
@@ -1462,11 +1461,7 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 		allKeys = withoutSealed(b, allKeys)
 	}
 	if config.GradedOnly {
-		var lots map[string]map[mtgban.Condition][]SearchEntry
-		if config.GradedLots {
-			lots = liveLots(p, allKeys, config, time.Now())
-		}
-		allKeys = gradedKeys(newPostStores(b, p, r, allKeys, config), allKeys, config.GradedSales, lots, MaxSearchTotalResults)
+		allKeys = withGraded(b, p, r, allKeys, config, MaxSearchTotalResults)
 	}
 
 	// Limit results to avoid hogging the website with large queries

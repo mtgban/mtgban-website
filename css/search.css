@@ -588,6 +588,9 @@ body:has(.search-layout) {
     .search-sidebar .sidebar-products-card[data-expanded="true"] ~ .sidebar-footer {
         display: none;
     }
+    .search-sidebar .sidebar-products-card[data-expanded="true"] ~ .sidebar-switch {
+        display: none;
+    }
     .search-sidebar .sidebar-products-card[data-expanded="false"] .sidebar-products-list {
         display: none;
     }
@@ -599,6 +602,27 @@ body:has(.search-layout) {
        half a button bar is worse than none. */
     @container search-sidebar-space (max-height: 112px) {
         .search-sidebar .sidebar-footer {
+            display: none;
+        }
+    }
+
+    /* The graded/singles link at the foot goes before all of them. It
+       takes 43px with its gap, so each threshold is the room the rest
+       wants plus that: beside Available In, the 260px its list goes at;
+       on the Graded page, its Sales Velocity card and one link above.
+       The chart page can stack three more links above, 43px each. */
+    @container search-sidebar-space (max-height: 215px) {
+        .search-sidebar .sidebar-switch {
+            display: none;
+        }
+    }
+    @container search-sidebar-space (max-height: 303px) {
+        .search-sidebar .sidebar-products-card ~ .sidebar-switch {
+            display: none;
+        }
+    }
+    @container search-sidebar-space (max-height: 432px) {
+        .search-sidebar .sidebar-products-card ~ .sidebar-action ~ .sidebar-switch {
             display: none;
         }
     }
@@ -964,6 +988,9 @@ body:has(.search-layout) {
 .sidebar-action.default {
     background: var(--search-surface-2);
     color: var(--activetext);
+}
+.sidebar-switch:empty {
+    display: none;
 }
 
 .sidebar-actions-compact {

@@ -326,7 +326,7 @@ function sidebarCardKey(src, isFoil, isEtched, setCode, cardName) {
     return [src || '', isFoil ? 'foil' : '', isEtched ? 'etched' : '', setCode || '', cardName || ''].join('\u001f');
 }
 
-function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasWarning, productsCount, releaseDate, cardName, velocity) {
+function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasWarning, productsCount, releaseDate, cardName, velocity, graded) {
     var img = document.getElementById('cardImage');
     var cardKey = sidebarCardKey(src, isFoil, isEtched, setCode, cardName);
     if (img && img.__sidebarCardKey === cardKey) return;
@@ -401,6 +401,15 @@ function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasW
             velocityDiv.replaceChildren();
         }
     }
+    // The link to this card's graded copies, or back to its singles.
+    let switchDiv = document.getElementById('sidebarSwitch');
+    if (switchDiv) {
+        if (graded && graded.firstChild) {
+            switchDiv.replaceChildren(...graded.childNodes);
+        } else {
+            switchDiv.replaceChildren();
+        }
+    }
 }
 
 // The sort row's chart and random links that do not fit wrap onto a line
@@ -453,19 +462,20 @@ window.hoverDataFor = hoverDataFor;
 window.updateSidebar = updateSidebar;
 
 // Builds updateSidebar's argument list from hoverDataFor's eight
-// scalars: clones the result's template for the printings/products/velocity
+// scalars: clones the result's template for the printings/products/velocity/switch
 // nodes, and runs the image URL through httpURL so a tampered attribute
 // can reach img.src as nothing but http(s).
 function hoverArgsFrom(data) {
     var a = data.args;
-    var printings = null, products = null, velocity = null;
+    var printings = null, products = null, velocity = null, graded = null;
     if (data.tpl && data.tpl.content) {
         var frag = data.tpl.content.cloneNode(true);
         printings = frag.querySelector('.hover-printings');
         products = frag.querySelector('.hover-products');
         velocity = frag.querySelector('.hover-velocity');
+        graded = frag.querySelector('.hover-switch');
     }
-    return [httpURL(a[0]), printings, products, a[1], a[2], a[3], a[4], a[5], a[6], a[7], velocity];
+    return [httpURL(a[0]), printings, products, a[1], a[2], a[3], a[4], a[5], a[6], a[7], velocity, graded];
 }
 
 // The result header whose card the sidebar shows, for the backpack keys.
