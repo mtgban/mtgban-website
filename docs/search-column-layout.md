@@ -70,7 +70,8 @@ apart silently.
 ## The sidebar is a stack that degrades in a stated order
 
 The boxes, on one gap: the card and its edition icons, Available In,
-then Export/Upload. The Graded page puts its Sales Velocity card in
+then Export/Upload, then the link to the card's graded copies or back to its
+singles. The Graded page puts its Sales Velocity card in
 Available In's place; it holds one row and never needs to shrink.
 
 **The card never resizes.** It is the one thing here that cannot be made
@@ -82,11 +83,12 @@ What gives, in order:
 
 1. **Available In shrinks.** Its list cap is gone, so it takes whatever
    room the column has and scrolls inside itself.
-2. **Available In collapses to its title bar** below a threshold. It is not
+2. **The graded link goes**, the first box to be dropped.
+3. **Available In collapses to its title bar** below a threshold. It is not
    removed: `AVAILABLE IN 7` still answers how many products there are, and
    presses open over Export for as long as it is open.
-3. **Export goes**, and only when its own rows cannot all be drawn.
-4. **The column scrolls**, with a visible scrollbar. A hidden scrollbar on a
+4. **Export goes**, and only when its own rows cannot all be drawn.
+5. **The column scrolls**, with a visible scrollbar. A hidden scrollbar on a
    cut-off list is exactly what reads as a bug.
 
 ### Why the thresholds are each box's own requirement
@@ -98,9 +100,10 @@ would have fitted comfortably in the quiet one; erring the other way costs at
 worst a short scroll, which is reachable. So each threshold is what *that
 box* needs, not a guess at the whole stack.
 
-The one exception is Available In's, which is set above its own requirement
-on purpose: shown at exactly its floor, the column has to scroll to hold it,
-which is worse than not showing it at all.
+Two are set above it on purpose. Available In's: shown at exactly its floor,
+the column has to scroll to hold it, which is worse than not showing it at
+all. And the graded link's, which is what the boxes over it want plus its own
+height, so that it is dropped before any of them.
 
 ### The one literal
 

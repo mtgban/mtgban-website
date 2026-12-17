@@ -309,6 +309,7 @@
                         </div>
                     </div>
                     {{end}}
+                    {{if .CanSwitchGraded}}<div class="sidebar-switch" id="sidebarSwitch"></div>{{end}}
                     </div>
                 </div>
 
@@ -431,6 +432,7 @@
                                     <div class="hover-printings">{{trusted_html (index $.Printings $cardId)}}</div>
                                     <div class="hover-products">{{trusted_html $card.Products}}</div>
                                     {{if and $.IsGraded $.CanSales $card.Velocity}}<div class="hover-velocity">{{template "sales-velocity" dict "Card" $card "Fixed" true}}</div>{{end}}
+                                    {{if and $.CanSwitchGraded (not $card.Sealed) (or $.IsGraded (index $.HasGraded $cardId))}}<div class="hover-switch">{{if $.IsGraded}}<a class="sidebar-action default" href="{{$card.SearchURL}}" data-track="ui.sidebar.link" data-track-value="switch_singles">Show raw singles</a>{{else}}<a class="sidebar-action default" href="{{$card.GradedURL}}" data-track="ui.sidebar.link" data-track-value="switch_graded">Show graded copies</a>{{end}}</div>{{end}}
                                 </template>
                                 <a class="result-set-link" href="?q=s:{{$card.SetCode}}" aria-label="{{$card.Edition}}" data-track="ui.result.link" data-track-value="set_icon">
                                     {{template "set-symbol" dict "Keyrune" $card.Keyrune "Edition" $card.Edition "Code" $card.SetCode "Rarity" $card.Rarity "Color" $card.RarityColor "Foil" $card.Foil "Symbol" $card.SetSymbol "Size" 32 "Class" "result-set-icon"}}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -162,6 +163,53 @@ func gradedSearch(config *SearchConfig) {
 	config.GradedOnly = true
 	config.SkipGraded = false
 	config.SkipBuylist = true
+}
+
+// gateGradedSearch is gradedSearch with the lots and the sales the reader may
+// see.
+func gateGradedSearch(config *SearchConfig, listingLocked bool, sig string) {
+	gradedSearch(config)
+	// A reader the stores' gating hides the houses from is not shown a
+	// card for its lots alone
+	config.GradedLots = !listingLocked || !Config().SearchHideNonAffiliates
+	if canSeeSales(sig) {
+		config.GradedSales = gradedSalesStore.Snapshot()
+		unlockLastSold(config.CardFilters, config.GradedSales)
+	}
+}
+
+// withGraded is the cards of keys a Graded search's config lists, as
+// gradedKeys orders them.
+func withGraded(b *matcher.Backend, p *prices, r *http.Request, keys []string, config SearchConfig, limit int) []string {
+	var lots map[string]map[mtgban.Condition][]SearchEntry
+	if config.GradedLots {
+		lots = liveLots(p, keys, config, time.Now())
+	}
+	return gradedKeys(newPostStores(b, p, r, keys, config), keys, config.GradedSales, lots, limit)
+}
+
+// fillGradedSwitch fills the desktop sidebar's link between a card's singles
+// and its graded copies: the two pages open to the same readers.
+func fillGradedSwitch(pageVars *PageVars, r *http.Request, ds *datastore, p *prices, keys []string, miscSearchOpts searchMiscOpts, sig string) {
+	if pageVars.IsMobile || pageVars.IsSealed || pageVars.ModalMode {
+		return
+	}
+	pageVars.CanSwitchGraded = pageVars.IsGraded || p.hasGradedStores()
+	if !pageVars.CanSwitchGraded || pageVars.IsGraded {
+		return
+	}
+	retail, buylist := gradedBlocklists(r, sig)
+	config := parseSearchPage(ds, p, "", false, false, retail, buylist, miscSearchOpts)
+	gateGradedSearch(&config, pageVars.ListingLocked, sig)
+	pageVars.HasGraded = map[string]bool{}
+	for _, cardID := range withGraded(ds.backend, p, r, keys, config, len(keys)) {
+		pageVars.HasGraded[cardID] = true
+	}
+}
+
+// GradedURL is the card's SearchURL on the Graded page.
+func (c GenericCard) GradedURL() string {
+	return strings.Replace(c.SearchURL, "/search?", "/graded?", 1)
 }
 
 // gradedSales is each card's Last Sold groups, as the Sales pane draws them:
