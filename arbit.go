@@ -29,6 +29,11 @@ const (
 	MaxResultsGlobalLimit = 50
 	MinSpreadGlobalPro    = 50
 
+	// Global's Median Sales section, a quarter of the page's floors: a
+	// median is harder to beat than one listing
+	MinSpreadMedian    = 50
+	MinSpreadMedianPro = 25
+
 	MinSpreadNegative = -30
 	MinDiffNegative   = -100
 
@@ -526,11 +531,19 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The median sale is one more section, for a reader the recent sales
+	// show to
+	var recent *salesvelocity.RecentSnapshot
+	if canSeeSales(sig) {
+		recent = recentSalesStore.Snapshot()
+	}
+
 	start := time.Now()
 
 	s.scraperCompare(w, r, p, pageVars, allowlistSellers, blocklistVendors, scraperCompareOpts{
 		AllResults:      anyEnabled,
 		AnySpread:       anySpread,
+		RecentSales:     recent,
 		ExcludedVendors: nonEmpty(filters),
 	})
 
@@ -847,19 +860,28 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			}
 		}
 
+		// Global's median sale runs at its section's own floors
+		engineOpts, engineRows, shownRows := opts, rows, readerRows
+		if mode.Global && scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
+			median := mode
+			median.Median = true
+			engineOpts, engineRows = engineState.apply(b, p, median)
+			shownRows = arbitRowFilter{limits: state.limits(median), global: true}
+		}
+
 		// The side whose copies a row buys: the probe on Global
 		seller := source
 		if pageVars.ReverseMode || (pageVars.GlobalMode && source.Info().SealedMode) {
 			seller = scraper
 		}
 		var arbit []mtgban.ArbitEntry
-		for _, res := range p.arbitRows(b, view, opts, source, scraper) {
-			if rows.keep(res, seller.Info().NoQuantityInventory) {
+		for _, res := range p.arbitRows(b, view, engineOpts, source, scraper) {
+			if engineRows.keep(res, seller.Info().NoQuantityInventory) {
 				arbit = append(arbit, res)
 			}
 		}
 		if !pageVars.GlobalMode && seller.Info().Shorthand == tcgDirectStore {
-			arbit = rankDirectAsOneCopy(arbit, rows.limits.MinProf)
+			arbit = rankDirectAsOneCopy(arbit, engineRows.limits.MinProf)
 		}
 		if len(arbit) == 0 {
 			continue
@@ -873,7 +895,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			})
 		}
 		if pageVars.GlobalMode && limitedResults {
-			arbit = previewSample(arbit, readerRows, seller.Info().NoQuantityInventory)
+			arbit = previewSample(arbit, shownRows, seller.Info().NoQuantityInventory)
 			if len(arbit) == 0 {
 				continue
 			}
@@ -1057,7 +1079,8 @@ func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitSt
 }
 
 // arbitPool is the scrapers source is compared against: sellers on Global
-// and Reverse, vendors on Arbit with the custom buylist and median sales.
+// and Reverse, with the median sales on Global singles, and vendors on Arbit
+// with the custom buylist and median sales.
 func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper, start time.Time) []mtgban.Scraper {
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
@@ -1076,6 +1099,13 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 				seller = withDirectStock(seller)
 			}
 			scrapers = append(scrapers, seller)
+		}
+
+		if mode.Global && !mode.Sealed && cmp.RecentSales != nil {
+			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
+			if medianSales != nil {
+				scrapers = append(scrapers, medianSales)
+			}
 		}
 	} else {
 		for _, vendor := range p.vendors {
@@ -1166,9 +1196,18 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 	if scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
 		entry.RuleTip = salesvelocity.MedianSalesTip
 		entry.MedianSales = true
-		// The rows are this request's own copies
-		for i := range arbit {
-			arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
+		if mode.Global {
+			// The filter bar shows the page's floor, not the section's
+			median := mode
+			median.Median = true
+			floor, _ := median.floors()
+			entry.RuleTip += fmt.Sprintf("\nSpread from %g%%", floor)
+			entry.HasNoQty = hasNoQty(source, false)
+		} else {
+			// The rows are this request's own copies
+			for i := range arbit {
+				arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
+			}
 		}
 	}
 	if mode.Global {

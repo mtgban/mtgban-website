@@ -355,8 +355,9 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 	}
 }
 
-// The median sale is a section of Arbit's for a reader with SearchSales, and
-// of no other page's or reader's.
+// The median sale is a section of Arbit's and of Global singles' for a reader
+// with SearchSales. On Global it has floors of its own, a quarter of the
+// page's, and its name, tip and header never name where the sales are from.
 func TestArbitMedianSales(t *testing.T) {
 	skipWithoutDatastore(t)
 	readyToRender(t)
@@ -370,49 +371,73 @@ func TestArbitMedianSales(t *testing.T) {
 	stores := &Config().Stores
 	allow, probe := stores.GlobalAllowList, stores.GlobalProbeList
 	t.Cleanup(func() { stores.GlobalAllowList, stores.GlobalProbeList = allow, probe })
-	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP"}, []string{"DEARSHOP"}
+	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP", "BOXSHOP"}, []string{"DEARSHOP", "CHEAPBOX"}
 
 	boxes := backend().GetSealedUUIDsInSet("MH2")
 	if len(boxes) == 0 {
 		t.Fatal("no sealed product to list")
 	}
 	box := boxes[0]
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	const (
+		bolt   = "78380203-7623-50bc-ab48-577cd655ee9a"
+		memory = "091c88e3-0ea6-5d37-b3f7-7fa01e86da5d" // Selective Memory, Worldwake
+		kiora  = "0b922fe8-0130-5a97-bea1-141f9e6705f4" // Kiora Bests the Sea God, Theros Beyond Death
+	)
 	at := uint32(time.Now().Add(-time.Hour).Unix())
-	recent := &salesvelocity.Recent{}
-	recent.Grades[1] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: 4000, Qty: 1}}, 5)
-	unopened := &salesvelocity.Recent{}
-	unopened.Grades[5] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: 20000, Qty: 1}}, 5)
+	sold := func(grade int, cents uint32) *salesvelocity.Recent {
+		r := &salesvelocity.Recent{}
+		r.Grades[grade] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: cents, Qty: 1}}, 5)
+		return r
+	}
 	saved := recentSalesStore.Snapshot()
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recent, box: unopened}})
+	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{
+		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), kiora: sold(0, 2700),
+	}})
 	t.Cleanup(func() { recentSalesStore.Publish(saved) })
 
 	// Nothing sold NM, so only the SP copy has a median sale to compare with.
-	// The buylist and the second seller give every page a section to draw.
-	stock := mtgban.InventoryRecord{bolt: {
-		{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"},
-		{Conditions: "SP", Price: 10, Quantity: 2, URL: "u"},
-	}}
+	// Selective Memory sells 60% under its median and Kiora 35%, both under
+	// Global's 200%. The buylist and the other sellers give every page a
+	// section to draw.
+	stock := mtgban.InventoryRecord{
+		bolt: {
+			{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"},
+			{Conditions: "SP", Price: 10, Quantity: 2, URL: "u"},
+		},
+		memory: {{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"}},
+		kiora:  {{Conditions: "NM", Price: 20, Quantity: 2, URL: "u"}},
+	}
 	sealed := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
+	cheapBox := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 50, Quantity: 2, URL: "u"}}}
 	// A product whose contents simulate unevenly, bought by one sealed store
 	sim := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 1, ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}}}}
 	sealedBuylist := mtgban.BuylistRecord{box: {{Conditions: "NM", BuyPrice: 90}}}
-	dear := mtgban.InventoryRecord{bolt: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
+	dear := mtgban.InventoryRecord{
+		bolt:   {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}},
+		memory: {{Conditions: "NM", Price: 16, Quantity: 2, URL: "u"}},
+	}
 	buylist := mtgban.BuylistRecord{bolt: {{Conditions: "NM", BuyPrice: 60}}}
 	withPrices(t, []mtgban.Seller{
 		mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{Name: "Median Shop", Shorthand: "MEDSHOP"}),
+		mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{Name: "Market Trend", Shorthand: "MKMTrend"}),
 		mtgban.NewSellerFromInventory(dear, mtgban.ScraperInfo{Name: "Dear Shop", Shorthand: "DEARSHOP"}),
 		mtgban.NewSellerFromInventory(sealed, mtgban.ScraperInfo{Name: "Box Shop", Shorthand: "BOXSHOP", SealedMode: true}),
+		mtgban.NewSellerFromInventory(cheapBox, mtgban.ScraperInfo{Name: "Cheap Box", Shorthand: "CHEAPBOX", SealedMode: true}),
 		mtgban.NewSellerFromInventory(sim, mtgban.ScraperInfo{Name: "TCG Low Sim", Shorthand: "TCGLowSim", SealedMode: true, MetadataOnly: true}),
 	}, []mtgban.Vendor{
 		mtgban.NewVendorFromBuylist(buylist, mtgban.ScraperInfo{Name: "Median Buyer", Shorthand: "MEDBUY"}),
 		mtgban.NewVendorFromBuylist(sealedBuylist, mtgban.ScraperInfo{Name: "Box Buyer", Shorthand: "BOXBUY", SealedMode: true}),
 	})
 
-	render := func(path string, handler http.HandlerFunc, sales string) string {
+	// render signs a reader with sales and every store, with grants changed
+	// by name and value
+	render := func(path string, handler http.HandlerFunc, grants ...string) string {
 		fields := url.Values{
 			"UserEmail": {"reader@example.com"}, "UserTier": {"Test"},
-			"ArbitEnabled": {"ALL"}, "AnyEnabled": {"true"}, "SearchSales": {sales},
+			"ArbitEnabled": {"ALL"}, "AnyEnabled": {"true"}, "SearchSales": {"true"},
+		}
+		for i := 0; i+1 < len(grants); i += 2 {
+			fields.Set(grants[i], grants[i+1])
 		}
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))})
@@ -422,24 +447,24 @@ func TestArbitMedianSales(t *testing.T) {
 	}
 	const section = `data-store="MedianSales"`
 
-	page := render("/arbit?source=MEDSHOP", testSite.Arbit, "true")
+	page := render("/arbit?source=MEDSHOP", testSite.Arbit)
 	_, median, found := strings.Cut(page, section)
 	if !found {
 		t.Fatalf("no median sale section in the %d byte page", len(page))
 	}
-	for _, want := range []string{">Median Sales</a>", "Median of recent sales in the condition", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
+	for _, want := range []string{">Median Sales</a>", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
 		if !strings.Contains(median, want) {
 			t.Errorf("the section lacks %q", want)
 		}
 	}
-	if strings.Count(median, "data-arb-id=") != 1 {
-		t.Errorf("%d rows, want the SP copy's alone", strings.Count(median, "data-arb-id="))
+	if strings.Count(median, `data-arb-id="`+bolt+`"`) != 1 {
+		t.Errorf("%d rows of the bolt, want the SP copy's alone", strings.Count(median, `data-arb-id="`+bolt+`"`))
 	}
 	if strings.Contains(median, "Ratio") {
 		t.Error("the section has a buylist's ratio")
 	}
 
-	page = render("/arbit?source=BOXSHOP", testSite.Arbit, "true")
+	page = render("/arbit?source=BOXSHOP", testSite.Arbit)
 	buylists, median, _ := strings.Cut(page, section)
 	const warning = "arb-price-warn"
 	if !strings.Contains(buylists, warning) {
@@ -457,10 +482,56 @@ func TestArbitMedianSales(t *testing.T) {
 		t.Error("a sealed product's Sell link asks for a condition")
 	}
 
+	row := func(id string) string { return `data-arb-id="` + id + `"` }
+	for _, tt := range []struct {
+		desc, path string
+		grants     []string
+		floor      string
+		shown      []string
+		hidden     []string
+	}{
+		{"at 200%", "/global?source=MEDSHOP&legit=0", nil, "50", []string{bolt, memory}, []string{kiora}},
+		{"at 50%", "/global?source=MEDSHOP&legit=0", []string{"AnySpread", "true"}, "25", []string{bolt, memory, kiora}, nil},
+		{"a spread the reader set", "/global?source=MEDSHOP&legit=0&minspread=100", []string{"AnySpread", "true"}, "25", []string{bolt}, []string{memory, kiora}},
+		{"a preview", "/global?source=MKMTrend&legit=0", []string{"AnyEnabled", "false"}, "50", []string{bolt, memory}, []string{kiora}},
+	} {
+		t.Run(tt.desc, func(t *testing.T) {
+			page := render(tt.path, testSite.Global, tt.grants...)
+			others, median, found := strings.Cut(page, section)
+			if !found {
+				t.Fatalf("no median sale section in the %d byte page", len(page))
+			}
+			head, _, _ := strings.Cut(median, "<tbody>")
+			for _, want := range []string{">Median Sales</a>", "Median of recent sales in the condition", "Spread from " + tt.floor + "%", `data-label="Median Sales"`} {
+				if !strings.Contains(median, want) {
+					t.Errorf("the section lacks %q", want)
+				}
+			}
+			if strings.Contains(head, "TCG") {
+				t.Errorf("the section's name, tip or header names TCG: %s", head)
+			}
+			for _, id := range tt.shown {
+				if !strings.Contains(median, row(id)) {
+					t.Errorf("no row of %s", id)
+				}
+			}
+			for _, id := range tt.hidden {
+				if strings.Contains(median, row(id)) {
+					t.Errorf("a row of %s", id)
+				}
+			}
+			// The same 60% from a store is held to the page's floor
+			if !slices.Contains(tt.grants, "AnySpread") && strings.Contains(others, row(memory)) {
+				t.Error("the store's section dropped its floor")
+			}
+		})
+	}
+
 	none := map[string]string{
-		"without SearchSales": render("/arbit?source=MEDSHOP", testSite.Arbit, "false"),
-		"reverse":             render("/reverse?source=MEDBUY", testSite.Reverse, "true"),
-		"global":              render("/global?source=MEDSHOP&legit=0", testSite.Global, "true"),
+		"without SearchSales":        render("/arbit?source=MEDSHOP", testSite.Arbit, "SearchSales", "false"),
+		"reverse":                    render("/reverse?source=MEDBUY", testSite.Reverse),
+		"global without SearchSales": render("/global?source=MEDSHOP&legit=0", testSite.Global, "SearchSales", "false"),
+		"global sealed":              render("/global?source=BOXSHOP&stable=0", testSite.Global),
 	}
 	for name, page := range none {
 		if !strings.Contains(page, `class="arb-section"`) {

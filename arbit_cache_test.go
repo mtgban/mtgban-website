@@ -389,3 +389,31 @@ func TestArbitViewPriceSources(t *testing.T) {
 		}
 	}
 }
+
+// TestCompareStoresGlobalVendor pins a vendor on Global, the median sale,
+// to Arbit's grade against grade, its price moved to the reference entry
+// Global reads.
+func TestCompareStoresGlobalVendor(t *testing.T) {
+	b := fixtureBackend("FIXV", "Fixture Vendor", "2024-01-01", [][2]string{{"Fixture Vendor", "1"}})
+	seller := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+		"FIXV-1": {{Conditions: "NM", Price: 10, Quantity: 1}, {Conditions: "SP", Price: 10, Quantity: 1}},
+	}, mtgban.ScraperInfo{Shorthand: "SEL"})
+	vendor := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+		"FIXV-1": {{Conditions: "NM", BuyPrice: 30}, {Conditions: "SP", BuyPrice: 15}},
+	}, mtgban.ScraperInfo{Shorthand: "VEN"})
+
+	rows := compareStores(b, &mtgban.ArbitOpts{}, arbitMode{Global: true}, seller, vendor)
+	got := map[mtgban.Condition]float64{}
+	for _, row := range rows {
+		if row.BuylistEntry.BuyPrice != 0 || row.BuylistEntry.Conditions != "" {
+			t.Errorf("%s row kept its buylist entry %+v", row.InventoryEntry.Conditions, row.BuylistEntry)
+		}
+		if row.ReferenceEntry.Conditions != row.InventoryEntry.Conditions {
+			t.Errorf("%s copy compared with %s", row.InventoryEntry.Conditions, row.ReferenceEntry.Conditions)
+		}
+		got[row.InventoryEntry.Conditions] = row.ReferenceEntry.Price
+	}
+	if len(got) != 2 || got["NM"] != 30 || got["SP"] != 15 {
+		t.Errorf("reference prices %v, want NM 30 and SP 15", got)
+	}
+}
