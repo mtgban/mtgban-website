@@ -420,14 +420,14 @@ func TestArbitMedianSales(t *testing.T) {
 		handler(rec, r)
 		return rec.Body.String()
 	}
-	const section = `data-store="TCGSales"`
+	const section = `data-store="MedianSales"`
 
 	page := render("/arbit?source=MEDSHOP", testSite.Arbit, "true")
 	_, median, found := strings.Cut(page, section)
 	if !found {
 		t.Fatalf("no median sale section in the %d byte page", len(page))
 	}
-	for _, want := range []string{"TCG Median Sales", "Median Sales", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
+	for _, want := range []string{">Median Sales</a>", "Median of recent sales in the condition", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
 		if !strings.Contains(median, want) {
 			t.Errorf("the section lacks %q", want)
 		}

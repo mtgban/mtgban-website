@@ -337,11 +337,12 @@ heap, the same way the velocity's live test does:
 ### The median sale on Arbitrage
 
 Arbitrage, and neither Reverse nor Global, ends with a section selling at the
-median sale, `TCG Median Sales`, for a reader with `SearchSales`. Each row
-compares the store's price with the median of the card's order prices in the
-row's condition, per copy, before shipping and fees. The choices below were
-backtested on the stores' Magic prices, pricing each card without its newest
-order and checking the rows against that order:
+median sale, `Median Sales`, for a reader with `SearchSales`, never naming
+the marketplace the sales come from. Each row compares the store's price with
+the median of the card's order prices in the row's condition, per copy, before
+shipping and fees. The choices below were backtested on the stores' Magic
+prices, pricing each card without its newest order and checking the rows
+against that order:
 
 - **The median** over the average, which one stray sale moves though the two
   do about as well. A lower percentile lists fewer cards and loses less, and a
