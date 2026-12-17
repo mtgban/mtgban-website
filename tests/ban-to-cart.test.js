@@ -108,8 +108,9 @@ async function run({host = 'abugames.com', path = '/cartview/buylist', search = 
         querySelectorAll: () => nodes,
     };
     const history = {replaceState: (state, title, url) => { page.url = url; }};
-    // A wait the loader asks for passes at once
-    const setTimeout = (resolve) => resolve();
+    // A wait the loader asks for passes at once, and is noted
+    page.waits = [];
+    const setTimeout = (resolve, ms) => { page.waits.push(ms); resolve(); };
     // The page notes whether leaving it would ask first at each request,
     // alert and reload
     const guards = new Set();
@@ -972,6 +973,24 @@ describe('ban-to-cart bookmarklet on Card Trader', () => {
         const rows = [ctID('14EUR', 'z') + ':1', ctID('15EUR', 'z') + ':2'];
         const {alerts} = await run({...cartPage, hash: '#ban=' + rows.join(',') + ',a.b:2&side=retail', abu: ct});
         expect(alerts[0]).toEndWith('click BAN-to-Cart again to load them. 1 in the list from BAN could not be read and were left out.');
+    });
+
+    test('its listings reads are spaced, and a call answered 429 is made again', async () => {
+        const ct = fakeCT({listings: [listing(1, 14, {qty: 9})]});
+        const fetch = ct.fetch;
+        const calls = {};
+        ct.fetch = async (url, opts) => {
+            const kind = url.includes('/cart/add.json') ? 'add' : 'read';
+            calls[kind] = (calls[kind] || 0) + 1;
+            return calls[kind] === 2 ? {ok: false, status: 429} : fetch(url, opts);
+        };
+        const rows = [ctID('14EUR', 'z') + ':1', ctID('15EUR', 'z') + ':2'];
+        const {alerts, page} = await run({...cartPage, hash: '#ban=' + rows.join(',') + '&side=retail', abu: ct});
+        expect(alerts).toEqual(['Added 2 cards to your Card Trader cart, on top of what it held.']);
+        expect(ct.posts.filter((p) => p.ids).map((p) => p.quantity)).toEqual([1, 2]);
+        // One gap between the two rows' reads, and a wait for each 429
+        expect(page.waits.filter((ms) => ms === 2000)).toHaveLength(2);
+        expect(page.waits.filter((ms) => ms > 0 && ms <= 1200)).toHaveLength(1);
     });
 
     test('two tabs loading at once take turns', async () => {
