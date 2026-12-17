@@ -1263,7 +1263,8 @@ product).
   `mtgban_arbit_presets`, synced and merged preset by preset like upload's)
   are listed per page group in a Preset select; a preset matches the page
   when the two queries agree once each drops the keys the page ignores and
-  those at its defaults (`arbitMode.presetNorms`). The pin beside the
+  those at its defaults (`arbitMode.presetNorms`). With a preset selected,
+  Restore defaults goes back to its filters, not the page's. The pin beside the
   select makes the preset a store shows the one it opens on, per page
   (arbit, reverse, global), without changing the saved filters; the store
   picker and a link with no `f=1` follow the pin, and a store picked from

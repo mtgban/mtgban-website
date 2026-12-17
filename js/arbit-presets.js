@@ -234,6 +234,12 @@
         return '?source=' + encodeURIComponent(source || cfg.source || '') + '&' + p.q + sort;
     }
 
+    // resetURL is the page back on a preset's own filters, as Restore
+    // defaults is on the page's: without the sort, and marked for the count.
+    function resetURL(p) {
+        return '?source=' + encodeURIComponent(cfg.source || '') + '&' + p.q + '&reset=1';
+    }
+
     // storeURL is where the store picker's link goes: the store's pinned
     // preset, else the reader's saved filters where this store's pin would
     // otherwise ride along, else the link as it is.
@@ -296,6 +302,9 @@
         // The preset the page shows, which the pin button pins
         var pinnable = null;
         var form = el('arbFilters');
+        // Restore defaults, and where it goes with no preset selected
+        var resetLink = el('arbFilterReset');
+        var pageDefaults = resetLink ? resetLink.getAttribute('href') : '';
         box.hidden = false;
         if (controls) controls.hidden = false;
 
@@ -371,6 +380,8 @@
                 // tooltips.js holds the title aside while it shows it
                 if (tip !== (pinBtn.getAttribute('title') || pinBtn.getAttribute('data-ban-title'))) pinBtn.setAttribute('title', tip);
             }
+            // The selected preset's own filters are its defaults
+            if (resetLink) resetLink.setAttribute('href', (selected && sameSiteURL(resetURL(selected))) || pageDefaults);
             if (renameBtn) renameBtn.disabled = !selected;
             if (deleteBtn) deleteBtn.disabled = !selected;
             if (saveBtn && saveRow && !saveRow.hidden) {

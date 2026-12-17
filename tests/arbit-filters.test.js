@@ -181,12 +181,17 @@ test('applying saves what the form submits, less the source', () => {
     expect(savedQuery(cookies[0])).toBe('f=1&cond_on=1&cond=NM&cond=SP&minsell=2');
 });
 
-test('restoring the defaults saves them as the latest state', () => {
+test('restoring the defaults saves the state the link opens as the latest', () => {
     let onClick;
-    const reset = { addEventListener: (ev, fn) => { onClick = fn; } };
+    let href = '?source=CK&f=1&reset=1';
+    const reset = { getAttribute: () => href, addEventListener: (ev, fn) => { onClick = fn; } };
     const { cookies } = load({ source: 'CK', query: 'f=1&minsell=2', cookie: 'ArbitFilters' }, null, { arbFilterReset: reset });
     onClick();
     expect(savedQuery(cookies[0])).toBe('f=1');
+    // As arbit-presets.js points it at a selected preset
+    href = 'https://mtgban.com/arbit?source=CK&cond=NM%2CSP&f=1&minsell=4&reset=1';
+    onClick();
+    expect(savedQuery(cookies[1])).toBe('cond=NM%2CSP&f=1&minsell=4');
 });
 
 test('a page with no cookie to save in saves nothing', () => {

@@ -15,24 +15,21 @@ import (
 )
 
 func TestArbitApply(t *testing.T) {
-	set := arbitState{Toggles: map[string]bool{}, MinSpread: arbitBound{Set: true, Value: 20}}
-	zero := arbitState{Toggles: map[string]bool{}}
 	for i, c := range []struct {
 		form url.Values
-		st   arbitState
 		want string
 	}{
-		{url.Values{"f": {"1"}, "toggles_on": {"rl,syp"}, "minspread": {"20"}}, set, "apply"},
-		{url.Values{"f": {"1"}, "toggles_on": {"rl,syp"}}, zero, "apply"}, // the form, submitted at defaults
-		{url.Values{"f": {"1"}, "source": {"CK"}, "reset": {"1"}}, zero, "reset"},
-		{url.Values{"f": {"1"}, "source": {"CK"}}, zero, ""},                                     // a store link at the defaults
-		{url.Values{"f": {"1"}, "source": {"CK"}, "reset": {"1"}, "minspread": {"20"}}, set, ""}, // reset by hand beside a limit
-		{url.Values{"f": {"1"}, "source": {"CK"}, "minspread": {"20"}}, set, ""},                 // a store or sort link
-		{url.Values{"source": {"CK"}, "reset": {"1"}}, zero, ""},                                 // no marker
-		{url.Values{"source": {"CK"}}, set, ""},                                                  // state from the cookie
-		{url.Values{}, zero, ""},
+		{url.Values{"f": {"1"}, "toggles_on": {"rl,syp"}, "minspread": {"20"}}, "apply"},
+		{url.Values{"f": {"1"}, "toggles_on": {"rl,syp"}}, "apply"}, // the form, submitted at defaults
+		{url.Values{"f": {"1"}, "source": {"CK"}, "reset": {"1"}}, "reset"},
+		{url.Values{"f": {"1"}, "source": {"CK"}}, ""},                                           // a store link at the defaults
+		{url.Values{"f": {"1"}, "source": {"CK"}, "reset": {"1"}, "minspread": {"20"}}, "reset"}, // reset to a preset
+		{url.Values{"f": {"1"}, "source": {"CK"}, "minspread": {"20"}}, ""},                      // a store or sort link
+		{url.Values{"source": {"CK"}, "reset": {"1"}}, ""},                                       // no marker
+		{url.Values{"source": {"CK"}}, ""},                                                       // state from the cookie
+		{url.Values{}, ""},
 	} {
-		if got := arbitApply(c.form, c.st); got != c.want {
+		if got := arbitApply(c.form); got != c.want {
 			t.Errorf("case %d: got %q, want %q", i, got, c.want)
 		}
 	}
