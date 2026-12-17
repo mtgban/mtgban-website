@@ -2978,7 +2978,8 @@ func TestStoreQuerySeeds(t *testing.T) {
 	}
 }
 
-// The search page names itself for what it shows. Where two names apply the
+// The search page names itself for what it shows, after the card it was asked
+// for, in both the desktop and the phone template. Where two names apply the
 // order decides: a chart of sealed products is a chart, the chart picker is
 // the page it opens on, and a page that stops at the length check or loses
 // its roster to a locked reader keeps its plain name.
@@ -3005,37 +3006,40 @@ func TestSearchPageTitles(t *testing.T) {
 		want   string
 	}{
 		{"/search", false, "BAN Search"},
-		{"/search?q=Counterspell", false, "BAN Search"},
+		{"/search?q=Counterspell", false, "Counterspell - BAN Search"},
 		{"/sealed", false, "BAN Sealed Search"},
-		{"/sealed?q=Counterspell", false, "BAN Sealed Search"},
+		{"/sealed?q=Counterspell", false, "Counterspell - BAN Sealed Search"},
 		{"/sets", false, "BAN Editions"},
 		{"/sets?sort=name", false, "BAN Editions"},
-		{"/sets?q=Counterspell", false, "BAN Search"},
-		{"/search?" + chart, false, "BAN Chart"},
-		{"/sealed?" + chart, false, "BAN Chart"},
-		{"/sets?" + chart, false, "BAN Chart"},
-		{"/search?" + chart + "&q=Counterspell", false, "BAN Search"},
-		{"/sealed?" + chart + "&q=Counterspell", false, "BAN Sealed Search"},
+		{"/sets?q=Counterspell", false, "Counterspell - BAN Search"},
+		{"/search?" + chart, false, "Counterspell - BAN Chart"},
+		{"/sealed?" + chart, false, "Counterspell - BAN Chart"},
+		{"/sets?" + chart, false, "Counterspell - BAN Chart"},
+		{"/search?" + chart + "&q=Counterspell", false, "Counterspell - BAN Search"},
+		{"/sealed?" + chart + "&q=Counterspell", false, "Counterspell - BAN Sealed Search"},
 		{"/search?" + chart + "&modal=1", false, "BAN Search"},
 		{"/sealed?" + chart + "&modal=1", false, "BAN Sealed Search"},
 		{"/sets?" + chart + "&modal=1", false, "BAN Editions"},
-		{"/sets?chart=zzz", false, "BAN Search"},
-		{"/search?" + chart, true, "BAN Search"},
-		{"/sealed?" + chart, true, "BAN Sealed Search"},
-		{"/sets?" + chart, true, "BAN Search"},
+		{"/sets?chart=zzz", false, "zzz - BAN Search"},
+		{"/search?" + chart, true, "Counterspell - BAN Search"},
+		{"/sealed?" + chart, true, "Counterspell - BAN Sealed Search"},
+		{"/sets?" + chart, true, "Counterspell - BAN Search"},
 		{"/search?" + long, false, "BAN Search"},
 		{"/sealed?" + long, false, "BAN Search"},
 		{"/sets?" + long, false, "BAN Search"},
 	} {
 		withSigMode(t, true, c.locked)
-		w := httptest.NewRecorder()
-		testSite.Search(w, httptest.NewRequest(http.MethodGet, c.page, nil))
+		for _, mobile := range []string{"false", "true"} {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, c.page, nil)
+			r.AddCookie(&http.Cookie{Name: "MobileView", Value: mobile})
+			testSite.Search(w, r)
 
-		_, title, _ := strings.Cut(w.Body.String(), "<title>")
-		title, _, _ = strings.Cut(title, "</title>")
-		title, _, _ = strings.Cut(title, ": ")
-		if title != c.want {
-			t.Errorf("%.60s (locked %v): title %q, want %q", c.page, c.locked, title, c.want)
+			_, title, _ := strings.Cut(w.Body.String(), "<title>")
+			title, _, _ = strings.Cut(title, "</title>")
+			if title != c.want {
+				t.Errorf("%.60s (locked %v, mobile %s): title %q, want %q", c.page, c.locked, mobile, title, c.want)
+			}
 		}
 	}
 }

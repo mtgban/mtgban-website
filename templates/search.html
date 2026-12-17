@@ -41,7 +41,7 @@
     {{end}}
 {{end}}
 
-{{define "title"}}{{.Title}}{{if .CleanSearchQuery}}: {{.CleanSearchQuery}}{{end}}{{end}}
+{{define "title"}}{{if .CleanSearchQuery}}{{.CleanSearchQuery}} - {{end}}{{.Title}}{{end}}
 
 {{define "extra-head"}}
     <script type="text/javascript" src="/js/printings-panel.js?hash={{.Hash}}" defer></script>

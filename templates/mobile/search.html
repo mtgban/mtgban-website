@@ -13,7 +13,7 @@
     <link rel="search" type="application/opensearchdescription+xml" title="BAN Price Search" href="/api/opensearch.xml" />
 {{end}}
 
-{{define "title"}}{{.Title}}{{if .CleanSearchQuery}}: {{.CleanSearchQuery}}{{end}}{{end}}
+{{define "title"}}{{if .CleanSearchQuery}}{{.CleanSearchQuery}} - {{end}}{{.Title}}{{end}}
 
 {{define "extra-head"}}
     <script type="text/javascript" src="/js/utils.js?hash={{.Hash}}"></script>
