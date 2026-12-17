@@ -32,6 +32,26 @@ type catalogCard struct {
 	PlainNumber *string `json:"pn,omitempty"`
 	// TokenPair marks a pairing of two token faces, suggested after the cards.
 	TokenPair bool `json:"tp,omitempty"`
+	// Spellings are the other names the datastore files this printing under,
+	// which online search finds it by too: Pokemon's "Ditto (Pikachu)".
+	Spellings []string `json:"a,omitempty"`
+}
+
+// otherSpellings maps each printing to the card names the datastore files
+// it under besides its own.
+func otherSpellings(b *matcher.Backend) map[string][]string {
+	out := map[string][]string{}
+	for _, name := range b.Names(matcher.NameFormCanonical, false) {
+		key := matcher.Normalize(name)
+		for _, uuid := range b.Hashes[key] {
+			co, err := b.GetUUID(uuid)
+			if err != nil || matcher.Normalize(co.Name) == key || slices.Contains(out[uuid], name) {
+				continue
+			}
+			out[uuid] = append(out[uuid], name)
+		}
+	}
+	return out
 }
 
 // imageKey is the key the mirror filed this card's image under, and so what
@@ -138,12 +158,14 @@ type catalogFragments struct {
 func (s *Service) buildCatalogFragments(backend *matcher.Backend, source time.Time) (*catalogFragments, error) {
 	cards := map[string]catalogCard{}
 	magic := s.magicImageKeys()
+	spellings := otherSpellings(backend)
 	addCard := func(uuid string) {
 		co, err := backend.GetUUID(uuid)
 		if err != nil {
 			return
 		}
 		card := newCatalogCard(co, s.deps.CardObjectSources(co), magic)
+		card.Spellings = spellings[uuid]
 		if s.deps.FinishNames != nil {
 			for _, name := range s.deps.FinishNames(co) {
 				// The Foil and Etched flags answer the names every game shares

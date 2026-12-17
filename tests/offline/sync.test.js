@@ -17,6 +17,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
     const meta = { aesKey, storesKey: '', catalogVersion };
     const index = {};
     const pairs = {};
+    const labels = {};
     const imgstate = { NEO: { code: 'NEO', keys: ['a'], done: true } };
     const sets = { NEO: { code: 'NEO', version: 'v1', blob: 'neo' }, DMU: { code: 'DMU', version: 'v1', blob: 'dmu' } };
     const posts = [];
@@ -37,7 +38,13 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         putRow: async () => {},
         deleteRow: async (store, code) => { delete (store === 'imgstate' ? imgstate : sets)[code]; },
         clearCatalog: async () => { Object.keys(index).forEach((k) => { delete index[k]; }); },
-        putCards: async (batch) => { batch.names.forEach((row) => { index[row.key] = row.uuids; pairs[row.key] = !!row.tp; }); },
+        putCards: async (batch) => {
+            batch.names.forEach((row) => {
+                index[row.key] = row.uuids;
+                pairs[row.key] = !!row.tp;
+                if (row.label) labels[row.key] = row.label;
+            });
+        },
     };
     const self = {
         postMessage: (m) => {
@@ -70,7 +77,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         control.onDone = resolve;
         self.onmessage({ data: msg });
     });
-    return { runSync, sync, control, imgstate, sets, posts, meta, index, pairs };
+    return { runSync, sync, control, imgstate, sets, posts, meta, index, pairs, labels };
 }
 
 // The worker asks for the scripts of the build its page passed in ?hash=,
@@ -191,4 +198,27 @@ test('a name only token pairs carry is marked in the index', async () => {
     const w = loadWorker({ catalogVersion: 'c0', catalog });
     await w.runSync(SYNC);
     expect(w.pairs).toEqual({ 'goblin angel': true, 'goblin beast': false });
+});
+
+// A spelling the datastore files a printing under finds it as its name does;
+// one no card is named by keeps its spelling for the suggestions.
+test('a card\'s other spellings are indexed beside its name', async () => {
+    const catalog = { version: 'c1', cards: {
+        'u-ditto': { n: 'Ditto', set: 'DS', a: ['Ditto (Pikachu)'] },
+        'u-pika': { n: 'Pikachu', set: 'BS' },
+        'u-code': { n: 'Code Card - Paldean Fates Tin', set: 'PAF', a: ['Pikachu', 'Code Card - Paldean Fates Tin (Pikachu)'] },
+    } };
+    const w = loadWorker({ catalogVersion: 'c0', catalog });
+    await w.runSync(SYNC);
+    expect(w.index).toEqual({
+        'ditto': ['u-ditto'],
+        'ditto pikachu': ['u-ditto'],
+        'pikachu': ['u-pika', 'u-code'],
+        'code card paldean fates tin': ['u-code'],
+        'code card paldean fates tin pikachu': ['u-code'],
+    });
+    expect(w.labels).toEqual({
+        'ditto pikachu': 'Ditto (Pikachu)',
+        'code card paldean fates tin pikachu': 'Code Card - Paldean Fates Tin (Pikachu)',
+    });
 });

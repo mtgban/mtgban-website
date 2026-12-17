@@ -204,6 +204,19 @@ test('token pairs come after every card', async () => {
     expect(await found('goblin 17')).toEqual(['Goblin // 17']);
 });
 
+test('a name only a spelling reaches is suggested as spelled', async () => {
+    const names = [
+        { key: 'ditto', uuids: ['d'] },
+        { key: 'ditto pikachu', uuids: ['d'], label: 'Ditto (Pikachu)' },
+    ];
+    const d = deps();
+    d.allNames = async () => names;
+    d.getCard = async () => ({ uuid: 'd', n: 'Ditto', num: '39', set: 'DS' });
+    const found = async (typed) => (await OfflineSearch.suggest(typed, d)).map((r) => r.name);
+    expect(await found('ditto')).toEqual(['Ditto', 'Ditto (Pikachu)']);
+    expect(await found('ditto pika')).toEqual(['Ditto (Pikachu)']);
+});
+
 test('missing card record is skipped, not thrown', async () => {
     const d = deps();
     d.getCard = async function (u) { return u === 'u-sol' ? undefined : CARDS[u]; };

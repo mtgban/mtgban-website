@@ -99,13 +99,14 @@
                     for (var j = 0; j < cards.length && rows.length < MAX_ROWS; j++) {
                         var c = cards[j];
                         if (!c) continue;
-                        if (commas && !commasMatch(c.n, commas)) continue;
+                        var name = batch[j].label || c.n;
+                        if (commas && !commasMatch(name, commas)) continue;
                         // Scope suggestions to the active mode when one is set.
                         if (deps.sealed != null && !!c.s !== deps.sealed) continue;
                         var set = deps.sets[c.set] || {};
                         rows.push({
                             uuid: c.uuid,
-                            name: c.n,
+                            name: name,
                             setCode: c.set,
                             setName: set.n || c.set,
                             number: c.num || '',
