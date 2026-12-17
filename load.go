@@ -685,34 +685,19 @@ func (s *site) loadScrapersNG(bucket simplecloud.Reader, stores []string) error 
 	}
 	log.Println("Loading", len(loads), "scrapers")
 
-	type loadResult struct {
-		entry string
-		err   error
-	}
-
-	var loaded int
+	// failed needs no lock: WorkerPool runs consume on this goroutine, and
+	// publishing is already serialized by updateSellers/updateVendors. The
+	// pool logs no error, since loadScraperWithRetry already has.
 	var failed []string
-
-	// The tally needs no lock: WorkerPool runs consume on this goroutine, and
-	// publishing is already serialized by updateSellers/updateVendors. A load
-	// that fails travels as a result rather than as the worker's error, since
-	// the summary reports it and loadScraperWithRetry has already logged it.
-	mtgban.WorkerPool(context.Background(), scraperLoadConcurrency, loads,
-		func(ctx context.Context, load scraperLoad, results chan<- loadResult) error {
+	lost := mtgban.WorkerPool(context.Background(), scraperLoadConcurrency, loads,
+		func(ctx context.Context, load scraperLoad, failures chan<- string) error {
 			err := s.loadScraperWithRetry(bucket, Config().Game, load.name, load.kind, load.shorthand)
-			results <- loadResult{
-				entry: fmt.Sprintf("%s/%s/%s", load.name, load.kind, load.shorthand),
-				err:   err,
+			if err != nil {
+				failures <- fmt.Sprintf("%s/%s/%s: %s", load.name, load.kind, load.shorthand, err)
 			}
-			return nil
+			return err
 		},
-		func(result loadResult) {
-			if result.err != nil {
-				failed = append(failed, fmt.Sprintf("%s: %s", result.entry, result.err))
-				return
-			}
-			loaded++
-		},
+		func(failure string) { failed = append(failed, failure) },
 		nil,
 	)
 
@@ -723,7 +708,7 @@ func (s *site) loadScrapersNG(bucket simplecloud.Reader, stores []string) error 
 	// No @here: at startup nothing has loaded yet, so an absent scraper is
 	// the ordinary state rather than news. Breakage worth waking someone for
 	// is a scraper that was serving and stopped, which is the reload path.
-	ServerNotify("reload", loadSummary(loaded, failed))
+	ServerNotify("reload", loadSummary(len(loads)-lost, failed))
 
 	return nil
 }
