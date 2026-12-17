@@ -421,10 +421,18 @@ POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=44
   the whole cart. It is not told what the cart holds, so a load adds to it,
   and two tabs take turns on `ban-to-cart-ct`. `future_order=1` is what the
   card page's own buttons send.
-- A call refused partway stops the load. The report says what was added
-  before it, and the fragment keeps only the rows from the refused one
-  on, so clicking the loader again on the same page adds the rest and
-  nothing twice; BAN's button would open the whole list again.
+- Card Trader limits both calls, with no `Retry-After` on either 429. Its
+  own app refuses the listings read after 60 in about a minute
+  (`{"error":"Too many requests"}`), and Cloudflare the add after about
+  one a second for half a minute (a "Just a moment..." page). Both lift by
+  themselves within two minutes. So the loader starts its reads 1.2 s
+  apart, each add right after its read, and waits out a 429, doubling
+  its wait each time.
+- A call still refused after that, or for another reason, stops the load
+  partway. The report says what was added before it, and the fragment
+  keeps only the rows from the refused one on, so clicking the loader
+  again on the same page adds the rest and nothing twice; BAN's button
+  would open the whole list again.
 - The cart is kept by Card Trader's session cookie, guests included; the
   page's `csrf-token` goes with each call as `X-CSRF-Token`, and
   `DELETE /<locale>/cart_items/<id>.json` removes a line.
@@ -433,6 +441,9 @@ POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=44
 |---|---|
 | a card's listings | 0.6 s, every Near Mint English listing of 16310 in one answer |
 | 3 asked of five listings at or under 19¢ | 3 added, from two of them, in 0.75 s |
+| reads back to back, two a second | 60 answered, the 61st refused with 429 |
+| a read then an add per card, back to back | 34 cards added in 32 s, the 35th add refused with 429 |
+| the same, reads 1.2 s apart | 338 cards in 430 s, none refused |
 | `price.currency` under `it-IT`, `de-DE`, `en-EU` / `en-US` | EUR / USD |
 
 ## TCGplayer: the listings at load time

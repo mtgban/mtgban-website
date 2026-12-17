@@ -244,11 +244,16 @@
         });
     }
 
-    // call is a request to the store, a JSON body posted, made again after
-    // a wait while the store answers 429 to too many in a row
-    async function call(url, body) {
+    // call is a patient request to the store, a JSON body posted
+    function call(url, body) {
+        return patient(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+    }
+
+    // patient is a fetch made again after a wait, doubled each time, while
+    // the store answers 429 to too many in a row
+    async function patient(url, opts) {
         for (var wait = 2000; ; wait *= 2) {
-            var resp = await fetch(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+            var resp = await fetch(url, opts);
             if (resp.status !== 429 || wait > 60000) {
                 return resp;
             }
@@ -987,7 +992,7 @@
             return meta ? meta.content : "";
         }
         async function call(url, body) {
-            var resp = await fetch(url, {
+            var resp = await patient(url, {
                 method: "POST",
                 headers: {"X-CSRF-Token": token(), Accept: "application/json", "X-Requested-With": "XMLHttpRequest"},
                 body: body
@@ -1010,6 +1015,10 @@
             }
             return grades[props.condition || ""] || "";
         }
+        // Card Trader takes about 60 listings reads a minute, and an add
+        // after each, so reads start this many ms apart
+        var pace = 1200;
+        var next = 0;
         // listings are the live listings of one row, cheapest first, at or
         // under its price, with every property it names: a flag false or
         // missing reads as empty
@@ -1040,6 +1049,13 @@
             if (want.split !== "d") {
                 body.append("q[term][user.can_sell_via_hub]", String(want.split === "z"));
             }
+            var wait = next - Date.now();
+            if (wait > 0) {
+                await new Promise(function (done) {
+                    setTimeout(done, wait);
+                });
+            }
+            next = Date.now() + pace;
             var page = await call("/" + locale + "/cards/" + want.blueprint + "/filter.json", body);
             var found = want.split === "d" ? page.odr_product_groups : page.products;
             return (found || []).filter(function (p) {
