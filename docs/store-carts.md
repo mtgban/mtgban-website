@@ -377,7 +377,8 @@ instead, in the storefront BAN priced it in, and hands Card Trader's add
 every one at or under BAN's price:
 
 ```
-POST /<locale>/cards/16310/filter.json   q[terms][properties_hash.mtg_language.keyword][]=en
+POST /<locale>/cards/16310/filter.json?currency=EUR
+                                         q[terms][properties_hash.mtg_language.keyword][]=en
                                          q[terms][properties_hash.condition.keyword][]=Near Mint
                                          q[term][user.can_sell_via_hub]=true
 POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=448276463&future_order=1
@@ -404,11 +405,12 @@ POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=44
   as a keyword) and the grade's condition names, but for Poor, which
   go-mtgban also reads off a signed or stamped copy. Near Mint foil of
   that card then answers whole, 19 listings.
-- The listing's price as the API quotes it, in its own currency, is
-  `layered_price_cents` on the card page's listings, in `price_currency`,
-  whatever the page's locale (`price.cents` follows the locale: $0.18
-  under `en-US` for €0.14). So the loader compares in the listing's own
-  currency, on the page's locale, with no exchange rate.
+- `currency` on the card page's call sets the currency of each listing's
+  `price`, without touching the one the visitor chose. Asked for the row's
+  own, `price.cents` is the price the API quotes, whatever the seller's
+  currency or the page's locale. The listing's other price fields are in
+  the seller's currency (`price_currency`), and `price` without the
+  parameter in the visitor's, so neither compares with a row's.
 - `user.can_sell_via_hub` picks Zero's sellers or the others; the 1-Day
   Ready groups come apart, as `odr_product_groups`, each naming its
   listings in `all_ids`. The loader leaves out the listings go-mtgban does:
@@ -444,7 +446,7 @@ POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=44
 | reads back to back, two a second | 60 answered, the 61st refused with 429 |
 | a read then an add per card, back to back | 34 cards added in 32 s, the 35th add refused with 429 |
 | the same, reads 1.2 s apart | 338 cards in 430 s, none refused |
-| `price.currency` under `it-IT`, `de-DE`, `en-EU` / `en-US` | EUR / USD |
+| `price.cents` with `currency=EUR`, of EUR, USD, CAD and GBP sellers | each the dump's `PriceCents`, to the cent |
 
 ## TCGplayer: the listings at load time
 

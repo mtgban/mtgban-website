@@ -789,7 +789,8 @@ describe('ban-to-cart bookmarklet on Game Nerdz\'s store', () => {
 
 // fakeCT stands in for Card Trader: one card's listings answer filtered by
 // the property, condition and Zero filters it is sent, as Card Trader's own
-// filters do, the 1-Day Ready groups apart, and the add fills the quantity
+// filters do, the 1-Day Ready groups apart, each priced in the currency the
+// call names, or else the visitor's dollars; and the add fills the quantity
 // from the listings it is given, up to their copies, as Card Trader does.
 function fakeCT({listings = [], groups = [], blueprint = '16310', limit = 100} = {}) {
     const posts = [];
@@ -797,6 +798,8 @@ function fakeCT({listings = [], groups = [], blueprint = '16310', limit = 100} =
         if (url.includes('/filter.json')) {
             const body = new URLSearchParams(opts.body);
             posts.push({url, body: [...body]});
+            const currency = new URLSearchParams(url.split('?')[1]).get('currency') || 'USD';
+            const quote = ({eur, ...p}) => ({...p, price: {cents: eur * {EUR: 1, USD: 2}[currency], currency}});
             if (!url.includes('/cards/' + blueprint + '/')) {
                 return {ok: true, status: 200, json: async () => ({products: [], odr_product_groups: []})};
             }
@@ -817,8 +820,8 @@ function fakeCT({listings = [], groups = [], blueprint = '16310', limit = 100} =
                 flags.every(([k, on]) => !!p.properties_hash[k] === on);
             return {ok: true, status: 200, json: async () => ({
                 products: listings.filter((p) => fits(p) && (hub === null || String(p.user.can_sell_via_hub) === hub))
-                    .sort((a, b) => a.layered_price_cents - b.layered_price_cents).slice(0, limit),
-                odr_product_groups: groups.filter(fits),
+                    .sort((a, b) => a.eur - b.eur).slice(0, limit).map(quote),
+                odr_product_groups: groups.filter(fits).map(quote),
             })};
         }
         const query = new URLSearchParams(url.split('?')[1]);
@@ -839,9 +842,10 @@ function fakeCT({listings = [], groups = [], blueprint = '16310', limit = 100} =
 }
 
 // listing is one Card Trader listing as its card page answers, a Magic one
-// unless props says otherwise
-function listing(id, cents, {condition = 'Near Mint', lang = 'en', foil = false, hub = true, qty = 1, currency = 'EUR', props = null, ...rest} = {}) {
-    return {id, layered_price_cents: cents, price_currency: currency, quantity: qty, description: rest.description || null,
+// unless props says otherwise; eur is its price in euro cents, whatever the
+// currency its seller asks in
+function listing(id, eur, {condition = 'Near Mint', lang = 'en', foil = false, hub = true, qty = 1, currency = 'EUR', props = null, ...rest} = {}) {
+    return {id, eur, price_currency: currency, quantity: qty, description: rest.description || null,
         on_vacation: false, graded: false,
         properties_hash: {condition, altered: !!rest.altered, signed: false, ...(props || {mtg_language: lang, mtg_foil: foil})},
         user: {can_sell_via_hub: hub, country_code: rest.country || 'IT', user_type: rest.type || 'pro'}};
@@ -859,18 +863,18 @@ describe('ban-to-cart bookmarklet on Card Trader', () => {
         const ct = fakeCT({listings: [
             listing(1, 14), listing(2, 19, {qty: 6}), listing(3, 20, {qty: 9}),
             listing(4, 12, {condition: 'Slightly Played'}), listing(5, 10, {altered: true}),
-            listing(6, 10, {description: 'Italian copy'}), listing(7, 10, {currency: 'USD'}),
+            listing(6, 10, {description: 'Italian copy'}), listing(7, 15, {currency: 'USD'}),
             listing(8, 10, {hub: false}), listing(9, 10, {foil: true}), listing(10, 10, {lang: 'it'}),
         ]});
         const {alerts, page, posts} = await run({...cartPage, hash: '#ban=' + ctID('19EUR', 'z') + '%3a3&side=retail', abu: ct});
-        expect(posts[0].url).toBe('/it-IT/cards/16310/filter.json');
+        expect(posts[0].url).toBe('/it-IT/cards/16310/filter.json?currency=EUR');
         expect(posts[0].body).toEqual([
             ['q[terms][properties_hash.mtg_language.keyword][]', 'en'],
             ['q[terms][properties_hash.condition.keyword][]', 'Mint'],
             ['q[terms][properties_hash.condition.keyword][]', 'Near Mint'],
             ['q[term][user.can_sell_via_hub]', 'true'],
         ]);
-        expect(posts[1]).toEqual({url: '/it-IT/cart/add.json?quantity=3&product_ids[]=1&product_ids[]=2&future_order=1', quantity: 3, ids: [1, 2], future: '1'});
+        expect(posts[1]).toEqual({url: '/it-IT/cart/add.json?quantity=3&product_ids[]=1&product_ids[]=7&product_ids[]=2&future_order=1', quantity: 3, ids: [1, 7, 2], future: '1'});
         expect(alerts).toEqual(['Added 1 cards to your Card Trader cart, on top of what it held.']);
         expect(page.url).toBe('/it-IT/cart/edit');
         expect(page.reloaded).toBe(true);
@@ -910,7 +914,7 @@ describe('ban-to-cart bookmarklet on Card Trader', () => {
 
     test('a card it has fewer of is cut, and one with nothing at or under BAN\'s price left out', async () => {
         const ct = fakeCT({listings: [listing(1, 14, {qty: 2}), listing(2, 50)]});
-        const rows = [ctID('14EUR', 'z') + ':5', ctID('14EUR', 'z', undefined, 'NM', '99') + ':1', ctID('14GBP', 'z') + ':1'];
+        const rows = [ctID('14EUR', 'z') + ':5', ctID('14EUR', 'z', undefined, 'NM', '99') + ':1', ctID('13EUR', 'z') + ':1'];
         const {alerts, posts} = await run({...cartPage, hash: '#ban=' + rows.join(',') + '&side=retail', abu: ct});
         expect(posts.filter((p) => p.ids)).toHaveLength(1);
         expect(alerts).toEqual(['Added 1 cards to your Card Trader cart, on top of what it held. 1 were cut to the copies Card Trader has at or under BAN\'s price. ' +
