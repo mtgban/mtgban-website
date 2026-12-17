@@ -232,10 +232,25 @@ async function rebuildCatalog(catalog) {
         if (!names[k]) names[k] = [];
         names[k].push(uuid);
     });
+    // A card's other spellings find it too, as they do online. One no card
+    // is named by is suggested as spelled.
+    var spelled = {};
+    Object.keys(catalog.cards || {}).forEach(function(uuid) {
+        (catalog.cards[uuid].a || []).forEach(function(spelling) {
+            var k = self.OfflineUtil.normName(spelling);
+            if (!k) return;
+            if (!names[k]) {
+                names[k] = [];
+                spelled[k] = spelling;
+            }
+            if (names[k].indexOf(uuid) === -1) names[k].push(uuid);
+        });
+    });
     // A name only token pairs carry is marked, for the suggestions to offer last
     var nameRows = Object.keys(names).map(function(k) {
         var row = { key: k, uuids: names[k] };
         if (names[k].every(function(uuid) { return catalog.cards[uuid].tp; })) row.tp = true;
+        if (spelled[k]) row.label = spelled[k];
         return row;
     });
 

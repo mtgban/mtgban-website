@@ -2,6 +2,7 @@ package offlineapi
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,6 +201,35 @@ func TestNewCatalogCardTokenPair(t *testing.T) {
 		card := newCatalogCard(&matcher.CardObject{Card: matcher.Card{Name: "Goblin // Angel", Identifiers: ids}}, nil, true)
 		if card.TokenPair != want {
 			t.Errorf("TokenPair = %v of identifiers %v", card.TokenPair, ids)
+		}
+	}
+}
+
+// A printing the datastore files under a qualified spelling carries it, and
+// one filed under its own name alone carries none.
+func TestOtherSpellings(t *testing.T) {
+	b := matcher.NewBackend()
+	b.Sets["DS"] = &matcher.Set{Name: "Delta Species", Code: "DS"}
+	b.AddCanonicalName("Ditto")
+	b.AddName("Ditto (Pikachu)")
+	b.AddCanonicalName("Pikachu")
+	ditto := &matcher.Card{Name: "Ditto", SetCode: "DS", Number: "39"}
+	b.AddPrinting(ditto, "39_normal", matcher.FinishNonfoil, "Ditto", "Ditto (Pikachu)")
+	b.AddPrinting(ditto, "39_reverse", "reverseholofoil", "Ditto", "Ditto (Pikachu)")
+	b.AddPrinting(&matcher.Card{Name: "Ditto", SetCode: "DS", Number: "40"}, "40_normal", matcher.FinishNonfoil, "Ditto", "")
+	b.AddPrinting(&matcher.Card{Name: "Pikachu", SetCode: "DS", Number: "93"}, "93_normal", matcher.FinishNonfoil, "Pikachu", "")
+
+	got := otherSpellings(b)
+	want := map[string][]string{
+		"39_normal":  {"Ditto (Pikachu)"},
+		"39_reverse": {"Ditto (Pikachu)"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("otherSpellings = %v, want %v", got, want)
+	}
+	for uuid, names := range want {
+		if !slices.Equal(got[uuid], names) {
+			t.Errorf("%s spellings = %q, want %q", uuid, got[uuid], names)
 		}
 	}
 }
