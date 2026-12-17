@@ -16,6 +16,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/dailycap"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/observability"
 	"github.com/mtgban/mtgban-website/ratelimit"
 )
@@ -206,7 +207,8 @@ func TestMetricValidatorsKnowTheSettings(t *testing.T) {
 	}
 }
 
-// A store is checked against the snapshot the caller hands over, and only there.
+// A store is checked against the snapshot the caller hands over, and only
+// there, but for the Median Sales index, which no snapshot publishes.
 func TestObserveStoreChecksTheSnapshot(t *testing.T) {
 	ck := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "CK", Name: "Card Kingdom"})
 	syp := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{}, mtgban.ScraperInfo{Shorthand: "SYP"})
@@ -221,6 +223,9 @@ func TestObserveStoreChecksTheSnapshot(t *testing.T) {
 	}
 	if metricValidators(nil).Store("CK") {
 		t.Error("with no snapshot no store is known")
+	}
+	if !v.Store(salesvelocity.MedianSalesStore) || !metricValidators(nil).Store(salesvelocity.MedianSalesStore) {
+		t.Error("the Median Sales index, built per request, is not a known store")
 	}
 
 	rows := withFeatureCounter(t)

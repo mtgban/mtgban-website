@@ -356,8 +356,9 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 }
 
 // The median sale is a section of Arbit's and of Global singles' for a reader
-// with SearchSales. On Global it has floors of its own, a quarter of the
-// page's, and its name, tip and header never name where the sales are from.
+// with SearchSales, and an index of Global sealed's for one with AnyEnabled
+// too. On Global singles it has floors of its own, a quarter of the page's,
+// on Global sealed a 25% default, and neither names where the sales are from.
 func TestArbitMedianSales(t *testing.T) {
 	skipWithoutDatastore(t)
 	readyToRender(t)
@@ -374,10 +375,10 @@ func TestArbitMedianSales(t *testing.T) {
 	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP", "BOXSHOP"}, []string{"DEARSHOP", "CHEAPBOX"}
 
 	boxes := backend().GetSealedUUIDsInSet("MH2")
-	if len(boxes) == 0 {
-		t.Fatal("no sealed product to list")
+	if len(boxes) < 3 {
+		t.Fatal("no sealed products to list")
 	}
-	box := boxes[0]
+	box, bundle, deal := boxes[0], boxes[1], boxes[2]
 	const (
 		bolt   = "78380203-7623-50bc-ab48-577cd655ee9a"
 		memory = "091c88e3-0ea6-5d37-b3f7-7fa01e86da5d" // Selective Memory, Worldwake
@@ -391,7 +392,7 @@ func TestArbitMedianSales(t *testing.T) {
 	}
 	saved := recentSalesStore.Snapshot()
 	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{
-		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), kiora: sold(0, 2700),
+		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), kiora: sold(0, 2700), bundle: sold(5, 12000), deal: sold(5, 20000),
 	}})
 	t.Cleanup(func() { recentSalesStore.Publish(saved) })
 
@@ -408,7 +409,14 @@ func TestArbitMedianSales(t *testing.T) {
 		kiora:  {{Conditions: "NM", Price: 20, Quantity: 2, URL: "u"}},
 	}
 	sealed := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
-	cheapBox := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 50, Quantity: 2, URL: "u"}}}
+	// Against the median the deal sells far under, the bundle 20% under,
+	// below the index's 25% default, and the box's contents simulate
+	// unevenly, as below
+	cheapBox := mtgban.InventoryRecord{
+		box:    {{Conditions: "NM", Price: 50, Quantity: 2, URL: "u"}},
+		bundle: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}},
+		deal:   {{Conditions: "NM", Price: 60, Quantity: 2, URL: "u"}},
+	}
 	// A product whose contents simulate unevenly, bought by one sealed store
 	sim := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 1, ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}}}}
 	sealedBuylist := mtgban.BuylistRecord{box: {{Conditions: "NM", BuyPrice: 90}}}
@@ -525,6 +533,44 @@ func TestArbitMedianSales(t *testing.T) {
 				t.Error("the store's section dropped its floor")
 			}
 		})
+	}
+
+	index := render("/global?source=MedianSales", testSite.Global)
+	for _, want := range []string{
+		"<title>Market Imbalance in Median Sales</title>", `data-store="CHEAPBOX"`, row(deal),
+		// The section's store is bought at, the index is the reference
+		`title="Buy at Cheap Box">$ 60.00`, `data-label="Median Sales"`,
+		`aria-label="Median Sales minimum"`, `name="minspread" value="" placeholder="25"`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("the index page lacks %q", want)
+		}
+	}
+	if strings.Contains(index, row(bundle)) {
+		t.Error("the index page shows a row under its 25% default")
+	}
+	title, _, _ := strings.Cut(index, "</title>")
+	if strings.Contains(title, "TCG") {
+		t.Errorf("the index page's title names TCG: %s", title)
+	}
+	if !strings.Contains(render("/global?source=MedianSales&minspread=10", testSite.Global), row(bundle)) {
+		t.Error("a spread the reader set below the default hid the bundle")
+	}
+	if !strings.Contains(render("/global?source=MEDSHOP&legit=0", testSite.Global), "source=MedianSales") {
+		t.Error("the menu does not offer the index")
+	}
+	for name, page := range map[string]string{
+		"without SearchSales": render("/global?source=MedianSales", testSite.Global, "SearchSales", "false"),
+		"without AnyEnabled":  render("/global?source=MedianSales", testSite.Global, "AnyEnabled", "false"),
+		"on arbit":            render("/arbit?source=MedianSales", testSite.Arbit),
+		"on reverse":          render("/reverse?source=MedianSales", testSite.Reverse),
+	} {
+		if strings.Contains(page, `class="arb-section"`) || !strings.Contains(page, "Errors have been made") {
+			t.Errorf("%s: the index is not refused", name)
+		}
+		if strings.Contains(page, "source=MedianSales") && name != "on arbit" && name != "on reverse" {
+			t.Errorf("%s: the menu offers the index", name)
+		}
 	}
 
 	none := map[string]string{

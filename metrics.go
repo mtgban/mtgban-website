@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sync"
 
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -150,6 +151,9 @@ var pageLabelSet = sync.OnceValue(func() map[string]bool {
 func metricValidators(p *prices) observability.Validators {
 	return observability.Validators{
 		Store: func(shorthand string) bool {
+			if shorthand == salesvelocity.MedianSalesStore {
+				return true
+			}
 			if p == nil {
 				return false
 			}

@@ -48,6 +48,7 @@ func TestArbitDefaultsMatchToday(t *testing.T) {
 		{"global", arbitMode{Global: true}, 200, 1000 + shownStep, 5, 1, 1, true, true},
 		{"global with AnySpread", arbitMode{Global: true, AnySpread: true}, 50, 1000 + shownStep, 5, 1, 1, true, true},
 		{"global sealed", arbitMode{Global: true, Sealed: true}, 10, 0, 1, 0, 0, true, false},
+		{"global sealed's median index", arbitMode{Global: true, Sealed: true, Median: true}, 25, 0, 1, 0, 0, true, false},
 	} {
 		t.Run(tt.desc, func(t *testing.T) {
 			opts, rows := arbitState{}.apply(backend(), currentPrices(), tt.mode)
@@ -96,6 +97,7 @@ func TestArbitFloors(t *testing.T) {
 		{"global's median sales with AnySpread", arbitMode{Global: true, AnySpread: true, Median: true}, "minspread=0", 25, 5, 1000 + shownStep},
 		{"a value above the median's floor stands", arbitMode{Global: true, Median: true}, "minspread=80", 80, 5, 1000 + shownStep},
 		{"global sealed", arbitMode{Global: true, Sealed: true}, "minspread=-500&mindiff=-500", -30, -100, 0},
+		{"global sealed's median index", arbitMode{Global: true, Sealed: true, Median: true}, "minspread=-500&mindiff=-500", -30, -100, 0},
 		{"a value above the floor stands", arbitMode{Global: true}, "minspread=350&mindiff=12", 350, 12, 1000 + shownStep},
 	} {
 		t.Run(tt.desc, func(t *testing.T) {

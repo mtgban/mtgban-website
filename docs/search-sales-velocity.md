@@ -349,6 +349,13 @@ so at the page's floor the section kept a handful of rows for most stores,
 and most rows the lower floor adds still sell above the store's price after
 fees, by the newest sale, nearly as often as those above the page's floor.
 
+Global sealed has it as an index instead, for a reader with `AnyEnabled`
+too: every sealed product with enough unopened orders at its median
+(`MedianSalesIndex`), built per request and compared with each sealed
+store as the other indexes are (`mtgban.Mismatch`). It starts from a 25%
+spread rather than sealed's 10%, a default the reader can lower: under 25%
+the store's price is mostly within selling fees of the newest sale.
+
 The choices below were backtested on the stores' Magic prices, pricing each
 card without its newest order and checking the rows against that order:
 

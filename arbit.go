@@ -34,6 +34,10 @@ const (
 	MinSpreadMedian    = 50
 	MinSpreadMedianPro = 25
 
+	// Global sealed's Median Sales index starts from this spread, above the
+	// selling fees that eat a narrower one
+	MinSpreadMedianSealed = 25
+
 	MinSpreadNegative = -30
 	MinDiffNegative   = -100
 
@@ -531,11 +535,15 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// The median sale is one more section, for a reader the recent sales
-	// show to
-	var recent *salesvelocity.RecentSnapshot
+	// The median sale is one more section on singles for a reader the
+	// recent sales show to, and an index on sealed for one Global is open
+	// to in full
+	var recent, index *salesvelocity.RecentSnapshot
 	if canSeeSales(sig) {
 		recent = recentSalesStore.Snapshot()
+	}
+	if anyEnabled {
+		index = recent
 	}
 
 	start := time.Now()
@@ -544,6 +552,7 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		AllResults:      anyEnabled,
 		AnySpread:       anySpread,
 		RecentSales:     recent,
+		MedianIndex:     index,
 		ExcludedVendors: nonEmpty(filters),
 	})
 
@@ -567,6 +576,10 @@ type scraperCompareOpts struct {
 
 	// The sales whose median is compared against as a vendor, nil for none
 	RecentSales *salesvelocity.RecentSnapshot
+
+	// The sales Global sealed's Median Sales index is built from, nil where
+	// the reader may not pick it
+	MedianIndex *salesvelocity.RecentSnapshot
 
 	// Stores the reader's hidden-stores cookie names, for the count
 	ExcludedVendors int
@@ -758,7 +771,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		sorting = DefaultSortingOption
 	}
 
-	source, message := arbitSource(r, p, pageVars.ReverseMode, pageVars.GlobalMode, allowlistSellers, blocklistVendors)
+	source, message := arbitSource(r, p, pageVars.ReverseMode, pageVars.GlobalMode, allowlistSellers, blocklistVendors, cmp.MedianIndex)
 
 	if message != "" {
 		pageVars.Title = "Errors have been made"
@@ -769,7 +782,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	}
 
 	// Set up menu bar, by selecting which scrapers should be selectable as source
-	menuScrapers := arbitMenuScrapers(p, pageVars.ReverseMode, allowlistSellers, blocklistVendors)
+	menuScrapers := arbitMenuScrapers(p, pageVars.ReverseMode, allowlistSellers, blocklistVendors, cmp.MedianIndex)
 
 	// Populate the menu bar with the pool selected above
 	fillArbitMenu(&pageVars, r, p, state, source, menuScrapers)
@@ -788,7 +801,12 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 
 	pageVars.ScraperShort = source.Info().Shorthand
 	pageVars.StoreNames = p.storeNames()
-	pageVars.SealedSource = p.isSealedScraper(source.Info().Shorthand)
+	// The median index is a source p does not publish
+	_, named := pageVars.StoreNames[pageVars.ScraperShort]
+	if !named {
+		pageVars.StoreNames[pageVars.ScraperShort] = p.listedName(pageVars.ScraperShort)
+	}
+	pageVars.SealedSource = source.Info().SealedMode
 
 	pageVars.Arb = []Arbitrage{}
 	pageVars.Metadata = map[string]GenericCard{}
@@ -798,6 +816,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 		Reverse:   pageVars.ReverseMode,
 		Sealed:    source.Info().SealedMode,
 		AnySpread: cmp.AnySpread,
+		Median:    source.Info().Shorthand == salesvelocity.MedianSalesStore,
 	}
 	// A preview draws its sample at the page's defaults, the reader's
 	// limits applying only within it
@@ -924,7 +943,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			}
 		}
 
-		sussy := arbitSussy(p, applied, suspectPrice, scraper, arbit)
+		sussy := arbitSussy(p, applied, suspectPrice, source, scraper, arbit)
 
 		// Sort as requested
 		less := arbitLess(b, arbit, sorting, pageVars.GlobalMode)
@@ -962,8 +981,9 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 }
 
 // arbitSource is the store the request names as source, or the message
-// saying why there is none.
-func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSellers, blocklistVendors []string) (mtgban.Scraper, string) {
+// saying why there is none. On Global, index is the sales the Median Sales
+// index is built from, nil where the reader may not pick it.
+func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSellers, blocklistVendors []string, index *salesvelocity.RecentSnapshot) (mtgban.Scraper, string) {
 	var source mtgban.Scraper
 	var message string
 
@@ -971,7 +991,14 @@ func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSell
 		switch k {
 		case "source":
 			// Source can be a Seller or Vendor depending on operation mode
-			if reverse {
+			if global && v[0] == salesvelocity.MedianSalesStore {
+				median := index.MedianSalesIndex(time.Now())
+				if median == nil {
+					message = "Median Sales are not available"
+					break
+				}
+				source = median
+			} else if reverse {
 				if slices.Contains(blocklistVendors, v[0]) {
 					log.Println("Unauthorized attempt with", v[0])
 					message = "Unknown " + v[0] + " seller"
@@ -1007,8 +1034,9 @@ func arbitSource(r *http.Request, p *prices, reverse, global bool, allowlistSell
 	return source, message
 }
 
-// arbitMenuScrapers is the stores the reader may pick as source, by name.
-func arbitMenuScrapers(p *prices, reverse bool, allowlistSellers, blocklistVendors []string) []mtgban.Scraper {
+// arbitMenuScrapers is the stores the reader may pick as source, by name,
+// with the Median Sales index where index is not nil.
+func arbitMenuScrapers(p *prices, reverse bool, allowlistSellers, blocklistVendors []string, index *salesvelocity.RecentSnapshot) []mtgban.Scraper {
 	var menuScrapers []mtgban.Scraper
 	if reverse {
 		for _, vendor := range p.vendors {
@@ -1024,6 +1052,9 @@ func arbitMenuScrapers(p *prices, reverse bool, allowlistSellers, blocklistVendo
 			}
 			menuScrapers = append(menuScrapers, seller)
 		}
+	}
+	if index != nil {
+		menuScrapers = append(menuScrapers, mtgban.NewSellerFromInventory(nil, salesvelocity.MedianSalesIndexInfo))
 	}
 
 	// Keep the menu in a stable alphabetical order. The scraper snapshots are
@@ -1136,7 +1167,7 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 // arbitSussy is the price each row whose price is suspect is flagged with,
 // by card: the TCG Market price beside a doubtful Direct one, or the spread
 // of a sealed product's simulated contents.
-func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.ArbitEntry) float64, scraper mtgban.Scraper, arbit []mtgban.ArbitEntry) map[string]float64 {
+func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.ArbitEntry) float64, source, scraper mtgban.Scraper, arbit []mtgban.ArbitEntry) map[string]float64 {
 	var sussy map[string]float64
 	if !applied["legit"] && !applied["tradable"] && suspectPrice != nil {
 		sussy = map[string]float64{}
@@ -1150,7 +1181,8 @@ func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.Arb
 		}
 	}
 	// What a product sold for owes nothing to its simulated contents
-	simulated := scraper.Info().SealedMode && scraper.Info().Shorthand != salesvelocity.MedianSalesStore
+	simulated := scraper.Info().SealedMode && scraper.Info().Shorthand != salesvelocity.MedianSalesStore &&
+		source.Info().Shorthand != salesvelocity.MedianSalesStore
 	if !applied["stable"] && simulated {
 		sussy = map[string]float64{}
 

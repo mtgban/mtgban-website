@@ -285,7 +285,9 @@ type arbitMode struct {
 	// The reader's AnySpread grant, which lowers Global's spread floor
 	AnySpread bool
 
-	// Global singles' Median Sales section, which has floors of its own
+	// The median sale is compared against: Global singles' Median Sales
+	// section, which has floors of its own, or Global sealed's index, which
+	// has a default of its own
 	Median bool
 }
 
@@ -312,6 +314,9 @@ func arbitDefaults(m arbitMode) arbitLimits {
 		l.MaxSpread = MaxSpreadGlobal
 		l.MinDiff = 5
 		l.MinSell, l.MinBuy = 1, 1
+	case m.Global && m.Median:
+		l.MinDiff = 1
+		l.MinSpread = MinSpreadMedianSealed
 	case m.Global:
 		l.MinDiff = 1
 	case m.Sealed:

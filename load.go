@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/alerts"
 	"github.com/mtgban/mtgban-website/internal/mkmidparser"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 	"github.com/mtgban/mtgban-website/internal/tcgskuparser"
 	"github.com/mtgban/simplecloud"
@@ -222,9 +224,13 @@ func (p *prices) scraperInfo(shorthand string) (mtgban.ScraperInfo, bool) {
 
 // scraperName is the display name of the store with this shorthand: the
 // config's override for its name, else its name; for a shorthand no store
-// has, the config's override for the shorthand itself.
+// has, the config's override for the shorthand itself, or the name of the
+// Median Sales index, a source built per request.
 func (p *prices) scraperName(shorthand string) string {
 	info, ok := p.scraperInfo(shorthand)
+	if !ok && shorthand == salesvelocity.MedianSalesStore {
+		return cmp.Or(Config().ScraperConfig.NameOverride[shorthand], salesvelocity.MedianSalesIndexInfo.Name)
+	}
 	if !ok {
 		return Config().ScraperConfig.NameOverride[shorthand]
 	}

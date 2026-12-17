@@ -1225,7 +1225,8 @@ product).
   source/scraper roles swapped: pick a vendor buylist to sell into, compare
   against every seller's retail), and **Global** (`mtgban.Mismatch()`,
   seller vs seller mismatches above a minimum spread, and `mtgban.Arbit()`
-  for its singles' Median Sales section).
+  for its singles' Median Sales section; on sealed, Median Sales is an
+  index of its own, built per request from the recent sales).
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.
@@ -1250,7 +1251,8 @@ product).
   (`arbitDefaults`), and
   the spread and difference are held to per-page floors
   (`arbitMode.floors`; Global's spread floor is the AnySpread tier gate,
-  a quarter of it for the Median Sales section).
+  a quarter of it for the Median Sales section; the sealed Median Sales
+  index starts from a 25% spread).
   Price, max-spread and quantity limits are row checks on the shown
   columns (`arbitRowFilter`). Every generated link
   carries the state plus `f=1`. Applying, sorting or restoring the

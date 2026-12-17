@@ -45,6 +45,38 @@ func (s *RecentSnapshot) MedianSalesVendor(seller mtgban.Seller, now time.Time) 
 	return mtgban.NewVendorFromBuylist(buylist, info)
 }
 
+// MedianSalesIndexInfo is MedianSalesIndex's store: sealed products priced
+// at their median sale, an index with nothing to buy from it.
+var MedianSalesIndexInfo = mtgban.ScraperInfo{
+	Name:                "Median Sales",
+	Shorthand:           MedianSalesStore,
+	SealedMode:          true,
+	MetadataOnly:        true,
+	NoQuantityInventory: true,
+}
+
+// MedianSalesIndex is every sealed product with enough unopened orders at
+// its median sale, filed as NM, nil before the first load or when none has
+// enough.
+func (s *RecentSnapshot) MedianSalesIndex(now time.Time) mtgban.Seller {
+	if s == nil {
+		return nil
+	}
+	sealed := gradeIndex(unopened)
+	inventory := mtgban.InventoryRecord{}
+	for cardID, r := range s.Cards {
+		price := medianSales(r.Grades[sealed], now)
+		if price == 0 {
+			continue
+		}
+		inventory[cardID] = []mtgban.InventoryEntry{{Conditions: mtgban.NM, Price: price}}
+	}
+	if len(inventory) == 0 {
+		return nil
+	}
+	return mtgban.NewSellerFromInventory(inventory, MedianSalesIndexInfo)
+}
+
 // medianSalesEntries is r's median sale in each grade stock lists with enough
 // orders, a sealed product's Unopened as NM. NM leads, at no price when it is
 // not listed or has too few: mtgban.Arbit reads the first entry as NM, drops a

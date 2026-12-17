@@ -140,6 +140,40 @@ func TestMedianSalesVendor(t *testing.T) {
 	}
 }
 
+// MedianSalesIndex prices each sealed product with enough unopened orders at
+// its median sale, as NM, and nothing for singles or too few orders.
+func TestMedianSalesIndex(t *testing.T) {
+	now := recentNow
+	box := &Recent{}
+	box.Grades[5] = saleOrders(now, 12000, 11000, 13000, 12500, 11500)
+	few := &Recent{}
+	few.Grades[5] = saleOrders(now, 9000, 9000)
+	single := &Recent{}
+	single.Grades[0] = saleOrders(now, 500, 500, 500, 500, 500)
+	snap := &RecentSnapshot{Cards: map[string]*Recent{"box": box, "few": few, "single": single}}
+
+	index := snap.MedianSalesIndex(now)
+	if index == nil {
+		t.Fatal("no index")
+	}
+	if index.Info() != MedianSalesIndexInfo {
+		t.Errorf("info %+v, want %+v", index.Info(), MedianSalesIndexInfo)
+	}
+	got := index.Inventory()
+	if len(got) != 1 || len(got["box"]) != 1 || got["box"][0].Conditions != "NM" || got["box"][0].Price != 120 {
+		t.Errorf("index %v, want the box alone at NM $120", got)
+	}
+
+	var empty *RecentSnapshot
+	if empty.MedianSalesIndex(now) != nil {
+		t.Error("an index before the first load")
+	}
+	unsold := &RecentSnapshot{Cards: map[string]*Recent{"few": few, "single": single}}
+	if unsold.MedianSalesIndex(now) != nil {
+		t.Error("an index with nothing priced")
+	}
+}
+
 // Arbit reads a vendor's price in the grade of the copy alone, so the prices
 // of the listed grades draw every row those of all the grades draw.
 func TestMedianSalesArbitRows(t *testing.T) {
