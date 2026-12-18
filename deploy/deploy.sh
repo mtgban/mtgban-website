@@ -167,10 +167,11 @@ sudo systemctl reload nginx
 #    first real traffic — a database it cannot reach, a panic on a live
 #    request — fails here instead, where the old instance is a reload away.
 echo "==> settling ${SETTLE_SECONDS}s on :$NEW before retiring :$CUR"
-for ((i=0; i<SETTLE_SECONDS; i++)); do
+start=$SECONDS
+while (( SECONDS-start < SETTLE_SECONDS )); do
     if ! systemctl is-active --quiet "${UNIT}@${NEW}" || \
        ! curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then
-        echo "!! :$NEW stopped answering ${i}s after the flip — last 60 log lines:"
+        echo "!! :$NEW stopped answering $((SECONDS-start))s after the flip — last 60 log lines:"
         journalctl -q -u "${UNIT}@${NEW}" -n 60 --no-pager
         exit 1
     fi

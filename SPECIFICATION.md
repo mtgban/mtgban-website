@@ -2507,8 +2507,8 @@ Plumbing:
   On a droplet each instance's port has its own checkout: the script
   builds the idle one, waits for `/healthz`, copies `errors/*.html` to
   nginx's directory, flips the upstream, watches the new instance, then
-  drains and stops the old one; any failure before the flip leaves the
-  previous release serving. `deploy/` also holds `cloud-init.sh` (droplet
+  drains and stops the old one; any failure before the old one is retired
+  leaves the previous release serving. `deploy/` also holds `cloud-init.sh` (droplet
   user-data), `host-packages.sh`, `bootstrap.sh` (one-time setup, `GAME=`
   picks the site), `mtgban.service.in`, and `self-cycle.sh`, which a
   timer runs to cycle the live instance through `deploy.sh` when
