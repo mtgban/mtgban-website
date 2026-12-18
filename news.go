@@ -502,7 +502,7 @@ func refreshNewspaperEdition(b *matcher.Backend, label, query string, cached []N
 	defer cancel()
 	results, err := getResults(ctx, b, NewNewspaperDB, query)
 	if err != nil {
-		log.Println(query, err)
+		log.Println("newspaper:", label, "query failed:", err)
 		return nil, false, err
 	}
 	if len(results) == 0 {
