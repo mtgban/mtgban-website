@@ -1742,8 +1742,8 @@ section (`?page=metrics`, admin_metrics.go) has the views overview,
 remove, invest, feature, health and explore, its rules in
 `internal/metricsreport` (§5.11). The People tab also lists the API users.
 The Invites tab (`admin_invites.go`) mints limited-use invite links for a
-tier from a POST, lists them with their acceptances, and revokes them
-(ADR-0011). The Files tab holds the JSON editors, one at a
+tier from a POST, lists them with their acceptances, and edits and
+revokes them (ADR-0011). The Files tab holds the JSON editors, one at a
 time from a column of the files (`?page=<file>` opens one): the config,
 checkpoints, ACL/access table, affiliates, chart datasets, infrastructure
 file and key overrides; the datasets and
@@ -2146,15 +2146,23 @@ The public pages are mounted through `publicPage` (telemetry.go), which is
 An admin mints a link that signs whoever accepts it in at a chosen tier
 for a number of days. `docs/adr/0011-invite-links.md` has the decisions.
 
-- **Minting.** The admin Invites tab (§5.9) posts `inviteAction` `mint`
-  or `revoke` (`adminInviteActions`), which needs an admin email on the
+- **Minting.** The admin Invites tab (§5.9) posts `inviteAction` `mint`,
+  `edit` or `revoke` (`adminInviteActions`), which needs an admin email on the
   signature. `mintInvite` builds an `invites.Spec` (tier, overrides,
   uses, how long the link stays open, access days, note) and checks it
   against `inviteRules()`: the tiers of the live `ACL()`, the pages of
   `OrderNav` without Admin, and `OptionalFields` without the identity
   fields. The code comes from `invites.NewCode`, drawn from an alphabet
   without look-alike symbols. `internal/invites` bounds the uses, how
-  long a link stays open and the access days.
+  long a link stays open and the access days. A yes-or-no option
+  (`Rules.OptionKind`) is a checkbox, posting false where the tier sets
+  it and the box is left clear.
+- **Editing.** A row's Edit loads its invite into the same form, which
+  posts `inviteAction` `edit`: `editInvite` checks the spec with
+  `Rules.CheckEdit` (an Open for of zero keeps the end; uses cannot drop
+  below those spent) and `store.UpdateInvite` replaces the tier,
+  overrides, uses, access days, end and note of an invite not revoked.
+  Acceptances already made keep what they were given.
 - **Accepting.** `/invite/<code>` is a `NoSigning` sub-page of Admin
   (`Invite`), 404 without `UserStateDB` and limited per client address
   (`inviteLimiter`). A GET spends nothing: it shows the tier, its

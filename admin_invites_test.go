@@ -18,13 +18,15 @@ const inviteAdminTestACL = `{
 	"Any": {"Search": {}},
 	"Pioneer": {"Search": {"SearchDownloadCSV": "false"}},
 	"Legacy": {"Search": {"SearchDownloadCSV": "true"}, "Newspaper": {"NewsLarge": "true"}},
+	"Modern": {"Search": {"SearchDownloadCSV": "true"}},
 	"Root": {"Search": {}, "Admin": {}}
 }`
 
-// fakeInviteAdminStore records what the tab mints and revokes.
+// fakeInviteAdminStore records what the tab mints, edits and revokes.
 type fakeInviteAdminStore struct {
 	created []userstate.Invite
 	taken   int
+	updated []userstate.Invite
 	revoked []string
 	rows    []userstate.Invite
 	reds    map[string][]userstate.Redemption
@@ -45,6 +47,20 @@ func (f *fakeInviteAdminStore) Invites(context.Context, int) ([]userstate.Invite
 
 func (f *fakeInviteAdminStore) InviteRedemptions(context.Context, []string) (map[string][]userstate.Redemption, error) {
 	return f.reds, nil
+}
+
+func (f *fakeInviteAdminStore) InviteByCode(_ context.Context, code string) (userstate.Invite, error) {
+	for _, inv := range f.rows {
+		if inv.Code == code {
+			return inv, nil
+		}
+	}
+	return userstate.Invite{}, userstate.ErrInviteNotFound
+}
+
+func (f *fakeInviteAdminStore) UpdateInvite(_ context.Context, inv userstate.Invite) (userstate.Invite, error) {
+	f.updated = append(f.updated, inv)
+	return inv, nil
 }
 
 func (f *fakeInviteAdminStore) RevokeInvite(_ context.Context, code, _ string) error {
@@ -166,6 +182,76 @@ func mustQuery(t *testing.T, rec *httptest.ResponseRecorder) url.Values {
 	return u.Query()
 }
 
+// A yes-or-no option left unticked turns off what the tier sets, and is
+// not stored where the tier sets nothing.
+func TestAdminMintUntickedOption(t *testing.T) {
+	inviteAdminTestEnv(t)
+	s := newSite()
+	store := &fakeInviteAdminStore{}
+	form := mintForm("Modern")
+	form.Del("inviteOption.Search.SearchDownloadCSV")
+	form.Set("invitePage", "Newspaper")
+	s.adminInviteActions(httptest.NewRecorder(), adminPost(form, "admin@example.com"), store)
+	want := map[string]map[string]string{"Search": {"SearchDownloadCSV": "false"}, "Newspaper": {}}
+	if len(store.created) != 1 || !maps.EqualFunc(store.created[0].Overrides, want, maps.Equal) {
+		t.Errorf("minted %+v, want overrides %v", store.created, want)
+	}
+}
+
+// An edit replaces what the invite grants, keeps its end unless a new
+// length is picked, and refuses a revoked invite or fewer uses than spent.
+func TestAdminEditsAnInvite(t *testing.T) {
+	inviteAdminTestEnv(t)
+	s := newSite()
+	end := time.Now().Add(time.Hour).Truncate(time.Second)
+	rows := []userstate.Invite{
+		{Code: "abcdefgh", Tier: "Pioneer", MaxUses: 2, Uses: 2, AccessDays: 7, OpenUntil: end, Note: "old"},
+		{Code: "bcdefghj", Tier: "Pioneer", MaxUses: 2, AccessDays: 7, OpenUntil: end, RevokedAt: end},
+	}
+	edit := func(code string, change func(url.Values)) *fakeInviteAdminStore {
+		store := &fakeInviteAdminStore{rows: rows}
+		form := mintForm("Legacy")
+		form.Set("inviteAction", "edit")
+		form.Set("inviteCode", code)
+		form.Set("inviteOpenFor", "0")
+		form.Set("inviteNote", "new")
+		form.Set("inviteOption.Newspaper.NewsLarge", "true")
+		if change != nil {
+			change(form)
+		}
+		s.adminInviteActions(httptest.NewRecorder(), adminPost(form, "admin@example.com"), store)
+		return store
+	}
+
+	store := edit("ABCDEFGH", nil)
+	if len(store.updated) != 1 {
+		t.Fatalf("updated %d invites", len(store.updated))
+	}
+	inv := store.updated[0]
+	want := map[string]map[string]string{"Search": {"SearchDownloadCSV": "false"}}
+	if inv.Tier != "Legacy" || inv.MaxUses != 3 || inv.AccessDays != 5 || inv.Note != "new" || !inv.OpenUntil.Equal(end) ||
+		!maps.EqualFunc(inv.Overrides, want, maps.Equal) {
+		t.Errorf("edited %+v", inv)
+	}
+
+	store = edit("abcdefgh", func(f url.Values) { f.Set("inviteOpenFor", "24") })
+	if d := time.Until(store.updated[0].OpenUntil); d < 23*time.Hour || d > 24*time.Hour {
+		t.Errorf("open for %v, want a day", d)
+	}
+
+	refused := map[string]*fakeInviteAdminStore{
+		"revoked":           edit("bcdefghj", nil),
+		"below uses spent":  edit("abcdefgh", func(f url.Values) { f.Set("inviteUses", "1") }),
+		"unknown":           edit("cdefghjk", nil),
+		"open for too long": edit("abcdefgh", func(f url.Values) { f.Set("inviteOpenFor", "1000") }),
+	}
+	for name, store := range refused {
+		if len(store.updated) != 0 {
+			t.Errorf("%s: saved %+v", name, store.updated)
+		}
+	}
+}
+
 func TestAdminRevokesAnInvite(t *testing.T) {
 	inviteAdminTestEnv(t)
 	s := newSite()
@@ -228,6 +314,12 @@ func TestAdminInvitesTabRenders(t *testing.T) {
 		}
 		if strings.Contains(body, "/invite/bcdefghj") {
 			t.Errorf("%s: a revoked invite shows its link", ua)
+		}
+		if n := strings.Count(body, "data-invite-edit="); n != 1 {
+			t.Errorf("%s: %d Edit buttons, want the open invite's alone", ua, n)
+		}
+		if !strings.Contains(body, `type="checkbox" name="inviteOption.Search.SearchDownloadCSV" value="true"`) {
+			t.Errorf("%s: a yes-or-no option is not a checkbox", ua)
 		}
 		if strings.Contains(body, "Create Invite Link") {
 			t.Errorf("%s: the old tool is still on the page", ua)

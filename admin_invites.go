@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -23,6 +24,8 @@ type InvitesAdminView struct {
 	Failed   bool
 	Tiers    []string
 	Features []invites.Feature
+	// OptionKinds is each option's kind, which picks its input.
+	OptionKinds map[string]string
 	// TierValues is each allowed tier's pages and options, for the form's
 	// script to start the features on.
 	TierValues     map[string]map[string]map[string]string
@@ -50,6 +53,20 @@ type InviteAdminRow struct {
 	Features       []string
 	LastAccessEnds time.Time
 	Redemptions    []userstate.Redemption
+	// Edit is what the form's script loads to edit the invite, as JSON;
+	// empty for a revoked one, which cannot be edited.
+	Edit string
+}
+
+// inviteEdit is an invite's settings as the form's script reads them.
+type inviteEdit struct {
+	Code       string                       `json:"code"`
+	LogID      string                       `json:"logID"`
+	Tier       string                       `json:"tier"`
+	Overrides  map[string]map[string]string `json:"overrides"`
+	MaxUses    int                          `json:"maxUses"`
+	AccessDays int                          `json:"accessDays"`
+	Note       string                       `json:"note"`
 }
 
 const (
@@ -62,6 +79,8 @@ type inviteAdminStore interface {
 	CreateInvite(ctx context.Context, inv userstate.Invite) (userstate.Invite, error)
 	Invites(ctx context.Context, limit int) ([]userstate.Invite, error)
 	InviteRedemptions(ctx context.Context, codes []string) (map[string][]userstate.Redemption, error)
+	InviteByCode(ctx context.Context, code string) (userstate.Invite, error)
+	UpdateInvite(ctx context.Context, inv userstate.Invite) (userstate.Invite, error)
 	RevokeInvite(ctx context.Context, code, by string) error
 }
 
@@ -73,11 +92,11 @@ func inviteAdminStoreOf() inviteAdminStore {
 	return UserStateDB
 }
 
-// adminInviteActions mints or revokes the invite a POST names, and reports
+// adminInviteActions mints, edits or revokes the invite a POST names, and reports
 // whether it answered with a redirect back to the tab.
 func (s *site) adminInviteActions(w http.ResponseWriter, r *http.Request, store inviteAdminStore) bool {
 	action := r.PostFormValue("inviteAction")
-	if action != "mint" && action != "revoke" {
+	if action != "mint" && action != "edit" && action != "revoke" {
 		return false
 	}
 	v := url.Values{"page": {"invites"}}
@@ -89,6 +108,8 @@ func (s *site) adminInviteActions(w http.ResponseWriter, r *http.Request, store 
 		v.Set("msg", "An invite needs an admin signed in with Patreon, so it can say who made it")
 	case action == "mint":
 		v.Set("msg", mintInvite(r, store, minter))
+	case action == "edit":
+		v.Set("msg", editInvite(r, store, minter))
 	default:
 		code := invites.Normalize(r.PostFormValue("inviteCode"))
 		err := store.RevokeInvite(r.Context(), code, minter)
@@ -125,15 +146,7 @@ func inviteMinter(r *http.Request) (string, bool) {
 // the table has a copy button for it.
 func mintInvite(r *http.Request, store inviteAdminStore, minter string) string {
 	rules := inviteRules()
-	tier := r.PostFormValue("inviteTier")
-	spec := invites.Spec{
-		Tier:       tier,
-		Overrides:  rules.Overrides(tier, invitePosted(r, rules, tier)),
-		MaxUses:    formInt(r, "inviteUses"),
-		OpenFor:    time.Duration(formInt(r, "inviteOpenFor")) * time.Hour,
-		AccessDays: formInt(r, "inviteAccess"),
-		Note:       strings.TrimSpace(r.PostFormValue("inviteNote")),
-	}
+	spec := inviteSpec(r, rules)
 	err := rules.Check(spec)
 	if err != nil {
 		return "Not minted: " + err.Error()
@@ -171,9 +184,60 @@ func mintInvite(r *http.Request, store inviteAdminStore, minter string) string {
 	return "Invite minted; copy its link from the table"
 }
 
+// editInvite stores the changes the form posts to an invite not revoked,
+// and says how it went. Open for zero keeps the invite's end.
+func editInvite(r *http.Request, store inviteAdminStore, editor string) string {
+	code := invites.Normalize(r.PostFormValue("inviteCode"))
+	inv, err := store.InviteByCode(r.Context(), code)
+	switch {
+	case errors.Is(err, userstate.ErrInviteNotFound):
+		return "No such invite"
+	case err != nil:
+		log.Println("invites: edit:", err)
+		return "Saving failed: " + err.Error()
+	case !inv.RevokedAt.IsZero():
+		return "A revoked invite cannot be edited"
+	}
+	rules := inviteRules()
+	spec := inviteSpec(r, rules)
+	err = rules.CheckEdit(spec, inv.Uses)
+	if err != nil {
+		return "Not saved: " + err.Error()
+	}
+	inv.Tier, inv.Overrides, inv.MaxUses, inv.AccessDays, inv.Note = spec.Tier, spec.Overrides, spec.MaxUses, spec.AccessDays, spec.Note
+	if spec.OpenFor != 0 {
+		inv.OpenUntil = time.Now().Add(spec.OpenFor)
+	}
+	_, err = store.UpdateInvite(r.Context(), inv)
+	if errors.Is(err, userstate.ErrInviteNotFound) {
+		return "Not saved: the invite was revoked or accepted meanwhile; check it and try again"
+	}
+	if err != nil {
+		log.Println("invites: edit:", err)
+		return "Saving failed: " + err.Error()
+	}
+	adminLog("Invite #%s edited by %s: %s, %d uses", inviteLogID(code), editor, inv.Tier, inv.MaxUses)
+	return "Invite saved"
+}
+
+// inviteSpec is the invite the form posts, minted or edited.
+func inviteSpec(r *http.Request, rules invites.Rules) invites.Spec {
+	tier := r.PostFormValue("inviteTier")
+	return invites.Spec{
+		Tier:       tier,
+		Overrides:  rules.Overrides(tier, invitePosted(r, rules, tier)),
+		MaxUses:    formInt(r, "inviteUses"),
+		OpenFor:    time.Duration(formInt(r, "inviteOpenFor")) * time.Hour,
+		AccessDays: formInt(r, "inviteAccess"),
+		Note:       strings.TrimSpace(r.PostFormValue("inviteNote")),
+	}
+}
+
 // invitePosted is the features the form posted: every page the tier opens
-// or the form ticked, with the options set on it. A ticked page no invite
-// may open is kept, so Check refuses it rather than dropping it.
+// or the form ticked, with the options set on it. A yes-or-no option left
+// unticked is false where the tier sets it, and unset elsewhere. A ticked
+// page no invite may open is kept, so Check refuses it rather than
+// dropping it.
 func invitePosted(r *http.Request, rules invites.Rules, tier string) map[string]map[string]string {
 	ticked := r.PostForm["invitePage"]
 	base := rules.Table[tier]
@@ -185,7 +249,12 @@ func invitePosted(r *http.Request, rules invites.Rules, tier string) map[string]
 		}
 		options := map[string]string{}
 		for _, key := range feature.Options {
-			options[key] = strings.TrimSpace(r.PostFormValue("inviteOption." + feature.Page + "." + key))
+			val := strings.TrimSpace(r.PostFormValue("inviteOption." + feature.Page + "." + key))
+			_, set := base[feature.Page][key]
+			if val == "" && set && rules.OptionKind(key) == invites.KindBool {
+				val = "false"
+			}
+			options[key] = val
 		}
 		posted[feature.Page] = options
 	}
@@ -214,6 +283,7 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 	view := &InvitesAdminView{
 		Tiers:          rules.AllowedTiers(),
 		Features:       rules.Features(),
+		OptionKinds:    map[string]string{},
 		TierValues:     map[string]map[string]map[string]string{},
 		OpenForChoices: inviteOpenForChoices(),
 		MaxUses:        invites.MaxUses,
@@ -223,6 +293,11 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 	}
 	for _, tier := range view.Tiers {
 		view.TierValues[tier] = rules.Table[tier]
+	}
+	for _, feature := range view.Features {
+		for _, key := range feature.Options {
+			view.OptionKinds[key] = rules.OptionKind(key)
+		}
 	}
 	if store == nil {
 		view.Off = invitesOffText
@@ -246,7 +321,12 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 	now := time.Now()
 	for _, inv := range list {
 		life := inviteLife(inv)
+		edit, err := inviteEditJSON(inv)
+		if err != nil {
+			log.Println("invites: edit data:", err)
+		}
 		view.Rows = append(view.Rows, InviteAdminRow{
+			Edit:           edit,
 			Invite:         inv,
 			URL:            absoluteURL(r, "/invite/"+inv.Code),
 			LogID:          inviteLogID(inv.Code),
@@ -257,6 +337,24 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 		})
 	}
 	return view
+}
+
+// inviteEditJSON is the invite's settings for the form's script, empty
+// for a revoked invite.
+func inviteEditJSON(inv userstate.Invite) (string, error) {
+	if !inv.RevokedAt.IsZero() {
+		return "", nil
+	}
+	data, err := json.Marshal(inviteEdit{
+		Code:       inv.Code,
+		LogID:      inviteLogID(inv.Code),
+		Tier:       inv.Tier,
+		Overrides:  inv.Overrides,
+		MaxUses:    inv.MaxUses,
+		AccessDays: inv.AccessDays,
+		Note:       inv.Note,
+	})
+	return string(data), err
 }
 
 // inviteOpenForChoices are the lengths the Open for menu offers, the

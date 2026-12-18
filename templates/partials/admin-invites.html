@@ -3,12 +3,14 @@
 {{if .Off}}
 <div class="admin-msg">{{.Off}}</div>
 {{else}}
+{{$kinds := .OptionKinds}}
 <div class="admin-section">
     <div class="admin-section-header">
-        <h2>New invite</h2>
+        <h2 id="admin-invite-heading">New invite</h2>
     </div>
     <form method="POST" action="admin?page=invites" class="admin-invite-form" id="admin-invite-form">
         <input type="hidden" name="inviteAction" value="mint">
+        <input type="hidden" name="inviteCode" value="">
         <div class="admin-invite-fields">
             <label>Tier
                 <select name="inviteTier">
@@ -20,6 +22,7 @@
             </label>
             <label>Open for
                 <select name="inviteOpenFor">
+                    <option value="0" hidden disabled>Keep its end</option>
                     {{range .OpenForChoices}}<option value="{{.Hours}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
             </label>
@@ -36,16 +39,26 @@
             {{$page := .Page}}
             <div class="admin-invite-feature" data-page="{{.Page}}">
                 <label class="admin-invite-page"><input type="checkbox" name="invitePage" value="{{.Page}}"> {{.Page}}</label>
+                <div class="admin-invite-options">
                 {{range .Options}}
+                {{$kind := index $kinds .}}
+                {{if eq $kind "bool"}}
+                <label class="admin-invite-option admin-invite-flag"><input type="checkbox" name="inviteOption.{{$page}}.{{.}}" value="true" data-option="{{.}}"> {{.}}</label>
+                {{else}}
                 <label class="admin-invite-option">{{.}}
-                    <input type="text" name="inviteOption.{{$page}}.{{.}}" data-option="{{.}}" class="admin-mono">
+                    <input type="{{if eq $kind "number"}}number{{else}}text{{end}}" name="inviteOption.{{$page}}.{{.}}" data-option="{{.}}" class="admin-mono{{if eq $kind "number"}} admin-invite-number{{end}}">
                 </label>
                 {{end}}
+                {{end}}
+                </div>
             </div>
             {{end}}
             <p class="admin-dim">An invite names nobody, so options acting on a member's saved state, such as alerts and the backpack, do nothing for it.</p>
         </fieldset>
-        <button type="submit" class="admin-invite-mint" data-track="ui.admin.invites" data-track-value="mint">Mint invite</button>
+        <div class="admin-invite-buttons">
+            <button type="submit" class="admin-invite-mint" data-track="ui.admin.invites" data-track-value="mint">Mint invite</button>
+            <button type="button" class="admin-invite-cancel" hidden data-track="ui.admin.invites" data-track-value="cancel">Cancel</button>
+        </div>
     </form>
 </div>
 
@@ -60,18 +73,20 @@
     </div>
     <div class="admin-table-wrap">
     <table class="table-data admin-table admin-invites">
-        <thead><tr><th>Minted</th><th>Note</th><th>Grants</th><th class="num">Uses</th><th>Open until</th><th>Last access ends</th><th>State</th><th>Link</th><th></th></tr></thead>
+        <thead><tr><th>Invite</th><th>Grants</th><th class="num">Uses</th><th>Open until</th><th>Access until</th><th>State</th><th></th></tr></thead>
         <tbody>
         {{range .Rows}}
             <tr class="admin-invite-row{{if ne .State "open"}} admin-invite-closed{{end}}">
-                <td class="admin-mono admin-invite-minted">
-                    <time class="admin-localtime" datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.CreatedAt.Format "2006-01-02 15:04"}}</time>
-                    <br><span class="admin-dim">{{.CreatedBy}} &middot; <span title="This invite in the Admin log">#{{.LogID}}</span></span>
-                    <br><span class="admin-dim" title="{{.CreatedUA}}">{{.CreatedIP}} on {{.CreatedSite}} ({{.Game}})</span>
+                <td class="admin-invite-what">
+                    {{if .Note}}<div class="admin-invite-memo">{{.Note}}</div>{{else}}<div class="admin-dim">No note</div>{{end}}
+                    <div class="admin-dim admin-invite-meta">
+                        <time class="admin-localtime" datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.CreatedAt.Format "2006-01-02 15:04"}}</time>
+                        &middot; {{.CreatedBy}} &middot; <span title="This invite in the Admin log">#{{.LogID}}</span>
+                    </div>
+                    <div class="admin-dim admin-invite-meta" title="{{.CreatedUA}}">{{.CreatedIP}} on {{.CreatedSite}}{{if ne .CreatedSite .Game}} ({{.Game}}){{end}}</div>
                 </td>
-                <td class="admin-invite-memo">{{.Note}}</td>
-                <td class="admin-invite-grants">{{.Tier}}, {{.AccessDays}} {{if eq .AccessDays 1}}day{{else}}days{{end}}{{range .Features}}<br><span class="admin-dim">+ {{.}}</span>{{end}}</td>
-                <td class="num admin-mono">
+                <td class="admin-invite-grants" data-label="Grants"><div>{{.Tier}}, {{.AccessDays}} {{if eq .AccessDays 1}}day{{else}}days{{end}}{{range .Features}}<div class="admin-dim">+ {{.}}</div>{{end}}</div></td>
+                <td class="num admin-mono" data-label="Uses">
                     {{if .Redemptions}}
                     <details>
                         <summary>{{.Uses}} / {{.MaxUses}}</summary>
@@ -83,27 +98,30 @@
                     </details>
                     {{else}}{{.Uses}} / {{.MaxUses}}{{end}}
                 </td>
-                <td class="admin-mono"><time class="admin-localtime" datetime="{{.OpenUntil.UTC.Format "2006-01-02T15:04:05Z"}}">{{.OpenUntil.Format "2006-01-02 15:04"}}</time></td>
-                <td class="admin-mono"><time class="admin-localtime" datetime="{{.LastAccessEnds.UTC.Format "2006-01-02T15:04:05Z"}}">{{.LastAccessEnds.Format "2006-01-02 15:04"}}</time></td>
-                <td>{{.State}}{{if .RevokedBy}}<br><span class="admin-dim">by {{.RevokedBy}}</span>{{end}}</td>
-                <td class="admin-invite-link">
-                    {{if eq .State "open"}}
-                    <input type="text" readonly value="{{.URL}}" class="admin-mono" aria-label="Invite link">
-                    <button type="button" data-invite-copy="{{.URL}}" data-track="ui.admin.invites" data-track-value="copy">Copy</button>
-                    {{end}}
+                <td class="admin-mono" data-label="Open until"><time class="admin-localtime" datetime="{{.OpenUntil.UTC.Format "2006-01-02T15:04:05Z"}}">{{.OpenUntil.Format "2006-01-02 15:04"}}</time></td>
+                <td class="admin-mono" data-label="Access until"><time class="admin-localtime" datetime="{{.LastAccessEnds.UTC.Format "2006-01-02T15:04:05Z"}}">{{.LastAccessEnds.Format "2006-01-02 15:04"}}</time></td>
+                <td class="admin-invite-state" data-label="State">
+                    <div class="admin-invite-status">
+                        <span class="admin-invite-badge admin-invite-{{.State | slug}}">{{.State}}</span>
+                        {{if .RevokedBy}}<div class="admin-dim admin-invite-by" title="Revoked by {{.RevokedBy}}">by {{.RevokedBy}}</div>{{end}}
+                    </div>
                 </td>
-                <td>
-                    {{if not .RevokedBy}}
+                <td class="admin-invite-actions">
+                    {{if eq .State "open"}}
+                    <button type="button" data-invite-copy="{{.URL}}" data-track="ui.admin.invites" data-track-value="copy">Copy link</button>
+                    {{end}}
+                    {{if .Edit}}
+                    <button type="button" data-invite-edit="{{.Edit}}" data-track="ui.admin.invites" data-track-value="edit">Edit</button>
                     <form method="POST" action="admin?page=invites" onsubmit="return confirm('Revoke this invite? Access already given lasts until it ends.')">
                         <input type="hidden" name="inviteAction" value="revoke">
                         <input type="hidden" name="inviteCode" value="{{.Code}}">
-                        <button type="submit" class="admin-grant-remove" title="Revoke" data-track="ui.admin.invites" data-track-value="revoke">✕</button>
+                        <button type="submit" class="admin-invite-revoke" data-track="ui.admin.invites" data-track-value="revoke">Revoke</button>
                     </form>
                     {{end}}
                 </td>
             </tr>
         {{else}}
-            <tr><td colspan="9" class="admin-usage-empty">No invites yet</td></tr>
+            <tr><td colspan="7" class="admin-usage-empty">No invites yet</td></tr>
         {{end}}
         </tbody>
     </table>
