@@ -152,10 +152,15 @@ func loadInfrastructure(ctx context.Context) error {
 
 // saveInfrastructure writes the infrastructure_path file, publishes it, and
 // tells the peers to reload it, unless validateInfrastructure refuses it
-// against the file as last read or saved.
+// against the file as last read or saved. The write gives up after
+// configFileTimeout, so a bucket that stops answering holds
+// infrastructureMu, which the access listener's reload waits on, that long
+// at most.
 func saveInfrastructure(ctx context.Context, value infrastructure.Config) error {
 	infrastructureMu.Lock()
 	defer infrastructureMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, configFileTimeout)
+	defer cancel()
 
 	path := Config().InfrastructurePath
 	if path == "" {
@@ -345,10 +350,13 @@ func loadAffiliates(ctx context.Context) error {
 }
 
 // saveAffiliates persists the affiliate data to its shared file and
-// publishes it on success, following the savers below.
+// publishes it on success, following the savers below, giving up after
+// configFileTimeout.
 func saveAffiliates(ctx context.Context, value AffiliatesConfig) error {
 	affiliatesMu.Lock()
 	defer affiliatesMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, configFileTimeout)
+	defer cancel()
 
 	if Config().AffiliatesPath == "" {
 		return errors.New("affiliates: no path configured")
@@ -419,6 +427,8 @@ func loadDatasets(ctx context.Context) error {
 func saveDatasets(ctx context.Context, value []DatasetConfig) error {
 	datasetsMu.Lock()
 	defer datasetsMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, configFileTimeout)
+	defer cancel()
 
 	path := Config().DatasetsPath
 	if path == "" {
