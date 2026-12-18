@@ -1005,7 +1005,8 @@ func TestGlobalSealedDropsVolatile(t *testing.T) {
 }
 
 // An EV index named as Global's source, by an old link, lands on the store
-// picker with a note, not an error.
+// picker, not an error, with a note only where the picker offers a sealed
+// store: a preview reader is offered none, and keeps the tier message.
 func TestGlobalIndexLinkLandsOnThePicker(t *testing.T) {
 	sealed := backend().GetSealedUUIDs()
 	if len(sealed) == 0 {
@@ -1015,8 +1016,6 @@ func TestGlobalIndexLinkLandsOnThePicker(t *testing.T) {
 	withConfigCopy(t)
 	Config().Stores.GlobalAllowList = []string{"SEALSRC", "SEALEV"}
 	Config().Stores.GlobalProbeList = []string{"SEALPRB", "SEALEV"}
-	// Dev without signature checks: a reader Global is open to in full
-	withSigMode(t, true, false)
 	if LogPages == nil {
 		LogPages = map[string]*log.Logger{}
 	}
@@ -1025,16 +1024,37 @@ func TestGlobalIndexLinkLandsOnThePicker(t *testing.T) {
 		t.Cleanup(func() { delete(LogPages, "Global") })
 	}
 
-	rec := httptest.NewRecorder()
-	testSite.Global(rec, httptest.NewRequest(http.MethodGet, "/global?source=SEALEV", nil))
-	page := rec.Body.String()
-	for _, want := range []string{"Sealed EV is a section of every sealed store&#39;s page", "source=SEALSRC"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the landing lacks %q", want)
-		}
-	}
-	if strings.Contains(page, "Errors have been made") || strings.Contains(page, "source=SEALEV") {
-		t.Error("the EV index is refused or offered as a source")
+	const note = "Sealed EV is a section of the sealed stores&#39; pages"
+	for _, tt := range []struct {
+		name     string
+		sigCheck bool
+		want     []string
+		lacks    []string
+	}{
+		// Dev without signature checks: a reader Global is open to in full
+		{"full", false, []string{note, "source=SEALSRC"}, nil},
+		// No signature: the preview, offered TCGMarket and MKMTrend alone
+		{"preview", true, []string{"Increase your tier"}, []string{note, "source=SEALSRC"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			withSigMode(t, true, tt.sigCheck)
+			rec := httptest.NewRecorder()
+			testSite.Global(rec, httptest.NewRequest(http.MethodGet, "/global?source=SEALEV", nil))
+			page := rec.Body.String()
+			for _, want := range tt.want {
+				if !strings.Contains(page, want) {
+					t.Errorf("the landing lacks %q", want)
+				}
+			}
+			for _, lack := range tt.lacks {
+				if strings.Contains(page, lack) {
+					t.Errorf("the landing shows %q", lack)
+				}
+			}
+			if strings.Contains(page, "Errors have been made") || strings.Contains(page, "source=SEALEV") {
+				t.Error("the EV index is refused or offered as a source")
+			}
+		})
 	}
 }
 

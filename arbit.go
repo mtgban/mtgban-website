@@ -535,13 +535,20 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A sealed index is a section of each store's page, and an old link
-	// naming it as source lands with a note saying so
+	// A sealed index is a section of the sealed stores' pages, and an old
+	// link naming it as source lands on the picker, with a note where the
+	// picker offers a sealed store
 	var note string
 	index, found := p.storeSeller(r.FormValue("source"))
 	if found && !comparableSeller(index.Info()) {
-		note = p.listedName(index.Info().Shorthand) + " is a section of every sealed store's page: pick the store to buy from"
 		r.Form.Del("source")
+		sealed := func(code string) bool {
+			seller, ok := p.storeSeller(code)
+			return ok && seller.Info().SealedMode
+		}
+		if slices.ContainsFunc(allowlistSellers, sealed) {
+			note = p.listedName(index.Info().Shorthand) + " is a section of the sealed stores' pages: pick the store to buy from"
+		}
 	}
 
 	// The median sale is one more section, for a reader the recent sales
