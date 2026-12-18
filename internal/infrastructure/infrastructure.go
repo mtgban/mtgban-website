@@ -8,6 +8,7 @@ package infrastructure
 
 import (
 	"cmp"
+	"strings"
 	"time"
 
 	"github.com/mtgban/mtgban-website/timeseries"
@@ -43,6 +44,31 @@ type Config struct {
 	// EbayListingMaxAgeHours is how old a listing may be and still be shown; zero or
 	// less means ebaylistings.DefaultMaxAge.
 	EbayListingMaxAgeHours int `json:"ebay_listing_max_age_hours,omitempty"`
+	// OfflineBucket holds every game's offline mode files, each game in the
+	// folder named for it: the image mirror's tree and the price manifest.
+	// Only this file sets it, never a deployment's own config, so every game
+	// keeps to the layout the image mirror writes. Empty turns both off.
+	OfflineBucket string `json:"offline_bucket,omitempty"`
+}
+
+// OfflineManifestName is the price manifest's file in a game's offline folder.
+const OfflineManifestName = "offline-prices-manifest.json"
+
+// OfflineDir is game's folder in OfflineBucket, empty when there is none.
+func (own Config) OfflineDir(game string) string {
+	if own.OfflineBucket == "" {
+		return ""
+	}
+	return strings.TrimRight(own.OfflineBucket, "/") + "/" + game
+}
+
+// OfflineManifest is game's price manifest, empty when there is no bucket.
+func (own Config) OfflineManifest(game string) string {
+	dir := own.OfflineDir(game)
+	if dir == "" {
+		return ""
+	}
+	return dir + "/" + OfflineManifestName
 }
 
 // HandoffOrigin is how the results of a list one handoff origin sent are
@@ -126,7 +152,7 @@ func (p PatreonRenewal) RenewTimeout() time.Duration {
 
 // Over returns base with every key own sets replaced by own's, whole: a
 // deployment overrides a key by setting it in its config, and inherits
-// it by leaving it out.
+// it by leaving it out. OfflineBucket is base's alone.
 func (own Config) Over(base Config) Config {
 	if own.BucketKeys != nil {
 		base.BucketKeys = own.BucketKeys

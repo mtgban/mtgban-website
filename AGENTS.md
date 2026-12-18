@@ -103,7 +103,7 @@ output, not a claim written here.
   for the current line, it moves): scraper config (`icons`, `name_override`
   and `stores`), the `stores` section (which stores show where, by
   shorthand, `api_only_stores` among them: stores only the price API
-  serves), Discord, API secrets, `offline` (the manifest and images paths),
+  serves), Discord, API secrets,
   `mail.from`, `api_gateway`, `popular_searches` and `format_events`.
   Settings kept in
   files of their own, which deployments may share, are named by path:
@@ -112,9 +112,10 @@ output, not a claim written here.
   lifetime, uploader endpoints, the upload handoff's origins, the SQL
   databases, the Patreon webhook secret, and the live settings
   `auction_sales_live`, `auction_lots_live` and
-  `ebay_listing_max_age_hours`; `internal/infrastructure`, and a key the
-  config sets
-  itself wins), `acl_path` (tier → page → flags), `patreon_grants_path`,
+  `ebay_listing_max_age_hours`, and `offline_bucket`, every game's offline
+  files in a folder per game; `internal/infrastructure`, and a key the
+  config sets itself wins, except `offline_bucket`), `acl_path` (tier →
+  page → flags), `patreon_grants_path`,
   `affiliates_path` and `datasets_path` (the chart datasets). The admin
   page edits each of them. `checkpoints_path` names a game's curated chart
   markers; with none, nothing is read. The store list comes from listing

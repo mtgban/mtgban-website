@@ -264,9 +264,10 @@ func emptySQLConfig(config *timeseries.SQLConfig) bool {
 }
 
 // infrastructureRestartKeys names the keys that differ between before and
-// after among those read only at startup (main.go): the database clients,
-// the NOTIFY listener and the Google client. The bucket keys, Patreon and
-// the uploader are read on every use, so they apply as soon as published.
+// after among those read at startup (main.go): the database clients, the
+// NOTIFY listener, the Google client, and the offline bucket, whose saved
+// manifest is loaded only then. The bucket keys, Patreon and the uploader
+// are read on every use, so they apply as soon as published.
 func infrastructureRestartKeys(before, after infrastructure.Config) []string {
 	var keys []string
 	for _, db := range []struct {
@@ -284,6 +285,9 @@ func infrastructureRestartKeys(before, after infrastructure.Config) []string {
 	}
 	if before.GoogleCredentials != after.GoogleCredentials {
 		keys = append(keys, "google_credentials")
+	}
+	if before.OfflineBucket != after.OfflineBucket {
+		keys = append(keys, "offline_bucket")
 	}
 	return keys
 }
