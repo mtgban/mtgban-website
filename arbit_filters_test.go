@@ -79,8 +79,8 @@ func TestArbitDefaultsMatchToday(t *testing.T) {
 }
 
 // TestArbitFloors pins the lowest spread and difference each page honours.
-// Global's spread floor is the AnySpread grant's tier gate, a quarter of it
-// for its Median Sales section; its 1000% cap is the engine's, whatever the
+// Global's spread floor is the AnySpread grant's tier gate, with lower
+// floors for its Median Sales section; its 1000% cap is the engine's, whatever the
 // reader asks.
 func TestArbitFloors(t *testing.T) {
 	for _, tt := range []struct {

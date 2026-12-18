@@ -343,11 +343,12 @@ price with the median of the card's order prices in the row's condition, per
 copy, before shipping and fees; Global compares it as Arbitrage does, grade
 against grade (`mtgban.Arbit`), not regraded as its other sections are.
 
-On Global the section's spread floor is a quarter of the page's: 50%, or
-25% with `AnySpread`. A median is harder to beat threefold than one listing,
-so at the page's floor the section kept a handful of rows for most stores,
-and most rows the lower floor adds still sell above the store's price after
-fees, by the newest sale, nearly as often as those above the page's floor.
+On Global the section's spread floor is below the page's: 50% where the
+page's is 200%, or 25% with `AnySpread`, where the page's is 50%. A median
+is harder to beat threefold than one listing, so at the page's floor the
+section kept a handful of rows for most stores, and most rows the lower
+floor adds still sell above the store's price after fees, by the newest
+sale, nearly as often as those above the page's floor.
 
 On Global sealed the section's spread starts from 25% rather than the
 page's 10%, a default the reader can lower: under 25% the store's price is

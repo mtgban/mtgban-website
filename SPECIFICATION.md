@@ -1257,8 +1257,8 @@ product).
   (`arbitDefaults`), and
   the spread and difference are held to per-page floors
   (`arbitMode.floors`; Global's spread floor is the AnySpread tier gate,
-  a quarter of it for the Median Sales section, whose sealed default is
-  25%).
+  lower for the Median Sales section: 50%, or 25% with AnySpread; its
+  sealed default is 25%).
   Price, max-spread and quantity limits are row checks on the shown
   columns (`arbitRowFilter`). Every generated link
   carries the state plus `f=1`. Applying, sorting or restoring the
@@ -1284,9 +1284,10 @@ product).
   set).
   Sort orders (`arbitLess()`: available, sell price, buy price,
   profitability, diff, spread, edition, alpha).
-  Arbit alone also compares against the median TCGplayer sale, of recent
-  orders' prices, as one more vendor (`RecentSnapshot.MedianSalesVendor`),
-  for a signature carrying `SearchSales`.
+  Arbit and Global, not Reverse, also compare against the median TCGplayer
+  sale, of recent orders' prices, as one more vendor
+  (`RecentSnapshot.MedianSalesVendor`), for a signature carrying
+  `SearchSales`.
 - **Sleepers** scores cards by how often they appear as opportunities across
   all seller×vendor pairs (`getTiers()`), plus variants: long-unreprinted
   (`getReprints()` — the age and price floors are not in sleep.go: they live in
