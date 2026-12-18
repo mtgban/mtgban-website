@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -197,6 +198,41 @@ func (r Rules) Features() []Feature {
 	return out
 }
 
+// The kinds of value an option takes, read off the values the table gives it.
+const (
+	KindBool   = "bool"
+	KindNumber = "number"
+	KindText   = "text"
+)
+
+// OptionKind is the kind of value the table gives key: KindBool when every
+// tier sets it to true or false, KindNumber when every one sets a whole
+// number, and KindText otherwise or when no tier sets it.
+func (r Rules) OptionKind(key string) string {
+	bools, numbers, seen := true, true, false
+	for _, features := range r.Table {
+		for _, options := range features {
+			val, set := options[key]
+			if !set {
+				continue
+			}
+			seen = true
+			bools = bools && (val == "true" || val == "false")
+			_, err := strconv.Atoi(val)
+			numbers = numbers && err == nil
+		}
+	}
+	switch {
+	case !seen:
+		return KindText
+	case bools:
+		return KindBool
+	case numbers:
+		return KindNumber
+	}
+	return KindText
+}
+
 // Overrides keeps what posted sets beyond the tier: a page the tier does
 // not open, with what it sets there, and on a page it does, the options
 // whose values differ. A blank value sets nothing.
@@ -251,6 +287,19 @@ func (r Rules) Check(spec Spec) error {
 		return fmt.Errorf("the note is over %d characters", MaxNote)
 	}
 	return nil
+}
+
+// CheckEdit is Check for an invite already minted with uses spent: its
+// uses cannot drop below those, and a zero OpenFor keeps the end it has,
+// which the bounds on a new invite's length do not apply to.
+func (r Rules) CheckEdit(spec Spec, uses int) error {
+	if spec.MaxUses < uses {
+		return fmt.Errorf("%d uses are already spent", uses)
+	}
+	if spec.OpenFor == 0 {
+		spec.OpenFor = DefaultOpenFor
+	}
+	return r.Check(spec)
 }
 
 // The states an invite can be in.
