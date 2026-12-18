@@ -974,6 +974,40 @@ func TestGlobalSealedDropsVolatile(t *testing.T) {
 	}
 }
 
+// An EV index named as Global's source, by an old link, lands on the store
+// picker with a note, not an error.
+func TestGlobalIndexLinkLandsOnThePicker(t *testing.T) {
+	sealed := backend().GetSealedUUIDs()
+	if len(sealed) == 0 {
+		t.Skip("matcher data not loaded")
+	}
+	seedVolatileSealed(t, sealed[0])
+	withConfigCopy(t)
+	Config().Stores.GlobalAllowList = []string{"SEALSRC", "SEALEV"}
+	Config().Stores.GlobalProbeList = []string{"SEALPRB", "SEALEV"}
+	// Dev without signature checks: a reader Global is open to in full
+	withSigMode(t, true, false)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Global"] == nil {
+		LogPages["Global"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Global") })
+	}
+
+	rec := httptest.NewRecorder()
+	testSite.Global(rec, httptest.NewRequest(http.MethodGet, "/global?source=SEALEV", nil))
+	page := rec.Body.String()
+	for _, want := range []string{"Sealed EV is a section of every sealed store&#39;s page", "source=SEALSRC"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the landing lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Errors have been made") || strings.Contains(page, "source=SEALEV") {
+		t.Error("the EV index is refused or offered as a source")
+	}
+}
+
 // The section carries its store for the row links, and the send buttons name theirs.
 func TestArbitSectionsNameTheirStore(t *testing.T) {
 	page := renderArbit(t, PageVars{

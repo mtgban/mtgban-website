@@ -142,10 +142,13 @@
             return hit;
         },
         set: function (source, id) { return writePin(mode + ':' + source, { id: id, t: now() }); },
-        // any is whether a store on this page has a preset pinned.
+        // any is whether a store the picker offers has a preset pinned.
         any: function () {
             return Object.keys(readPins()).some(function (k) {
-                return k.indexOf(mode + ':') === 0 && !!pins.get(k.slice(mode.length + 1));
+                var source = k.slice(mode.length + 1);
+                if (k.indexOf(mode + ':') !== 0) return false;
+                if (cfg.sources && cfg.sources.indexOf(source) < 0) return false;
+                return !!pins.get(source);
             });
         },
     };
