@@ -281,7 +281,7 @@ func TestArbitListsGradedStoresApart(t *testing.T) {
 
 	page := render("/global?source=ZZRAW&legit=0", PageVars{ArbitVars: ArbitVars{GlobalMode: true}})
 	inOrder(page, "store picker", `data-pick="store"`, ">Graded Goods</option>", ">Other Raw</option>", ">Raw Shop</option>", sep, ">Box Shop Sealed</option>", sep, ">Slab Shop (Graded)</option>", "</select>")
-	inOrder(page, "jump menu", `data-pick="jump"`, ">Other Raw (1)</option>", sep, ">Slab Shop (Graded) (1)</option>", "</select>")
+	inOrder(page, "jump menu", ">Compared with</span>", `data-pick="jump"`, ">Other Raw (1)</option>", sep, ">Slab Shop (Graded) (1)</option>", "</select>")
 	inOrder(page, "tables", `id="Other Raw"`, `id="Slab Shop (Graded)"`)
 
 	// With no raw table before them, the slab tables need no separator

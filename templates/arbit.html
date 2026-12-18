@@ -192,7 +192,7 @@
             </div>
             {{if .Arb}}
             <div class="arb-current-store">
-                <span class="store-type">{{if .ReverseMode}}Buying from{{else}}Selling to{{end}}</span>
+                <span class="store-type">{{if .ReverseMode}}Buying from{{else if .GlobalMode}}Compared with{{else}}Selling to{{end}}</span>
                 <select class="arb-store-select" onchange="if(this.value) location.hash = this.value" data-pick="jump">
                     <option value="" disabled selected>Jump to…</option>
                     {{/* The graded sections come last, after a rule */}}
