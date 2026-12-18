@@ -1803,8 +1803,9 @@ func redirectToSCGMassEntry(w http.ResponseWriter, r *http.Request, b *matcher.B
 	}
 	log.Println("SCG dataId:", dataID)
 
-	url := "https://goto.starcitygames.com/c/" + Affiliates().Codes["SCG"] + `/3052179/37198/?u=https%3A%2F%2Fstarcitygames.com%2Fshop%2Fdeck-builder%2F%3Fdata%3D` + dataID
-	http.Redirect(w, r, url, http.StatusFound)
+	deck := "https://starcitygames.com/shop/deck-builder/?data=" + url.QueryEscape(dataID)
+	link := "https://goto.starcitygames.com/c/" + Affiliates().Codes["SCG"] + "/3052179/37198/?u=" + url.QueryEscape(deck)
+	http.Redirect(w, r, link, http.StatusFound)
 	return nil
 }
 
