@@ -27,11 +27,7 @@ func newTestService(t *testing.T) (*Service, string) {
 		ImagesManifestBucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
 			return &simplecloud.FileBucket{}, joinBucketPath(dir, "images-manifest.json"), nil
 		},
-		ManifestBucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
-			return &simplecloud.FileBucket{}, joinBucketPath(dir, "offline-manifest.json"), nil
-		},
-		ManifestPathConfigured: func() bool { return false },
-		ImagesPathConfigured:   func() bool { return true },
+		ImagesPathConfigured: func() bool { return true },
 	})
 	return s, dir
 }

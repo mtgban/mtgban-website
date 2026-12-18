@@ -110,7 +110,7 @@ Boot sequence (`main()`):
    panics so it keeps listening; it needs `sql_config`, listens only for the
    files this config names a path for, and re-reads every one after a
    reconnect), `reloadCheckpoints()`,
-   `s.offline.LoadPersisted()`, then the production template cache
+   `s.offline.LoadImagesManifest()`, then the production template cache
    build (`buildTemplateCache()`) — see §7.
 4. `s.reloads.Start("startup", Config.DatastorePath, ...)` runs
    `s.loadDatastore(Config.DatastorePath)` in the background through the
@@ -501,16 +501,14 @@ the same way: a half whose walk panics drops nothing.
   `internal/offlineapi.Service`
   (wired as `s.offline`, built in `newSite()`, site.go) serves a manifest,
   catalog fragments, image metadata, and cached prices to the site's service
-  worker for offline browsing: it loads persisted state at boot
-  (`LoadPersisted()`), refreshes after scraper loads (`RefreshManifest()`),
-  and recomputes on a batched background goroutine
-  (`RequestRefresh()`/`StartRefresher()`). Gated on the infrastructure
-  file's `offline_bucket` (`ManifestPathConfigured()`/
-  `ImagesPathConfigured()`): unset, the manifest load and the image
-  bucket authorization are no-ops. Each game's files sit in the folder
-  named for it in that bucket, the image mirror's tree with the price
-  manifest beside it (`OfflineDir`, `OfflineManifest`). In `-dev` the
-  manifest is read-only (`ManifestReadOnly`). §5.13 has the rest. A graded store's prices
+  worker for offline browsing: it reads the image mirror's manifest at
+  boot (`LoadImagesManifest()`), refreshes after scraper loads
+  (`RefreshManifest()`), and recomputes on a batched background goroutine
+  (`RequestRefresh()`/`StartRefresher()`). Images are gated on the
+  infrastructure file's `offline_bucket` (`ImagesPathConfigured()`):
+  unset, the images manifest load and the image bucket authorization are
+  no-ops. Each game's images sit in the folder named for it in that
+  bucket (`OfflineDir`). §5.13 has the rest. A graded store's prices
   are filed under each
   slab's own tag, the condition it folds to, a bar and the slab's name
   (`NM|PSA 9`, `addSlabTags`), and the offline page lists them under that
@@ -561,13 +559,13 @@ save, and each has an admin tab that edits it (§5.9):
   `auction_lots_live` (by game, the auction houses whose sales come from
   our crawl and whose live lots become a seller), and
   `ebay_listing_max_age_hours` (how old an eBay listing may be shown),
-  and `offline_bucket` (where every game's offline mode files live, the
-  file's alone: a config that sets it is not read).
+  and `offline_bucket` (where the image mirror keeps every game's offline
+  images, the file's alone: a config that sets it is not read).
   An entry of the live settings this build
   does not know is left out of the file in effect and logged, not refused.
-  The database settings, `google_credentials` and `offline_bucket` are read
-  at startup; bucket keys, Patreon and the uploader apply as soon as the
-  file is published. The config may set any of the others itself, and its
+  The database settings and `google_credentials` are read at startup
+  only; bucket keys, Patreon, the uploader and `offline_bucket` apply as
+  soon as the file is published. The config may set any of the others itself, and its
   value wins (`Over`); code reads the
   result through `Infrastructure()`. A path in the config's own bucket is
   read with the key pair the config was read with (`BAN_CONFIG_KEY`/
@@ -2012,8 +2010,8 @@ prices into the browser and searches them with no connection. §2.1 and
   `Cache-Control: no-cache`. `/api/offline/` (`noSigning`,
   `s.offline.Handle`) answers 403 JSON unless `Allow` passes, then
   serves:
-  - `manifest.json`: a version per set, the catalog's version and the
-    images manifest;
+  - `manifest.json`: a version per set, which is the set's price
+    fingerprint, the catalog's version and the images manifest;
   - `catalog.json`: cards, sets, stores, finishes and rarities, gzipped,
     with an ETag;
   - `prices/<set>.bin`: one set's retail and buylist prices in the `OFP1`
@@ -2027,11 +2025,11 @@ prices into the browser and searches them with no connection. §2.1 and
   (site.go): the datastore, `BuildSetPayload` (a set's seller and vendor
   prices through `banprice2offline`, slab tags from `addSlabTags`) and
   the store lists minus the site's blocklists. `refreshManifest` rebuilds
-  the catalog, fingerprints every set's prices (`offline.Fingerprint`, an
-  order-independent hash) and gives a set a new version only when its
-  fingerprint changed. The manifest is saved to the game's folder under
-  `offline_bucket`, a local path or `b2://`, except in dev, and one with
-  no priced set is not saved.
+  the catalog and fingerprints every set's prices (`offline.Fingerprint`,
+  an order-independent hash). The fingerprint is the set's version, so it
+  moves exactly when the set's prices do and needs nothing stored: a
+  restarted or second instance serves the same versions for the same
+  prices. A refresh that finds no priced set keeps the last manifest.
 - **Browser.** `sw.js` keeps the page shell in `SHELL_CACHE`
   (`mtgban-shell-<build>`) and card images in `IMAGE_CACHE`;
   `js/offline/` keeps catalog and prices in IndexedDB (`mtgban-offline`).

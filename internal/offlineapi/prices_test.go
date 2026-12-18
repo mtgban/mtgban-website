@@ -12,24 +12,14 @@ import (
 )
 
 // TestServePricesCanonicalSetCode verifies that a lowercase set-code request
-// is canonicalized via CanonicalSetCode before the manifest snapshot lookup
-// and BuildSetPayload call, and that the served payload carries the manifest
-// snapshot time rather than the current clock.
+// is canonicalized via CanonicalSetCode before the BuildSetPayload call, and
+// that the served payload carries the snapshot the payload was built with.
 //
 // The test service's backend holds no sets, so canonicalization is injected
 // via Deps.CanonicalSetCode.
 func TestServePricesCanonicalSetCode(t *testing.T) {
 	s, _ := newTestService(t)
-
-	snapshotStr := "2024-01-15T10:00:00Z"
-	snapshotTime, _ := time.Parse(time.RFC3339, snapshotStr)
-
-	s.manifestStore.Set(manifestFile{
-		Sets: map[string]setVersion{
-			"NEO": {Fingerprint: "abc", Version: snapshotStr},
-		},
-	})
-	t.Cleanup(func() { s.manifestStore.Set(manifestFile{}) })
+	snapshotTime := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
 	var gotCode string
 	s.deps.CanonicalSetCode = func(b *matcher.Backend, code string) (string, error) {
@@ -37,7 +27,7 @@ func TestServePricesCanonicalSetCode(t *testing.T) {
 	}
 	s.deps.BuildSetPayload = func(b *matcher.Backend, setCode string, sellers, vendors []string) (*offline.SetPayload, error) {
 		gotCode = setCode
-		return &offline.SetPayload{SetCode: setCode, Snapshot: time.Now()}, nil
+		return &offline.SetPayload{SetCode: setCode, Snapshot: snapshotTime}, nil
 	}
 	s.deps.WatermarkSecret = func() []byte { return nil }
 	s.deps.EnabledStores = func() (sellers, vendors []string) { return nil, nil }
