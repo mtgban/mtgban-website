@@ -34,6 +34,10 @@ const (
 	MinSpreadMedian    = 50
 	MinSpreadMedianPro = 25
 
+	// Global sealed's Median Sales section starts from this spread, above
+	// the selling fees that eat a narrower one
+	MinSpreadMedianSealed = 25
+
 	MinSpreadNegative = -30
 	MinDiffNegative   = -100
 
@@ -1098,8 +1102,8 @@ func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitSt
 }
 
 // arbitPool is the scrapers source is compared against: sellers on Global
-// and Reverse, with the median sales on Global singles, and vendors on Arbit
-// with the custom buylist and median sales.
+// and Reverse, with the median sales on Global, and vendors on Arbit with
+// the custom buylist and median sales.
 func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper, start time.Time) []mtgban.Scraper {
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
@@ -1121,7 +1125,7 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 			scrapers = append(scrapers, seller)
 		}
 
-		if mode.Global && !mode.Sealed && cmp.RecentSales != nil {
+		if mode.Global && cmp.RecentSales != nil {
 			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
 			if medianSales != nil {
 				scrapers = append(scrapers, medianSales)
@@ -1214,11 +1218,12 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 	if scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
 		entry.RuleTip = salesvelocity.MedianSalesTip
 		entry.MedianSales = true
-		if mode.Global {
+		if mode.Global && mode.Sealed {
+			// The filter bar shows the page's default, not the section's
+			entry.RuleTip += fmt.Sprintf("\nSpread from %g%% by default", arbitDefaults(sectionMode(mode, scraper)).MinSpread)
+		} else if mode.Global {
 			// The filter bar shows the page's floor, not the section's
-			median := mode
-			median.Median = true
-			floor, _ := median.floors()
+			floor, _ := sectionMode(mode, scraper).floors()
 			entry.RuleTip += fmt.Sprintf("\nSpread from %g%%", floor)
 		} else {
 			// The rows are this request's own copies

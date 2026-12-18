@@ -355,9 +355,10 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 	}
 }
 
-// The median sale is a section of Arbit's and of Global singles' for a reader
-// with SearchSales. On Global it has floors of its own, a quarter of the
-// page's, and its name, tip and header never name where the sales are from.
+// The median sale is a section of Arbit's and of Global's for a reader with
+// SearchSales. On Global singles it has floors of its own, a quarter of the
+// page's, on Global sealed a 25% default, and its name, tip and header never
+// name where the sales are from.
 func TestArbitMedianSales(t *testing.T) {
 	skipWithoutDatastore(t)
 	readyToRender(t)
@@ -374,10 +375,10 @@ func TestArbitMedianSales(t *testing.T) {
 	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP", "BOXSHOP", "CHEAPBOX"}, []string{"DEARSHOP", "CHEAPBOX", "BOXSHOP"}
 
 	boxes := backend().GetSealedUUIDsInSet("MH2")
-	if len(boxes) == 0 {
-		t.Fatal("no sealed product to list")
+	if len(boxes) < 2 {
+		t.Fatal("no sealed products to list")
 	}
-	box := boxes[0]
+	box, bundle := boxes[0], boxes[1]
 	const (
 		bolt   = "78380203-7623-50bc-ab48-577cd655ee9a"
 		memory = "091c88e3-0ea6-5d37-b3f7-7fa01e86da5d" // Selective Memory, Worldwake
@@ -391,7 +392,7 @@ func TestArbitMedianSales(t *testing.T) {
 	}
 	saved := recentSalesStore.Snapshot()
 	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{
-		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), kiora: sold(0, 2700),
+		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), kiora: sold(0, 2700), bundle: sold(5, 12000),
 	}})
 	t.Cleanup(func() { recentSalesStore.Publish(saved) })
 
@@ -407,7 +408,11 @@ func TestArbitMedianSales(t *testing.T) {
 		memory: {{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"}},
 		kiora:  {{Conditions: "NM", Price: 20, Quantity: 2, URL: "u"}},
 	}
-	sealed := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}}}
+	// The box sells half its median, the bundle 20% under it
+	sealed := mtgban.InventoryRecord{
+		box:    {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}},
+		bundle: {{Conditions: "NM", Price: 100, Quantity: 2, URL: "u"}},
+	}
 	cheapBox := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 50, Quantity: 2, URL: "u"}}}
 	// A product whose contents simulate unevenly, bought by one sealed store
 	sim := mtgban.InventoryRecord{box: {{Conditions: "NM", Price: 1, ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}}}}
@@ -527,11 +532,29 @@ func TestArbitMedianSales(t *testing.T) {
 		})
 	}
 
+	// On Global sealed it starts from 25%, a default the reader lowers, and
+	// "only Stable" leaves it alone: a sale owes nothing to a simulation
+	median = arbitSection(render("/global?source=BOXSHOP", testSite.Global), "MedianSales")
+	for _, want := range []string{row(box), "$ 200.00", "Spread from 25% by default", `data-label="Median Sales"`} {
+		if !strings.Contains(median, want) {
+			t.Errorf("Global sealed's section lacks %q", want)
+		}
+	}
+	head, _, _ := strings.Cut(median, "<tbody>")
+	if strings.Contains(head, "TCG") {
+		t.Errorf("Global sealed's section names TCG: %s", head)
+	}
+	if strings.Contains(median, row(bundle)) || strings.Contains(median, warning) {
+		t.Error("Global sealed's section lists a row under 25% or warns of the simulation")
+	}
+	if !strings.Contains(arbitSection(render("/global?source=BOXSHOP&minspread=10", testSite.Global), "MedianSales"), row(bundle)) {
+		t.Error("a spread the reader set under the default hid the bundle")
+	}
+
 	none := map[string]string{
 		"without SearchSales":        render("/arbit?source=MEDSHOP", testSite.Arbit, "SearchSales", "false"),
 		"reverse":                    render("/reverse?source=MEDBUY", testSite.Reverse),
 		"global without SearchSales": render("/global?source=MEDSHOP&legit=0", testSite.Global, "SearchSales", "false"),
-		"global sealed":              render("/global?source=CHEAPBOX&stable=0", testSite.Global),
 	}
 	for name, page := range none {
 		if !strings.Contains(page, `class="arb-section"`) {

@@ -286,7 +286,8 @@ type arbitMode struct {
 	// The reader's AnySpread grant, which lowers Global's spread floor
 	AnySpread bool
 
-	// Global singles' Median Sales section, which has floors of its own
+	// Global's Median Sales section, which has floors of its own on singles
+	// and a default of its own on sealed
 	Median bool
 
 	// A Global sealed section whose price no simulation makes: "only
@@ -331,6 +332,9 @@ func arbitDefaults(m arbitMode) arbitLimits {
 		l.MaxSpread = MaxSpreadGlobal
 		l.MinDiff = 5
 		l.MinSell, l.MinBuy = 1, 1
+	case m.Global && m.Median:
+		l.MinDiff = 1
+		l.MinSpread = MinSpreadMedianSealed
 	case m.Global:
 		l.MinDiff = 1
 	case m.Sealed:
