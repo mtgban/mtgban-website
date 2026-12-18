@@ -222,7 +222,7 @@ Only acceptances that spend a use (or re-issue) are rows. A refused POST
 on a code that exists is a line in the Admin log with the invite's log
 id and the address, so a forwarded single-use link shows
 up. A POST on an unknown code is not logged, so a stranger cannot fill
-the staff channel. Mint and revoke go to `LogPages["Admin"]` as grant
+the staff channel. Mint, edit and revoke go to `LogPages["Admin"]` as grant
 edits do, with the log id, never the code or the note: that log reaches
 a Discord channel wider than the Admin ACL. The log id is a few hex digits
 of the code's HMAC-SHA256 under `BAN_SECRET` (`invites.LogID`), shown in
@@ -231,14 +231,20 @@ it, would shrink what is left to guess: every code can be hashed offline.
 
 ### 5. The table shows every invite; revoking stops acceptances
 
-The table lists every invite in the database, with the game it was minted
-on as a column, since an invite minted on one site grants on all of
-them. Each row shows the code (with a copy button for the full URL),
-note, tier and features, uses as `n / max`, open until, access length,
+The table lists every invite in the database, with the site and game it
+was minted on, since an invite minted on one site grants on all of
+them. Each row shows a copy button for the full URL while it is open,
+the note, tier and features, uses as `n / max`, open until, access length,
 **last access ends**, who minted it, when and from where, and its state
 (open, used up, expired, revoked, broken). Expanding a row lists its
 redemptions: when, address, user agent, site, and whether the visitor was
 signed in. A **Revoke** button sets `revoked_at` and `revoked_by`.
+
+An **Edit** button loads the invite into the mint form; saving replaces
+its tier, features, uses, access length, note and, when a new length is
+picked, its end, so a used-up or expired invite can be reopened. A
+revoked invite cannot be edited, and its uses cannot drop below those
+spent. An edit reaches only acceptances made after it.
 
 Revoking stops further acceptances only. A signature already minted
 carries no reference back to its invite and works until its own expiry.
@@ -321,8 +327,8 @@ margin to whatever the limiter allows.
   report is left as it is.
 - The site stores client addresses and user agents in a database, bounded
   by the 90-day prune and named on the privacy page.
-- Each new control (Accept invite, the tab's mint, copy and revoke
-  buttons) gets a `data-track` name registered in
+- Each new control (Accept invite, the tab's mint, copy, edit, cancel
+  and revoke buttons) gets a `data-track` name registered in
   `observability/names.go`.
 
 ## Open questions
