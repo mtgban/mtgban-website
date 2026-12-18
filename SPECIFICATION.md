@@ -1233,7 +1233,8 @@ product).
   seller vs seller mismatches above a minimum spread, and `mtgban.Arbit()`
   for its singles' Median Sales section). Global buys at the source,
   singles and sealed alike, and each section is a reference: on sealed
-  the EV indexes are sections, never sources.
+  the EV indexes are sections, never sources, and "only Stable" applies
+  to them alone (`sectionMode`).
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.

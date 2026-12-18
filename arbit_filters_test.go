@@ -12,6 +12,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
 var testArbitOffer = arbitOffer{
@@ -48,6 +49,7 @@ func TestArbitDefaultsMatchToday(t *testing.T) {
 		{"global", arbitMode{Global: true}, 200, 1000 + shownStep, 5, 1, 1, true, true},
 		{"global with AnySpread", arbitMode{Global: true, AnySpread: true}, 50, 1000 + shownStep, 5, 1, 1, true, true},
 		{"global sealed", arbitMode{Global: true, Sealed: true}, 10, 0, 1, 0, 0, true, false},
+		{"global sealed's store section", arbitMode{Global: true, Sealed: true, Unsimulated: true}, 10, 0, 1, 0, 0, false, false},
 	} {
 		t.Run(tt.desc, func(t *testing.T) {
 			opts, rows := arbitState{}.apply(backend(), currentPrices(), tt.mode)
@@ -188,6 +190,7 @@ func TestArbitApplied(t *testing.T) {
 		{"global hides abu4h", arbitMode{Global: true}, "rl=1&abu4h=1&syp=1", []string{"legit", "rl", "syp"}},
 		{"global turned off legit", arbitMode{Global: true}, "legit=0", nil},
 		{"global sealed", arbitMode{Global: true, Sealed: true}, "rl=1&decklists=1", []string{"decklists", "stable"}},
+		{"global sealed's store section", arbitMode{Global: true, Sealed: true, Unsimulated: true}, "rl=1&decklists=1", []string{"decklists"}},
 		{"reverse", arbitMode{Reverse: true}, "", []string{"tradable"}},
 		{"sealed reverse", arbitMode{Reverse: true, Sealed: true}, "", []string{"tradable"}},
 		{"reverse turned off tradable", arbitMode{Reverse: true}, "tradable=0", nil},
@@ -943,6 +946,31 @@ func TestArbitBarShowsTheCarriedLimit(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the bar lacks %s", want)
+		}
+	}
+}
+
+// sectionMode runs Global's median sale at its own limits and keeps "only
+// Stable" to the sealed sections a simulation prices.
+func TestSectionMode(t *testing.T) {
+	seller := func(info mtgban.ScraperInfo) mtgban.Scraper { return mtgban.NewSellerFromInventory(nil, info) }
+	median := mtgban.NewVendorFromBuylist(nil, mtgban.ScraperInfo{Shorthand: salesvelocity.MedianSalesStore, SealedMode: true})
+	singles, sealed := arbitMode{Global: true}, arbitMode{Global: true, Sealed: true}
+	for _, tt := range []struct {
+		desc    string
+		mode    arbitMode
+		section mtgban.Scraper
+		want    arbitMode
+	}{
+		{"arbit", arbitMode{Sealed: true}, median, arbitMode{Sealed: true}},
+		{"global singles' store", singles, seller(mtgban.ScraperInfo{Shorthand: "CK"}), singles},
+		{"global singles' median", singles, median, arbitMode{Global: true, Median: true}},
+		{"global sealed's EV index", sealed, seller(mtgban.ScraperInfo{Shorthand: "EV", SealedMode: true, MetadataOnly: true}), sealed},
+		{"global sealed's store", sealed, seller(mtgban.ScraperInfo{Shorthand: "CKSealed", SealedMode: true}), arbitMode{Global: true, Sealed: true, Unsimulated: true}},
+		{"global sealed's median", sealed, median, arbitMode{Global: true, Sealed: true, Median: true, Unsimulated: true}},
+	} {
+		if got := sectionMode(tt.mode, tt.section); got != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.desc, got, tt.want)
 		}
 	}
 }

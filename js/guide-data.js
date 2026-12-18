@@ -1110,7 +1110,7 @@ window.__BAN_GUIDE = {
                     { value: 'only SYP',           short: 'On the TCGplayer Save Your Points list' },
                     { value: 'only Stocks',        short: 'Has stock at the target' },
                     { value: 'only Legit',         short: 'Filter out questionable results' },
-                    { value: 'only Stable',        short: 'Sealed: hide products with a high simulation IQR' }
+                    { value: 'only Stable',        short: 'Sealed EV sections: hide products with a high simulation IQR' }
                 ],
                 examples: [
                     { query: '>global + Tab + "Card Kingdom"', desc: 'Open Global buying from Card Kingdom', palette: true },

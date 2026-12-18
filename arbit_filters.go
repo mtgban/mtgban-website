@@ -12,6 +12,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
 // arbitMarker is the query key every link the arbitrage pages generate
@@ -287,6 +288,24 @@ type arbitMode struct {
 
 	// Global singles' Median Sales section, which has floors of its own
 	Median bool
+
+	// A Global sealed section whose price no simulation makes: "only
+	// Stable" does not apply to it
+	Unsimulated bool
+}
+
+// sectionMode is the mode one section of a Global page runs at.
+func sectionMode(m arbitMode, scraper mtgban.Scraper) arbitMode {
+	if !m.Global {
+		return m
+	}
+	if scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
+		m.Median = true
+	}
+	if m.Sealed && !scraper.Info().MetadataOnly {
+		m.Unsimulated = true
+	}
+	return m
 }
 
 // arbitLimits are the thresholds one comparison runs with: the reader's,
@@ -396,6 +415,9 @@ func (st arbitState) applied(m arbitMode) map[string]bool {
 	applied := map[string]bool{}
 	for _, key := range FilterOptKeys {
 		if !FilterOptConfig[key].Shown(m.Global, m.Reverse, m.Sealed) {
+			continue
+		}
+		if key == "stable" && m.Unsimulated {
 			continue
 		}
 		on, set := st.Toggles[key]
