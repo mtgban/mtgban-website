@@ -4628,3 +4628,52 @@ func TestUploadResolvesTCGSKUFromThePublishedSnapshot(t *testing.T) {
 		t.Errorf("OriginalCondition = %q, want SP from the SKU", entries[0].OriginalCondition)
 	}
 }
+
+// A TCGplayer SKU names one finish, whatever the row's condition says: an
+// etched SKU of a printing also sold foil stays etched, and a foil SKU
+// stays foil with no "Foil" beside it.
+func TestUploadTCGSKUKeepsItsFinish(t *testing.T) {
+	skipWithoutDatastore(t)
+	quietUploadLog(t)
+
+	const darkRitual = "3dc7594d-7284-57ad-ac69-6df7721f55d5"
+	rows := []struct{ sku, uuid string }{
+		{"4637526", "aa96aa16-62a1-5296-a061-acc38bb24417"}, // CMR 575, etched only
+		{"4842041", darkRitual + "_e"},
+		{"4841386", "440af151-df38-5152-979d-84009ab7e1a7_e"},
+		{"4789059", "54146218-c228-5e3f-b7de-58fe8df5aabd_e"},
+		{"4842046", darkRitual + "_f"},
+		{"4881823", darkRitual},
+		{"4842047", darkRitual + "_f"}, // no "Foil" in its condition
+	}
+	skus := map[string]string{}
+	for _, row := range rows {
+		if _, err := backend().GetUUID(row.uuid); err != nil {
+			t.Skipf("%s not in the local datastore", row.uuid)
+		}
+		skus[row.sku] = row.uuid
+	}
+	parser := newUploadParser(backend(), currentPrices())
+	parser.TCGSkuToUUID = func(sku string) string { return skus[sku] }
+
+	body := "TCGplayer Id,Product Line,Set Name,Product Name,Title,Number,Rarity,Condition,TCG Market Price,TCG Direct Low,TCG Low Price With Shipping,TCG Low Price,Total Quantity,Add to Quantity,TCG Marketplace Price,Photo URL\n" +
+		`4637526,Magic,Commander Legends,"Rograkh, Son of Rohgahh (Foil Etched)",,575,U,Near Mint Foil,21.45,23.49,21.5,21.5,1,0,23.5,` + "\n" +
+		`4842041,Magic,Strixhaven: Mystical Archive,Dark Ritual (JP Alternate Art) (Foil Etched),,89,R,Near Mint Foil,51,55.1,49.02,49.02,1,0,54,` + "\n" +
+		`4841386,Magic,Strixhaven: Mystical Archive,Lightning Bolt (JP Alternate Art) (Foil Etched),,105,R,Near Mint Foil,15.47,15,14.97,14.97,1,0,16.9,` + "\n" +
+		`4789059,Magic,Strixhaven: Mystical Archive,Swords to Plowshares (JP Alternate Art) (Foil Etched),,73,R,Near Mint Foil,25.38,25,25,23.73,1,0,27,` + "\n" +
+		`4842046,Magic,Strixhaven: Mystical Archive,Dark Ritual (JP Alternate Art),,89,R,Near Mint Foil,1,1,1,1,1,0,1,` + "\n" +
+		`4881823,Magic,Strixhaven: Mystical Archive,Dark Ritual (JP Alternate Art),,89,R,Near Mint,1,1,1,1,1,0,1,` + "\n" +
+		`4842047,Magic,Strixhaven: Mystical Archive,Dark Ritual (JP Alternate Art),,89,R,Lightly Played,1,1,1,1,1,0,1,` + "\n"
+	entries, err := loadCsv(parser, strings.NewReader(body), ',', uploadRowLimit)
+	if err != nil {
+		t.Fatalf("loadCsv: %v", err)
+	}
+	if len(entries) != len(rows) {
+		t.Fatalf("got %d entries, want %d", len(entries), len(rows))
+	}
+	for i, entry := range entries {
+		if entry.CardID != rows[i].uuid {
+			t.Errorf("SKU %s: CardID = %q, want %q (MismatchError %v)", rows[i].sku, entry.CardID, rows[i].uuid, entry.MismatchError)
+		}
+	}
+}
