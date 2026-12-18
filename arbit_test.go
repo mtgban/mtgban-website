@@ -356,8 +356,8 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 }
 
 // The median sale is a section of Arbit's and of Global's for a reader with
-// SearchSales. On Global singles it has floors of its own, a quarter of the
-// page's, on Global sealed a 25% default, and its name, tip and header never
+// SearchSales. On Global singles it has floors of its own, below the page's,
+// on Global sealed a 25% default, and its name, tip and header never
 // name where the sales are from.
 func TestArbitMedianSales(t *testing.T) {
 	skipWithoutDatastore(t)

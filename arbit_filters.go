@@ -348,7 +348,7 @@ func arbitDefaults(m arbitMode) arbitLimits {
 // floors are the lowest spread and difference a reader can ask the mode
 // for: arbit's "only Negative" reach, on Global sealed too. Global singles'
 // spread floor is a tier gate, the AnySpread grant's, and its Median Sales
-// section's is a quarter of it.
+// section's is lower on either side of it.
 func (m arbitMode) floors() (float64, float64) {
 	switch {
 	case m.Global && !m.Sealed && m.Median && m.AnySpread:

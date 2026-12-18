@@ -29,8 +29,8 @@ const (
 	MaxResultsGlobalLimit = 50
 	MinSpreadGlobalPro    = 50
 
-	// Global's Median Sales section, a quarter of the page's floors: a
-	// median is harder to beat than one listing
+	// Global's Median Sales section, below the page's floors: a median is
+	// harder to beat than one listing
 	MinSpreadMedian    = 50
 	MinSpreadMedianPro = 25
 
