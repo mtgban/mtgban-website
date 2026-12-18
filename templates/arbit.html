@@ -289,7 +289,7 @@
         {{end}}
 
         <script type="text/javascript">
-            window.BAN_ARBIT = {source: {{$.ScraperShort}}, mode: {{if .GlobalMode}}"global"{{else if .ReverseMode}}"reverse"{{else}}"arbit"{{end}}, query: {{$.ArbitQuery}}, cookie: {{$.ArbitCookie}}, sort: {{$.ArbitBar.Sort}}, ignored: {{$.ArbitBar.Ignored}}, defaults: {{$.ArbitBar.Defaults}}};
+            window.BAN_ARBIT = {source: {{$.ScraperShort}}, sources: [{{range $i, $nav := .ExtraNav}}{{if $i}}, {{end}}{{$nav.Short}}{{end}}], mode: {{if .GlobalMode}}"global"{{else if .ReverseMode}}"reverse"{{else}}"arbit"{{end}}, query: {{$.ArbitQuery}}, cookie: {{$.ArbitCookie}}, sort: {{$.ArbitBar.Sort}}, ignored: {{$.ArbitBar.Ignored}}, defaults: {{$.ArbitBar.Defaults}}};
         </script>
         <script type="text/javascript" src="/js/arbit-filters.js?hash={{.Hash}}" defer></script>
         <script type="text/javascript" src="/js/arbit-presets.js?hash={{.Hash}}" defer></script>

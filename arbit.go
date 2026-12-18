@@ -531,6 +531,15 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A sealed index is a section of each store's page, and an old link
+	// naming it as source lands with a note saying so
+	var note string
+	index, found := p.storeSeller(r.FormValue("source"))
+	if found && !comparableSeller(index.Info()) {
+		note = p.listedName(index.Info().Shorthand) + " is a section of every sealed store's page: pick the store to buy from"
+		r.Form.Del("source")
+	}
+
 	// The median sale is one more section, for a reader the recent sales
 	// show to
 	var recent *salesvelocity.RecentSnapshot
@@ -545,6 +554,7 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 		AnySpread:       anySpread,
 		RecentSales:     recent,
 		ExcludedVendors: nonEmpty(filters),
+		Note:            note,
 	})
 
 	user := GetParamFromSig(sig, "UserEmail")
@@ -570,6 +580,9 @@ type scraperCompareOpts struct {
 
 	// Stores the reader's hidden-stores cookie names, for the count
 	ExcludedVendors int
+
+	// What the landing says beside the store picker, empty for nothing
+	Note string
 }
 
 // fillCarts gives the section its cart buttons for the page: the store
@@ -778,6 +791,9 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	if source == nil {
 		if limitedResults {
 			pageVars.InfoMessage = "Increase your tier to discover more cards and more markets!"
+		}
+		if cmp.Note != "" {
+			pageVars.InfoMessage = cmp.Note
 		}
 
 		if countArbit(r) {

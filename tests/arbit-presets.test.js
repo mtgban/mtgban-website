@@ -491,9 +491,20 @@ test('once stores are pinned, a store shows its own pin, not the preset picked o
     expect(other.elements.arbPresetSelect.value).toBe('');
 });
 
+test('a pin on a store the picker no longer offers leaves the preset picked last', () => {
+    const local = fakeStorage();
+    const four = load({}, { local }).P.store.save({ name: 'Four', q: 'f=1&minsell=4' }).preset;
+    const session = fakeStorage({ mtgban_arbit_selected_preset: four.id });
+    local.setItem('mtgban_arbit_pins', JSON.stringify({ 'arbit:GONE': { id: four.id, t: 1 } }));
+    const page = fakePage('f=1&minspread=40');
+    load({ source: 'SCG', sources: ['CK', 'SCG'], query: 'f=1&minspread=40' }, { local, session, elements: page.elements });
+    expect(page.options.map((o) => o.textContent)).toEqual(['Presets', 'Default', 'Four (modified)']);
+});
+
 test('arbit.html sends the store picker through the pins and gives the page its mode', () => {
     const html = readFileSync(new URL('../templates/arbit.html', import.meta.url), 'utf8');
     expect(html).toContain('window.ArbitPresets.storeURL(value)');
     expect(html).toMatch(/<button type="button" class="arb-preset-pin" id="arbPresetPin"[^>]*><i data-lucide="pin"><\/i><\/button>/);
-    expect(html).toContain('window.BAN_ARBIT = {source: {{$.ScraperShort}}, mode: {{if .GlobalMode}}');
+    expect(html).toContain('window.BAN_ARBIT = {source: {{$.ScraperShort}}, sources: [{{range $i, $nav := .ExtraNav}}');
+    expect(html).toContain('mode: {{if .GlobalMode}}');
 });
