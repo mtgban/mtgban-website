@@ -187,8 +187,6 @@ func compareStores(b *matcher.Backend, opts *mtgban.ArbitOpts, m arbitMode, sour
 	case m.Global && !isSeller:
 		// A vendor's price per grade is compared with the copy's own grade
 		return asReference(mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller)))
-	case m.Global && m.Sealed:
-		return mtgban.Mismatch(b, opts, source.(mtgban.Seller), scraper.(mtgban.Seller))
 	case m.Global:
 		return mtgban.Mismatch(b, opts, scraper.(mtgban.Seller), source.(mtgban.Seller))
 	case m.Reverse:

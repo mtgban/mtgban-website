@@ -142,7 +142,8 @@ func TestUploadStoreListsAlphabetical(t *testing.T) {
 }
 
 // The Global grid lists the sellers the Global page compares against,
-// since those are what its cookie hides, and only the probe list's.
+// since those are what its cookie hides, and only the probe list's, sealed
+// indexes among them.
 func TestGlobalVendorKeysListTheProbeSellers(t *testing.T) {
 	withPrices(t, []mtgban.Seller{
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Name: "Probe", Shorthand: "PROBE"}),
@@ -157,8 +158,8 @@ func TestGlobalVendorKeysListTheProbeSellers(t *testing.T) {
 	Config().Stores.GlobalProbeList = []string{"PROBE", "APISHOP", "INDEX", "BUY"}
 
 	got := globalVendorKeys(currentPrices(), globalProbeBlocklist(currentPrices()))
-	if !slices.Equal(got, []string{"PROBE"}) {
-		t.Errorf("global grid = %v, want [PROBE]", got)
+	if !slices.Equal(got, []string{"INDEX", "PROBE"}) {
+		t.Errorf("global grid = %v, want [INDEX PROBE]", got)
 	}
 }
 

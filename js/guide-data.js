@@ -1098,7 +1098,7 @@ window.__BAN_GUIDE = {
             requiresNav: 'Global',
             title: 'Global',
             icon: 'globe',
-            summary: 'Cross-store arbitrage at the index level - pick a reference index and see where else is cheaper.',
+            summary: 'Cross-store arbitrage - pick the store to buy from and see what it sells below the market.',
             snippets: [],
             keywords: ['global', 'arbitrage', 'index', 'reference', 'card kingdom', 'star city games', 'tcg market', 'CT zero', 'TCG direct', 'TCG low', 'EV', 'sealed', 'spread', 'profit', 'difference', 'yield', 'bucks', 'SYP', 'stocks', 'legit', 'cross-store', 'stable', 'decklist', 'median', 'median sales', 'sales'],
             content: {
@@ -1113,7 +1113,7 @@ window.__BAN_GUIDE = {
                     { value: 'only Stable',        short: 'Sealed: hide products with a high simulation IQR' }
                 ],
                 examples: [
-                    { query: '>global + Tab + "Card Kingdom"', desc: 'Open Global with Card Kingdom as the index', palette: true },
+                    { query: '>global + Tab + "Card Kingdom"', desc: 'Open Global buying from Card Kingdom', palette: true },
                     { query: '>global + Tab + "Spread" + Enter', desc: 'Open Global sorted by spread, with your filters', palette: true }
                 ]
             }

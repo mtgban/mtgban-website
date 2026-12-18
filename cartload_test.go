@@ -678,8 +678,8 @@ func TestCartLoadArbitButtons(t *testing.T) {
 		t.Error("global at Mana Pool: a row with no quantity does not ask for one copy")
 	}
 
-	// On Global sealed the copies are the section's, under go-mtgban's
-	// sealed shorthands, each listing ids as its scraper does
+	// On Global sealed the copies are the source's, as on singles, under
+	// go-mtgban's sealed shorthands, each listing ids as its scraper does
 	stock := func(entry mtgban.InventoryEntry) mtgban.InventoryRecord {
 		inv := mtgban.InventoryRecord{}
 		inv.Add("box-a", &entry)
@@ -709,18 +709,18 @@ func TestCartLoadArbitButtons(t *testing.T) {
 		key   string
 		want  string
 	}{
-		{"IndexSealed", "TCGSealed", ">Mass entry at TCGplayer<"},
-		{"IndexSealed", "HASealed", haCart},
+		{"TCGSealed", "IndexSealed", ">Mass entry at TCGplayer<"},
+		{"HASealed", "IndexSealed", haCart},
 		// CK's, CSI's and Manapool's deck builders and SCG's upload take
 		// singles, and CSI's store cart was measured on singles only
-		{"IndexSealed", "CKSealed", ""},
-		{"IndexSealed", "CSISealed", ""},
-		{"IndexSealed", "MPSealed", ""},
-		{"IndexSealed", "SCGSealed", ""},
+		{"CKSealed", "IndexSealed", ""},
+		{"CSISealed", "IndexSealed", ""},
+		{"MPSealed", "IndexSealed", ""},
+		{"SCGSealed", "IndexSealed", ""},
 		// ABU lists sealed product with no item id its cart takes
-		{"IndexSealed", "ABUSealed", ""},
-		// Never the page's store's
-		{"TCGSealed", "ABUSealed", ""},
+		{"ABUSealed", "IndexSealed", ""},
+		// Never the section's store's
+		{"ABUSealed", "TCGSealed", ""},
 	} {
 		page := renderArbit(t, PageVars{
 			ScraperShort: tc.short,
@@ -730,13 +730,13 @@ func TestCartLoadArbitButtons(t *testing.T) {
 		})
 		buttons := strings.Count(page, `class="arb-load-btn buy"`)
 		if tc.want == "" && buttons != 0 {
-			t.Errorf("global sealed %s against %s: want no Load at button, got %d", tc.key, tc.short, buttons)
+			t.Errorf("global sealed %s against %s: want no Load at button, got %d", tc.short, tc.key, buttons)
 		}
 		if tc.want != "" && (buttons != 1 || !strings.Contains(page, tc.want)) {
-			t.Errorf("global sealed %s against %s: want only %s, got %d buttons", tc.key, tc.short, tc.want, buttons)
+			t.Errorf("global sealed %s against %s: want only %s, got %d buttons", tc.short, tc.key, tc.want, buttons)
 		}
 		if strings.Contains(page, "Load buylist at") {
-			t.Errorf("global sealed %s: a store section got a buylist button", tc.key)
+			t.Errorf("global sealed %s: a section got a buylist button", tc.short)
 		}
 	}
 }
