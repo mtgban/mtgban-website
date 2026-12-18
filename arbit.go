@@ -1202,7 +1202,6 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 			median.Median = true
 			floor, _ := median.floors()
 			entry.RuleTip += fmt.Sprintf("\nSpread from %g%%", floor)
-			entry.HasNoQty = hasNoQty(source, false)
 		} else {
 			// The rows are this request's own copies
 			for i := range arbit {
@@ -1211,6 +1210,13 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 		}
 	}
 	if mode.Global {
+		// The quantity shown is the copies bought's: the source's, but the
+		// section's on sealed, which buys there
+		bought := source
+		if mode.Sealed {
+			bought = scraper
+		}
+		entry.HasNoQty = hasNoQty(bought, false)
 		entry.HasNoCredit = true
 		entry.HasNoConds = source.Info().MetadataOnly || source.Info().SealedMode
 	} else if source.Info().SealedMode {
