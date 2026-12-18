@@ -93,10 +93,6 @@ type DiscordConfig struct {
 type ConfigType struct {
 	Port          string `json:"port"`
 	DatastorePath string `json:"datastore_path"`
-	Offline       struct {
-		ManifestPath string `json:"manifest_path"`
-		ImagesPath   string `json:"images_path"`
-	} `json:"offline"`
 	// Mail is the sender alert mail goes out as; the Resend key is env only.
 	Mail struct {
 		From string `json:"from"`
@@ -259,9 +255,9 @@ var (
 )
 
 func offlineImagesFactory(ctx context.Context) (simplecloud.ReadWriter, string, error) {
-	base := Config().Offline.ImagesPath
+	base := Infrastructure().OfflineDir(string(Config().Game))
 	if base == "" {
-		return nil, "", errors.New("offline.images_path not configured")
+		return nil, "", errors.New("offline_bucket not configured")
 	}
 	u, err := url.Parse(base)
 	if err != nil {
@@ -284,7 +280,7 @@ func offlineImagesFactory(ctx context.Context) (simplecloud.ReadWriter, string, 
 	// A one-letter scheme is a Windows drive path; fail loud so misconfigured
 	// Windows absolute paths (broken by simplecloud v0.0.9) are caught early.
 	case len(u.Scheme) == 1:
-		return nil, "", errors.New("offline.images_path: Windows absolute paths are broken by simplecloud v0.0.9 (drive letter stripped); use a relative path until the upstream fix lands")
+		return nil, "", errors.New("offline_bucket: Windows absolute paths are broken by simplecloud v0.0.9 (drive letter stripped); use a relative path until the upstream fix lands")
 	case u.Scheme == "":
 		bucket = &simplecloud.FileBucket{}
 	case u.Scheme == "b2":

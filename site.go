@@ -177,9 +177,9 @@ func newSite() *site {
 		Finishes:          s.palette.FinishList,
 
 		ManifestBucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
-			omPath := Config().Offline.ManifestPath
+			omPath := Infrastructure().OfflineManifest(string(Config().Game))
 			if omPath == "" {
-				return nil, "", errors.New("offline.manifest_path not configured")
+				return nil, "", errors.New("offline_bucket not configured")
 			}
 			u, err := url.Parse(omPath)
 			if err != nil {
@@ -210,9 +210,9 @@ func newSite() *site {
 
 		Game: func() matcher.Game { return Config().Game },
 
-		ManifestPathConfigured: func() bool { return Config().Offline.ManifestPath != "" },
+		ManifestPathConfigured: func() bool { return Infrastructure().OfflineBucket != "" },
 		ManifestReadOnly:       DevMode,
-		ImagesPathConfigured:   func() bool { return Config().Offline.ImagesPath != "" },
+		ImagesPathConfigured:   func() bool { return Infrastructure().OfflineBucket != "" },
 
 		WatermarkSecret: func() []byte { return []byte(os.Getenv("BAN_SECRET")) },
 

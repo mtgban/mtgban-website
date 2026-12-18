@@ -283,3 +283,35 @@ func TestOverReplacesEbayMaxAge(t *testing.T) {
 		t.Errorf("set key %d, want the deployment's own", got.EbayListingMaxAgeHours)
 	}
 }
+
+// The offline bucket is the file's alone: a deployment that sets one keeps the
+// file's, or none.
+func TestOverKeepsTheFilesOfflineBucket(t *testing.T) {
+	own := Config{OfflineBucket: "b2://own"}
+	if got := own.Over(Config{OfflineBucket: "b2://mtgban-images"}).OfflineBucket; got != "b2://mtgban-images" {
+		t.Errorf("bucket %q, want the file's", got)
+	}
+	if got := own.Over(Config{}).OfflineBucket; got != "" {
+		t.Errorf("bucket %q with none in the file, want none", got)
+	}
+}
+
+// Each game's offline files sit in the folder named for it in the bucket.
+func TestOfflinePaths(t *testing.T) {
+	for _, tt := range []struct {
+		bucket, game, dir, manifest string
+	}{
+		{"", "pokemon", "", ""},
+		{"b2://mtgban-images", "magic", "b2://mtgban-images/magic", "b2://mtgban-images/magic/offline-prices-manifest.json"},
+		{"b2://mtgban-images/", "pokemon", "b2://mtgban-images/pokemon", "b2://mtgban-images/pokemon/offline-prices-manifest.json"},
+		{"offline", "lorcana", "offline/lorcana", "offline/lorcana/offline-prices-manifest.json"},
+	} {
+		c := Config{OfflineBucket: tt.bucket}
+		if got := c.OfflineDir(tt.game); got != tt.dir {
+			t.Errorf("OfflineDir(%q) under %q = %q, want %q", tt.game, tt.bucket, got, tt.dir)
+		}
+		if got := c.OfflineManifest(tt.game); got != tt.manifest {
+			t.Errorf("OfflineManifest(%q) under %q = %q, want %q", tt.game, tt.bucket, got, tt.manifest)
+		}
+	}
+}

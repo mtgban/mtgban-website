@@ -504,11 +504,13 @@ the same way: a half whose walk panics drops nothing.
   worker for offline browsing: it loads persisted state at boot
   (`LoadPersisted()`), refreshes after scraper loads (`RefreshManifest()`),
   and recomputes on a batched background goroutine
-  (`RequestRefresh()`/`StartRefresher()`). Gated on `offline.manifest_path`
-  and `offline.images_path` (`ManifestPathConfigured()`/
-  `ImagesPathConfigured()`): with either unset, the manifest load and the
-  image bucket authorization are no-ops. In `-dev` the manifest is
-  read-only (`ManifestReadOnly`). §5.13 has the rest. A graded store's prices
+  (`RequestRefresh()`/`StartRefresher()`). Gated on the infrastructure
+  file's `offline_bucket` (`ManifestPathConfigured()`/
+  `ImagesPathConfigured()`): unset, the manifest load and the image
+  bucket authorization are no-ops. Each game's files sit in the folder
+  named for it in that bucket, the image mirror's tree with the price
+  manifest beside it (`OfflineDir`, `OfflineManifest`). In `-dev` the
+  manifest is read-only (`ManifestReadOnly`). §5.13 has the rest. A graded store's prices
   are filed under each
   slab's own tag, the condition it folds to, a bar and the slab's name
   (`NM|PSA 9`, `addSlabTags`), and the offline page lists them under that
@@ -530,8 +532,8 @@ the same way: a half whose walk panics drops nothing.
 One JSON file per deployment, from a local path or `b2://` (§2.1), decoded
 into `ConfigType` and published whole through `liveConfig` (§2.2). Beside
 its own keys (`game`, `port`, `datastore_path`, `scraper_config`,
-`stores`, `discord`, `api_user_secrets`, `api_gateway`; `offline`
-(`manifest_path`, `images_path`); `mail.from`, the alert mail sender;
+`stores`, `discord`, `api_user_secrets`, `api_gateway`; `mail.from`,
+the alert mail sender;
 `api`, third-party tokens by name; `buylist_market_credit`, per store the
 market value of its credit; `popular_searches`, the curated landing-page
 list; `search_hide_non_affiliates`; `search_buyers_default`;
@@ -558,13 +560,15 @@ save, and each has an admin tab that edits it (§5.9):
   `auction_sales_live` and
   `auction_lots_live` (by game, the auction houses whose sales come from
   our crawl and whose live lots become a seller), and
-  `ebay_listing_max_age_hours` (how old an eBay listing may be shown).
+  `ebay_listing_max_age_hours` (how old an eBay listing may be shown),
+  and `offline_bucket` (where every game's offline mode files live, the
+  file's alone: a config that sets it is not read).
   An entry of the live settings this build
   does not know is left out of the file in effect and logged, not refused.
-  The database settings and `google_credentials` are read at startup only;
-  bucket keys, Patreon and the uploader apply as soon as the file is
-  published. The config may
-  set any of these keys itself, and its value wins (`Over`); code reads the
+  The database settings, `google_credentials` and `offline_bucket` are read
+  at startup; bucket keys, Patreon and the uploader apply as soon as the
+  file is published. The config may set any of the others itself, and its
+  value wins (`Over`); code reads the
   result through `Infrastructure()`. A path in the config's own bucket is
   read with the key pair the config was read with (`BAN_CONFIG_KEY`/
   `BAN_CONFIG_SECRET`), never a `bucket_keys` entry (buckets.go).
@@ -2025,9 +2029,9 @@ prices into the browser and searches them with no connection. §2.1 and
   the store lists minus the site's blocklists. `refreshManifest` rebuilds
   the catalog, fingerprints every set's prices (`offline.Fingerprint`, an
   order-independent hash) and gives a set a new version only when its
-  fingerprint changed. The manifest is saved to `offline.manifest_path`,
-  a local path or `b2://`, except in dev, and one with no priced set is
-  not saved.
+  fingerprint changed. The manifest is saved to the game's folder under
+  `offline_bucket`, a local path or `b2://`, except in dev, and one with
+  no priced set is not saved.
 - **Browser.** `sw.js` keeps the page shell in `SHELL_CACHE`
   (`mtgban-shell-<build>`) and card images in `IMAGE_CACHE`;
   `js/offline/` keeps catalog and prices in IndexedDB (`mtgban-offline`).
