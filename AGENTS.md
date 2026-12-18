@@ -113,7 +113,7 @@ output, not a claim written here.
   databases, the Patreon webhook secret, and the live settings
   `auction_sales_live`, `auction_lots_live` and
   `ebay_listing_max_age_hours`, and `offline_bucket`, every game's offline
-  files in a folder per game; `internal/infrastructure`, and a key the
+  images in a folder per game; `internal/infrastructure`, and a key the
   config sets itself wins, except `offline_bucket`), `acl_path` (tier →
   page → flags), `patreon_grants_path`,
   `affiliates_path` and `datasets_path` (the chart datasets). The admin

@@ -297,21 +297,18 @@ func TestOverKeepsTheFilesOfflineBucket(t *testing.T) {
 }
 
 // Each game's offline files sit in the folder named for it in the bucket.
-func TestOfflinePaths(t *testing.T) {
+func TestOfflineDir(t *testing.T) {
 	for _, tt := range []struct {
-		bucket, game, dir, manifest string
+		bucket, game, dir string
 	}{
-		{"", "pokemon", "", ""},
-		{"b2://mtgban-images", "magic", "b2://mtgban-images/magic", "b2://mtgban-images/magic/offline-prices-manifest.json"},
-		{"b2://mtgban-images/", "pokemon", "b2://mtgban-images/pokemon", "b2://mtgban-images/pokemon/offline-prices-manifest.json"},
-		{"offline", "lorcana", "offline/lorcana", "offline/lorcana/offline-prices-manifest.json"},
+		{"", "pokemon", ""},
+		{"b2://mtgban-images", "magic", "b2://mtgban-images/magic"},
+		{"b2://mtgban-images/", "pokemon", "b2://mtgban-images/pokemon"},
+		{"offline", "lorcana", "offline/lorcana"},
 	} {
 		c := Config{OfflineBucket: tt.bucket}
 		if got := c.OfflineDir(tt.game); got != tt.dir {
-			t.Errorf("OfflineDir(%q) under %q = %q, want %q", tt.game, tt.bucket, got, tt.dir)
-		}
-		if got := c.OfflineManifest(tt.game); got != tt.manifest {
-			t.Errorf("OfflineManifest(%q) under %q = %q, want %q", tt.game, tt.bucket, got, tt.manifest)
+			t.Errorf("OfflineDir(%q) in %q = %q, want %q", tt.game, tt.bucket, got, tt.dir)
 		}
 	}
 }

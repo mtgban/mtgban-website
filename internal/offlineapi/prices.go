@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/mtgban/mtgban-website/internal/offline"
 )
@@ -58,13 +57,6 @@ func (s *Service) servePrices(w http.ResponseWriter, r *http.Request, email, res
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
-	}
-
-	// Override snapshot from manifest store if available.
-	if sv, found := s.manifestStore.Get().Sets[setCode]; found {
-		if t, err := time.Parse(time.RFC3339, sv.Version); err == nil {
-			payload.Snapshot = t
-		}
 	}
 
 	secret := s.deps.WatermarkSecret()

@@ -66,7 +66,6 @@ type Deps struct {
 
 	// Bucket factories: paths are read per call so config edits are picked
 	// up without rebuilding the service.
-	ManifestBucket       func(ctx context.Context) (simplecloud.ReadWriter, string, error)
 	ImagesManifestBucket func(ctx context.Context) (simplecloud.ReadWriter, string, error)
 	// ImagesBucket returns the bucket and BASE path for the image tree.
 	ImagesBucket func(ctx context.Context) (simplecloud.ReadWriter, string, error)
@@ -74,14 +73,8 @@ type Deps struct {
 	// tree straight from the bucket: the base URL objects hang off, a token to
 	// present with it, and when that stops working. Nil where the backing store
 	// cannot issue one, which leaves clients with no way to sync images.
-	ImagesDownloadAuth     func(ctx context.Context, valid time.Duration) (base, token string, expires time.Time, err error)
-	ManifestPathConfigured func() bool
-	ImagesPathConfigured   func() bool
-
-	// ManifestReadOnly keeps refreshed manifests in memory and never writes
-	// them to ManifestBucket. Set for -dev, which may read a deployment's
-	// manifest but must not replace it with one built from local prices.
-	ManifestReadOnly bool
+	ImagesDownloadAuth   func(ctx context.Context, valid time.Duration) (base, token string, expires time.Time, err error)
+	ImagesPathConfigured func() bool
 
 	WatermarkSecret func() []byte
 
@@ -94,10 +87,10 @@ type Deps struct {
 
 // Service exposes the offline API endpoints and background refresh logic.
 type Service struct {
-	deps          Deps
-	manifestStore *bucketstore.Store[manifestFile]
-	imagesStore   *bucketstore.Store[ImagesManifest]
-	catalog       atomic.Pointer[catalogCache]
+	deps        Deps
+	manifest    atomic.Pointer[manifest]
+	imagesStore *bucketstore.Store[ImagesManifest]
+	catalog     atomic.Pointer[catalogCache]
 	// fragments caches the catalog's datastore half. Only refreshCatalog
 	// touches it, under the mutex refreshManifest already holds.
 	fragments *catalogFragments
@@ -113,7 +106,6 @@ func NewService(deps Deps) *Service {
 		deps.Observe = func(*http.Request, string, string, string) {}
 	}
 	s := &Service{deps: deps}
-	s.manifestStore = &bucketstore.Store[manifestFile]{Bucket: deps.ManifestBucket}
 	s.imagesStore = &bucketstore.Store[ImagesManifest]{Bucket: deps.ImagesManifestBucket}
 	s.refreshSignal = make(chan struct{}, 1)
 	return s
@@ -158,20 +150,13 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// RefreshManifest recomputes fingerprints and bumps versions for changed sets.
+// RefreshManifest recomputes every set's fingerprint and publishes them.
 // Startup calls it directly; runtime triggers go through RequestRefresh.
 func (s *Service) RefreshManifest() {
 	s.refreshManifest()
 }
 
-// LoadPersisted loads the offline manifest and images manifest at startup.
-// Manifest load is skipped silently when ManifestPathConfigured returns false.
-func (s *Service) LoadPersisted(ctx context.Context) error {
-	if s.deps.ManifestPathConfigured() {
-		if err := s.manifestStore.Load(ctx); err != nil {
-			return err
-		}
-	}
+// LoadImagesManifest loads the mirror's images manifest; startup calls it.
+func (s *Service) LoadImagesManifest() {
 	s.refreshImagesManifest()
-	return nil
 }

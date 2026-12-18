@@ -748,10 +748,7 @@ func main() {
 		log.Println("offline: BAN_SECRET is defaulted, price watermarks are predictable")
 	}
 
-	err = s.offline.LoadPersisted(context.Background())
-	if err != nil {
-		log.Println("offline: manifest load failed:", err)
-	}
+	s.offline.LoadImagesManifest()
 
 	// Parse templates once in production
 	TemplateCache, err = buildTemplateCache()

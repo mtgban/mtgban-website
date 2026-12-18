@@ -12,10 +12,9 @@ import (
 
 func authService(auth func(context.Context, time.Duration) (string, string, time.Time, error)) *Service {
 	return NewService(Deps{
-		Allow:                  func(r *http.Request) (string, bool) { return "someone@example.com", true },
-		ImagesPathConfigured:   func() bool { return true },
-		ManifestPathConfigured: func() bool { return false },
-		ImagesDownloadAuth:     auth,
+		Allow:                func(r *http.Request) (string, bool) { return "someone@example.com", true },
+		ImagesPathConfigured: func() bool { return true },
+		ImagesDownloadAuth:   auth,
 	})
 }
 

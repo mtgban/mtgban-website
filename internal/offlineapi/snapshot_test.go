@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
@@ -52,56 +53,43 @@ func TestCatalogIsNotBuiltWithoutCards(t *testing.T) {
 }
 
 // Scrapers being loaded is not the same as their holding prices: a reload in
-// flight leaves them empty for a moment. Saving that empty result over a good
-// manifest tells every client there is nothing to sync, and the next populated
-// refresh finds no versions to carry forward, so every client re-downloads the
-// whole corpus.
-func TestRefreshDoesNotSaveAnEmptyManifest(t *testing.T) {
+// flight leaves them empty for a moment. Publishing that empty result tells
+// every client there is nothing to sync, so the last manifest stands.
+func TestRefreshKeepsTheLastManifestWhenNoSetIsPriced(t *testing.T) {
 	s, _ := newTestService(t)
-	before := manifestFile{Sets: map[string]setVersion{
-		"NEO": {Fingerprint: "abc123", Version: "2026-08-26T14:20:01Z"},
-	}}
-	s.manifestStore.Set(before)
-	t.Cleanup(func() { s.manifestStore.Set(manifestFile{}) })
+	s.manifest.Store(&manifest{Sets: map[string]string{"NEO": "abc123"}})
 
 	s.deps.Sellers = func() []mtgban.Seller { return []mtgban.Seller{emptySeller{}} }
 	s.deps.Vendors = func() []mtgban.Vendor { return nil }
 
 	s.refreshManifest()
 
-	got := s.manifestStore.Get()
-	if len(got.Sets) != 1 || got.Sets["NEO"].Version != "2026-08-26T14:20:01Z" {
-		t.Errorf("manifest = %+v, want the previous one untouched", got.Sets)
+	got := s.currentManifest().Sets
+	if len(got) != 1 || got["NEO"] != "abc123" {
+		t.Errorf("manifest = %v, want the previous one untouched", got)
 	}
 }
 
-// A read-only service (the site under -dev) publishes a refreshed manifest
-// in memory and leaves the bucket's copy alone.
-func TestReadOnlyManifestIsNotWritten(t *testing.T) {
-	s, dir := newTestService(t)
-	s.deps.ManifestReadOnly = true
-	t.Cleanup(func() { s.manifestStore.Set(manifestFile{}) })
-
-	next := manifestFile{Sets: map[string]setVersion{
-		"NEO": {Fingerprint: "abc123", Version: "2026-08-26T14:20:01Z"},
+// A set's version is its fingerprint: a restarted service, which keeps
+// nothing, serves the same one for the same prices, and a price change moves it.
+func TestManifestVersionIsTheFingerprint(t *testing.T) {
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{
+		"X-1": {Card: matcher.Card{UUID: "X-1", SetCode: "X"}},
 	}}
-	if !s.saveManifest(next) {
-		t.Fatal("saveManifest reported a failure")
+	versionAt := func(price float64) string {
+		s, _ := newTestService(t)
+		s.deps.Datastore = func() (*matcher.Backend, time.Time) { return b, time.Time{} }
+		inv := mtgban.InventoryRecord{"X-1": {{Conditions: "NM", Price: price, Quantity: 1}}}
+		s.deps.Sellers = func() []mtgban.Seller {
+			return []mtgban.Seller{mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: "A"})}
+		}
+		s.deps.Vendors = func() []mtgban.Vendor { return nil }
+		s.refreshManifest()
+		return s.currentManifest().Sets["X"]
 	}
-	if got := s.manifestStore.Get(); got.Sets["NEO"].Version != "2026-08-26T14:20:01Z" {
-		t.Errorf("manifest = %+v, want the new one published", got.Sets)
-	}
-	_, err := os.Stat(filepath.Join(dir, "offline-manifest.json"))
-	if !os.IsNotExist(err) {
-		t.Errorf("manifest file stat = %v, want it never written", err)
-	}
-
-	s.deps.ManifestReadOnly = false
-	if !s.saveManifest(next) {
-		t.Fatal("saveManifest reported a failure")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "offline-manifest.json")); err != nil {
-		t.Errorf("a writable service did not write the manifest: %v", err)
+	first, restarted, repriced := versionAt(10), versionAt(10), versionAt(11)
+	if first == "" || first != restarted || first == repriced {
+		t.Errorf("versions %q, after a restart %q, repriced %q: want the first two equal and the third different", first, restarted, repriced)
 	}
 }
 

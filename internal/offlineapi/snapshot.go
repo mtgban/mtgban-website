@@ -1,7 +1,6 @@
 package offlineapi
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -15,15 +14,12 @@ import (
 	"github.com/mtgban/mtgban-website/internal/offline"
 )
 
-// setVersion records when a set's canonical data last changed.
-type setVersion struct {
-	Fingerprint string `json:"fp"`
-	Version     string `json:"v"`
-}
-
-type manifestFile struct {
-	Generated string                `json:"generated"`
-	Sets      map[string]setVersion `json:"sets"`
+// manifest is what a refresh publishes: each priced set's fingerprint, which
+// is its version, so a set's version moves exactly when its prices do, alike
+// across restarts and instances with nothing stored.
+type manifest struct {
+	Generated string
+	Sets      map[string]string
 }
 
 // computeFingerprints hashes every in-memory price tuple, per set, resolving
@@ -76,8 +72,7 @@ func slabTag(e mtgban.InventoryEntry) string {
 	return fmt.Sprintf("%s|%s|%g|%s", e.Conditions, e.Slab.Grader, e.Slab.Score, e.Slab.Label)
 }
 
-// refreshManifest recomputes fingerprints and bumps versions for changed sets,
-// persisting the result to the bucket.
+// refreshManifest recomputes every set's fingerprint and publishes them.
 func (s *Service) refreshManifest() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,62 +96,46 @@ func (s *Service) refreshManifest() {
 	}
 
 	start := time.Now()
-	prev := s.manifestStore.Get().Sets
-	now := start.UTC().Format(time.RFC3339)
+	prev := s.currentManifest().Sets
+	next := manifest{Generated: start.UTC().Format(time.RFC3339), Sets: s.computeFingerprints(b)}
 
-	next := manifestFile{Generated: now, Sets: map[string]setVersion{}}
-	changed := 0
-	for code, fp := range s.computeFingerprints(b) {
-		old, found := prev[code]
-		if found && old.Fingerprint == fp {
-			next.Sets[code] = old
-			continue
-		}
-		next.Sets[code] = setVersion{Fingerprint: fp, Version: now}
-		changed++
-	}
-
-	// An empty manifest is never worth storing: it says the same thing as no
-	// manifest at all, and saving one over a good one tells every client
-	// there is nothing to sync. Scrapers being loaded is not the same as
-	// their holding prices, so this happens whenever a reload is in flight.
+	// Scrapers being loaded is not the same as their holding prices, so a
+	// reload in flight can find none. Publishing that would tell every client
+	// there is nothing to sync; the last good manifest stands instead.
 	if len(next.Sets) == 0 {
-		log.Println("offline: manifest refresh found no priced sets, not saving")
+		log.Println("offline: manifest refresh found no priced sets, keeping the last one")
 		return
 	}
 
-	if !s.saveManifest(next) {
-		return
+	changed := 0
+	for code, fp := range next.Sets {
+		if prev[code] != fp {
+			changed++
+		}
 	}
+	s.manifest.Store(&next)
 	log.Printf("offline: manifest refreshed in %v, %d/%d sets changed", time.Since(start), changed, len(next.Sets))
 }
 
-// saveManifest publishes next, writing it to the bucket unless the service
-// is read-only. False means the save failed and next was not published.
-func (s *Service) saveManifest(next manifestFile) bool {
-	if s.deps.ManifestReadOnly {
-		s.manifestStore.Set(next)
-		log.Println("offline: manifest kept in memory, not saved (read-only)")
-		return true
+// currentManifest is the last manifest published, empty before the first.
+func (s *Service) currentManifest() manifest {
+	m := s.manifest.Load()
+	if m == nil {
+		return manifest{}
 	}
-	err := s.manifestStore.Save(context.Background(), next)
-	if err != nil {
-		log.Println("offline: manifest save failed:", err)
-		return false
-	}
-	return true
+	return *m
 }
 
 // serveManifest returns per-set version strings for sync diffing.
 func (s *Service) serveManifest(w http.ResponseWriter, r *http.Request) {
-	manifest := s.manifestStore.Get()
-	sets := make(map[string]string, len(manifest.Sets))
-	for code, sv := range manifest.Sets {
-		sets[code] = sv.Version
+	current := s.currentManifest()
+	sets := current.Sets
+	if sets == nil {
+		sets = map[string]string{}
 	}
 	doc := map[string]any{
 		"version":   1,
-		"generated": manifest.Generated,
+		"generated": current.Generated,
 		"catalog":   s.catalogVersion(),
 		"sets":      sets,
 	}

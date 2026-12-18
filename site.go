@@ -2,10 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log"
-	"net/url"
 	"os"
 	"slices"
 	"sync"
@@ -176,26 +173,6 @@ func newSite() *site {
 		FinishNames:       finishNames,
 		Finishes:          s.palette.FinishList,
 
-		ManifestBucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
-			omPath := Infrastructure().OfflineManifest(string(Config().Game))
-			if omPath == "" {
-				return nil, "", errors.New("offline_bucket not configured")
-			}
-			u, err := url.Parse(omPath)
-			if err != nil {
-				return nil, "", err
-			}
-			switch {
-			case u.Scheme == "" || len(u.Scheme) == 1:
-				return &simplecloud.FileBucket{}, omPath, nil
-			case u.Scheme == "b2":
-				bucket, err := newB2ClientFor(ctx, u.Host)
-				return bucket, omPath, err
-			default:
-				return nil, "", fmt.Errorf("unsupported offline manifest path scheme: %s", u.Scheme)
-			}
-		},
-
 		ImagesManifestBucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
 			bucket, base, err := offlineImagesFactory(ctx)
 			if err != nil {
@@ -210,9 +187,7 @@ func newSite() *site {
 
 		Game: func() matcher.Game { return Config().Game },
 
-		ManifestPathConfigured: func() bool { return Infrastructure().OfflineBucket != "" },
-		ManifestReadOnly:       DevMode,
-		ImagesPathConfigured:   func() bool { return Infrastructure().OfflineBucket != "" },
+		ImagesPathConfigured: func() bool { return Infrastructure().OfflineBucket != "" },
 
 		WatermarkSecret: func() []byte { return []byte(os.Getenv("BAN_SECRET")) },
 
