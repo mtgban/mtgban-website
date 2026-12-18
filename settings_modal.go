@@ -58,12 +58,11 @@ func globalProbeBlocklist(p *prices) []string {
 }
 
 // globalVendorKeys is the Global vendor grid, in display order: the sellers
-// Global compares against, which its GlobalVendorsList cookie hides, less
-// the unactionable sealed ones it never compares against.
+// Global compares against as sections, which its GlobalVendorsList cookie
+// hides.
 func globalVendorKeys(p *prices, blocklistVendors []string) []string {
 	return sortKeysByScraperName(p, p.filterSellers(func(info mtgban.ScraperInfo) bool {
-		return comparableSeller(info) &&
-			!slices.Contains(blocklistVendors, info.Shorthand) && !Config().apiOnly(info.Shorthand)
+		return !slices.Contains(blocklistVendors, info.Shorthand) && !Config().apiOnly(info.Shorthand)
 	}))
 }
 

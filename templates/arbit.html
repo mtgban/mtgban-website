@@ -25,7 +25,7 @@
                 <h1>{{.Title}}<a name="top">&nbsp;</a></h1>
                 <p class="page-subtitle">
                     {{if .GlobalMode}}
-                        Choose the index to compare from.
+                        Choose the store to buy from.
                     {{else if .ReverseMode}}
                         Choose the vendor to sell to.
                     {{else}}
@@ -145,7 +145,7 @@
 
         <div class="arb-selector-bar">
             <div class="arb-current-store">
-                <span class="store-type">{{if .GlobalMode}}Index{{else if .ReverseMode}}Selling to{{else}}Buying from{{end}}</span>
+                <span class="store-type">{{if .ReverseMode}}Selling to{{else}}Buying from{{end}}</span>
                 <select class="arb-store-select" onchange="goToStore(this.value)" data-pick="store">
                     {{range .ExtraNav}}
                         {{if not (or (contains .Name "Sealed") (slice_has $.GradedStores .Short))}}
@@ -320,9 +320,9 @@
                 <div class="arb-load-btns">
                     {{$scraperKey := $arb.Key}}
                     {{$sourceKey := $.ScraperShort}}
-                    {{/* The store bought at is the section's on reverse and on Global
-                         sealed, as scraperCompare picks its seller */}}
-                    {{if or $.ReverseMode (and $.GlobalMode $sealedSource)}}
+                    {{/* The store bought at is the section's on reverse, as
+                         scraperCompare picks its seller */}}
+                    {{if $.ReverseMode}}
                         {{$scraperKey = $.ScraperShort}}
                         {{$sourceKey = $arb.Key}}
                     {{end}}
@@ -481,7 +481,7 @@
                     <th class="c">
                         <a href="javascript:sortBy('sell_price', '{{.Name}}')">
                             {{if $.GlobalMode}}
-                                {{if $sealedSource}}{{.Name}}{{else}}{{index $.StoreNames $.ScraperShort}}{{end}}
+                                {{index $.StoreNames $.ScraperShort}}
                             {{else}}
                                 Sell Price
                             {{end}}
@@ -491,7 +491,7 @@
                         <th class="c">
                             <a href="javascript:sortBy('buy_price', '{{.Name}}')">
                                 {{if $.GlobalMode}}
-                                    {{if $sealedSource}}{{index $.StoreNames $.ScraperShort}}{{else}}{{.Name}}{{end}}
+                                    {{.Name}}
                                 {{else if .MedianSales}}
                                     Median Sales
                                 {{else}}
@@ -551,7 +551,6 @@
                             </td>
                         {{end}}
                         {{$invName := index $.StoreNames $.ScraperShort}}{{$refName := $save.Name}}
-                        {{if $sealedSource}}{{$invName = $save.Name}}{{$refName = index $.StoreNames $.ScraperShort}}{{end}}
                         <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$invName}}{{else}}Sell Price{{end}}">
                             {{if and $.GlobalMode (ne .InventoryEntry.URL "")}}
                                 <a class="arb-price-link buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$invName}}">{{money $.Currency .InventoryEntry.Price}}</a>

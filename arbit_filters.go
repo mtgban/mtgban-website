@@ -696,9 +696,6 @@ func newArbitBar(st arbitState, m arbitMode, offer arbitOffer, b *matcher.Backen
 	sell, buy := "Sell", "Buy"
 	if m.Global {
 		sell, buy = p.listedName(sourceShort), "Store"
-		if m.Sealed {
-			sell, buy = buy, sell
-		}
 	}
 	none := math.Inf(-1)
 	l, v := arbitDefaults(m), st.limits(m)

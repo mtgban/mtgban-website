@@ -320,8 +320,8 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 		t.Error("global: the Buy buttons and their column are still there")
 	}
 
-	// A sealed source swaps the two names: the row's own price is the
-	// section's store, and a sealed product's reference price stays unlinked.
+	// A sealed source is bought at as a singles one is, and a sealed
+	// product's reference price stays unlinked.
 	sealed := renderArbit(t, PageVars{
 		ScraperShort: "CKSealed",
 		StoreNames:   map[string]string{"CKSealed": "Card Kingdom"},
@@ -330,7 +330,7 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 		UserNav:      &NavElem{Short: "beta"},
 		Arb:          []Arbitrage{{Name: "ABU Games", Key: "ABUSealed", Arbit: []mtgban.ArbitEntry{row}}},
 	})
-	if want := `<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at ABU Games">$ 54.99</a>`; !strings.Contains(sealed, want) {
+	if want := `<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`; !strings.Contains(sealed, want) {
 		t.Errorf("global sealed: no %s", want)
 	}
 	if strings.Contains(sealed, "arb-price-link buy ref") {
@@ -371,7 +371,7 @@ func TestArbitMedianSales(t *testing.T) {
 	stores := &Config().Stores
 	allow, probe := stores.GlobalAllowList, stores.GlobalProbeList
 	t.Cleanup(func() { stores.GlobalAllowList, stores.GlobalProbeList = allow, probe })
-	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP", "BOXSHOP"}, []string{"DEARSHOP", "CHEAPBOX"}
+	stores.GlobalAllowList, stores.GlobalProbeList = []string{"MEDSHOP", "BOXSHOP", "CHEAPBOX"}, []string{"DEARSHOP", "CHEAPBOX", "BOXSHOP"}
 
 	boxes := backend().GetSealedUUIDsInSet("MH2")
 	if len(boxes) == 0 {
@@ -531,7 +531,7 @@ func TestArbitMedianSales(t *testing.T) {
 		"without SearchSales":        render("/arbit?source=MEDSHOP", testSite.Arbit, "SearchSales", "false"),
 		"reverse":                    render("/reverse?source=MEDBUY", testSite.Reverse),
 		"global without SearchSales": render("/global?source=MEDSHOP&legit=0", testSite.Global, "SearchSales", "false"),
-		"global sealed":              render("/global?source=BOXSHOP&stable=0", testSite.Global),
+		"global sealed":              render("/global?source=CHEAPBOX&stable=0", testSite.Global),
 	}
 	for name, page := range none {
 		if !strings.Contains(page, `class="arb-section"`) {
@@ -901,22 +901,24 @@ func TestArbitAppliesOnlyShownFilters(t *testing.T) {
 	}
 }
 
-// seedVolatileSealed publishes a sealed source and probe holding one
-// product, and the simulation that rates its contents too uneven to trust.
+// seedVolatileSealed publishes a sealed store selling productID for less
+// than an EV index and another store price it, the product's contents
+// simulating unevenly.
 func seedVolatileSealed(t *testing.T, productID string) {
 	t.Helper()
 
 	src := mtgban.InventoryRecord{}
-	src.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 100, Quantity: 1, URL: "u"})
-	probe := mtgban.InventoryRecord{}
-	probe.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 50, Quantity: 1, URL: "u"})
+	src.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 50, Quantity: 1, URL: "u"})
+	dear := mtgban.InventoryRecord{}
+	dear.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 100, Quantity: 1, URL: "u"})
 	sim := mtgban.InventoryRecord{}
 	sim.Add(productID, &mtgban.InventoryEntry{Conditions: "NM", Price: 1, URL: "u",
 		ExtraValues: map[string]float64{"iqr": IQRThreshold + 1}})
 
 	sellers := []mtgban.Seller{
 		mtgban.NewSellerFromInventory(src, mtgban.ScraperInfo{Name: "Sealed Source", Shorthand: "SEALSRC", SealedMode: true}),
-		mtgban.NewSellerFromInventory(probe, mtgban.ScraperInfo{Name: "Sealed Probe", Shorthand: "SEALPRB", SealedMode: true}),
+		mtgban.NewSellerFromInventory(dear, mtgban.ScraperInfo{Name: "Sealed Store", Shorthand: "SEALPRB", SealedMode: true}),
+		mtgban.NewSellerFromInventory(dear, mtgban.ScraperInfo{Name: "Sealed EV", Shorthand: "SEALEV", SealedMode: true, MetadataOnly: true}),
 		mtgban.NewSellerFromInventory(sim, mtgban.ScraperInfo{Name: "TCG Low Sim", Shorthand: "TCGLowSim", SealedMode: true, MetadataOnly: true}),
 	}
 	withPrices(t, sellers, currentPrices().vendors)
@@ -938,8 +940,17 @@ func renderGlobal(t *testing.T, source, query string) string {
 	return w.Body.String()
 }
 
+// arbitSection is the part of an arbitrage page from store's section to the
+// next one.
+func arbitSection(page, store string) string {
+	_, section, _ := strings.Cut(page, `data-store="`+store+`"`)
+	section, _, _ = strings.Cut(section, `class="arb-section"`)
+	return section
+}
+
 // TestGlobalSealedDropsVolatile pins "only Stable" as on by default for a
-// sealed source, and turning it off as what brings the product back, flagged.
+// sealed source, and turning it off as what brings the product back,
+// flagged.
 func TestGlobalSealedDropsVolatile(t *testing.T) {
 	sealed := backend().GetSealedUUIDs()
 	if len(sealed) == 0 {
@@ -954,10 +965,11 @@ func TestGlobalSealedDropsVolatile(t *testing.T) {
 	}
 
 	page = renderGlobal(t, "SEALSRC", "&stable=0")
-	if !strings.Contains(page, row) {
+	index := arbitSection(page, "SEALEV")
+	if !strings.Contains(index, row) {
 		t.Fatal("turning the option off does not bring the product back")
 	}
-	if !strings.Contains(page, "IQR:") {
+	if !strings.Contains(index, "IQR:") {
 		t.Error("the volatile product carries no warning")
 	}
 }

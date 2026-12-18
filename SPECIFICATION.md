@@ -593,7 +593,9 @@ The `stores` section
 (`StoresConfig`) says which stores show where, by shorthand: `api_demo_stores`
 (what an unsigned API request gets, §5.7), `search_block_list`,
 `search_buylist_block_list`, `sleepers_block_list`,
-`upload_sealed_block_list`, `global_allow_list`, `global_probe_list`, and
+`upload_sealed_block_list`, `global_allow_list` (the stores Global buys
+from, a sealed index never among them), `global_probe_list` (the
+references its sections compare against, sealed indexes included), and
 `api_only_stores`, the stores only the price API serves.
 
 ## 3. Authentication & authorization
@@ -1227,7 +1229,9 @@ product).
   source/scraper roles swapped: pick a vendor buylist to sell into, compare
   against every seller's retail), and **Global** (`mtgban.Mismatch()`,
   seller vs seller mismatches above a minimum spread, and `mtgban.Arbit()`
-  for its singles' Median Sales section).
+  for its singles' Median Sales section). Global buys at the source,
+  singles and sealed alike, and each section is a reference: on sealed
+  the EV indexes are sections, never sources.
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.

@@ -500,9 +500,9 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 	anyExperiment = anyExperiment || (DevMode && !SigCheck)
 	anySpread = anySpread || (DevMode && !SigCheck)
 
-	// The "menu" section, the reference
+	// The "menu" section, the store bought from
 	allowlistSellers := p.filterSellers(func(info mtgban.ScraperInfo) bool {
-		if Config().apiOnly(info.Shorthand) {
+		if Config().apiOnly(info.Shorthand) || !comparableSeller(info) {
 			return false
 		}
 		if anyEnabled {
@@ -573,11 +573,11 @@ type scraperCompareOpts struct {
 }
 
 // fillCarts gives the section its cart buttons for the page: the store
-// bought at is the section's on reverse and on Global sealed, as
-// scraperCompare picks its seller, and Global sells nowhere.
+// bought at is the section's on reverse, as scraperCompare picks its
+// seller, and Global sells nowhere.
 func (entry *Arbitrage) fillCarts(p *prices, pageVars *PageVars) {
 	buyKey, sellKey := pageVars.ScraperShort, entry.Key
-	if pageVars.ReverseMode || (pageVars.GlobalMode && pageVars.SealedSource) {
+	if pageVars.ReverseMode {
 		buyKey, sellKey = entry.Key, pageVars.ScraperShort
 	}
 	entry.BuyCart = cartLoadForArbit(p, buyKey, false, entry.Arbit)
@@ -645,8 +645,9 @@ func gradedLast(arb []Arbitrage, graded []string) {
 	})
 }
 
-// comparableSeller reports whether Global and Reverse compare against a
-// seller: a sealed index prices nothing anyone can buy, so it is left out.
+// comparableSeller reports whether a seller can be bought from, as Global's
+// source and Reverse's sections are: a sealed index prices nothing anyone
+// can buy.
 func comparableSeller(info mtgban.ScraperInfo) bool {
 	return !info.SealedMode || !info.MetadataOnly
 }
@@ -869,9 +870,9 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			shownRows = arbitRowFilter{limits: state.limits(median), global: true}
 		}
 
-		// The side whose copies a row buys: the probe on Global
+		// The side whose copies a row buys: the source but on Reverse
 		seller := source
-		if pageVars.ReverseMode || (pageVars.GlobalMode && source.Info().SealedMode) {
+		if pageVars.ReverseMode {
 			seller = scraper
 		}
 		var arbit []mtgban.ArbitEntry
@@ -1085,7 +1086,8 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
 		for _, seller := range p.storeSellers() {
-			if !comparableSeller(seller.Info()) {
+			// Global compares against a sealed index, Reverse buys from none
+			if mode.Reverse && !comparableSeller(seller.Info()) {
 				continue
 			}
 
@@ -1210,13 +1212,8 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 		}
 	}
 	if mode.Global {
-		// The quantity shown is the copies bought's: the source's, but the
-		// section's on sealed, which buys there
-		bought := source
-		if mode.Sealed {
-			bought = scraper
-		}
-		entry.HasNoQty = hasNoQty(bought, false)
+		// The quantity shown is the source's, the copies bought
+		entry.HasNoQty = hasNoQty(source, false)
 		entry.HasNoCredit = true
 		entry.HasNoConds = source.Info().MetadataOnly || source.Info().SealedMode
 	} else if source.Info().SealedMode {
