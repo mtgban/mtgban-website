@@ -69,8 +69,7 @@ func (s *Store[T]) Load(ctx context.Context) error {
 	}
 	defer reader.Close()
 
-	// B2 opens lazily, so a missing object first fails here, in an error that
-	// does not name it.
+	// A failed download or decode does not name the document.
 	var value T
 	err = json.NewDecoder(reader).Decode(&value)
 	if err != nil {

@@ -65,7 +65,8 @@ func TestStoreMissingDocument(t *testing.T) {
 	}
 }
 
-// lazyBucket opens every object and fails on the first read, as B2 does.
+// lazyBucket opens every object and fails on the first read, as a download
+// that breaks after the open does.
 type lazyBucket struct {
 	simplecloud.FileBucket
 	err error
@@ -77,7 +78,7 @@ func (b *lazyBucket) NewReader(context.Context, string) (io.ReadCloser, error) {
 
 func TestStoreLoadNamesDocumentOnReadFailure(t *testing.T) {
 	const path = "b2://mtgban-config/lorcana/checkpoints.json"
-	refused := errors.New("b2_download_file_by_name: 404: no such file")
+	refused := errors.New("b2_download_file_by_id: 503: service unavailable")
 	s := &Store[testDoc]{
 		Bucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
 			return &lazyBucket{err: refused}, path, nil
