@@ -425,19 +425,23 @@ func TestCompareStoresGlobalVendor(t *testing.T) {
 }
 
 // TestCompareStoresGlobalSealed pins Global sealed to singles' direction:
-// the source's copies bought, the section's price the reference.
+// the source's copies bought, all its stock, the section's price the
+// reference, its stock kept beside it.
 func TestCompareStoresGlobalSealed(t *testing.T) {
 	b := fixtureBackend("FIXS", "Fixture Sealed", "2024-01-01", [][2]string{{"Fixture Sealed", "1"}})
 	source := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-		"FIXS-1": {{Conditions: "NM", Price: 50, Quantity: 1}},
+		"FIXS-1": {{Conditions: "NM", Price: 50, Quantity: 10}},
 	}, mtgban.ScraperInfo{Shorthand: "SRC", SealedMode: true})
 	section := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-		"FIXS-1": {{Conditions: "NM", Price: 100, Quantity: 1}},
+		"FIXS-1": {{Conditions: "NM", Price: 100, Quantity: 2}},
 	}, mtgban.ScraperInfo{Shorthand: "SEC", SealedMode: true})
 
 	rows := compareStores(b, &mtgban.ArbitOpts{}, arbitMode{Global: true, Sealed: true}, source, section)
 	if len(rows) != 1 || rows[0].InventoryEntry.Price != 50 || rows[0].ReferenceEntry.Price != 100 {
 		t.Errorf("rows %+v, want the source's $50 against the section's $100", rows)
+	}
+	if len(rows) == 1 && (rows[0].Quantity != 10 || rows[0].ReferenceEntry.Quantity != 2) {
+		t.Errorf("quantity %d of reference's %d, want the source's 10 of 2", rows[0].Quantity, rows[0].ReferenceEntry.Quantity)
 	}
 	if rows := compareStores(b, &mtgban.ArbitOpts{}, arbitMode{Global: true, Sealed: true}, section, source); len(rows) != 0 {
 		t.Errorf("the dearer source has rows %+v", rows)

@@ -547,6 +547,8 @@
                                 {{.InventoryEntry.Quantity}}
                                 {{if ne .BuylistEntry.Quantity 0}}
                                     / {{.BuylistEntry.Quantity}}
+                                {{else if ne .ReferenceEntry.Quantity 0}}
+                                    / {{.ReferenceEntry.Quantity}}
                                 {{end}}
                             </td>
                         {{end}}
