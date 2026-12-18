@@ -336,8 +336,8 @@ heap, the same way the velocity's live test does:
 
 ### The median sale on Arbitrage and Global
 
-Arbitrage and Global singles, not Reverse, have a section selling at the
-median sale, `Median Sales`, for a reader with `SearchSales`. The page never
+Arbitrage and Global, not Reverse, have a section selling at the median
+sale, `Median Sales`, for a reader with `SearchSales`. The page never
 names the marketplace the sales come from. Each row compares the store's
 price with the median of the card's order prices in the row's condition, per
 copy, before shipping and fees; Global compares it as Arbitrage does, grade
@@ -348,6 +348,10 @@ On Global the section's spread floor is a quarter of the page's: 50%, or
 so at the page's floor the section kept a handful of rows for most stores,
 and most rows the lower floor adds still sell above the store's price after
 fees, by the newest sale, nearly as often as those above the page's floor.
+
+On Global sealed the section's spread starts from 25% rather than the
+page's 10%, a default the reader can lower: under 25% the store's price is
+mostly within selling fees of the newest unopened sale.
 
 The choices below were backtested on the stores' Magic prices, pricing each
 card without its newest order and checking the rows against that order:

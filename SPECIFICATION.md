@@ -1229,10 +1229,10 @@ product).
   source/scraper roles swapped: pick a vendor buylist to sell into, compare
   against every seller's retail), and **Global** (`mtgban.Mismatch()`,
   seller vs seller mismatches above a minimum spread, and `mtgban.Arbit()`
-  for its singles' Median Sales section). Global buys at the source,
-  singles and sealed alike, and each section is a reference: on sealed
-  the EV indexes are sections, never sources, and "only Stable" applies
-  to them alone (`sectionMode`).
+  for its Median Sales section). Global buys at the source, singles and
+  sealed alike, and each section is a reference: on sealed the EV indexes
+  are sections, never sources, and "only Stable" applies to them alone
+  (`sectionMode`).
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.
@@ -1257,7 +1257,8 @@ product).
   (`arbitDefaults`), and
   the spread and difference are held to per-page floors
   (`arbitMode.floors`; Global's spread floor is the AnySpread tier gate,
-  a quarter of it for the Median Sales section).
+  a quarter of it for the Median Sales section, whose sealed default is
+  25%).
   Price, max-spread and quantity limits are row checks on the shown
   columns (`arbitRowFilter`). Every generated link
   carries the state plus `f=1`. Applying, sorting or restoring the
