@@ -948,9 +948,9 @@ func arbitSection(page, store string) string {
 	return section
 }
 
-// TestGlobalSealedDropsVolatile pins "only Stable" as on by default for a
-// sealed source, and turning it off as what brings the product back,
-// flagged.
+// TestGlobalSealedDropsVolatile pins "only Stable" as on by default on a
+// sealed EV section, turning it off as what brings the product back,
+// flagged, and a store's section as listing it either way, unflagged.
 func TestGlobalSealedDropsVolatile(t *testing.T) {
 	sealed := backend().GetSealedUUIDs()
 	if len(sealed) == 0 {
@@ -959,13 +959,20 @@ func TestGlobalSealedDropsVolatile(t *testing.T) {
 	seedVolatileSealed(t, sealed[0])
 	row := `data-arb-id="` + sealed[0] + `"`
 
-	page := renderGlobal(t, "SEALSRC", "")
-	if strings.Contains(page, row) {
-		t.Error("a volatile product is listed by default")
+	for _, query := range []string{"", "&stable=0"} {
+		store := arbitSection(renderGlobal(t, "SEALSRC", query), "SEALPRB")
+		if !strings.Contains(store, row) {
+			t.Errorf("%q: the store's section drops the product", query)
+		}
+		if strings.Contains(store, "IQR:") {
+			t.Errorf("%q: the store's section flags the product", query)
+		}
 	}
 
-	page = renderGlobal(t, "SEALSRC", "&stable=0")
-	index := arbitSection(page, "SEALEV")
+	if strings.Contains(arbitSection(renderGlobal(t, "SEALSRC", ""), "SEALEV"), row) {
+		t.Error("a volatile product is listed by default")
+	}
+	index := arbitSection(renderGlobal(t, "SEALSRC", "&stable=0"), "SEALEV")
 	if !strings.Contains(index, row) {
 		t.Fatal("turning the option off does not bring the product back")
 	}

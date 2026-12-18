@@ -381,6 +381,12 @@ func TestArbitViewPriceSources(t *testing.T) {
 	if priceSources != "TCGLowSim" {
 		t.Errorf("Global sealed priced from %q, want TCGLowSim", priceSources)
 	}
+	// A store's section, "only Stable" aside, holds through a TCGLowSim load
+	sealed.Unsimulated = true
+	priceSources = newArbitView(arbitState{}, sealed).priceSources
+	if priceSources != "" {
+		t.Errorf("a Global sealed store's section priced from %q, want nothing", priceSources)
+	}
 	all := arbitState{Toggles: map[string]bool{"syp": true, "stocks": true}}
 	for range 20 {
 		priceSources = newArbitView(all, singles).priceSources

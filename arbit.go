@@ -877,13 +877,13 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			}
 		}
 
-		// Global's median sale runs at its section's own floors
-		engineOpts, engineRows, shownRows := opts, rows, readerRows
-		if mode.Global && scraper.Info().Shorthand == salesvelocity.MedianSalesStore {
-			median := mode
-			median.Median = true
-			engineOpts, engineRows = engineState.apply(b, p, median)
-			shownRows = arbitRowFilter{limits: state.limits(median), global: true}
+		// A Global section may run at limits and toggles of its own
+		section := sectionMode(mode, scraper)
+		engineOpts, engineRows, shownRows, sectionView := opts, rows, readerRows, view
+		if section != mode {
+			engineOpts, engineRows = engineState.apply(b, p, section)
+			sectionView = newArbitView(engineState, section)
+			shownRows = arbitRowFilter{limits: state.limits(section), global: true}
 		}
 
 		// The side whose copies a row buys: the source but on Reverse
@@ -892,7 +892,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			seller = scraper
 		}
 		var arbit []mtgban.ArbitEntry
-		for _, res := range p.arbitRows(b, view, engineOpts, source, scraper) {
+		for _, res := range p.arbitRows(b, sectionView, engineOpts, source, scraper) {
 			if engineRows.keep(res, seller.Info().NoQuantityInventory) {
 				arbit = append(arbit, res)
 			}
@@ -941,7 +941,9 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			}
 		}
 
-		sussy := arbitSussy(p, applied, suspectPrice, scraper, arbit)
+		simulated := scraper.Info().SealedMode && !section.Unsimulated &&
+			scraper.Info().Shorthand != salesvelocity.MedianSalesStore
+		sussy := arbitSussy(p, applied, suspectPrice, simulated, arbit)
 
 		// Sort as requested
 		less := arbitLess(b, arbit, sorting, pageVars.GlobalMode)
@@ -1152,9 +1154,9 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 }
 
 // arbitSussy is the price each row whose price is suspect is flagged with,
-// by card: the TCG Market price beside a doubtful Direct one, or the spread
-// of a sealed product's simulated contents.
-func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.ArbitEntry) float64, scraper mtgban.Scraper, arbit []mtgban.ArbitEntry) map[string]float64 {
+// by card: the TCG Market price beside a doubtful Direct one, or, where the
+// section's price is simulated, the spread of a sealed product's contents.
+func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.ArbitEntry) float64, simulated bool, arbit []mtgban.ArbitEntry) map[string]float64 {
 	var sussy map[string]float64
 	if !applied["legit"] && !applied["tradable"] && suspectPrice != nil {
 		sussy = map[string]float64{}
@@ -1167,8 +1169,6 @@ func arbitSussy(p *prices, applied map[string]bool, suspectPrice func(mtgban.Arb
 			}
 		}
 	}
-	// What a product sold for owes nothing to its simulated contents
-	simulated := scraper.Info().SealedMode && scraper.Info().Shorthand != salesvelocity.MedianSalesStore
 	if !applied["stable"] && simulated {
 		sussy = map[string]float64{}
 
