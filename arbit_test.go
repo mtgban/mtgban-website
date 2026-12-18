@@ -293,13 +293,14 @@ func TestArbitListsGradedStoresApart(t *testing.T) {
 }
 
 // Global names a store beside each of its two prices, so each price is the
-// link to buy there; Arbitrage keeps its Buy and Sell buttons.
+// link to buy there, and its Qty is the source's stock over the reference's;
+// Arbitrage keeps its Buy and Sell buttons.
 func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 	row := mtgban.ArbitEntry{
 		CardID:         "card-a",
-		Quantity:       1,
-		InventoryEntry: mtgban.InventoryEntry{Price: 54.99, URL: "https://store.example/a", Quantity: 1},
-		ReferenceEntry: mtgban.InventoryEntry{Price: 320.10, URL: "https://index.example/a"},
+		Quantity:       10,
+		InventoryEntry: mtgban.InventoryEntry{Price: 54.99, URL: "https://store.example/a", Quantity: 10},
+		ReferenceEntry: mtgban.InventoryEntry{Price: 320.10, URL: "https://index.example/a", Quantity: 2},
 	}
 	global := renderArbit(t, PageVars{
 		ScraperShort: "CK",
@@ -318,6 +319,11 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 	}
 	if strings.Contains(global, `class="arb-qlink`) || strings.Contains(global, ">Links</th>") {
 		t.Error("global: the Buy buttons and their column are still there")
+	}
+	_, qty, _ := strings.Cut(global, `data-label="Qty">`)
+	qty, _, _ = strings.Cut(qty, "</td>")
+	if got := strings.Join(strings.Fields(qty), " "); got != "10 / 2" {
+		t.Errorf("global: Qty %q, want the source's 10 over the reference's 2", got)
 	}
 
 	// A sealed source is bought at as a singles one is, and a sealed

@@ -186,9 +186,9 @@ func compareStores(b *matcher.Backend, opts *mtgban.ArbitOpts, m arbitMode, sour
 	switch {
 	case m.Global && !isSeller:
 		// A vendor's price per grade is compared with the copy's own grade
-		return asReference(mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller)))
+		return fromSource(asReference(mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller))))
 	case m.Global:
-		return mtgban.Mismatch(b, opts, scraper.(mtgban.Seller), source.(mtgban.Seller))
+		return fromSource(mtgban.Mismatch(b, opts, scraper.(mtgban.Seller), source.(mtgban.Seller)))
 	case m.Reverse:
 		return mtgban.Arbit(b, opts, source.(mtgban.Vendor), scraper.(mtgban.Seller))
 	}
@@ -202,6 +202,15 @@ func asReference(rows []mtgban.ArbitEntry) []mtgban.ArbitEntry {
 		bl := rows[i].BuylistEntry
 		rows[i].ReferenceEntry = mtgban.InventoryEntry{Conditions: bl.Conditions, Price: bl.BuyPrice}
 		rows[i].BuylistEntry = mtgban.BuylistEntry{}
+	}
+	return rows
+}
+
+// fromSource sets each row's quantity, what its carts load, to the source's
+// stock: Global buys there, however many the reference holds.
+func fromSource(rows []mtgban.ArbitEntry) []mtgban.ArbitEntry {
+	for i := range rows {
+		rows[i].Quantity = rows[i].InventoryEntry.Quantity
 	}
 	return rows
 }
