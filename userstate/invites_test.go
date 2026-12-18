@@ -217,6 +217,53 @@ func TestRedeemInviteRefusesAClosedInvite(t *testing.T) {
 	}
 }
 
+// An edit changes what later acceptances get and reopens a used-up
+// invite; a revoked one, or fewer uses than spent, is refused.
+func TestUpdateInvite(t *testing.T) {
+	c := testClient(t)
+	ctx := context.Background()
+
+	inv := freshInvite(t, c, 1)
+	if _, err := c.RedeemInvite(ctx, redeemOf(inv, "first")); err != nil {
+		t.Fatal(err)
+	}
+	inv.Tier = "Legacy"
+	inv.Overrides = map[string]map[string]string{"Search": {"SearchSales": "true"}}
+	inv.MaxUses, inv.AccessDays, inv.Note = 2, 3, "edited"
+	inv.OpenUntil = time.Now().Add(2 * time.Hour).Truncate(time.Microsecond)
+	got, err := c.UpdateInvite(ctx, inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Tier != "Legacy" || got.MaxUses != 2 || got.Uses != 1 || got.AccessDays != 3 || got.Note != "edited" ||
+		!got.OpenUntil.Equal(inv.OpenUntil) || got.Overrides["Search"]["SearchSales"] != "true" {
+		t.Errorf("UpdateInvite = %+v", got)
+	}
+	red, err := c.RedeemInvite(ctx, Redeem{Code: inv.Code, Nonce: "second", Tiers: []string{"Legacy"}})
+	if err != nil {
+		t.Fatalf("the reopened invite: %v", err)
+	}
+	if red.Tier != "Legacy" || red.Overrides["Search"]["SearchSales"] != "true" {
+		t.Errorf("the second acceptance got %s %v", red.Tier, red.Overrides)
+	}
+
+	fewer := inv
+	fewer.MaxUses = 1
+	if _, err := c.UpdateInvite(ctx, fewer); !errors.Is(err, ErrInviteNotFound) {
+		t.Errorf("below the uses spent: %v, want ErrInviteNotFound", err)
+	}
+
+	if err := c.RevokeInvite(ctx, inv.Code, "admin@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateInvite(ctx, inv); !errors.Is(err, ErrInviteNotFound) {
+		t.Errorf("revoked: %v, want ErrInviteNotFound", err)
+	}
+	if _, err := c.UpdateInvite(ctx, Invite{Code: "tnosuchcode"}); !errors.Is(err, ErrInviteNotFound) {
+		t.Errorf("unknown code: %v, want ErrInviteNotFound", err)
+	}
+}
+
 // An invite goes 90 days after it closed, by expiry or by revocation,
 // whichever came first, and its redemptions with it.
 func TestPruneInvitesKeepsNinetyDays(t *testing.T) {

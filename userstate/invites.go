@@ -13,7 +13,7 @@ import (
 
 var (
 	// ErrInviteNotFound says no invite has the code, or none still open
-	// to revoke.
+	// to revoke or edit with the uses asked for.
 	ErrInviteNotFound = errors.New("userstate: invite not found")
 	// ErrInviteClosed says the invite cannot be accepted: used up,
 	// expired, revoked, or its tier no longer one an invite may sign.
@@ -231,6 +231,28 @@ func (c *Client) redemptionByNonce(ctx context.Context, code, nonce string, tier
 		return Redemption{}, fmt.Errorf("userstate: invite overrides: %w", err)
 	}
 	return red, nil
+}
+
+// UpdateInvite sets what an admin may change on an invite not revoked:
+// its tier, overrides, uses, access, end and note. ErrInviteNotFound also
+// says the invite has more uses spent than inv allows, as when one was
+// accepted since it was read. An acceptance already made keeps what it
+// was given.
+func (c *Client) UpdateInvite(ctx context.Context, inv Invite) (Invite, error) {
+	overrides, err := json.Marshal(nonNilOverrides(inv.Overrides))
+	if err != nil {
+		return Invite{}, err
+	}
+	row := c.db.QueryRowContext(ctx, `
+		UPDATE invites SET tier = $2, overrides = $3, max_uses = $4, access_days = $5, open_until = $6, note = $7
+		WHERE code = $1 AND revoked_at IS NULL AND uses <= $4
+		RETURNING `+inviteColumns,
+		inv.Code, inv.Tier, string(overrides), inv.MaxUses, inv.AccessDays, inv.OpenUntil, inv.Note)
+	updated, err := scanInvite(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Invite{}, ErrInviteNotFound
+	}
+	return updated, err
 }
 
 // RevokeInvite closes an invite to further acceptances.
