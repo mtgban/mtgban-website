@@ -53,15 +53,28 @@ func TestStoreRoundTrip(t *testing.T) {
 	}
 }
 
+// A document that does not exist is reported, not stood in for: no text for an
+// editor and no file left behind.
 func TestStoreMissingDocument(t *testing.T) {
 	ctx := context.Background()
-
 	s := fileStore(t, "absent.json")
-	if err := s.Load(ctx); err != nil {
-		t.Errorf("Load of a missing document: %v", err)
+
+	err := s.Load(ctx)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Load = %v, want os.ErrNotExist", err)
 	}
-	if got := s.Get(); got.Events != nil {
-		t.Errorf("missing document should publish the zero value, got %v", got)
+	got := s.Get()
+	if got.Events != nil {
+		t.Errorf("Get = %v, want the zero value", got)
+	}
+	text, err := s.JSON()
+	if text != "" || err != nil {
+		t.Errorf("JSON = %q, %v; want no text", text, err)
+	}
+	_, path, _ := s.Bucket(ctx)
+	_, err = os.Stat(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("loading a missing document left a file (stat: %v)", err)
 	}
 }
 
@@ -94,55 +107,53 @@ func TestStoreLoadNamesDocumentOnReadFailure(t *testing.T) {
 	}
 }
 
-func TestStoreReloadKeepsDocument(t *testing.T) {
+// A reload that cannot read the document keeps the loaded one, and one that
+// finds it gone drops it.
+func TestStoreReload(t *testing.T) {
 	ctx := context.Background()
+	refused := errors.New("b2_download_file_by_id: 503: service unavailable")
 	s := fileStore(t, "doc.json")
-	if err := s.Save(ctx, testDoc{Events: []string{"a"}}); err != nil {
+	err := s.Save(ctx, testDoc{Events: []string{"a"}})
+	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	_, path, _ := s.Bucket(ctx)
+	files := s.Bucket
+	_, path, _ := files(ctx)
 
-	// A reader on the same path never saw the document fail: it loads it,
-	// then a reload that cannot open it fails and keeps what was read
-	fresh := &Store[testDoc]{Bucket: s.Bucket}
-	if err := fresh.Load(ctx); err != nil {
-		t.Fatalf("Load: %v", err)
+	s.Bucket = func(context.Context) (simplecloud.ReadWriter, string, error) {
+		return &lazyBucket{err: refused}, path, nil
 	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
+	err = s.Load(ctx)
+	if !errors.Is(err, refused) {
+		t.Errorf("Load in an outage = %v, want %v", err, refused)
 	}
-	if err := fresh.Load(ctx); err == nil {
-		t.Error("reload of a document that cannot be opened should fail")
-	}
-	if got := fresh.Get(); len(got.Events) != 1 || got.Events[0] != "a" {
+	got := s.Get()
+	if len(got.Events) != 1 {
 		t.Errorf("Get after a failed reload = %v, want the loaded document", got)
 	}
 
-	// A store that never read one stays quiet on every reload
-	absent := fileStore(t, "absent.json")
-	for range 2 {
-		if err := absent.Load(ctx); err != nil {
-			t.Errorf("Load of a document never read: %v", err)
-		}
+	s.Bucket = files
+	err = os.Remove(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Load(ctx)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Load of a removed document = %v, want os.ErrNotExist", err)
+	}
+	got = s.Get()
+	if got.Events != nil {
+		t.Errorf("Get of a removed document = %v, want the zero value", got)
 	}
 }
 
 func TestStoreJSON(t *testing.T) {
 	s := fileStore(t, "doc.json")
 
-	// The zero snapshot still serializes to a valid document
-	out, err := s.JSON()
-	if err != nil {
-		t.Fatalf("JSON: %v", err)
-	}
-	if !strings.Contains(out, "\"events\"") {
-		t.Errorf("zero JSON = %q, want an events field", out)
-	}
-
 	if err := s.Save(context.Background(), testDoc{Events: []string{"x<y"}}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	out, err = s.JSON()
+	out, err := s.JSON()
 	if err != nil {
 		t.Fatalf("JSON: %v", err)
 	}

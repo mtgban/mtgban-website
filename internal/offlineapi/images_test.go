@@ -3,6 +3,7 @@ package offlineapi
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -37,7 +38,6 @@ func TestOfflineManifestIncludesImages(t *testing.T) {
 	s.imagesStore.Set(ImagesManifest{
 		"NEO": {Hash: "abc123", Count: 302, Bytes: 24800000},
 	})
-	t.Cleanup(func() { s.imagesStore.Set(nil) })
 
 	w := httptest.NewRecorder()
 	s.serveManifest(w, httptest.NewRequest("GET", "/api/offline/manifest.json", nil))
@@ -58,13 +58,24 @@ func TestOfflineManifestIncludesImages(t *testing.T) {
 	}
 }
 
-func TestOfflineManifestOmitsEmptyImages(t *testing.T) {
+// With no images manifest the sync document carries no images and no client is
+// given an authorization for them.
+func TestOfflineWithoutAnImagesManifest(t *testing.T) {
 	s, _ := newTestService(t)
-	s.imagesStore.Set(nil)
+	s.deps.ImagesDownloadAuth = func(context.Context, time.Duration) (string, string, time.Time, error) {
+		t.Error("an authorization was issued with no images to sync")
+		return "", "", time.Time{}, nil
+	}
+	s.refreshImagesManifest()
 
 	w := httptest.NewRecorder()
 	s.serveManifest(w, httptest.NewRequest("GET", "/api/offline/manifest.json", nil))
 	if strings.Contains(w.Body.String(), `"images"`) {
-		t.Errorf("empty images map should be omitted: %s", w.Body.String())
+		t.Errorf("a missing images manifest should be omitted: %s", w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	s.serveBucketAuth(w, httptest.NewRequest("GET", "/api/offline/bucket-auth", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("bucket-auth = %d, want 404", w.Code)
 	}
 }

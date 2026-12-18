@@ -2334,7 +2334,10 @@ Offline mode (§5.13):
 Plumbing:
 
 - `bucketstore`: an atomic in-memory snapshot of a bucket JSON document (key
-  overrides, chart checkpoints).
+  overrides, chart checkpoints, the offline images manifest). A document that
+  does not exist is never stood in for by an empty one: its owner goes
+  without the remaps, the curated markers or the offline images. One that
+  cannot be read is an error, and a loaded copy stays.
 - `tmplparse`: the indentation-stripping template parser all template loading
   uses (§7).
 - `diskusage`: platform-specific disk stats, which keeps the build tags in one

@@ -8,9 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log"
+	"os"
 	"sync/atomic"
 
 	"github.com/mtgban/simplecloud"
@@ -18,17 +19,15 @@ import (
 
 // Store is a bucket-persisted JSON document of type T. Get is safe for
 // concurrent readers; Load and Save atomically publish a new snapshot.
-// The zero snapshot (before any Load) is the zero value of T.
+// With no document loaded Get returns the zero T, and JSON no text.
 type Store[T any] struct {
 	// Bucket returns the bucket client and document path for one operation.
 	// It is called per operation so path or credential changes in the host
 	// config are picked up without rebuilding the store.
 	Bucket func(ctx context.Context) (simplecloud.ReadWriter, string, error)
 
+	// ptr is nil when there is no document.
 	ptr atomic.Pointer[T]
-	// read is set once a document was read or written, after which a
-	// document that cannot be opened is a failure rather than "none yet".
-	read atomic.Bool
 }
 
 // Get returns the current snapshot, or the zero T when nothing was loaded.
@@ -47,25 +46,25 @@ func (s *Store[T]) Set(value T) {
 	s.ptr.Store(&value)
 }
 
-// Load reads the document from the bucket and publishes it. A document that
-// cannot be opened publishes the zero T instead of failing, since every
-// document here is optional until first saved; once one was read or saved,
-// that is an error and the loaded snapshot stays, since the bucket cannot
-// tell a missing document from one it failed to serve.
+// Clear drops the loaded document.
+func (s *Store[T]) Clear() {
+	s.ptr.Store(nil)
+}
+
+// Load reads the document from the bucket and publishes it. One that does not
+// exist is an os.ErrNotExist and leaves the store with none; after any other
+// error the loaded document stays.
 func (s *Store[T]) Load(ctx context.Context) error {
 	bucket, path, err := s.Bucket(ctx)
 	if err != nil {
 		return err
 	}
 	reader, err := simplecloud.InitReader(ctx, bucket, path)
+	if errors.Is(err, os.ErrNotExist) {
+		s.Clear()
+	}
 	if err != nil {
-		if s.read.Load() {
-			return err
-		}
-		log.Printf("bucketstore: %s unavailable, starting empty: %v", path, err)
-		var zero T
-		s.ptr.Store(&zero)
-		return nil
+		return err
 	}
 	defer reader.Close()
 
@@ -76,7 +75,6 @@ func (s *Store[T]) Load(ctx context.Context) error {
 		return fmt.Errorf("bucketstore: %s: %w", path, err)
 	}
 	s.ptr.Store(&value)
-	s.read.Store(true)
 	return nil
 }
 
@@ -107,17 +105,18 @@ func (s *Store[T]) Save(ctx context.Context, value T) error {
 	}
 
 	s.ptr.Store(&value)
-	s.read.Store(true)
 	return nil
 }
 
 // JSON returns the current snapshot serialized the same way Save writes it,
-// for display in the admin editor. The zero snapshot serializes normally, so
-// an empty store still yields a valid document.
+// for display in the admin editor, or "" when there is no document.
 func (s *Store[T]) JSON() (string, error) {
-	value := s.Get()
+	value := s.ptr.Load()
+	if value == nil {
+		return "", nil
+	}
 	var buf bytes.Buffer
-	if err := encode(&buf, &value); err != nil {
+	if err := encode(&buf, value); err != nil {
 		return "", err
 	}
 	return buf.String(), nil

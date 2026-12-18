@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -82,7 +83,7 @@ func reloadCheckpoints() error {
 
 	path := Config().CheckpointsPath
 	if path == "" {
-		checkpointsStore.Set(checkpointsFile{})
+		checkpointsStore.Clear()
 		log.Println("checkpoints: no checkpoints_path, no curated markers")
 		return nil
 	}
@@ -111,10 +112,9 @@ func saveCheckpoints(ctx context.Context, events []CheckpointEvent) error {
 }
 
 // currentCheckpointsJSON returns the in-memory document serialized as JSON,
-// for display in the admin editor. An empty store still produces a valid
-// `{"events": []}` document. Magic, a game with no checkpoints_path and a
-// config read from a local file have no document to edit: an empty string is
-// what tells the page to offer no editor at all.
+// for display in the admin editor. Magic, a game with no checkpoints_path, one
+// with no document loaded and a config read from a local file have nothing to
+// edit: an empty string is what tells the page to offer no editor at all.
 func currentCheckpointsJSON() (string, error) {
 	if Config().Game == DefaultGame || Config().CheckpointsPath == "" || configBucketName() == "" {
 		return "", nil
@@ -452,10 +452,15 @@ func containsFold(list []string, target string) bool {
 // fails leaves the markers as they are -- an empty index when the boot-time
 // load failed too -- so it is worth reporting rather than only logging: for
 // Magic the source is a document on someone else's server, and a chart quietly
-// missing every ban marker looks like a chart with nothing to mark.
+// missing every ban marker looks like a chart with nothing to mark. A curated
+// document nobody has written is not a failure, and is only logged.
 func refreshCheckpoints() {
 	err := reloadCheckpoints()
 	if err == nil {
+		return
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		log.Println("checkpoints: no curated markers:", err)
 		return
 	}
 	ServerNotify("checkpoints", "reload failed: "+err.Error(), true)

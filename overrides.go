@@ -35,9 +35,7 @@ const (
 type KeyOverrides map[string]map[string]map[string]string
 
 // keyOverridesStore holds the overrides document, stored in the config bucket
-// as a sibling of the main config file. A missing or unreadable file is not
-// fatal: overrides are simply treated as empty, mirroring how a missing main
-// config falls back to safe defaults.
+// as a sibling of the main config file. Without one, no listing is remapped.
 var keyOverridesStore = &bucketstore.Store[KeyOverrides]{
 	Bucket: func(ctx context.Context) (simplecloud.ReadWriter, string, error) {
 		return ConfigBucket, configSibling(keyOverridesFile), nil
@@ -179,8 +177,8 @@ func overrideFixCandidates(b *matcher.Backend, wrongUUID string) (wrong *Overrid
 }
 
 // currentKeyOverridesJSON returns the loaded overrides as pretty JSON, for the
-// admin editor. An empty/unloaded set renders as "{}". With the config read
-// from a local file it returns "", which tells the page to offer no editor.
+// admin editor. With no overrides loaded, or the config read from a local file,
+// it returns "", which tells the page to offer no editor.
 func currentKeyOverridesJSON() (string, error) {
 	if configBucketName() == "" {
 		return "", nil
