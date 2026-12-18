@@ -14,11 +14,11 @@ var testRules = Rules{
 	Table: access.Table{
 		"Any":     {"Search": {}},
 		"Pioneer": {"Search": {"SearchDownloadCSV": "false"}, "Upload": {"UploadOptimizer": "false"}},
-		"Legacy":  {"Search": {"SearchDownloadCSV": "true"}, "Newspaper": {"NewsLarge": "true"}},
+		"Legacy":  {"Search": {"SearchDownloadCSV": "true", "SearchBackpackTabs": "3"}, "Newspaper": {"NewsLarge": "true", "NewsEnabled": "1day"}},
 		"Root":    {"Search": {}, "Admin": {}},
 	},
 	Pages:   []string{"Search", "Newspaper", "Upload", "Arbit"},
-	Options: []string{"SearchDownloadCSV", "NewsLarge", "UploadOptimizer"},
+	Options: []string{"SearchDownloadCSV", "SearchBackpackTabs", "NewsEnabled", "NewsLarge", "UploadOptimizer"},
 	Open:    "Any",
 }
 
@@ -83,14 +83,28 @@ func TestAllowedTiersLeavesOutAdminAndAny(t *testing.T) {
 func TestFeaturesAreWhatTheTableSets(t *testing.T) {
 	got := testRules.Features()
 	want := []Feature{
-		{Page: "Search", Options: []string{"SearchDownloadCSV"}},
-		{Page: "Newspaper", Options: []string{"NewsLarge"}},
+		{Page: "Search", Options: []string{"SearchDownloadCSV", "SearchBackpackTabs"}},
+		{Page: "Newspaper", Options: []string{"NewsEnabled", "NewsLarge"}},
 		{Page: "Upload", Options: []string{"UploadOptimizer"}},
 	}
 	if !slices.EqualFunc(got, want, func(a, b Feature) bool {
 		return a.Page == b.Page && slices.Equal(a.Options, b.Options)
 	}) {
 		t.Errorf("Features = %+v, want %+v", got, want)
+	}
+}
+
+func TestOptionKind(t *testing.T) {
+	cases := map[string]string{
+		"SearchDownloadCSV":  KindBool,
+		"SearchBackpackTabs": KindNumber,
+		"NewsEnabled":        KindText,
+		"AlertsMax":          KindText,
+	}
+	for key, want := range cases {
+		if got := testRules.OptionKind(key); got != want {
+			t.Errorf("OptionKind(%s) = %q, want %q", key, got, want)
+		}
 	}
 }
 
@@ -138,6 +152,31 @@ func TestCheckRefuses(t *testing.T) {
 		change(&spec)
 		if testRules.Check(spec) == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestCheckEdit(t *testing.T) {
+	spec := Spec{Tier: "Pioneer", MaxUses: 2, AccessDays: 7}
+	cases := []struct {
+		name    string
+		openFor time.Duration
+		maxUses int
+		uses    int
+		ok      bool
+	}{
+		{"keeps its end", 0, 2, 2, true},
+		{"new end", time.Hour, 2, 0, true},
+		{"end too short", time.Minute, 2, 0, false},
+		{"below the uses spent", 0, 2, 3, false},
+		{"no uses", 0, 0, 0, false},
+	}
+	for _, c := range cases {
+		s := spec
+		s.OpenFor, s.MaxUses = c.openFor, c.maxUses
+		err := testRules.CheckEdit(s, c.uses)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: CheckEdit = %v", c.name, err)
 		}
 	}
 }
