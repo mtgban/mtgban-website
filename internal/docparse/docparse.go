@@ -612,6 +612,17 @@ func (p *Parser) ParseRow(indexMap map[string]int, record []string) (Entry, erro
 		}
 	}
 
+	// A SKU names its finish, which a "Foil" column cannot tell from etched
+	if tcgSkuID != "" && res.Card.ID != "" {
+		co, err := p.backend().GetUUID(res.Card.ID)
+		if err == nil {
+			res.Card.Foil = co.Foil || co.Etched
+			if co.Etched {
+				res.Card.Finish = matcher.FinishEtched
+			}
+		}
+	}
+
 	idx, found = indexMap["price"]
 	if found && idx < len(record) {
 		res.OriginalPrice, _ = matcher.ParsePrice(record[idx])
