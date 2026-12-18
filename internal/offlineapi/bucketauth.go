@@ -27,7 +27,8 @@ type bucketAuth struct {
 // this server. It is the one image-related thing still served here, and it is
 // a credential rather than data: never cached, never shared.
 func (s *Service) serveBucketAuth(w http.ResponseWriter, r *http.Request) {
-	if s.deps.ImagesDownloadAuth == nil {
+	// With no manifest there is nothing a client could sync with it.
+	if s.deps.ImagesDownloadAuth == nil || len(s.imagesStore.Get()) == 0 {
 		http.NotFound(w, r)
 		return
 	}

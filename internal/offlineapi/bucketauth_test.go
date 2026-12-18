@@ -11,11 +11,13 @@ import (
 )
 
 func authService(auth func(context.Context, time.Duration) (string, string, time.Time, error)) *Service {
-	return NewService(Deps{
+	s := NewService(Deps{
 		Allow:                func(r *http.Request) (string, bool) { return "someone@example.com", true },
 		ImagesPathConfigured: func() bool { return true },
 		ImagesDownloadAuth:   auth,
 	})
+	s.imagesStore.Set(ImagesManifest{"NEO": {Hash: "abc123", Count: 302, Bytes: 24800000}})
+	return s
 }
 
 func TestServeBucketAuthIssuesAToken(t *testing.T) {

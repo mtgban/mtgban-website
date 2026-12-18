@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -156,5 +159,65 @@ func TestCheckpointsSavedThenReloaded(t *testing.T) {
 	events := checkpointsStore.Get().Events
 	if len(events) != 1 || events[0].ID != "launch" {
 		t.Errorf("reloaded %+v from %s, want the saved event", events, Config().CheckpointsPath)
+	}
+}
+
+// With no file, the curated markers and the remaps are off, the page offers no
+// editor and reports nothing, and no file is created. A file that could not be
+// read offers no editor either, whose save would replace it.
+func TestAdminEditorsWithoutAFile(t *testing.T) {
+	withConfigCopy(t)
+	dir := t.TempDir()
+	Config().Game = "lorcana"
+	Config().CheckpointsPath = filepath.Join(dir, "checkpoints.json")
+	Config().sourcePath = "b2://mtgban-config/lorcana/config.json"
+	savedBucket := keyOverridesStore.Bucket
+	t.Cleanup(func() {
+		keyOverridesStore.Bucket = savedBucket
+		keyOverridesStore.Clear()
+		checkpointsStore.Clear()
+	})
+	overridesPath := filepath.Join(dir, "key_overrides.json")
+	keyOverridesStore.Bucket = func(context.Context) (simplecloud.ReadWriter, string, error) {
+		return &simplecloud.FileBucket{}, overridesPath, nil
+	}
+
+	editors := func() PageVars {
+		var pv PageVars
+		r := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		adminCheckpointsEditor(r, &pv)
+		testSite.adminKeyOverrides(r, nil, currentPrices(), &pv)
+		return pv
+	}
+
+	checkpointsErr, overridesErr := reloadCheckpoints(), loadKeyOverrides()
+	if !errors.Is(checkpointsErr, os.ErrNotExist) || !errors.Is(overridesErr, os.ErrNotExist) {
+		t.Errorf("loads = %v and %v, want os.ErrNotExist", checkpointsErr, overridesErr)
+	}
+	if GetKeyOverrides() != nil || curatedCheckpoints("Any Card", time.Time{}) != nil {
+		t.Error("a missing file still remaps or marks")
+	}
+	pv := editors()
+	if pv.CheckpointsText != "" || pv.KeyOverridesText != "" || pv.InfoMessage != "" {
+		t.Errorf("missing files: %q, %q, message %q; want nothing", pv.CheckpointsText, pv.KeyOverridesText, pv.InfoMessage)
+	}
+	written, err := os.ReadDir(dir)
+	if err != nil || len(written) != 0 {
+		t.Errorf("a missing file was created: %v, %v", written, err)
+	}
+
+	for _, path := range []string{Config().CheckpointsPath, overridesPath} {
+		err := os.WriteFile(path, []byte("{truncated"), 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkpointsErr, overridesErr = reloadCheckpoints(), loadKeyOverrides()
+	if checkpointsErr == nil || overridesErr == nil {
+		t.Errorf("loads of unreadable files = %v and %v, want errors", checkpointsErr, overridesErr)
+	}
+	pv = editors()
+	if pv.CheckpointsText != "" || pv.KeyOverridesText != "" {
+		t.Errorf("unreadable files: %q, %q; want nothing", pv.CheckpointsText, pv.KeyOverridesText)
 	}
 }
