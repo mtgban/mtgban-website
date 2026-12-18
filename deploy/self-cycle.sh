@@ -32,6 +32,12 @@ UNIT=${UNIT:-mtgban}
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_DIR=${REPO_DIR:-$(dirname "$SCRIPT_DIR")}
+# The root-owned copy in /usr/local/sbin finds no checkout beside it: the
+# unit names it, and the timer's run fails where it does not.
+if [ ! -x "$REPO_DIR/deploy/deploy.sh" ]; then
+    echo "!! no deploy/deploy.sh under REPO_DIR=$REPO_DIR: set REPO_DIR in the unit" >&2
+    exit 1
+fi
 DEPLOY_USER=${DEPLOY_USER:-$(stat -c '%U' "$REPO_DIR")}
 
 if ! needrestart -b 2>/dev/null | grep -q "^NEEDRESTART-SVC: ${UNIT}@"; then
