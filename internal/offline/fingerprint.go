@@ -8,8 +8,7 @@ import (
 // Fingerprint is an order independent hash of price tuples, used to detect
 // whether a set's canonical data changed between snapshots.
 type Fingerprint struct {
-	xor   uint64
-	count uint64
+	sum uint64
 }
 
 // Add folds one price row into the fingerprint.
@@ -25,11 +24,11 @@ func (f *Fingerprint) Add(uuid, store, tag string, cents uint64, qty int) {
 	h.Write([]byte(tag))
 	h.Write([]byte{0})
 	h.Write(nums[:])
-	f.xor ^= h.Sum64()
-	f.count++
+	f.sum += h.Sum64()
 }
 
-// Sum folds the count in so duplicate tuples still change the result.
+// Sum is the rows' hashes added up: in any order the same, and every row
+// counted, so two identical rows moving together still change it.
 func (f *Fingerprint) Sum() uint64 {
-	return f.xor ^ (f.count * 0x9E3779B97F4A7C15)
+	return f.sum
 }
