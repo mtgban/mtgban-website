@@ -148,16 +148,21 @@ test('number ranges and set scopes read as online', () => {
     expect(p('cn:1-50 cn:MKM:42').number).toHaveLength(2);
 });
 
-// cn> and cn< compare as online does, against the first number given. cns
-// takes no comparison online, and a colon wins the split, so neither
-// cns>300 nor cn>MKM:300 is one.
+// A comparison reads as online does, against the first number given, within
+// the sets named. cns takes none online.
 test('number comparisons read as online', () => {
     expect(p('cn>300').number).toMatchObject([{compare: '>', bound: 300}]);
     expect(p('number<10,20').number).toMatchObject([{compare: '<', bound: 10}]);
     expect(p('cn<1-50').number).toMatchObject([{range: [1, 50], compare: null}]);
     expect(p('cns>300').unsupported).toEqual(['cns>300']);
-    expect(p('cn>MKM:300').unsupported).toEqual(['cn>MKM:300']);
-    expect(p('r>rare').unsupported).toEqual(['r>rare']);
+    expect(p('cn>=300').number).toMatchObject([{compare: '>=', bound: 300}]);
+    expect(p('-cn<=300').number).toMatchObject([{compare: '<=', bound: 300, negate: true}]);
+    expect(p('cn>MKM:300').number).toMatchObject([{compare: '>', bound: 300, sets: ['MKM']}]);
+    expect(p('cn=300').number).toMatchObject([{values: ['300'], compare: null}]);
+    expect(p('r=rare').rarity).toEqual(p('r:rare').rarity);
+    for (const token of ['r>rare', 'r>=rare', 'price=5', 's=NEO']) {
+        expect(p(token).unsupported).toEqual([token]);
+    }
 });
 
 // A leading - negates a filter, as it does online. Negated values gather,
@@ -374,11 +379,14 @@ test('number ranges, comparisons and set scopes keep what online keeps', async (
     expect(await uuids('boseiju cn:NEO:1')).toEqual(['u-mh2-1']);
     expect(await uuids('boseiju cn:NEO:100-200')).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
 
-    // A comparison counts its bound, reads the plain number, and keeps a
-    // number with no digits above every bound, as online
+    // A comparison reads the plain number, and keeps a number with no digits
+    // above every bound, as online
     expect(await uuids('boseiju cn>100')).toEqual(['u-neo-1', 'u-neo-1f']);
-    expect(await uuids('boseiju cn>177')).toEqual(['u-neo-1', 'u-neo-1f']);
-    expect(await uuids('boseiju cn<12')).toEqual(['u-mh2-1']);
+    expect(await uuids('boseiju cn>177')).toEqual([]);
+    expect(await uuids('boseiju cn>=177')).toEqual(['u-neo-1', 'u-neo-1f']);
+    expect(await uuids('boseiju cn<12')).toEqual([]);
+    expect(await uuids('boseiju cn<=12')).toEqual(['u-mh2-1']);
+    expect(await uuids('boseiju cn=12')).toEqual(['u-mh2-1']);
     expect(await uuids('boseiju cn>119', withNumber('u-mh2-1', 'OP01-120', '120'))).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
     expect(await uuids('boseiju cn>100', withNumber('u-mh2-1', 'P-001', ''))).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
     expect(await uuids('boseiju cn<500', withNumber('u-mh2-1', 'P-001', ''))).toEqual(['u-neo-1', 'u-neo-1f']);
@@ -420,10 +428,11 @@ test('negated filters drop what they name', async () => {
     // A scope still leaves every card outside it alone
     expect(await uuids('boseiju -cn:NEO:177')).toEqual(['u-mh2-1']);
     expect(await uuids('boseiju -cn:12')).toEqual(['u-neo-1', 'u-neo-1f']);
-    // A negated comparison is strict the other way, and drops a number
-    // with no digits
+    // A negated comparison keeps the bound the plain one leaves out, and
+    // drops a number with no digits
     expect(await uuids('boseiju -cn>100')).toEqual(['u-mh2-1']);
-    expect(await uuids('boseiju -cn<12')).toEqual(['u-neo-1', 'u-neo-1f']);
+    expect(await uuids('boseiju -cn<12')).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
+    expect(await uuids('boseiju -cn<=12')).toEqual(['u-neo-1', 'u-neo-1f']);
 });
 
 // Online keeps a range's lower bound out of the negation's reach: -cn:10-50
