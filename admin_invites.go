@@ -325,6 +325,13 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 		if err != nil {
 			log.Println("invites: edit data:", err)
 		}
+		// An acceptance from before an edit may outlast what is granted now.
+		accessEnds := life.LastAccessEnds()
+		for _, red := range redemptions[inv.Code] {
+			if red.ExpiresAt.After(accessEnds) {
+				accessEnds = red.ExpiresAt
+			}
+		}
 		view.Rows = append(view.Rows, InviteAdminRow{
 			Edit:           edit,
 			Invite:         inv,
@@ -332,7 +339,7 @@ func loadInvitesView(r *http.Request, store inviteAdminStore) *InvitesAdminView 
 			LogID:          inviteLogID(inv.Code),
 			State:          life.State(now, view.Tiers),
 			Features:       inviteFeatureLines(inv.Overrides),
-			LastAccessEnds: life.LastAccessEnds(),
+			LastAccessEnds: accessEnds,
 			Redemptions:    redemptions[inv.Code],
 		})
 	}

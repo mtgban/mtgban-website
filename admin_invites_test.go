@@ -277,7 +277,7 @@ func TestAdminToolsMintNoInviteLinks(t *testing.T) {
 }
 
 // The tab renders on desktop and on a phone, with each invite's state,
-// uses, and a link only for an open one.
+// uses, the end of the longest access given, and a link only for an open one.
 func TestAdminInvitesTabRenders(t *testing.T) {
 	inviteAdminTestEnv(t)
 	now := time.Now()
@@ -286,11 +286,14 @@ func TestAdminInvitesTabRenders(t *testing.T) {
 			{Code: "abcdefgh", Game: "magic", Tier: "Pioneer", MaxUses: 2, Uses: 1, AccessDays: 7, OpenUntil: now.Add(time.Hour), Note: "open one", CreatedBy: "admin@example.com", CreatedAt: now},
 			{Code: "bcdefghj", Game: "magic", Tier: "Pioneer", MaxUses: 1, Uses: 0, AccessDays: 7, OpenUntil: now.Add(time.Hour), Note: "revoked one", RevokedAt: now, RevokedBy: "admin@example.com", CreatedAt: now},
 		},
-		reds: map[string][]userstate.Redemption{"abcdefgh": {{RedeemedAt: now, IP: "203.0.113.4", UA: "Visitor", Site: "magic-1"}}},
+		reds: map[string][]userstate.Redemption{"abcdefgh": {{RedeemedAt: now, ExpiresAt: now.Add(30 * 24 * time.Hour), IP: "203.0.113.4", UA: "Visitor", Site: "magic-1"}}},
 	}
 	view := loadInvitesView(httptest.NewRequest(http.MethodGet, "/admin?page=invites", nil), store)
 	if len(view.Rows) != 2 || view.Rows[0].State != "open" || view.Rows[1].State != "revoked" {
 		t.Fatalf("rows %+v", view.Rows)
+	}
+	if !view.Rows[0].LastAccessEnds.Equal(now.Add(30*24*time.Hour)) || !view.Rows[1].LastAccessEnds.Equal(now.Add(7*24*time.Hour)) {
+		t.Errorf("access ends %v and %v, want the 30-day acceptance's end and the revoked invite's 7 days", view.Rows[0].LastAccessEnds, view.Rows[1].LastAccessEnds)
 	}
 	for _, ua := range []string{"desktop", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1"} {
 		req := httptest.NewRequest(http.MethodGet, "/admin?page=invites", nil)
