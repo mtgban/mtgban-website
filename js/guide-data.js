@@ -308,14 +308,15 @@ window.__BAN_GUIDE = {
             category: 'Search Syntax',
             title: 'Collector Numbers',
             icon: 'hash',
-            summary: 'Filter by number (cn:123), range (cn:1-50), comparison (cn>300), or per-set (cn:MKM:42).',
+            summary: 'Filter by number (cn:123), range (cn:1-50), comparison (cn>300, cn<=50), or per-set (cn:MKM:42).',
             snippets: ['cn:123', 'cn:1-50', 'cn>300', 'cn:CODE:42', 'cns:107★', 'cne:REGEXP'],
             keywords: ['collector', 'number', 'cn', 'cns', 'cne', 'range', 'comparison', 'regex', 'regexp', '#', 'card number', 'strict', 'star', 'total', 'set size'],
             content: {
                 table: [
                     { value: 'cn:NUMBER', short: 'Exact collector number' },
                     { value: 'cn:N-N', short: 'Range of collector numbers' },
-                    { value: 'cn>N / cn<N', short: 'Comparison operators' },
+                    { value: 'cn>N / cn>=N', short: 'Above N, or from N up' },
+                    { value: 'cn<N / cn<=N', short: 'Below N, or up to N' },
                     { value: 'cn:CODE:N', short: 'Number within a specific set' },
                     { value: 'cn:N/TOTAL', short: 'Number with its printed set size' },
                     { value: 'cns:NUMBER', short: 'Strict match, keeps ★/†/φ' },
@@ -463,7 +464,7 @@ window.__BAN_GUIDE = {
             category: 'Search Syntax',
             title: 'Rarity',
             icon: 'diamond',
-            summary: "Filter by the game's rarities (r:rare, r:r) or compare them by its order (r>rare).",
+            summary: "Filter by the game's rarities (r:rare, r:r) or compare them by its order (r>rare, r>=rare).",
             snippets: ['r:mythic', 'r:m', 'r:rare', 'r>uncommon', 'r<uncommon'],
             keywords: ['rarity', 'r:', 'mythic', 'rare', 'uncommon', 'common', 'special', 'token', 'oversize', 'shorthand', 'comparison'],
             content: {
@@ -479,7 +480,8 @@ window.__BAN_GUIDE = {
                 examples: [
                     { query: 'r:mythic', desc: 'Mythic rares only' },
                     { query: 'r:m', desc: 'Same using shorthand' },
-                    { query: 'r>uncommon', desc: 'Rare and mythic' },
+                    { query: 'r>uncommon', desc: 'Rarer than uncommon' },
+                    { query: 'r>=uncommon', desc: 'Uncommon and rarer' },
                     { query: 'r:rare,mythic s:MKM', desc: 'Rares and mythics from MKM' }
                 ]
             }
@@ -491,7 +493,7 @@ window.__BAN_GUIDE = {
             title: 'Conditions',
             icon: 'shield-check',
             summary: 'Filter by card condition: cond:NM, condr: for retail, condb: for buylist.',
-            snippets: ['cond:NM', 'cond:SP', 'condr:MP', 'condb:NM', 'cond>SP'],
+            snippets: ['cond:NM', 'cond:SP', 'condr:MP', 'condb:NM', 'cond>=SP'],
             keywords: ['condition', 'cond', 'NM', 'SP', 'MP', 'HP', 'PO', 'near mint', 'slightly played', 'moderately played', 'heavily played', 'poor', 'retail', 'buylist', 'condr', 'condb'],
             content: {
                 table: [
@@ -505,7 +507,8 @@ window.__BAN_GUIDE = {
                     { query: 'cond:NM', desc: 'Near Mint only' },
                     { query: 'condr:SP', desc: 'SP retail prices only' },
                     { query: 'condb:MP', desc: 'MP buylist prices only' },
-                    { query: 'cond>SP', desc: 'Worse than SP (MP, HP, PO)' }
+                    { query: 'cond<SP', desc: 'Worse than SP (MP, HP, PO)' },
+                    { query: 'cond>=SP', desc: 'SP or better' }
                 ]
             }
         },
@@ -550,7 +553,8 @@ window.__BAN_GUIDE = {
                     { query: 'date:2024', desc: 'Cards released in 2024' },
                     { query: 'date>2023-01-01', desc: 'Released after Jan 1, 2023' },
                     { query: 'date:MKM', desc: 'Same release date as MKM' },
-                    { query: 'year<2004', desc: 'Released before 2004' }
+                    { query: 'year<2004', desc: 'Released before 2004' },
+                    { query: 'year<=2004', desc: 'Released in 2004 or before' }
                 ]
             }
         },
@@ -721,6 +725,7 @@ window.__BAN_GUIDE = {
                 ],
                 examples: [
                     { query: 'price<10', desc: 'Cards selling under $10 retail' },
+                    { query: 'price<=10', desc: 'Cards selling at $10 or less' },
                     { query: 'price>TCGLow', desc: 'Stores above TCG Low price' },
                     { query: 'buy_price>5', desc: 'Buylists paying over $5' },
                     { query: 'ratio>50', desc: 'High buylist demand cards' },
@@ -740,7 +745,9 @@ window.__BAN_GUIDE = {
             content: {
                 table: [
                     { value: 'qty>N', short: 'More than N copies in stock' },
-                    { value: 'qty<N', short: 'Fewer than N copies in stock' }
+                    { value: 'qty<N', short: 'Fewer than N copies in stock' },
+                    { value: 'qty>=N / qty<=N', short: 'At least or at most N copies' },
+                    { value: 'qty=N', short: 'Exactly N copies' }
                 ],
                 examples: [
                     { query: 'qty>3', desc: 'Stores with a playset available' },
