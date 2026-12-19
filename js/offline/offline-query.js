@@ -56,7 +56,7 @@
                         var closing = str.indexOf('"', k + 1), paren = str.indexOf(')', k + 1);
                         if (quoted) {
                             quoted = false;
-                        } else if (/[:<>]/.test(str.charAt(k - 1)) || (closing !== -1 && (paren === -1 || closing < paren))) {
+                        } else if (/[:<>=]/.test(str.charAt(k - 1)) || (closing !== -1 && (paren === -1 || closing < paren))) {
                             quoted = true;
                         }
                     } else if (!quoted && ch === '(') {
@@ -292,24 +292,25 @@
                 }
                 continue;
             }
-            // Split where online does: at the first colon, else the first <,
-            // else the first >
-            var at = colon !== -1 ? colon : tok.text.indexOf('<');
-            if (at === -1) at = tok.text.indexOf('>');
+            // Split where online does: at the first operator, with the = after
+            // a < or > part of it
+            var at = tok.text.search(/[:<>=]/);
             if (at <= 0) {
                 out.unsupported.push(tok.text);
                 continue;
             }
             var key = tok.text.slice(0, at).toLowerCase();
-            var val = tok.text.slice(at + 1).replace(/^"|"$/g, '');
+            var op = /^[<>]=?|^[:=]/.exec(tok.text.slice(at))[0];
+            var val = tok.text.slice(at + op.length).replace(/^"|"$/g, '');
             // A leading - negates the filter, as it does online
             var negate = key.charAt(0) === '-';
             if (negate) key = key.slice(1);
             if (draft && i === tokens.length - 1 && stillTyping(key, val, known, ladder, sets)) continue;
-            if (at !== colon) {
-                // Online compares cn: and number: this way (FilterOperations)
+            // Online reads = as : on the keys it compares (FilterOperations)
+            if (op === '=' && /^(cn|number|r)$/.test(key)) op = ':';
+            if (op !== ':') {
                 if (key === 'cn' || key === 'number') {
-                    out.number.push(readNumber(val, false, tok.text.charAt(at), negate));
+                    out.number.push(readNumber(val, false, op, negate));
                 } else {
                     out.unsupported.push(tok.text);
                 }
@@ -421,8 +422,8 @@
 
     // readNumber reads cn:, cns: and number: as online does: a set list
     // before a colon scopes the number to those sets, two plain numbers
-    // around a dash in ascending order are a range, a > or < compares against
-    // the first number given, and anything else is a comma list of numbers.
+    // around a dash in ascending order are a range, a >, >=, < or <= compares
+    // against the first number given, and anything else is a comma list of numbers.
     function readNumber(val, strict, op, negate) {
         var filter = {sets: [], strict: strict, values: [], range: null, compare: null, bound: 0, negate: !!negate};
         var code = val;
@@ -434,7 +435,7 @@
         var ends = code.split('-');
         if (ends.length > 1 && INTEGER.test(ends[0]) && INTEGER.test(ends[1]) && parseInt(ends[0], 10) < parseInt(ends[1], 10)) {
             filter.range = [parseInt(ends[0], 10), parseInt(ends[1], 10)];
-        } else if (op === '>' || op === '<') {
+        } else if (op && op !== ':') {
             filter.compare = op;
             filter.bound = numberValue(code.toLowerCase().split(',')[0]);
         } else {
@@ -443,7 +444,7 @@
         return filter;
     }
 
-    // numberValue reads a number as online's compareCollectorNumber does:
+    // numberValue reads a number as online's cardFilterNumberCompare does:
     // whole, else its first run of digits, and one with no digits sorts past
     // every range.
     function numberValue(num) {
@@ -470,13 +471,12 @@
             return filter.range[0] <= value && value <= filter.range[1];
         }
         var matched;
-        // Both ends count, as online's compareCollectorNumber skips only a
-        // number past the bound
-        if (filter.compare === '>') {
-            matched = numberValue(plain) >= filter.bound;
-        } else if (filter.compare === '<') {
-            matched = numberValue(plain) <= filter.bound;
-        } else {
+        switch (filter.compare) {
+        case '>': matched = numberValue(plain) > filter.bound; break;
+        case '>=': matched = numberValue(plain) >= filter.bound; break;
+        case '<': matched = numberValue(plain) < filter.bound; break;
+        case '<=': matched = numberValue(plain) <= filter.bound; break;
+        default:
             matched = filter.values.indexOf(printed) !== -1 || (!filter.strict && filter.values.indexOf(plain) !== -1);
         }
         return filter.negate ? !matched : matched;

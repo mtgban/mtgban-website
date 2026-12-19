@@ -14,7 +14,7 @@ var __acCardMetaInflight = {};
  * searchfilter.go): a token shaped like one of these is a search filter, not
  * part of a card name, so suggestions match on the remaining words only and
  * the completed value carries the filters along. */
-var __acFilterToken = /^-?(in|format|legal|sm|skip|sort|edition|set|e|s|se|ee|number|cn|cns|cne|date|year|name|namee|r|t|f|c|color|unpack|contents|container|decklist|ci|identity|cond|condr|condb|id|is|not|on|price|buy_price|arb_price|rev_price|ratio|store|seller|vendor|region|quantity|qty|v|velocity)[:<>]\S/i;
+var __acFilterToken = /^-?(in|format|legal|sm|skip|sort|edition|set|e|s|se|ee|number|cn|cns|cne|date|year|name|namee|r|t|f|c|color|unpack|contents|container|decklist|ci|identity|cond|condr|condb|id|is|not|on|price|buy_price|arb_price|rev_price|ratio|store|seller|vendor|region|quantity|qty|v|velocity)[:<>]\S|^-?(number|cn|date|year|r|cond|condr|condb|price|buy_price|arb_price|rev_price|ratio|quantity|qty|v|velocity)=\S/i;
 
 /* An in:(...) pool is one filter, to its matching paren: split on spaces it
  * would hand its own filters to the name. Pushes each span onto filters and
@@ -35,7 +35,7 @@ function __acLiftPools(val, filters) {
                     var closing = val.indexOf('"', k + 1), paren = val.indexOf(')', k + 1);
                     if (quoted) {
                         quoted = false;
-                    } else if (/[:<>]/.test(val.charAt(k - 1)) || (closing !== -1 && (paren === -1 || closing < paren))) {
+                    } else if (/[:<>=]/.test(val.charAt(k - 1)) || (closing !== -1 && (paren === -1 || closing < paren))) {
                         quoted = true;
                     }
                 } else if (!quoted && ch === '(') {
@@ -444,10 +444,10 @@ function autocomplete(form, inp, sealed) {
          * words, and completions reinsert them ("s:PLST naya" completes to
          * "s:PLST Naya Charm"). */
         var filterPrefix = '';
-        if (/[:<>]/.test(val)) {
+        if (/[:<>=]/.test(val)) {
             var filters = [];
             /* Pools first, then quoted option values, which may contain spaces */
-            var rest = __acLiftPools(val, filters).replace(/-?[a-zA-Z_]+[:<>]"[^"]*"/g, function (m) {
+            var rest = __acLiftPools(val, filters).replace(/-?[a-zA-Z_]+(?:[<>]=?|[:=])"[^"]*"/g, function (m) {
                 if (__acFilterToken.test(m)) {
                     filters.push(m);
                     return ' ';
