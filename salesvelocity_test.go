@@ -844,6 +844,9 @@ func TestVelocityFilterParses(t *testing.T) {
 		{"v<2", "locked_velocity_less_than", "2", 2, false},
 		{"VELOCITY<2", "locked_velocity_less_than", "2", 2, false},
 		{"-v>1", "locked_velocity_greater_than", "1", 1, true},
+		{"v>=1", "locked_velocity_at_least", "1", 1, false},
+		{"v<=1", "locked_velocity_at_most", "1", 1, false},
+		{"v=1", "locked_velocity_equal", "1", 1, false},
 	} {
 		config := parseSearchPage(ds, currentPrices(), tc.query, false, false, nil, nil, nil)
 		if len(config.CardFilters) != 1 {
@@ -883,12 +886,19 @@ func TestVelocityFilterCompares(t *testing.T) {
 		{"less than a higher rate", "velocity_less_than", false, co, 5, false},
 		{"at the limit, less than", "velocity_less_than", false, co, 2.3, true},
 		{"less than a lower rate", "velocity_less_than", false, co, 1, true},
+		{"at the limit, at least", "velocity_at_least", false, co, 2.3, false},
+		{"at the limit, at most", "velocity_at_most", false, co, 2.3, false},
+		{"at the limit, equal", "velocity_equal", false, co, 2.3, false},
+		{"over the limit, equal", "velocity_equal", false, co, 1, true},
 		{"negated", "velocity_greater_than", true, co, 5, false},
 		{"no data, greater", "velocity_greater_than", false, missing, 0, true},
 		{"no data, less", "velocity_less_than", false, missing, 5, true},
 		{"no data, negated", "velocity_greater_than", true, missing, 1, false},
 		{"locked, greater", "locked_velocity_greater_than", false, co, 1, true},
 		{"locked, less", "locked_velocity_less_than", false, co, 5, true},
+		{"locked, at least", "locked_velocity_at_least", false, co, 1, true},
+		{"locked, at most", "locked_velocity_at_most", true, co, 1, true},
+		{"locked, equal", "locked_velocity_equal", false, co, 2.3, true},
 		{"locked, negated", "locked_velocity_greater_than", true, co, 5, true},
 		{"locked, negated, no data", "locked_velocity_greater_than", true, missing, 5, true},
 	} {

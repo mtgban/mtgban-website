@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -322,7 +323,7 @@ func splitQuery(query string) (pools []poolSpan, protected []string, rest string
 			continue
 		}
 		if query[i] == '"' {
-			if (i > 0 && strings.IndexByte(":<>", query[i-1]) != -1) || followsBar(query, i) {
+			if (i > 0 && strings.IndexByte(filterOperators, query[i-1]) != -1) || followsBar(query, i) {
 				// A filter value, or a Pricefall |"Set" the | branch makes
 				// one of, with any comma-joined quoted values after it:
 				// the regexp reads these.
@@ -394,7 +395,7 @@ func poolValue(query string, start int) (end int, value string, paren bool) {
 				switch closing, paren := strings.IndexByte(query[k+1:], '"'), strings.IndexByte(query[k+1:], ')'); {
 				case quoted:
 					quoted = false
-				case strings.IndexByte(":<>", query[k-1]) != -1:
+				case strings.IndexByte(filterOperators, query[k-1]) != -1:
 					quoted = true
 				case closing != -1 && (paren == -1 || closing < paren):
 					quoted = true
@@ -649,19 +650,33 @@ func fixupTypeNG(code string) []string {
 	return filters
 }
 
-func fixupDateNG(b *matcher.Backend, code string) string {
+// fixupDateNG reads a date: or year: value into the first and the last day it
+// covers: a day is both, "2024-05" covers its month, "2024" its year, and a set
+// code is the day the set came out. year: takes the whole year of any of them.
+// A value that is none of these covers nothing.
+func fixupDateNG(b *matcher.Backend, code string, wholeYear bool) []string {
 	if code == "now" || code == "today" {
-		return time.Now().Format("2006-01-02")
+		code = time.Now().Format("2006-01-02")
 	}
 	set, err := b.GetSet(strings.ToUpper(code))
 	if err == nil {
-		return set.ReleaseDate
+		code = set.ReleaseDate
 	}
-	_, err = parseDate(code)
+	if wholeYear {
+		code, _, _ = strings.Cut(code, "-")
+	}
+	first, err := parseDate(code)
 	if err != nil {
-		return ""
+		return []string{""}
 	}
-	return code
+	last := first
+	switch strings.Count(code, "-") {
+	case 0:
+		last = first.AddDate(1, 0, -1)
+	case 1:
+		last = first.AddDate(0, 1, -1)
+	}
+	return []string{first.Format("2006-01-02"), last.Format("2006-01-02")}
 }
 
 func parseDate(code string) (time.Time, error) {
@@ -928,6 +943,48 @@ func price4vendor(p *prices, cardID, shorthand string) float64 {
 
 var re *regexp.Regexp
 
+// filterOperators are the characters a filter's operation is spelled with.
+const filterOperators = ":<>="
+
+// comparisonNames is what each comparison adds to the name of its filter.
+// "=" is here for the keys that take no ":", which a key that does reads it as.
+var comparisonNames = map[string]string{
+	">":  "_greater_than",
+	">=": "_at_least",
+	"<":  "_less_than",
+	"<=": "_at_most",
+	"=":  "_equal",
+}
+
+// compared reports whether a value passes the comparison its filter's name
+// ends with, order being how it sorts against the value the filter names.
+func compared(name string, order int) bool {
+	switch {
+	case strings.HasSuffix(name, "_greater_than"):
+		return order > 0
+	case strings.HasSuffix(name, "_at_least"):
+		return order >= 0
+	case strings.HasSuffix(name, "_less_than"):
+		return order < 0
+	case strings.HasSuffix(name, "_at_most"):
+		return order <= 0
+	case strings.HasSuffix(name, "_equal"):
+		return order == 0
+	}
+	panic(name + " comparison not found")
+}
+
+// compareCents orders two amounts to the hundredth, as the page prints them:
+// a price converted from another currency carries more digits than it shows.
+func compareCents(a, b float64) int {
+	return cmp.Compare(math.Round(a*100), math.Round(b*100))
+}
+
+var (
+	valueOperations = []string{":", "=", ">", ">=", "<", "<="}
+	limitOperations = []string{">", ">=", "<", "<=", "="}
+)
+
 var FilterOperations = map[string][]string{
 	"format":    {":"},
 	"legal":     {":"},
@@ -940,15 +997,15 @@ var FilterOperations = map[string][]string{
 	"s":         {":"},
 	"se":        {":"},
 	"ee":        {":"},
-	"number":    {":", ">", "<"},
-	"cn":        {":", ">", "<"},
+	"number":    valueOperations,
+	"cn":        valueOperations,
 	"cns":       {":"},
 	"cne":       {":"},
-	"date":      {":", ">", "<"},
-	"year":      {":", ">", "<"},
+	"date":      valueOperations,
+	"year":      valueOperations,
 	"name":      {":"},
 	"namee":     {":"},
-	"r":         {":", ">", "<"},
+	"r":         valueOperations,
 	"t":         {":"},
 	"f":         {":"},
 	"c":         {":"},
@@ -960,26 +1017,26 @@ var FilterOperations = map[string][]string{
 	"variable":  {":"},
 	"ci":        {":"},
 	"identity":  {":"},
-	"cond":      {":", ">", "<"},
-	"condr":     {":", ">", "<"},
-	"condb":     {":", ">", "<"},
+	"cond":      valueOperations,
+	"condr":     valueOperations,
+	"condb":     valueOperations,
 	"id":        {":"},
 	"is":        {":"},
 	"not":       {":"},
 	"on":        {":"},
-	"price":     {">", "<"},
-	"buy_price": {">", "<"},
-	"arb_price": {">", "<"},
-	"rev_price": {">", "<"},
-	"ratio":     {">", "<"},
+	"price":     limitOperations,
+	"buy_price": limitOperations,
+	"arb_price": limitOperations,
+	"rev_price": limitOperations,
+	"ratio":     limitOperations,
 	"store":     {":"},
 	"seller":    {":"},
 	"vendor":    {":"},
 	"region":    {":"},
-	"quantity":  {">", "<"},
-	"qty":       {">", "<"},
-	"v":         {">", "<"},
-	"velocity":  {">", "<"},
+	"quantity":  limitOperations,
+	"qty":       limitOperations,
+	"v":         limitOperations,
+	"velocity":  limitOperations,
 }
 
 func init() {
@@ -1002,7 +1059,7 @@ func init() {
 	// multi-word value can be comma-listed ("A B","C D") without the space
 	// inside each one closing the match early. No space around the comma
 	// itself, matching every other multi-value key already parsed this way.
-	regexpOptions = fmt.Sprintf(`-?(%s|%s)[:<>]("([^"]+)"(,"([^"]+)")*|\S+)`, strings.Join(opts, "|"), strings.ToUpper(strings.Join(opts, "|")))
+	regexpOptions = fmt.Sprintf(`-?(%s|%s)(?:[<>]=?|[:=])("([^"]+)"(,"([^"]+)")*|\S+)`, strings.Join(opts, "|"), strings.ToUpper(strings.Join(opts, "|")))
 
 	re = regexp.MustCompile(regexpOptions)
 }
@@ -1249,16 +1306,27 @@ const maxPools = 8
 // reach restoreProtected and the pool loop.
 var stripMarks = strings.NewReplacer(protectedMark, "", poolMark, "")
 
+// equalsNothing reports whether a token's = compares nothing, which leaves the
+// token words: its key does not compare, "s=NEO", or no value follows, "cn>=".
+func equalsNothing(field string) bool {
+	index := strings.IndexAny(field, filterOperators)
+	if index == -1 {
+		return false
+	}
+	if field[index:] == ">=" || field[index:] == "<=" {
+		return true
+	}
+	if field[index] != '=' {
+		return false
+	}
+	key := strings.ToLower(strings.TrimPrefix(field[:index], "-"))
+	return !slices.Contains(FilterOperations[key], "=")
+}
+
 // splitFilterToken reads one token the filter regexp matched.
 // ok is false when the token has no operator or the operator does not take the operation.
 func splitFilterToken(field string) (option, operation, code string, negate, ok bool) {
-	index := strings.Index(field, ":")
-	if index == -1 {
-		index = strings.Index(field, "<")
-	}
-	if index == -1 {
-		index = strings.Index(field, ">")
-	}
+	index := strings.IndexAny(field, filterOperators)
 	// Safety check
 	if index == -1 {
 		return "", "", "", false, false
@@ -1267,6 +1335,12 @@ func splitFilterToken(field string) (option, operation, code string, negate, ok 
 	option = strings.ToLower(field[:index])
 	operation = string(field[index])
 	code = field[index+1:]
+	if operation == "<" || operation == ">" {
+		rest, orEqual := strings.CutPrefix(code, "=")
+		if orEqual {
+			operation, code = operation+"=", rest
+		}
+	}
 
 	if strings.HasPrefix(option, "-") {
 		option = strings.TrimPrefix(option, "-")
@@ -1276,6 +1350,9 @@ func splitFilterToken(field string) (option, operation, code string, negate, ok 
 	// Check the operation is allowed on the given option
 	if !slices.Contains(FilterOperations[option], operation) {
 		return "", "", "", false, false
+	}
+	if operation == "=" && slices.Contains(FilterOperations[option], ":") {
+		operation = ":"
 	}
 	return option, operation, code, negate, true
 }
@@ -1375,9 +1452,10 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 
 	// Iterate over the various possible filters. A set filter no edition
 	// answers to is dropped first, so the words it is made of stay in the
-	// query and are read as part of the name - see setFilterNamesNothing.
+	// query and are read as part of the name - see setFilterNamesNothing. So
+	// is an = that gives its key nothing to compare.
 	fields := slices.DeleteFunc(re.FindAllString(query, -1), func(field string) bool {
-		return setFilterNamesNothing(b, field)
+		return setFilterNamesNothing(b, field) || equalsNothing(field)
 	})
 	config.AppliedFilters = fields
 	for _, field := range fields {
@@ -1495,10 +1573,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if option == "cns" {
 				opt = "number_strict"
 			}
-			if operation == ">" {
-				opt = "number_greater_than"
-			} else if operation == "<" {
-				opt = "number_less_than"
+			if operation != ":" {
+				opt = "number" + comparisonNames[operation]
 			}
 
 			var applyToSets []string
@@ -1518,7 +1594,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				second, errSecond := strconv.Atoi(codes[1])
 				if errFirst == nil && errSecond == nil && first < second {
 					code = codes[0]
-					opt = "number_greater_than"
+					opt = "number_at_least"
 					subfilters = append(subfilters, FilterElem{
 						Name:    opt,
 						Values:  fixupNumberNG(b, code, opt),
@@ -1526,7 +1602,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 					})
 					// Reset options to reuse the filter addition below
 					code = codes[1]
-					opt = "number_less_than"
+					opt = "number_at_most"
 				}
 			}
 
@@ -1558,17 +1634,12 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				Regexp: re,
 			})
 		case "r":
-			opt := "rarity"
 			values := fixupRarityNG(b, code)
-			if operation == ">" {
-				opt = "rarity_greater_than"
-				values = rarityBound(b, values, true)
-			} else if operation == "<" {
-				opt = "rarity_less_than"
-				values = rarityBound(b, values, false)
+			if operation != ":" {
+				values = rarityBound(b, values, operation[0] == '>')
 			}
 			filters = append(filters, FilterElem{
-				Name:   opt,
+				Name:   "rarity" + comparisonNames[operation],
 				Negate: negate,
 				Values: values,
 			})
@@ -1627,36 +1698,10 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				Values: fixupFormatNG(code),
 			})
 		case "date", "year":
-			opt := "date"
-			switch operation {
-			case ">":
-				opt = "date_greater_than"
-			case "<":
-				opt = "date_less_than"
-			}
-			if option == "year" {
-				// Only use the first chunk of the ISO date if only year is requested
-				code = strings.Split(code, "-")[0]
-
-				// If a single year is selected, then we enable a range
-				if opt == "date" {
-					filters = append(filters, FilterElem{
-						Name:   "date_greater_than",
-						Negate: negate,
-						Values: []string{fixupDateNG(b, code+"-01-01")},
-					})
-					opt = "date_less_than"
-				}
-				// If > then fixupDateNG will start from 01-01 which is fine, but
-				// if < then we need to include as much time as possible
-				if opt == "date_less_than" {
-					code += "-12-31"
-				}
-			}
 			filters = append(filters, FilterElem{
-				Name:   opt,
+				Name:   "date" + comparisonNames[operation],
 				Negate: negate,
-				Values: []string{fixupDateNG(b, code)},
+				Values: fixupDateNG(b, code, option == "year"),
 			})
 		case "c", "color", "ci", "identity":
 			opt := "color"
@@ -1823,14 +1868,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if err != nil {
 				continue
 			}
-			var optName string
-			if operation == ">" {
-				optName = "qty_greater_than"
-			} else if operation == "<" {
-				optName = "qty_less_than"
-			}
 			filterEntries = append(filterEntries, FilterEntryElem{
-				Name:      optName,
+				Name:      "qty" + comparisonNames[operation],
 				Negate:    negate,
 				ValuesInt: []int{limit},
 			})
@@ -1841,14 +1880,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			})
 
 		case "cond", "condr", "condb":
-			opt := "condition"
-			if operation == ">" {
-				opt = "condition_greater_than"
-			} else if operation == "<" {
-				opt = "condition_less_than"
-			}
 			filterEntries = append(filterEntries, FilterEntryElem{
-				Name:          opt,
+				Name:          "condition" + comparisonNames[operation],
 				Negate:        negate,
 				Values:        strings.Split(strings.ToUpper(code), ","),
 				OnlyForSeller: option == "condr",
@@ -1859,12 +1892,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
 				continue
 			}
-			opt := "ratio_greater_than"
-			if operation == "<" {
-				opt = "ratio_less_than"
-			}
 			filterEntries = append(filterEntries, FilterEntryElem{
-				Name:          opt,
+				Name:          "ratio" + comparisonNames[operation],
 				Negate:        negate,
 				ValuesFloat64: []float64{limit},
 				OnlyForVendor: true,
@@ -1880,12 +1909,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
 				continue
 			}
-			opt := "locked_velocity_greater_than"
-			if operation == "<" {
-				opt = "locked_velocity_less_than"
-			}
 			filters = append(filters, FilterElem{
-				Name:   opt,
+				Name:   "locked_velocity" + comparisonNames[operation],
 				Negate: negate,
 				Values: []string{code},
 				Value:  limit,
@@ -1916,15 +1941,8 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				OnlyForVendor: isVendor,
 			})
 
-			var optName string
-			switch operation {
-			case ">":
-				optName = option + "_greater_than"
-			case "<":
-				optName = option + "_less_than"
-			}
 			filter := &FilterPriceElem{
-				Name:          optName,
+				Name:          option + comparisonNames[operation],
 				Negate:        negate,
 				OnlyForSeller: isSeller,
 				OnlyForVendor: isVendor,
@@ -2326,7 +2344,9 @@ func setCodeMatches(b *matcher.Backend, query string) []string {
 	return contains
 }
 
-func compareCollectorNumber(filters []string, co *matcher.CardObject, cmpFunc func(a, b int) bool) bool {
+// cardFilterNumberCompare keeps the cards whose plain number passes the
+// comparison name ends with.
+func cardFilterNumberCompare(name string, filters []string, co *matcher.CardObject) bool {
 	if filters == nil {
 		return false
 	}
@@ -2344,7 +2364,7 @@ func compareCollectorNumber(filters []string, co *matcher.CardObject, cmpFunc fu
 		values[i] = ref
 	}
 
-	return cmpFunc(values[0], values[1])
+	return !compared(name, cmp.Compare(values[1], values[0]))
 }
 
 func findInDeck(b *matcher.Backend, sealedUUID, opt string) []string {
@@ -2413,13 +2433,24 @@ func findInDeck(b *matcher.Backend, sealedUUID, opt string) []string {
 	return output
 }
 
-func compareReleaseDate(b *matcher.Backend, filters []string, co *matcher.CardObject, cmpFunc func(i, j time.Time) bool) bool {
+// cardFilterDate keeps the cards released within the days the filter covers.
+func cardFilterDate(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
+	return cardFilterDateCompare(b, "date_at_least", filters, co) || cardFilterDateCompare(b, "date_at_most", filters, co)
+}
+
+// cardFilterDateCompare keeps the cards whose release date passes the
+// comparison name ends with: > and <= read the last day the filter covers, <
+// and >= the first, so year>2004 starts in 2005 and year>=2004 in 2004.
+func cardFilterDateCompare(b *matcher.Backend, name string, filters []string, co *matcher.CardObject) bool {
 	if filters == nil {
 		return false
 	}
 	value := filters[0]
+	if name == "date_greater_than" || name == "date_at_most" {
+		value = filters[len(filters)-1]
+	}
 
-	releaseDate, err := parseDate(value)
+	limit, err := parseDate(value)
 	if err != nil {
 		return true
 	}
@@ -2429,7 +2460,7 @@ func compareReleaseDate(b *matcher.Backend, filters []string, co *matcher.CardOb
 		return true
 	}
 
-	return cmpFunc(cardDate, releaseDate)
+	return !compared(name, cardDate.Compare(limit))
 }
 
 var isKnownPromo = map[string]string{
@@ -2650,10 +2681,8 @@ func applyCardFilter(b *matcher.Backend, p *prices, name string, filters []strin
 		return cardFilterRarity(b, filters, co)
 	case "format":
 		return cardFilterFormat(filters, co)
-	case "rarity_greater_than":
-		return cardFilterRarityGreaterThan(b, filters, co)
-	case "rarity_less_than":
-		return cardFilterRarityLessThan(b, filters, co)
+	case "rarity_greater_than", "rarity_at_least", "rarity_less_than", "rarity_at_most":
+		return cardFilterRarityCompare(b, name, filters, co)
 	case "type":
 		return cardFilterType(filters, co)
 	case "color":
@@ -2670,18 +2699,14 @@ func applyCardFilter(b *matcher.Backend, p *prices, name string, filters []strin
 		return cardFilterNumberTotal(filters, co)
 	case "number_strict":
 		return cardFilterNumberStrict(filters, co)
-	case "number_greater_than":
-		return cardFilterNumberGreaterThan(filters, co)
-	case "number_less_than":
-		return cardFilterNumberLessThan(filters, co)
+	case "number_greater_than", "number_at_least", "number_less_than", "number_at_most":
+		return cardFilterNumberCompare(name, filters, co)
 	case "finish":
 		return cardFilterFinish(filters, co)
 	case "date":
 		return cardFilterDate(b, filters, co)
-	case "date_greater_than":
-		return cardFilterDateGreaterThan(b, filters, co)
-	case "date_less_than":
-		return cardFilterDateLessThan(b, filters, co)
+	case "date_greater_than", "date_at_least", "date_less_than", "date_at_most":
+		return cardFilterDateCompare(b, name, filters, co)
 	case "on":
 		return cardFilterOn(p, filters, co)
 	case "is":
@@ -2745,27 +2770,19 @@ func cardFilterFormat(filters []string, co *matcher.CardObject) bool {
 	return true
 }
 
-// cardFilterRarityGreaterThan keeps the cards rarer than the rarity named,
-// by the game's own order; a rarity the game does not rank is rarer than
-// none.
-func cardFilterRarityGreaterThan(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
+// cardFilterRarityCompare keeps the cards whose rarity passes the comparison
+// name ends with, rarer being greater, by the game's own order; a rarity the
+// game does not rank is commoner than all.
+func cardFilterRarityCompare(b *matcher.Backend, name string, filters []string, co *matcher.CardObject) bool {
 	limit, found := b.RarityRank(filters[0])
 	if !found {
 		return true
 	}
 	rank, ranked := b.RarityRank(co.Rarity)
-	return !ranked || rank >= limit
-}
-
-// cardFilterRarityLessThan keeps the cards commoner than the rarity named;
-// a rarity the game does not rank is commoner than all.
-func cardFilterRarityLessThan(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
-	limit, found := b.RarityRank(filters[0])
-	if !found {
-		return true
+	if !ranked {
+		return !compared(name, -1)
 	}
-	rank, ranked := b.RarityRank(co.Rarity)
-	return ranked && rank <= limit
+	return !compared(name, cmp.Compare(limit, rank))
 }
 
 func cardFilterType(filters []string, co *matcher.CardObject) bool {
@@ -2882,18 +2899,6 @@ func cardFilterNumberStrict(filters []string, co *matcher.CardObject) bool {
 	return !slices.Contains(filters, strings.ToLower(co.Number))
 }
 
-func cardFilterNumberGreaterThan(filters []string, co *matcher.CardObject) bool {
-	return compareCollectorNumber(filters, co, func(a, b int) bool {
-		return a > b
-	})
-}
-
-func cardFilterNumberLessThan(filters []string, co *matcher.CardObject) bool {
-	return compareCollectorNumber(filters, co, func(a, b int) bool {
-		return a < b
-	})
-}
-
 func cardFilterFinish(filters []string, co *matcher.CardObject) bool {
 	for _, value := range filters {
 		switch value {
@@ -2980,24 +2985,6 @@ var promoShortForms = func() map[string][]string {
 	}
 	return out
 }()
-
-func cardFilterDate(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
-	return compareReleaseDate(b, filters, co, func(i, j time.Time) bool {
-		return !i.Equal(j)
-	})
-}
-
-func cardFilterDateGreaterThan(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
-	return compareReleaseDate(b, filters, co, func(i, j time.Time) bool {
-		return i.Before(j)
-	})
-}
-
-func cardFilterDateLessThan(b *matcher.Backend, filters []string, co *matcher.CardObject) bool {
-	return compareReleaseDate(b, filters, co, func(i, j time.Time) bool {
-		return i.After(j)
-	})
-}
 
 func cardFilterOn(p *prices, filters []string, co *matcher.CardObject) bool {
 	for _, value := range filters {
@@ -3215,7 +3202,8 @@ func shouldSkipCard(b *matcher.Backend, p *prices, co *matcher.CardObject, filte
 
 		var res bool
 		switch filters[i].Name {
-		case "locked_velocity_greater_than", "locked_velocity_less_than", lockedLastSold:
+		case "locked_velocity_greater_than", "locked_velocity_at_least", "locked_velocity_less_than", "locked_velocity_at_most", "locked_velocity_equal",
+			lockedLastSold:
 			// Nothing, negated too.
 			return true
 		case "lastsold":
@@ -3227,10 +3215,8 @@ func shouldSkipCard(b *matcher.Backend, p *prices, co *matcher.CardObject, filte
 		case "on":
 			// Members holds the cards of the backpacks it names.
 			res = cardFilterOn(p, filters[i].Values, co) && !filters[i].Members[co.UUID]
-		case "velocity_greater_than":
-			res = cardFilterVelocityGreaterThan(filters[i].Sales, filters[i].Value, co)
-		case "velocity_less_than":
-			res = cardFilterVelocityLessThan(filters[i].Sales, filters[i].Value, co)
+		case "velocity_greater_than", "velocity_at_least", "velocity_less_than", "velocity_at_most", "velocity_equal":
+			res = cardFilterVelocity(filters[i].Name, filters[i].Sales, filters[i].Value, co)
 		default:
 			res = applyCardFilter(b, p, filters[i].Name, filters[i].Values, co)
 		}
@@ -3362,19 +3348,11 @@ func storeSelected(filters []FilterPostElem, shorthand string, seller bool) bool
 	return false
 }
 
-// These functions include the referenced Price so that users can visualize it
-func priceGreaterThan(filters []float64, refPrice float64) bool {
+// priceFilterCompare keeps the prices that pass the comparison name ends with
+// against any of the prices it is given.
+func priceFilterCompare(name string, filters []float64, refPrice float64) bool {
 	for i := range filters {
-		if filters[i] <= refPrice {
-			return false
-		}
-	}
-	return true
-}
-
-func priceLessThan(filters []float64, refPrice float64) bool {
-	for i := range filters {
-		if filters[i] >= refPrice {
+		if compared(name, compareCents(refPrice, filters[i])) {
 			return false
 		}
 	}
@@ -3387,24 +3365,21 @@ func priceFilterInvalidDirect(filters []float64, refPrice float64) bool {
 	if len(filters) > 0 && filters[0] < 1 {
 		return false
 	}
-	return priceLessThan(filters, refPrice/2)
+	for i := range filters {
+		if filters[i] >= refPrice/2 {
+			return false
+		}
+	}
+	return true
 }
 
-// applyPriceFilter dispatches a price filter by name, mirroring
-// applyCardFilter. Unknown names panic, preserving the old registry
-// behavior.
+// applyPriceFilter runs a price filter by name: the check on Direct's prices,
+// or a comparison.
 func applyPriceFilter(name string, filters []float64, refPrice float64) bool {
-	switch name {
-	case "price_greater_than", "buy_price_greater_than",
-		"arb_price_greater_than", "rev_price_greater_than":
-		return priceGreaterThan(filters, refPrice)
-	case "price_less_than", "buy_price_less_than",
-		"arb_price_less_than", "rev_price_less_than":
-		return priceLessThan(filters, refPrice)
-	case "invalid_direct":
+	if name == "invalid_direct" {
 		return priceFilterInvalidDirect(filters, refPrice)
 	}
-	panic(name + " option not found")
+	return priceFilterCompare(name, filters, refPrice)
 }
 
 // unpriced reports whether p is no price at all: zero, or a NaN or an
@@ -3490,50 +3465,28 @@ func entryFilterCondition[T mtgban.GenericEntry](filters []string, entry T) bool
 	return !slices.Contains(filters, string(entry.Condition()))
 }
 
-func entryFilterConditionGreaterThan[T mtgban.GenericEntry](filters []string, entry T) bool {
+// entryFilterConditionCompare keeps the entries whose condition passes the
+// comparison name ends with, better being greater.
+func entryFilterConditionCompare[T mtgban.GenericEntry](name string, filters []string, entry T) bool {
 	condIndex, found := conditionMap[mtgban.Condition(filters[0])]
 	if !found {
 		return true
 	}
-	return condIndex >= conditionMap[entry.Condition()]
+	return !compared(name, cmp.Compare(conditionMap[entry.Condition()], condIndex))
 }
 
-func entryFilterConditionLessThan[T mtgban.GenericEntry](filters []string, entry T) bool {
-	condIndex, found := conditionMap[mtgban.Condition(filters[0])]
-	if !found {
-		return true
-	}
-	return condIndex <= conditionMap[entry.Condition()]
+// entryFilterQty skips the entries that state no quantity.
+func entryFilterQty[T mtgban.GenericEntry](name string, filters []int, entry T) bool {
+	return entry.Qty() == 0 || !compared(name, cmp.Compare(entry.Qty(), filters[0]))
 }
 
-func entryFilterQtyGreaterThan[T mtgban.GenericEntry](filters []int, entry T) bool {
-	if entry.Qty() == 0 {
-		return true
-	}
-	return filters[0] >= entry.Qty()
-}
-
-func entryFilterQtyLessThan[T mtgban.GenericEntry](filters []int, entry T) bool {
-	if entry.Qty() == 0 {
-		return true
-	}
-	return filters[0] <= entry.Qty()
-}
-
-func entryFilterRatioGreaterThan[T mtgban.GenericEntry](filters []float64, entry T) bool {
+// entryFilterRatio skips the entries with no ratio, any retail one included.
+func entryFilterRatio[T mtgban.GenericEntry](name string, filters []float64, entry T) bool {
 	buylist, ok := any(entry).(mtgban.BuylistEntry)
 	if !ok || buylist.PriceRatio == 0 {
 		return true
 	}
-	return filters[0] >= buylist.PriceRatio
-}
-
-func entryFilterRatioLessThan[T mtgban.GenericEntry](filters []float64, entry T) bool {
-	buylist, ok := any(entry).(mtgban.BuylistEntry)
-	if !ok || buylist.PriceRatio == 0 {
-		return true
-	}
-	return filters[0] <= buylist.PriceRatio
+	return !compared(name, compareCents(buylist.PriceRatio, filters[0]))
 }
 
 // applyEntryFilter dispatches an entry filter by name, mirroring
@@ -3543,18 +3496,12 @@ func applyEntryFilter[T mtgban.GenericEntry](filter *FilterEntryElem, entry T) b
 	switch filter.Name {
 	case "condition":
 		return entryFilterCondition(filter.Values, entry)
-	case "condition_greater_than":
-		return entryFilterConditionGreaterThan(filter.Values, entry)
-	case "condition_less_than":
-		return entryFilterConditionLessThan(filter.Values, entry)
-	case "qty_greater_than":
-		return entryFilterQtyGreaterThan(filter.ValuesInt, entry)
-	case "qty_less_than":
-		return entryFilterQtyLessThan(filter.ValuesInt, entry)
-	case "ratio_greater_than":
-		return entryFilterRatioGreaterThan(filter.ValuesFloat64, entry)
-	case "ratio_less_than":
-		return entryFilterRatioLessThan(filter.ValuesFloat64, entry)
+	case "condition_greater_than", "condition_at_least", "condition_less_than", "condition_at_most":
+		return entryFilterConditionCompare(filter.Name, filter.Values, entry)
+	case "qty_greater_than", "qty_at_least", "qty_less_than", "qty_at_most", "qty_equal":
+		return entryFilterQty(filter.Name, filter.ValuesInt, entry)
+	case "ratio_greater_than", "ratio_at_least", "ratio_less_than", "ratio_at_most", "ratio_equal":
+		return entryFilterRatio(filter.Name, filter.ValuesFloat64, entry)
 	}
 	panic(filter.Name + " option not found")
 }

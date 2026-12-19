@@ -236,24 +236,14 @@ func checkNewspaperSales() {
 	backgroundJobs.Report(jobNewspaperSales, result, problem)
 }
 
-// cardFilterVelocityGreaterThan skips a card selling at most the rate asked,
-// and one with no data, which is not the same as selling none.
-func cardFilterVelocityGreaterThan(sales *salesvelocity.Snapshot, limit float64, co *matcher.CardObject) bool {
+// cardFilterVelocity keeps the cards whose rate passes the comparison name ends
+// with, and skips one with no data, which is not the same as selling none.
+func cardFilterVelocity(name string, sales *salesvelocity.Snapshot, limit float64, co *matcher.CardObject) bool {
 	v, found := sales.For(co.UUID)
 	if !found {
 		return true
 	}
-	return v.PerDay(salesvelocity.Window) <= limit
-}
-
-// cardFilterVelocityLessThan skips a card selling at least the rate asked, and
-// one with no data.
-func cardFilterVelocityLessThan(sales *salesvelocity.Snapshot, limit float64, co *matcher.CardObject) bool {
-	v, found := sales.For(co.UUID)
-	if !found {
-		return true
-	}
-	return v.PerDay(salesvelocity.Window) >= limit
+	return !compared(name, compareCents(v.PerDay(salesvelocity.Window), limit))
 }
 
 // A velocity filter or is:lastsold parses locked and a locked one matches

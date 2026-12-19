@@ -822,8 +822,8 @@ build, 403 otherwise.
 ### 5.1 Search (`search.go`, `searchfilter.go`)
 
 - **Query language**: `parseSearchOptionsNG()` (searchfilter.go) tokenizes
-  `option:value` / `option>value` / `option<value` pairs, with `-`
-  negation, against the `FilterOperations` table of operators: search-engine
+  `option:value` pairs and the comparisons `=`, `>`, `>=`, `<` and `<=`,
+  with `-` negation, against the `FilterOperations` table of operators: search-engine
   modifiers (`sm:` mode override incl. `sm:scryfall`, `skip:`
   retail/buylist/empty/index, `sort:` chrono/hybrid/alpha/number/retail/
   buylist/velocity), identity (`s:`/`set:`/`edition:`/`e:`, `cn:`/`number:` with
