@@ -338,8 +338,8 @@ func (l Life) State(now time.Time, allowed []string) string {
 	return StateOpen
 }
 
-// LastAccessEnds is the latest any signature from the invite can last: the
-// last moment it could be accepted, plus its access.
+// LastAccessEnds is the latest a signature granted on the invite's current
+// settings can last: the last moment it could be accepted, plus its access.
 func (l Life) LastAccessEnds() time.Time {
 	closed := l.OpenUntil
 	if !l.RevokedAt.IsZero() && l.RevokedAt.Before(closed) {

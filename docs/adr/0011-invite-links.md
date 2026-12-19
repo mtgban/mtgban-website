@@ -249,7 +249,8 @@ spent. An edit reaches only acceptances made after it.
 Revoking stops further acceptances only. A signature already minted
 carries no reference back to its invite and works until its own expiry.
 "Last access ends" is that bound: the latest acceptance time possible
-(`open_until`, or `revoked_at` once revoked) plus `access_days`.
+(`open_until`, or `revoked_at` once revoked) plus `access_days`, or the
+end of an acceptance from before an edit when that is later.
 
 ### 6. Rows are pruned after 90 days
 
