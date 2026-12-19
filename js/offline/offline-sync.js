@@ -12,9 +12,17 @@ self.onmessage = function(ev) {
         cancelled = true;
     } else if (msg.type === 'sync') {
         cancelled = false;
-        runSync(msg);
+        syncInTurn(msg);
     }
 };
+
+// One tab syncs at a time. The next one reads what the last one stored, so
+// it fetches only what is still missing. Without locks, a tab syncs at once.
+function syncInTurn(msg) {
+    var locks = self.navigator && self.navigator.locks;
+    if (!locks) return runSync(msg);
+    return locks.request('mtgban-offline-sync', function() { return runSync(msg); });
+}
 
 function post(m) { self.postMessage(m); }
 

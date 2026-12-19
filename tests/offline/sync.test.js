@@ -12,14 +12,15 @@ const { normName, NAME_FOLD } = globalThis.OfflineUtil;
 // Loads the sync worker against an in-memory database holding two synced
 // sets and one edition of downloaded images; prices fail when asked to.
 function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAtFirstPrice = false,
-    catalogVersion = 'c1:' + NAME_FOLD, catalog = null } = {}) {
+    catalogVersion = 'c1:' + NAME_FOLD, catalog = null, locks = null,
+    sets = { NEO: { code: 'NEO', version: 'v1', blob: 'neo' }, DMU: { code: 'DMU', version: 'v1', blob: 'dmu' } } } = {}) {
     const control = { cancelAtFirstPrice, onDone: null };
+    const fetched = [];
     const meta = { aesKey, storesKey: '', catalogVersion };
     const index = {};
     const pairs = {};
     const labels = {};
     const imgstate = { NEO: { code: 'NEO', keys: ['a'], done: true } };
-    const sets = { NEO: { code: 'NEO', version: 'v1', blob: 'neo' }, DMU: { code: 'DMU', version: 'v1', blob: 'dmu' } };
     const posts = [];
     const db = {
         getMeta: async (k) => meta[k],
@@ -53,6 +54,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         },
         caches: { open: async () => ({ delete: async () => true }) },
         location: { search: '' },
+        navigator: locks ? { locks } : {},
         OfflineDB: db,
         OfflineUtil: { gzipCompress: async (b) => b, normName, NAME_FOLD },
     };
@@ -60,6 +62,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
     const fetch = async (url) => {
         if (url.includes('manifest')) return { ok: true, status: 200, json: async () => manifest };
         if (url.includes('catalog')) return { ok: true, status: 200, json: async () => catalog };
+        fetched.push(url);
         if (control.cancelAtFirstPrice) self.onmessage({ data: { type: 'cancel' } });
         if (pricesFail) throw new TypeError('Failed to fetch');
         return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(4) };
@@ -77,7 +80,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         control.onDone = resolve;
         self.onmessage({ data: msg });
     });
-    return { runSync, sync, control, imgstate, sets, posts, meta, index, pairs, labels };
+    return { runSync, sync, control, fetched, imgstate, sets, posts, meta, index, pairs, labels };
 }
 
 // The worker asks for the scripts of the build its page passed in ?hash=,
@@ -162,6 +165,21 @@ test('the sync after a cancelled new-key sync fetches the rest', async () => {
     await w.sync(SYNC);
     expect(Object.keys(w.sets).sort()).toEqual(['DMU', 'MH2', 'NEO']);
     expect(w.meta.missingSets).toBe(0);
+});
+
+// fakeLocks stands in for navigator.locks, which the tabs share: each request
+// runs once those before it are done.
+function fakeLocks() {
+    let last = Promise.resolve();
+    return { request: (name, run) => (last = last.then(run)) };
+}
+
+test('two tabs syncing together fetch each set once', async () => {
+    const shared = { locks: fakeLocks(), sets: {} };
+    const tabs = [loadWorker(shared), loadWorker(shared)];
+    await Promise.all(tabs.map((w) => w.sync(SYNC)));
+    expect(tabs.map((w) => w.fetched.length)).toEqual([2, 0]);
+    expect(Object.keys(shared.sets).sort()).toEqual(['DMU', 'NEO']);
 });
 
 test('only the selected editions can be missing', async () => {
