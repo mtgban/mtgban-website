@@ -31,6 +31,12 @@ func TestEntryFilterParses(t *testing.T) {
 		{"-qty>5", "qty_greater_than", []int{5}, nil, true},
 		{"ratio>50", "ratio_greater_than", nil, []float64{50}, false},
 		{"ratio<12.5", "ratio_less_than", nil, []float64{12.5}, false},
+		{"qty>=5", "qty_at_least", []int{5}, nil, false},
+		{"qty<=5", "qty_at_most", []int{5}, nil, false},
+		{"qty=5", "qty_equal", []int{5}, nil, false},
+		{"ratio>=50", "ratio_at_least", nil, []float64{50}, false},
+		{"ratio<=50", "ratio_at_most", nil, []float64{50}, false},
+		{"-ratio=50", "ratio_equal", nil, []float64{50}, true},
 	} {
 		config := parseSearchOptionsNG(backend(), currentPrices(), tc.query, nil, nil, nil)
 		if len(config.EntryFilters) != 1 {
@@ -46,6 +52,165 @@ func TestEntryFilterParses(t *testing.T) {
 		config := parseSearchOptionsNG(backend(), currentPrices(), query, nil, nil, nil)
 		if len(config.EntryFilters) != 0 || len(config.PostFilters) != 0 {
 			t.Errorf("%s: got entry filters %+v and post filters %+v", query, config.EntryFilters, config.PostFilters)
+		}
+	}
+}
+
+// TestComparisons reads each comparison as typed and runs it on a value below,
+// at and above the one it names, for every kind of filter that compares.
+func TestComparisons(t *testing.T) {
+	skipWithoutDatastore(t)
+	t.Parallel()
+
+	b, p := backend(), currentPrices()
+	keepsCard := func(query string, co matcher.CardObject) bool {
+		return !shouldSkipCard(b, p, &co, parseSearchOptionsNG(b, p, query, nil, nil, nil).CardFilters)
+	}
+	number := func(value string) matcher.CardObject {
+		return matcher.CardObject{Card: matcher.Card{PlainNumber: value}}
+	}
+	rarity := func(value string) matcher.CardObject {
+		return matcher.CardObject{Card: matcher.Card{Rarity: value}}
+	}
+	keepsEntry := func(query string, entry mtgban.BuylistEntry) bool {
+		config := parseSearchOptionsNG(b, p, query, nil, nil, nil)
+		return !shouldSkipEntryNG(entry, config.EntryFilters) && !shouldSkipPrice(p, "card", entry, config.PriceFilters, "CK")
+	}
+	condition := func(value mtgban.Condition) mtgban.BuylistEntry {
+		return mtgban.BuylistEntry{Conditions: value, BuyPrice: 1}
+	}
+	quantity := func(value int) mtgban.BuylistEntry {
+		return mtgban.BuylistEntry{Quantity: value, BuyPrice: 1}
+	}
+	ratio := func(value float64) mtgban.BuylistEntry {
+		return mtgban.BuylistEntry{PriceRatio: value, BuyPrice: 1}
+	}
+	price := func(value float64) mtgban.BuylistEntry {
+		return mtgban.BuylistEntry{BuyPrice: value}
+	}
+
+	for _, tc := range []struct {
+		op               string
+		below, at, above bool
+	}{
+		{">", false, false, true},
+		{">=", false, true, true},
+		{"<", true, false, false},
+		{"<=", true, true, false},
+		{"=", false, true, false},
+	} {
+		for _, card := range []struct {
+			key, value       string
+			below, at, above matcher.CardObject
+		}{
+			{"cn", "42", number("41"), number("42"), number("43")},
+			{"number", "42", number("41"), number("42"), number("43")},
+			{"r", "rare", rarity("uncommon"), rarity("rare"), rarity("mythic")},
+		} {
+			query := card.key + tc.op + card.value
+			got := [3]bool{keepsCard(query, card.below), keepsCard(query, card.at), keepsCard(query, card.above)}
+			if got != [3]bool{tc.below, tc.at, tc.above} {
+				t.Errorf("%s keeps below, at, above = %v", query, got)
+			}
+		}
+		for _, entry := range []struct {
+			key, value       string
+			below, at, above mtgban.BuylistEntry
+		}{
+			// A better condition is the greater one.
+			{"cond", "SP", condition(mtgban.MP), condition(mtgban.SP), condition(mtgban.NM)},
+			{"condb", "SP", condition(mtgban.MP), condition(mtgban.SP), condition(mtgban.NM)},
+			{"qty", "4", quantity(3), quantity(4), quantity(5)},
+			{"ratio", "50", ratio(49.99), ratio(50.004), ratio(50.01)},
+			{"buy_price", "10", price(9.99), price(9.996), price(10.01)},
+		} {
+			query := entry.key + tc.op + entry.value
+			got := [3]bool{keepsEntry(query, entry.below), keepsEntry(query, entry.at), keepsEntry(query, entry.above)}
+			if got != [3]bool{tc.below, tc.at, tc.above} {
+				t.Errorf("%s keeps below, at, above = %v", query, got)
+			}
+		}
+	}
+
+	if !keepsCard("cn>MH2:42", number("1")) {
+		t.Error("cn>MH2:42 judged a card outside MH2")
+	}
+	// A quoted value follows every operator, spaces and all.
+	for _, op := range []string{">", ">=", "<", "<=", "="} {
+		token := "price" + op + `"TCG Low"`
+		config := parseSearchOptionsNG(b, p, "bolt "+token, nil, nil, nil)
+		if config.CleanQuery != "bolt" || !slices.Equal(config.AppliedFilters, []string{token}) {
+			t.Errorf("%s read as %q beside the name %q", token, config.AppliedFilters, config.CleanQuery)
+		}
+	}
+	// Only a key that compares takes an =, and an operator needs a value.
+	for _, query := range []string{"vendor=CK", "s=MH2", "cn>", "cn>=", "price<=", "-date>=", "r="} {
+		config := parseSearchOptionsNG(b, p, query, nil, nil, nil)
+		if len(config.AppliedFilters) != 0 {
+			t.Errorf("%s read as %q", query, config.AppliedFilters)
+		}
+	}
+}
+
+// TestDateComparisons asks about Modern Horizons 2, out on 2021-06-18: a value
+// shorter than a day stands for all of its days.
+func TestDateComparisons(t *testing.T) {
+	skipWithoutDatastore(t)
+	t.Parallel()
+
+	b, p := backend(), currentPrices()
+	set, err := b.GetSet("MH2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(set.Cards, func(card matcher.Card) bool { return card.OriginalReleaseDate == "" })
+	if i == -1 {
+		t.Fatal("no MH2 card takes the set's own date")
+	}
+	co, err := b.GetUUID(set.Cards[i].UUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		value string
+		// whether the card came out before, on or after value
+		before, on, after bool
+	}{
+		{"date%s2021-06-17", false, false, true},
+		{"date%s2021-06-18", false, true, false},
+		{"date%s2021-06-19", true, false, false},
+		{"date%sMH2", false, true, false},
+		{"date%s2021-05", false, false, true},
+		{"date%s2021-06", false, true, false},
+		{"date%s2021-07", true, false, false},
+		{"date%s2020", false, false, true},
+		{"date%s2021", false, true, false},
+		{"date%s2022", true, false, false},
+		{"year%s2020", false, false, true},
+		{"year%s2021", false, true, false},
+		{"year%s2021-12-25", false, true, false},
+		{"year%sMH2", false, true, false},
+		{"year%s2022", true, false, false},
+		{"date%snodate", false, false, false},
+	} {
+		for op, want := range map[string]bool{
+			"<": tc.before, "<=": tc.before || tc.on,
+			":": tc.on, "=": tc.on,
+			">": tc.after, ">=": tc.after || tc.on,
+		} {
+			query := fmt.Sprintf(tc.value, op)
+			filters := parseSearchOptionsNG(b, p, query, nil, nil, nil).CardFilters
+			if len(filters) != 1 {
+				t.Fatalf("%s: got filters %+v", query, filters)
+			}
+			if shouldSkipCard(b, p, co, filters) == want {
+				t.Errorf("%s keeps the card = %v, want %v", query, !want, want)
+			}
+			filters[0].Negate = true
+			if shouldSkipCard(b, p, co, filters) != want {
+				t.Errorf("-%s keeps the card = %v, want %v", query, want, !want)
+			}
 		}
 	}
 }
@@ -119,15 +284,15 @@ func TestCollectorNumberRange(t *testing.T) {
 
 	t.Run("ascending numbers parse as a range", func(t *testing.T) {
 		config := parseSearchOptionsNG(backend(), currentPrices(), "cn:7000-7010", nil, nil, nil)
-		elem := findFilter(config, "number_less_than")
+		elem := findFilter(config, "number_at_most")
 		if elem == nil {
-			t.Fatal("missing number_less_than filter")
+			t.Fatal("missing number_at_most filter")
 		}
 		if len(elem.Values) != 1 || elem.Values[0] != "7010" {
 			t.Errorf("upper bound = %v, want [7010]", elem.Values)
 		}
-		if len(elem.Subfilters) != 1 || elem.Subfilters[0].Name != "number_greater_than" {
-			t.Fatalf("subfilters = %+v, want a single number_greater_than", elem.Subfilters)
+		if len(elem.Subfilters) != 1 || elem.Subfilters[0].Name != "number_at_least" {
+			t.Fatalf("subfilters = %+v, want a single number_at_least", elem.Subfilters)
 		}
 		if len(elem.Subfilters[0].Values) != 1 || elem.Subfilters[0].Values[0] != "7000" {
 			t.Errorf("lower bound = %v, want [7000]", elem.Subfilters[0].Values)
@@ -143,7 +308,7 @@ func TestCollectorNumberRange(t *testing.T) {
 		if len(elem.Values) != 1 || elem.Values[0] != "2002-1" {
 			t.Errorf("values = %v, want [2002-1]", elem.Values)
 		}
-		if findFilter(config, "number_less_than") != nil {
+		if findFilter(config, "number_at_most") != nil {
 			t.Error("unexpected range filter for a year-prefixed number")
 		}
 	})
@@ -282,10 +447,10 @@ func TestSetNumberShorthand(t *testing.T) {
 	t.Run("ascending numbers still parse as a range", func(t *testing.T) {
 		config := parseSearchOptionsNG(backend(), currentPrices(), "neo 1-10", nil, nil, nil)
 		checkValues(t, findFilter(config, "edition"), "edition", "NEO")
-		elem := findFilter(config, "number_less_than")
-		checkValues(t, elem, "number_less_than", "10")
-		if len(elem.Subfilters) != 1 || elem.Subfilters[0].Name != "number_greater_than" {
-			t.Fatalf("subfilters = %+v, want a single number_greater_than", elem.Subfilters)
+		elem := findFilter(config, "number_at_most")
+		checkValues(t, elem, "number_at_most", "10")
+		if len(elem.Subfilters) != 1 || elem.Subfilters[0].Name != "number_at_least" {
+			t.Fatalf("subfilters = %+v, want a single number_at_least", elem.Subfilters)
 		}
 	})
 

@@ -184,7 +184,8 @@ sales loaded, its card is not on the index.
 ## Searching by it
 
 `v>1` or `velocity>1` finds the cards selling more than once a day, and `<`
-those selling less, by the same rate the row shows. A card with no
+those selling less, by the same rate the row shows; `>=`, `<=` and `=` count
+the rate itself. A card with no
 data matches neither, and `-v>1` keeps
 it. Each printing is judged on its own finish.
 
