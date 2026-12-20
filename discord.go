@@ -556,7 +556,7 @@ var AffiliateStores = []AffiliateConfig{
 	},
 	{
 		Trigger: "starcitygames.com/",
-		Skip:    []string{"sellyourcards", "articles", "goto"},
+		Skip:    []string{"sellyourcards", "articles", "goto", "scgcon"},
 		Name:    "Star City Games",
 		URLFunc: func(u *url.URL) *url.URL {
 			link := u.String()
