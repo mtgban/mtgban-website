@@ -1136,6 +1136,8 @@
     white-space: nowrap;
 }
 .ures-table th.ures-card-th { width: 380px; }
+/* As tall as the sort menu button it holds, so its name lines up with the rest */
+.ures-table th:has(> .sort-ties-btn) { line-height: 20px; }
 .ures-table th.r { text-align: right; }
 .ures-table th.c { text-align: center; }
 /* Every column sorts on a click of its header; the arrow says which way. */
@@ -1267,19 +1269,9 @@
     .ures-table.phone-cards > thead > tr > th { width: auto; }
     .ures-table.phone-cards .ures-index { flex-direction: row; flex-wrap: wrap; gap: 0 12px; }
     .ures-table.phone-cards .ures-index > span { gap: 4px; }
-    .ures-table.phone-cards th .ures-index-note { display: none; }
     .ures-table.phone-cards th .sort-ties-btn { float: none; }
     .ures-table.phone-cards .ures-totals-row { background: var(--surface-2); border-top: 2px solid var(--border-moderate); }
     .ures-table.phone-cards .ures-totals-row td { background: none; border-top: 0; }
-}
-
-/* The Cond badge sits on the same row, so say out loud that the index
-   prices are the one thing on it that the condition does not move. */
-.ures-index-note {
-    display: block;
-    font-size: var(--text-xs);
-    font-weight: 400;
-    color: var(--text-dim);
 }
 
 .cond-badge {
@@ -1530,7 +1522,7 @@ body:has(.opt-move-menu:popover-open) .hoverWrap { display: none !important; }
 .res-sort-btn { padding: 8px 12px; }
 .res-sort-btn.on { color: var(--ainfo); }
 body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
-.sort-ties-menu { position: fixed; inset: auto; margin: 0; padding: 4px; width: 240px; max-width: calc(100vw - 16px); background: var(--surface-1); color: var(--normal); border: 1px solid var(--border-moderate); border-radius: var(--radius-sm); box-shadow: 0 6px 20px rgba(0,0,0,0.18); font-size: var(--text-sm); }
+.sort-ties-menu { box-sizing: border-box; position: fixed; inset: auto; margin: 0; padding: 4px; width: 240px; max-width: calc(100vw - 16px); background: var(--surface-1); color: var(--normal); border: 1px solid var(--border-moderate); border-radius: var(--radius-sm); box-shadow: 0 6px 20px rgba(0,0,0,0.18); font-size: var(--text-sm); }
 .sort-ties-row { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: var(--radius-sm); }
 .sort-ties-row:hover { background: var(--row-hover); }
 .sort-ties-row label { flex: 1; display: flex; align-items: center; gap: 6px; cursor: pointer; }

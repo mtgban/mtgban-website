@@ -86,11 +86,12 @@ function sortable(window) {
     const { uresSortBy } = new Function('document', 'localStorage', 'window', sortSource + '\nreturn {uresSortBy};')({ addEventListener() {} }, noStorage, window);
     const attrs = {};
     const th = {
-        cellIndex: 0, getAttribute: (n) => (n in attrs ? attrs[n] : null), setAttribute: (n, v) => { attrs[n] = v; }, removeAttribute: (n) => { delete attrs[n]; },
+        cellIndex: 0, hasAttribute: (n) => n in attrs, getAttribute: (n) => (n in attrs ? attrs[n] : null), setAttribute: (n, v) => { attrs[n] = v; }, removeAttribute: (n) => { delete attrs[n]; },
     };
     const table = emptyTable();
     th.closest = () => table;
     th.parentNode = { cells: [th] };
+    table.tHead = { rows: [th.parentNode] };
     const sort = (repeated) => uresSortBy(th, repeated);
     sort.th = th;
     return sort;
@@ -117,12 +118,13 @@ function wired(BAN) {
     const listeners = {};
     const attrs = {};
     const th = {
-        cellIndex: 0, getAttribute: (n) => (n in attrs ? attrs[n] : null), setAttribute: (n, v) => { attrs[n] = v; }, removeAttribute: (n) => { delete attrs[n]; },
+        cellIndex: 0, hasAttribute: (n) => n in attrs, getAttribute: (n) => (n in attrs ? attrs[n] : null), setAttribute: (n, v) => { attrs[n] = v; }, removeAttribute: (n) => { delete attrs[n]; },
         addEventListener: (type, fn) => { listeners[type] = fn; },
     };
     const table = emptyTable();
     th.closest = () => table;
     th.parentNode = { cells: [th] };
+    table.tHead = { rows: [th.parentNode] };
     const ready = [];
     const document = {
         addEventListener: (type, fn) => { if (type === 'DOMContentLoaded') ready.push(fn); },
@@ -361,7 +363,7 @@ test('the results toolbar pair counts under ui.upload.result, the optimizer pair
 
 test('the sort menu buttons and the results backpack pair carry no mark: the scripts count them', () => {
     const tags = tagsWith(upload, 'data-sort-area=').concat(tagsWith(upload, 'data-pack-rows="results"'));
-    expect(tags.length).toBe(6);
+    expect(tags.length).toBe(7);
     tags.forEach((t) => expect(t).not.toContain('data-track'));
 });
 
