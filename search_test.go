@@ -34,6 +34,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/access"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/embed"
 	"github.com/mtgban/mtgban-website/internal/infrastructure"
 	"github.com/mtgban/mtgban-website/internal/natcmp"
@@ -159,6 +160,33 @@ func TestAttemptMatchVariantIncludesFoil(t *testing.T) {
 	}
 	if !haveFoil {
 		t.Errorf("attemptMatch(%q) = %v: missing the foil printing", query, uuids)
+	}
+}
+
+// Every printing of a card shares its printings row, which searchMetadata
+// keeps once; another card gets a row of its own.
+func TestSearchMetadataSharesPrintingRows(t *testing.T) {
+	skipWithoutDatastore(t)
+
+	bolts, err := attemptMatch(backend(), "Lightning Bolt")
+	if err != nil || len(bolts) < 2 {
+		t.Fatalf("attemptMatch(Lightning Bolt) = %v, %v: want two printings or more", bolts, err)
+	}
+	counterspells, err := attemptMatch(backend(), "Counterspell")
+	if err != nil || len(counterspells) == 0 {
+		t.Fatalf("attemptMatch(Counterspell) = %v, %v", counterspells, err)
+	}
+	keys := []string{bolts[0], bolts[1], counterspells[0]}
+
+	_, printings := searchMetadata(currentDatastore(), currentPrices(), nil, currency.Display{}, keys, false)
+	if len(printings.Rows) != 2 {
+		t.Fatalf("%d rows for two cards, want 2", len(printings.Rows))
+	}
+	if printings.Of[keys[0]] != printings.Of[keys[1]] {
+		t.Errorf("two Lightning Bolt printings name rows %d and %d, want one", printings.Of[keys[0]], printings.Of[keys[1]])
+	}
+	if printings.Of[keys[0]] == printings.Of[keys[2]] {
+		t.Errorf("Lightning Bolt and Counterspell share row %d", printings.Of[keys[0]])
 	}
 }
 

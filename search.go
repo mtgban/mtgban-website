@@ -802,9 +802,9 @@ type SearchVars struct {
 	// empty page, which quotes the query instead of listing the notices.
 	VelocityNotice string
 
-	// Printings is each result's printings row for the sidebar, from
-	// cardPrintings.
-	Printings map[string]string
+	// Printings is the results' printings rows for the sidebar, from
+	// cardPrintings, each distinct row once.
+	Printings printingRows
 
 	// Notices are what the page tells the reader about this request, in the
 	// order they were raised: why a search shows few or no cards, what a
@@ -1167,13 +1167,22 @@ func searchTitle(title string, charting, sealed, graded, editions bool) string {
 	return title
 }
 
+// printingRows is the printings rows of the cards on a page, each distinct
+// row once: every printing of a card shares one, so a search for a single
+// card would otherwise send the same row with every result.
+type printingRows struct {
+	Of   map[string]int // a card id's index in Rows
+	Rows []string
+}
+
 // searchMetadata reads what the page shows of each card on it: its details,
 // its sales, and its printings row for the sidebar. It does not use
 // cardMetadata.add, because ChartID is set before the card is stored.
-func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d currency.Display, keys []string, preferFlavor bool) (cardMetadata, map[string]string) {
+func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d currency.Display, keys []string, preferFlavor bool) (cardMetadata, printingRows) {
 	b := ds.backend
 	metadata := cardMetadata{}
-	printings := map[string]string{}
+	printings := printingRows{Of: map[string]int{}}
+	rowIndex := map[string]int{}
 
 	// Load up image links and other metadata
 	for _, cardID := range keys {
@@ -1190,7 +1199,14 @@ func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d c
 		card.ChartID = chartIDForCard(b, cardID)
 		card.fillSales(sales, d)
 		metadata[cardID] = card
-		printings[cardID] = cardPrintings(b, cardID, d)
+		row := cardPrintings(b, cardID, d)
+		i, found := rowIndex[row]
+		if !found {
+			i = len(printings.Rows)
+			rowIndex[row] = i
+			printings.Rows = append(printings.Rows, row)
+		}
+		printings.Of[cardID] = i
 	}
 
 	return metadata, printings

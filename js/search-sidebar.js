@@ -471,6 +471,9 @@ function hoverArgsFrom(data) {
     if (data.tpl && data.tpl.content) {
         var frag = data.tpl.content.cloneNode(true);
         printings = frag.querySelector('.hover-printings');
+        // The page sends each printings row once; the result names its row.
+        var row = printings && document.getElementById('printings-row-' + printings.getAttribute('data-row'));
+        if (row) printings.appendChild(row.content.cloneNode(true));
         products = frag.querySelector('.hover-products');
         velocity = frag.querySelector('.hover-velocity');
         graded = frag.querySelector('.hover-switch');
