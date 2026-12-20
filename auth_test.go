@@ -600,13 +600,21 @@ func anyTierNav(t *testing.T, marker string) http.Handler {
 	}))
 }
 
+// withBrowserToken gives req a browser check token for its address.
+func withBrowserToken(req *http.Request) {
+	token := browserToken(limitedAddress(req), time.Now().Add(time.Hour).Unix())
+	req.AddCookie(&http.Cookie{Name: browserCookie, Value: token})
+}
+
 func TestAnyTierPageNeedsNoSignature(t *testing.T) {
 	const marker = "ANY-BODY"
 	handler := anyTierNav(t, marker)
 
 	for _, path := range []string{"/open", "/open-sub"} {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		req := httptest.NewRequest("GET", path, nil)
+		withBrowserToken(req)
+		handler.ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), marker) {
 			t.Errorf("%s: %d %q", path, rec.Code, rec.Body.String())
 		}
@@ -632,6 +640,104 @@ func TestAnyTierPageIsInNavForEveryone(t *testing.T) {
 	}
 	if strings.Contains(joined, "OpenSub") || strings.Contains(joined, "Gated") {
 		t.Errorf("nav %s shows a hidden sub-page or a gated page to an anonymous reader", joined)
+	}
+}
+
+// pageTokenValid says the browser check page in body sets a token that holds
+// for a request from addr.
+func pageTokenValid(body, addr string) bool {
+	_, rest, ok := strings.Cut(body, browserCookie+"=")
+	if !ok {
+		return false
+	}
+	token, _, _ := strings.Cut(rest, ";")
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = addr
+	req.AddCookie(&http.Cookie{Name: browserCookie, Value: token})
+	return browserTokenValid(req)
+}
+
+// retimed moves a browser check token's expiry a day on, keeping its HMAC.
+func retimed(token string) string {
+	expires, mac, _ := strings.Cut(token, ".")
+	n, _ := strconv.ParseInt(expires, 10, 64)
+	return fmt.Sprintf("%d.%s", n+86400, mac)
+}
+
+// tokenFrom is the browser check token for a request from remote.
+func tokenFrom(remote string, expires time.Time) string {
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = remote
+	return browserToken(limitedAddress(req), expires.Unix())
+}
+
+// An open page answers a client with no signature and no browser token with
+// the check page, unless it says it is a bot or a link previewer; the page
+// itself goes to anyone who carries a token for their address, an IPv6 one
+// by its /64, or a signature. A method the page does not take is refused
+// before the check, and a POST it takes is checked like a GET.
+func TestNeedsBrowserCheck(t *testing.T) {
+	const marker = "ANY-BODY"
+	handler := anyTierNav(t, marker)
+	t.Setenv("BAN_SECRET", "test-secret")
+	signed := signedAs(t, url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}, time.Now().Add(time.Hour))
+	const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+
+	for _, tc := range []struct {
+		name, method, ua, cookie, value, addr string
+		checked, refused, canPOST             bool
+	}{
+		{name: "browser", method: "GET", ua: chrome, checked: true},
+		{name: "no user agent", method: "GET", checked: true},
+		{name: "browser token", method: "GET", ua: chrome, cookie: browserCookie, value: browserToken(limitedAddress(httptest.NewRequest("GET", "/", nil)), time.Now().Add(time.Hour).Unix())},
+		{name: "made-up cookie", method: "GET", ua: chrome, cookie: browserCookie, value: "1", checked: true},
+		{name: "token for another address", method: "GET", ua: chrome, cookie: browserCookie, value: browserToken("203.0.113.9", time.Now().Add(time.Hour).Unix()), checked: true},
+		{name: "expired token", method: "GET", ua: chrome, cookie: browserCookie, value: browserToken(limitedAddress(httptest.NewRequest("GET", "/", nil)), time.Now().Add(-time.Minute).Unix()), checked: true},
+		{name: "token with a later expiry written in", method: "GET", ua: chrome, cookie: browserCookie, value: retimed(browserToken(limitedAddress(httptest.NewRequest("GET", "/", nil)), time.Now().Add(-time.Minute).Unix())), checked: true},
+		{name: "signed", method: "GET", ua: chrome, cookie: "BAN_SIG", value: signed},
+		{name: "forged signature", method: "GET", ua: chrome, cookie: "BAN_SIG", value: "Zm9vPWJhcg==", checked: true},
+		{name: "declared bot", method: "GET", ua: "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"},
+		{name: "Apple previewer", method: "GET", ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0"},
+		{name: "WhatsApp previewer", method: "GET", ua: "WhatsApp/2.23.20.0 A"},
+		{name: "Bluesky previewer", method: "GET", ua: "Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)"},
+		{name: "token from the same /64", method: "GET", ua: chrome, cookie: browserCookie, value: tokenFrom("[2001:db8::1]:1234", time.Now().Add(time.Hour)), addr: "[2001:db8::2]:1234"},
+		{name: "token from another /64", method: "GET", ua: chrome, cookie: browserCookie, value: tokenFrom("[2001:db8:0:1::1]:1234", time.Now().Add(time.Hour)), addr: "[2001:db8::2]:1234", checked: true},
+		{name: "post to a page that takes none", method: "POST", ua: chrome, refused: true},
+		{name: "head", method: "HEAD", ua: chrome, refused: true},
+		{name: "put", method: "PUT", ua: chrome, refused: true},
+		{name: "post to a page that takes it", method: "POST", ua: chrome, canPOST: true, checked: true},
+		{name: "post with a token to a page that takes it", method: "POST", ua: chrome, cookie: browserCookie, value: tokenFrom("192.0.2.7:1234", time.Now().Add(time.Hour)), addr: "192.0.2.7:1234", canPOST: true},
+	} {
+		ExtraNavs["Open"].CanPOST = tc.canPOST
+		req := httptest.NewRequest(tc.method, "/open", nil)
+		if tc.addr != "" {
+			req.RemoteAddr = tc.addr
+		}
+		req.Header.Set("User-Agent", tc.ua)
+		if tc.cookie != "" {
+			req.AddCookie(&http.Cookie{Name: tc.cookie, Value: tc.value})
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if tc.refused {
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s: status %d, want 405", tc.name, rec.Code)
+			}
+			continue
+		}
+		gotChecked := rec.Code == http.StatusForbidden && pageTokenValid(body, req.RemoteAddr) && strings.Contains(body, `<a href="/">log in with Patreon</a>`)
+		if gotChecked != tc.checked || strings.Contains(body, marker) == tc.checked {
+			t.Errorf("%s: status %d, check page %v, page served %v; want check page %v", tc.name, rec.Code, gotChecked, strings.Contains(body, marker), tc.checked)
+		}
+	}
+
+	// Dev without signature checks lets everything through, as adminOnly does.
+	withSigMode(t, true, false)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/open", nil))
+	if !strings.Contains(rec.Body.String(), marker) {
+		t.Errorf("dev without -sig: status %d, page not served", rec.Code)
 	}
 }
 
@@ -679,6 +785,7 @@ func TestSigningRecordsEachPageOnce(t *testing.T) {
 	} {
 		hits := countHits(t)
 		req := httptest.NewRequest(http.MethodGet, c.path, nil)
+		withBrowserToken(req)
 		if c.sig != "" {
 			req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: c.sig})
 		}

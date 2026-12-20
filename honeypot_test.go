@@ -11,9 +11,12 @@ import (
 	"github.com/mtgban/mtgban-website/internal/honeypot"
 )
 
-// Every base template carries the hidden link, so a crawler finds it on any
-// page it lands on.
+// Every base template and the browser check page carry the hidden link, so a
+// crawler finds it on any page it lands on.
 func TestEveryBaseHidesTheTrap(t *testing.T) {
+	if strings.Count(browserCheckPage("token"), `<a href="`+trapPath+`" rel="nofollow" hidden>`) != 1 {
+		t.Error("the browser check page does not carry the hidden link exactly once")
+	}
 	for _, c := range []struct {
 		tmpl   string
 		mobile bool
@@ -27,7 +30,9 @@ func TestEveryBaseHidesTheTrap(t *testing.T) {
 
 // A client with no signature that follows the hidden link is refused open
 // pages from its address, an IPv6 one by its /64; a signed reader neither
-// flags an address nor is refused from a flagged one. The rows run in order.
+// flags an address nor is refused from a flagged one. Every request carries
+// a browser token for its address, which does not lift the refusal. The rows
+// run in order.
 func TestTrap(t *testing.T) {
 	const marker = "TRAP-BODY"
 	handler := anyTierNav(t, marker)
@@ -53,6 +58,7 @@ func TestTrap(t *testing.T) {
 	} {
 		req := httptest.NewRequest("GET", tc.path, nil)
 		req.RemoteAddr = tc.addr
+		withBrowserToken(req)
 		if tc.signed {
 			req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: signed})
 		}
