@@ -603,13 +603,15 @@ func TestCheckForLinksNamesNothingItCannotResolve(t *testing.T) {
 
 // A store's name can sit anywhere in a link, and the reply would carry that
 // link under the store's name, with the printing it seems to name offered on
-// this site beside it. Only the store's own host is a store link.
+// this site beside it. Only the store's own host is a store link, and a host of
+// the store's that sells no cards, as Star City's convention site, is not one.
 func TestCheckForLinksAnswersOnlyTheStoresOwnHost(t *testing.T) {
 	for _, message := range []string{
 		"https://evil.example/card/lea/232/x?manapool.com/card",
 		"https://evil.example/x/tcgplayer.com/product/1435/magic-product",
 		"https://tcgplayer.com.evil.example/product/1435/magic-product",
 		"https://evil.example/cardkingdom.com/mtg/revised-edition/goblin-king",
+		"https://scgcon.starcitygames.com/",
 	} {
 		reply := checkForLinks(backend(), discordGuildID(), message)
 		if reply != nil {
