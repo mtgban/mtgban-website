@@ -705,7 +705,7 @@ type SearchVars struct {
 	// a pinned filter searches on its own, and the page has results to draw
 	// (or an empty-handed answer to give) with the box above it empty.
 	SearchRan    bool
-	CanFixSearch bool
+	CanRawRecord bool
 
 	// Suggestions shown when a search returns no results
 	DidYouMean         []string
@@ -822,7 +822,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	pageVars := genPageNav(s, r, "Search", sig)
 	pageVars.AlertChannelList = readerAlertChannels(s, r)
 	pageVars.CanAlerts = pageVars.AlertChannelList != ""
-	pageVars.CanFixSearch = canFixSearch(r)
+	pageVars.CanRawRecord = canRawRecord(r)
 	pageVars.CanVelocity = newspaperTier(sig)
 
 	blocklistRetail, blocklistBuylist, _ := getSearchBlocklists(r, sig)
@@ -1196,9 +1196,9 @@ func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d c
 	return metadata, printings
 }
 
-// canFixSearch says the reader gets the admins' per-result "Fix" toggle, which
-// surfaces a Fix link on every store, deep-linking into the overrides builder.
-func canFixSearch(r *http.Request) bool {
+// canRawRecord says the reader gets each result's link to its raw matcher
+// record, which /search/raw/ opens to the same readers.
+func canRawRecord(r *http.Request) bool {
 	canAdmin, _ := strconv.ParseBool(GetParamFromSig(verifiedSignature(r), "Admin"))
 	return canAdmin || (DevMode && !SigCheck)
 }

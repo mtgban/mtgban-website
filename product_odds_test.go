@@ -763,9 +763,6 @@ func TestDropRateDoesNotBorrowACKBadgeOrAFixLink(t *testing.T) {
 		if strings.Contains(row, "emoji") {
 			t.Errorf("%s's Avg Copies row wears the hotlist badge", id)
 		}
-		if strings.Contains(row, "fixstore=AvgCopies") {
-			t.Errorf("%s's Avg Copies row offers a fix link", id)
-		}
 		checked++
 		if checked >= 5 {
 			break
