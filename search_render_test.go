@@ -781,6 +781,16 @@ func TestSearchResultHoverPayloadIsScalarsOnly(t *testing.T) {
 	if want, got := 2, strings.Count(out, `class="hover-printings"`); got != want {
 		t.Errorf("rendered %d .hover-printings divs, want %d", got, want)
 	}
+
+	// Two results with one printings row send it once, and both name it.
+	page.Printings = printingRows{Of: map[string]int{"first": 0, "second": 0}, Rows: []string{`<a class="printing-symbol">ONE</a>`}}
+	out = renderPage(t, "search.html", false, page)
+	if want, got := 1, strings.Count(out, `<template id="printings-row-0"><a class="printing-symbol">ONE</a></template>`); got != want {
+		t.Errorf("rendered the shared row %d times, want %d", got, want)
+	}
+	if want, got := 2, strings.Count(out, `<div class="hover-printings" data-row="0"></div>`); got != want {
+		t.Errorf("%d results name row 0, want %d", got, want)
+	}
 	if want, got := 2, strings.Count(out, `class="hover-products"`); got != want {
 		t.Errorf("rendered %d .hover-products divs, want %d", got, want)
 	}

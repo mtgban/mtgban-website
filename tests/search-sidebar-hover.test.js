@@ -34,6 +34,7 @@ class FakeElement {
         this.children.push(child);
         return child;
     }
+    appendChild(child) { return this.append(child); }
     setAttribute(k, v) { this.attrs[k] = v; }
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
     querySelector(sel) {
@@ -149,6 +150,7 @@ function load(dom, opts) {
             if (id === 'products') return productsStub;
             if (id === 'sidebarVelocity') return velocityStub;
             if (id === 'sidebarSwitch') return switchStub;
+            if (opts.rows && id in opts.rows) return opts.rows[id];
             return null;
         },
         addEventListener: (ev, fn) => {
@@ -483,4 +485,25 @@ test('with no backpack buttons on the header the browser keeps Ctrl/Cmd+B', () =
     const dom = fakeDom();
     const { press } = packKeys(dom);
     expect(press({ ctrlKey: true })).toBe(false);
+});
+
+test('a result names its printings row, which the page sends once', () => {
+    const dom = fakeDom();
+    const row = new FakeElement('printings-row');
+    row.content = { cloneNode: () => {
+        const frag = new FakeElement('row-fragment');
+        frag.append(new FakeElement('printing-symbol'));
+        return frag;
+    } };
+    const tpl = dom.h2.children[0];
+    const build = tpl._buildFragment.bind(tpl);
+    tpl._buildFragment = () => {
+        const frag = build();
+        frag.children[0].setAttribute('data-row', '0');
+        return frag;
+    };
+    const { calls } = load(dom, { rows: { 'printings-row-0': row } });
+    dom.listeners.mouseover({ target: dom.h2 });
+    expect(calls[0][1].cls).toBe('hover-printings');
+    expect(calls[0][1].children.map(c => c.cls)).toEqual(['row-fragment']);
 });
