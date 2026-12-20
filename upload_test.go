@@ -3804,6 +3804,39 @@ func TestUploadSortKeysDateSealedProducts(t *testing.T) {
 	}
 }
 
+// TestUploadSortKeysTCGLow prices a single at TCGLow and a sealed product at
+// TCGSealed, with no key for a card neither sells, an unpriced listing or a
+// row that matched nothing.
+func TestUploadSortKeysTCGLow(t *testing.T) {
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Alpha", "1"}, {"Beta", "2"}, {"Gamma", "3"}, {"Delta", "4"}})
+	seller := func(shorthand string, prices map[string]float64) mtgban.Seller {
+		inv := mtgban.InventoryRecord{}
+		for id, price := range prices {
+			inv[id] = []mtgban.InventoryEntry{{Conditions: mtgban.NM, Price: price}}
+		}
+		return mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: shorthand})
+	}
+	p := newPrices(nil, []mtgban.Seller{
+		seller("TCGLow", map[string]float64{"FIXTUREA-1": 12.5, "FIXTUREA-3": 0, "FIXTUREA-4": 4}),
+		seller("TCGSealed", map[string]float64{"FIXTUREA-box": 100}),
+	}, nil, scraperIndex{})
+
+	keys := uploadSortKeys(b, p, []UploadEntry{
+		{CardID: "FIXTUREA-1"}, {CardID: "FIXTUREA-2"}, {CardID: "FIXTUREA-3"}, {CardID: "FIXTUREA-box"},
+		{CardID: "FIXTUREA-4", MismatchError: errors.New("no match")},
+	})
+	for id, want := range map[string]string{
+		"FIXTUREA-1": "12.50", "FIXTUREA-2": "", "FIXTUREA-3": "", "FIXTUREA-box": "100.00", "FIXTUREA-4": "",
+	} {
+		if keys[id].TCGLow != want {
+			t.Errorf("%s: TCGplayer Low %q, want %q", id, keys[id].TCGLow, want)
+		}
+	}
+	if keys["FIXTUREA-1"].Name != "alpha" {
+		t.Errorf("the priced card lost its other keys: %+v", keys["FIXTUREA-1"])
+	}
+}
+
 // TestSortStoreOrder lays real tables out by their stores' invoices: Mint
 // buylist order 6072 from the printings' own sets and frames, CK sell order
 // 160597924 from CK's fields on its buylist entries, and SCG, and ABU before

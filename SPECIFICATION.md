@@ -1158,8 +1158,8 @@ session_store.go), which installs it as a seller or vendor through
 `storeorder`) orders the rows on the server and numbers
 each row's tie group (`numberSortTies`, written as `data-k-lead`); each row
 also carries its card-property keys from `internal/uploadsort` (name, the
-set's release date, the printing's own, number, finish, color, rarity) as
-`data-k-*`. `js/upload-sort.js` sorts the results and each optimizer store
+set's release date, the printing's own, number, finish, color, rarity) and
+its TCGplayer Low price as `data-k-*`. `js/upload-sort.js` sorts the results and each optimizer store
 by any column, breaks ties by the reader's chain of those keys (saved in
 localStorage, synced), and falls back to the server's order. With no
 column sorted, the tie groups lead a page as it loads; once the reader

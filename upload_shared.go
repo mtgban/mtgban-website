@@ -210,7 +210,7 @@ func fillSharedResults(pageVars *PageVars, r *http.Request, ds *datastore, p *pr
 	fillUploadKeys(&pageVars.UploadVars, false, run.selected, run.ids, run.prices, indexes)
 	fillUploadEntries(&pageVars.UploadVars, publicShareRequest(r), b, run.in, "", run.rows)
 	pageVars.Metadata = uploadMetadata(b, p, run.st, run.rows)
-	pageVars.SortKeys = uploadSortKeys(b, run.rows)
+	pageVars.SortKeys = uploadSortKeys(b, p, run.rows)
 
 	priced := priceUploadRows(b, false, run.st, run.prices, indexes, ds.bulk, run.rows)
 	fillUploadTotals(pageVars, run.in, run.st, priced)
