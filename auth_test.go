@@ -568,12 +568,14 @@ func TestPledgeReadsTheDeploymentsGrantsAndLog(t *testing.T) {
 func anyTierNav(t *testing.T, marker string) http.Handler {
 	t.Helper()
 	savedNavs, savedOrder := ExtraNavs, OrderNav
-	savedLimiter, savedAccess := UserRateLimiter, Access
+	savedLimiter, savedOpen, savedAnon, savedAccess := UserRateLimiter, OpenUserRateLimiter, AnonRateLimiter, Access
 	t.Cleanup(func() {
 		ExtraNavs, OrderNav = savedNavs, savedOrder
-		UserRateLimiter, Access = savedLimiter, savedAccess
+		UserRateLimiter, OpenUserRateLimiter, AnonRateLimiter, Access = savedLimiter, savedOpen, savedAnon, savedAccess
 	})
 	UserRateLimiter = ratelimit.NewLimiter(UserRequestsPerSec, 1)
+	OpenUserRateLimiter = ratelimit.NewLimiter(OpenUserRequestsPerSec, 2)
+	AnonRateLimiter = ratelimit.NewLimiter(AnonRequestsPerSec, AnonRequestBurst)
 	withSigMode(t, true, true)
 	ExtraNavs = map[string]*NavElem{
 		"Open": {Name: "Open (Beta)", Link: "/open", Page: "home.html", SubPages: []NavElem{
@@ -624,6 +626,51 @@ func TestAnyTierPageNeedsNoSignature(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/gated", nil))
 	if strings.Contains(rec.Body.String(), marker) {
 		t.Error("gated page served without a signature")
+	}
+}
+
+// An open page counts a reader with no signature by address, past a burst of
+// AnonRequestBurst, and a signed reader against OpenUserRateLimiter, whose
+// burst of 2 here outlasts UserRateLimiter's 1.
+// A throttled reader gets the refusal page, served 200 like the page limiter's.
+func TestOpenPageRateLimit(t *testing.T) {
+	const marker = "ANY-BODY"
+	handler := anyTierNav(t, marker)
+	t.Setenv("BAN_SECRET", "test-secret")
+	signed := signedAs(t, url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}, time.Now().Add(time.Hour))
+
+	served := func(addr, sig string) bool {
+		req := httptest.NewRequest("GET", "/open", nil)
+		req.RemoteAddr = addr
+		if sig != "" {
+			req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
+		} else {
+			withBrowserToken(req)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return strings.Contains(rec.Body.String(), marker)
+	}
+
+	for i := range AnonRequestBurst {
+		if !served("203.0.113.7:1000", "") {
+			t.Fatalf("anonymous request %d within the burst was refused", i+1)
+		}
+	}
+	for _, tc := range []struct {
+		name, addr, sig string
+		want            bool
+	}{
+		{"anonymous past the burst", "203.0.113.7:2000", "", false},
+		{"another address", "203.0.113.8:1000", "", true},
+		{"signed, from the throttled address", "203.0.113.7:3000", signed, true},
+		{"signed, within OpenUserRateLimiter's burst of 2", "203.0.113.7:4000", signed, true},
+		{"signed, past it", "203.0.113.7:5000", signed, false},
+	} {
+		got := served(tc.addr, tc.sig)
+		if got != tc.want {
+			t.Errorf("%s: page served %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -679,6 +726,8 @@ func tokenFrom(remote string, expires time.Time) string {
 func TestNeedsBrowserCheck(t *testing.T) {
 	const marker = "ANY-BODY"
 	handler := anyTierNav(t, marker)
+	// Every row comes from one address; the open page limit is not under test.
+	AnonRateLimiter = ratelimit.NewLimiter(AnonRequestsPerSec, 100)
 	t.Setenv("BAN_SECRET", "test-secret")
 	signed := signedAs(t, url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}, time.Now().Add(time.Hour))
 	const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"

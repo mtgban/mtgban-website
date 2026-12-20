@@ -37,11 +37,26 @@ const (
 	UserRequestsPerSec = 3
 	// A screener refresh uses two requests; leave room for a quick follow-up.
 	UserRequestBurst = 4
+
+	// A signed reader on the open pages, where a browser often opens or
+	// restores dozens of tabs at once.
+	OpenUserRequestsPerSec = 5
+	OpenUserRequestBurst   = 48
+
+	// A reader with no signature on the open pages, counted by address.
+	AnonRequestsPerSec = 0.5
+	AnonRequestBurst   = 4
 )
 
 var APIRateLimiter = ratelimit.NewLimiter(APIRequestsPerSec, 2)
 
 var UserRateLimiter = ratelimit.NewLimiter(UserRequestsPerSec, UserRequestBurst)
+
+// OpenUserRateLimiter limits the open pages for signed readers.
+var OpenUserRateLimiter = ratelimit.NewLimiter(OpenUserRequestsPerSec, OpenUserRequestBurst)
+
+// AnonRateLimiter limits the open pages for readers with no signature.
+var AnonRateLimiter = ratelimit.NewLimiter(AnonRequestsPerSec, AnonRequestBurst)
 
 // Pledge resolves a Patreon login into a reader and a site tier, reading this
 // deployment's grant list and admin log; see internal/pledge.
@@ -539,6 +554,25 @@ func needsBrowserCheck(r *http.Request) bool {
 	return !signed
 }
 
+// openPageLimit is the limiter and key an open page counts r under: the
+// reader a checked signature names, as signing counts them, or with none,
+// the address the API limiter would count.
+func openPageLimit(r *http.Request) (*ratelimit.Limiter, string) {
+	sig := r.FormValue("sig")
+	if sig == "" {
+		sig = unverifiedSignature(r)
+	}
+	checked, signed := signatureIsValid(sig)
+	if signed {
+		key := checked.Get("UserEmail")
+		if key == "" {
+			key = checked.Get("Signature")
+		}
+		return OpenUserRateLimiter, key
+	}
+	return AnonRateLimiter, limitedAddress(r)
+}
+
 // noSigning runs the handler it wraps without checking a signature; it only
 // keeps the one an invite link carries in ?sig= as the cookie, once that
 // checks out.
@@ -828,6 +862,12 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				w.WriteHeader(http.StatusForbidden)
 				token := browserToken(limitedAddress(r), time.Now().Add(browserTokenAge).Unix())
 				fmt.Fprint(w, browserCheckPage(token))
+				return
+			}
+			limiter, key := openPageLimit(r)
+			if !limiter.Allow(key) {
+				observe(r, "ratelimit.reject", "open")
+				signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI, named: limiter == OpenUserRateLimiter}.write(w, r, s, unverifiedSignature(r), script)
 				return
 			}
 			recordHit(r)
