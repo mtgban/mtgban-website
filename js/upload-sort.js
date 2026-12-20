@@ -100,7 +100,7 @@ function uresMoveRows(table, col, numeric, descending) {
 // The tie-breakers: card properties picked from the Card header's menu,
 // which order the rows the column (or else the sorting setting) ties on.
 // Each row carries its value as data-k-<key> (internal/uploadsort); rarity
-// and condition are ranks.
+// and condition are ranks. A key marked descending starts that way round.
 var uresTieKeys = [
     {key: 'name', label: 'Name'},
     {key: 'set', label: 'Set'},
@@ -109,7 +109,8 @@ var uresTieKeys = [
     {key: 'finish', label: 'Finish'},
     {key: 'color', label: 'Color'},
     {key: 'rarity', label: 'Rarity', numeric: true},
-    {key: 'cond', label: 'Condition', numeric: true}
+    {key: 'cond', label: 'Condition', numeric: true},
+    {key: 'tcglow', label: 'TCGplayer Low', numeric: true, descending: true}
 ];
 
 // Where the chains are kept, one per area: "results" for the results
@@ -417,7 +418,7 @@ function uresMenuAct(area, key, act, table) {
         chain.length = 0;
     } else if (act === 'toggle') {
         if (at >= 0) chain.splice(at, 1);
-        else chain.push({key: key, descending: false});
+        else chain.push({key: key, descending: !!uresTieKey(key).descending});
     } else if (act === 'dir' && at >= 0) {
         chain[at].descending = !chain[at].descending;
     } else if (act === 'up' && at > 0) {

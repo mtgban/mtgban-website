@@ -37,6 +37,10 @@ type Keys struct {
 
 	// The rarity's rank, rarest first; empty for one the game does not rank
 	Rarity string
+
+	// The TCGplayer Low price in dollars, a number; empty without one. For
+	// leaves it to the caller, who holds the prices.
+	TCGLow string
 }
 
 // For is the keys of the printing cardID names, or none for an id the

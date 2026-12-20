@@ -323,6 +323,23 @@ test('with no tie groups, the chain leads, a later key deciding only the ties', 
     expect(hashes(t)).toEqual(['c', 'b', 'a']);
 });
 
+test('TCGplayer Low starts highest first, in the results and the optimizer, unpriced rows last', () => {
+    ['results', 'opt'].forEach((area) => {
+        const t = table([element({})], [
+            keyed('a', { tcglow: '9.50' }),
+            keyed('b', { tcglow: '' }),
+            keyed('c', { tcglow: '100.00' }),
+            keyed('d', { tcglow: '12.00' }),
+        ], [], area === 'opt' ? 'opt-table' : 'ures-table');
+        const { uresMenuAct, chains } = load(page([t]));
+        uresMenuAct(area, 'tcglow', 'toggle');
+        expect(chains()[area]).toEqual([{ key: 'tcglow', descending: true }]);
+        expect(hashes(t)).toEqual(['c', 'd', 'a', 'b']);
+        uresMenuAct(area, 'tcglow', 'dir');
+        expect(hashes(t)).toEqual(['a', 'd', 'c', 'b']);
+    });
+});
+
 test("clearing the chain with no column sorted puts the rows back in the server's order", () => {
     const res = table([element({})], [keyed('z', { name: 'zap' }), keyed('a', { name: 'abc' }), keyed('m', { name: 'mox' })]);
     const opt = table([element({})], ['zap', 'abc', 'mox'].map((name, i) =>

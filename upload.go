@@ -801,7 +801,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 
 	pageVars.Metadata = uploadMetadata(b, p, st, uploadedData)
 	pageVars.Metadata.fillSales(salesVelocityStore.Snapshot(), pageVars.Currency)
-	pageVars.SortKeys = uploadSortKeys(b, uploadedData)
+	pageVars.SortKeys = uploadSortKeys(b, p, uploadedData)
 
 	rows := priceUploadRows(b, blMode, st, prices, indexes, ds.bulk, uploadedData)
 	fillUploadTotals(&pageVars, in, st, rows)
@@ -1080,14 +1080,25 @@ func uploadMetadata(b *matcher.Backend, p *prices, st uploadSettings, uploadedDa
 	return metadata
 }
 
-// uploadSortKeys is every matched card's tie-breaker keys, by id.
-func uploadSortKeys(b *matcher.Backend, uploadedData []UploadEntry) map[string]uploadsort.Keys {
+// uploadSortKeys is every matched card's tie-breaker keys, by id. A sealed
+// product's TCGplayer Low is its price at TCGSealed, TCGLow being singles only.
+func uploadSortKeys(b *matcher.Backend, p *prices, uploadedData []UploadEntry) map[string]uploadsort.Keys {
+	singles, _ := p.sellerInventory("TCGLow")
+	sealed, _ := p.sellerInventory("TCGSealed")
 	keys := map[string]uploadsort.Keys{}
 	for _, data := range uploadedData {
 		if data.MismatchError != nil {
 			continue
 		}
-		keys[data.CardID] = uploadsort.For(b, data.CardID)
+		key := uploadsort.For(b, data.CardID)
+		entries := singles[data.CardID]
+		if len(entries) == 0 {
+			entries = sealed[data.CardID]
+		}
+		if len(entries) > 0 && entries[0].Price > 0 {
+			key.TCGLow = strconv.FormatFloat(entries[0].Price, 'f', 2, 64)
+		}
+		keys[data.CardID] = key
 	}
 	return keys
 }
