@@ -591,7 +591,7 @@
                 {{$movable := and $.Root.CanChangeStores (slice_has $picked .)}}
                 <th class="r" data-sort-method="number" data-sort-descending{{with index $.Root.CustomTips .}} title="{{.}}"{{end}}{{if $movable}} data-store="{{.}}" data-store-kind="{{$kind}}" draggable="true"{{end}}>{{index $.Root.StoreNames .}}{{if and $movable (gt (len $picked) 1)}}<button type="button" class="ures-store-drop" title="Price this list again without {{index $.Root.StoreNames .}}" aria-label="Drop {{index $.Root.StoreNames .}}">&times;</button>{{end}}</th>
             {{end}}
-            {{if $indexKeys}}<th data-sort-method="number" data-sort-descending title="Reference prices for the printing as a whole. Unlike the store columns, these are not adjusted for the condition in the Cond column.">Index<span class="ures-index-note">per printing</span></th>{{end}}
+            {{if $indexKeys}}<th data-sort-method="number" data-sort-descending data-sort-indexes="{{range $i, $key := $indexKeys}}{{if $i}},{{end}}{{$key}}{{end}}" title="Reference prices for the printing as a whole. Unlike the store columns, these are not adjusted for the condition in the Cond column.">Index{{if gt (len $indexKeys) 1}} <button type="button" class="sort-ties-btn" data-sort-area="index" title="Sort by an index price" aria-label="Sort by an index price">{{template "upload-icon" "arrow-down-wide-narrow"}}</button>{{end}}</th>{{end}}
         </tr>
     </thead>
     <tbody>
@@ -651,16 +651,14 @@
                     </td>
                 {{end}}
                 {{if $indexKeys}}
-                {{/* The column sorts by the first index listed. */}}
-                {{$firstIndex := 0.0}}
-                {{range $indexKeys}}{{$idxPrice := (index $scraperEntries .)}}{{if and $idxPrice (eq $firstIndex 0.0)}}{{$firstIndex = $idxPrice}}{{end}}{{end}}
-                <td data-sort="{{if $firstIndex}}{{printf "%.2f" $firstIndex}}{{end}}">
+                {{/* The column sorts by the index picked from its menu, the first one until then. */}}
+                <td>
                     <div class="ures-index">
                         {{range $indexKeys}}
                             {{$indexName := .}}
                             {{$idxPrice := (index $scraperEntries $indexName)}}
                             {{if $idxPrice}}
-                            <span><span class="idx-label">{{index $.Root.StoreNames $indexName}}</span><span class="idx-val">{{money $.Root.Currency $idxPrice}}</span></span>
+                            <span data-index="{{$indexName}}" data-index-price="{{printf "%.2f" $idxPrice}}"><span class="idx-label">{{index $.Root.StoreNames $indexName}}</span><span class="idx-val">{{money $.Root.Currency $idxPrice}}</span></span>
                             {{end}}
                         {{end}}
                     </div>

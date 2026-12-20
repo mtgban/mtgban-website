@@ -26,12 +26,13 @@ var uresCollator = new Intl.Collator(undefined, {numeric: true});
 // The rows in the column's order: missing values last either way, ties by
 // the tie-breakers (uresTieOrder), then in the order they had. With no
 // column, the tie-breakers' ties fall back to the server's order, as on a
-// reload.
-function uresSortedRows(rows, col, numeric, descending, ties) {
+// reload. With priced, the column is the Index one, sorted by that index.
+function uresSortedRows(rows, col, numeric, descending, ties, priced) {
     var keyed = rows.map(function(row, i) {
         var index = col === null && uresServerPlace.has(row) ? uresServerPlace.get(row) : i;
         var tieKeys = (ties || []).map(function(t) { return uresSortKey(row, t.numeric, t.attr); });
-        return {row: row, key: uresSortKey(row.cells[col], numeric), tieKeys: tieKeys, index: index};
+        var key = priced ? uresIndexPrice(row.cells[col], priced) : uresSortKey(row.cells[col], numeric);
+        return {row: row, key: key, tieKeys: tieKeys, index: index};
     });
     keyed.sort(function(a, b) {
         if (a.key === null || b.key === null) {
@@ -63,7 +64,72 @@ function uresSortBy(th, repeated) {
         cell.removeAttribute('aria-sort');
     });
     th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+    uresShowIndex(table);
     uresSaveSorts();
+}
+
+// The Index column lists several prices a row, each marked data-index, and
+// sorts by one of them: the one picked from its header's menu
+// (data-sort-index), else the first the table has a price for.
+function uresIndexPrice(cell, index) {
+    return uresSortKey(cell && cell.querySelector('[data-index="' + index + '"]'), true, 'data-index-price');
+}
+
+function uresIndexHead(table) {
+    return uresSortHeads(table).find(function(th) { return th.hasAttribute('data-sort-indexes'); });
+}
+
+// The indexes some row has a price for, in the order listed: [{key, label}]
+function uresIndexes(table) {
+    var th = uresIndexHead(table);
+    var found = [];
+    (th ? th.getAttribute('data-sort-indexes').split(',') : []).forEach(function(key) {
+        var price = table.querySelector('tbody [data-index="' + key + '"]');
+        if (price) found.push({key: key, label: price.querySelector('.idx-label').textContent.trim()});
+    });
+    return found;
+}
+
+function uresPickedIndex(table) {
+    var indexes = uresIndexes(table);
+    var picked = indexes.length && uresIndexHead(table).getAttribute('data-sort-index');
+    return indexes.find(function(i) { return i.key === picked; }) || indexes[0] || null;
+}
+
+// What a pick in the Index menu does: sorts the table by that price, highest
+// first, or turns the sort round.
+function uresIndexAct(table, key, act) {
+    var th = uresIndexHead(table);
+    if (act !== 'dir') {
+        th.setAttribute('data-sort-index', key);
+        th.removeAttribute('aria-sort');
+    }
+    uresSortBy(th, true);
+}
+
+function uresRenderIndexMenu(menu, table) {
+    var way = uresIndexHead(table).getAttribute('aria-sort');
+    var picked = uresPickedIndex(table);
+    menu.innerHTML = uresIndexes(table).map(function(index) {
+        var on = way && index.key === picked.key;
+        var desc = way === 'descending';
+        return '<div class="sort-ties-row' + (on ? ' on' : '') + '" data-key="' + index.key + '">' +
+            '<label><input type="radio" name="sort-index" data-act="index"' + (on ? ' checked' : '') + '>' + index.label + '</label>' +
+            (on ? '<button type="button" data-act="dir" title="' + (desc ? 'Descending' : 'Ascending') + '">' + (desc ? '▼' : '▲') + '</button>' : '') +
+            '</div>';
+    }).join('');
+}
+
+// The Index header's button says which price sorts the table, and lights up
+// while one does.
+function uresShowIndex(table) {
+    var th = uresIndexHead(table);
+    var btn = th && th.querySelector('[data-sort-area="index"]');
+    if (!btn) return;
+    var way = th.getAttribute('aria-sort');
+    var picked = uresPickedIndex(table);
+    btn.title = way && picked ? 'Sorted by ' + picked.label + (way === 'descending' ? ' ▼' : ' ▲') : 'Sort by an index price';
+    btn.classList.toggle('on', !!way);
 }
 
 // Puts the table's rows in the column's order, col null for none: the
@@ -79,6 +145,7 @@ function uresMoveRows(table, col, numeric, descending) {
         (row.getAttribute('data-sort-method') === 'none' ? rest : entries).push(row);
     });
     var ties = uresTies(table, col === null);
+    var index = col !== null && uresSortHeads(table)[col].hasAttribute('data-sort-indexes') && uresPickedIndex(table);
     var heads = col !== null && ties.length && table.tHead.rows[table.tHead.rows.length - 1].cells;
     var picked = heads && heads[col].hasAttribute('data-sort-chain') && entries.some(function(row) {
         return ties.some(function(t) { return uresSortKey(row, t.numeric, t.attr) !== null; });
@@ -89,7 +156,7 @@ function uresMoveRows(table, col, numeric, descending) {
         }).concat({attr: 'data-k-lead', numeric: true});
         col = null;
     }
-    uresSortedRows(entries, col, numeric, descending, ties).concat(rest).forEach(function(row) {
+    uresSortedRows(entries, col, numeric, descending, ties, index && index.key).concat(rest).forEach(function(row) {
         tbody.appendChild(row);
     });
 
@@ -204,10 +271,10 @@ function uresChainOf(area, table, own) {
     return own;
 }
 
-// The store a button sorts alone: an optimizer store's Card header button,
-// not the toolbar's, which sorts them all.
+// The table a button sorts alone: an optimizer store's, from its Card header
+// button, not the toolbar's, which sorts them all; or an Index header's.
 function uresButtonTable(btn) {
-    return btn.getAttribute('data-sort-area') === 'opt' && btn.closest ? btn.closest('table') : null;
+    return btn.getAttribute('data-sort-area') !== 'results' && btn.closest ? btn.closest('table') : null;
 }
 
 // The tables whose order the reader picked from the menu on this page
@@ -373,6 +440,7 @@ function uresSaveSorts() {
             if (th) {
                 sort.column = uresColumnKey(th);
                 sort.way = th.getAttribute('aria-sort');
+                if (th.hasAttribute('data-sort-index')) sort.index = th.getAttribute('data-sort-index');
             }
             if (own) sort.chain = uresFormatChain(own);
             if (uresPicked.has(table)) sort.picked = true;
@@ -404,6 +472,7 @@ function uresRestoreSorts() {
             return cell.getAttribute('data-sort-method') !== 'none' && uresColumnKey(cell) === sort.column;
         });
         if (th) th.setAttribute('aria-sort', sort.way === 'descending' ? 'descending' : 'ascending');
+        if (th && sort.index) th.setAttribute('data-sort-index', sort.index);
         return th || picked;
     });
 }
@@ -430,7 +499,7 @@ function uresMenuAct(area, key, act, table) {
 }
 
 // The count each menu control sends, closed: up and down are one move.
-var uresMenuCounts = {toggle: 'sort_key', dir: 'sort_dir', up: 'sort_move', down: 'sort_move', clear: 'sort_clear'};
+var uresMenuCounts = {toggle: 'sort_key', index: 'sort_key', dir: 'sort_dir', up: 'sort_move', down: 'sort_move', clear: 'sort_clear'};
 
 // The area's menu, made on first use: one popover the area's buttons share,
 // opened under the button pressed.
@@ -450,8 +519,13 @@ function uresMenu(area) {
         var act = el.getAttribute('data-act');
         if (Object.prototype.hasOwnProperty.call(uresMenuCounts, act) && window.BAN && window.BAN.track) window.BAN.track('ui.upload.result', uresMenuCounts[act]);
         var table = uresButtonTable(uresMenuButton);
-        uresMenuAct(area, key, act, table);
-        uresRenderMenu(menu, area, table);
+        if (area === 'index') {
+            uresIndexAct(table, key, act);
+            uresRenderIndexMenu(menu, table);
+        } else {
+            uresMenuAct(area, key, act, table);
+            uresRenderMenu(menu, area, table);
+        }
         uresFocusControl(menu, key, act);
     });
     document.body.appendChild(menu);
@@ -483,7 +557,9 @@ document.addEventListener('beforetoggle', function(e) {
     var menu = e.target;
     if (!menu.classList || !menu.classList.contains('sort-ties-menu') || e.newState !== 'open' || !uresMenuButton) return;
     if (window.BAN && window.BAN.track) window.BAN.track('ui.upload.result', 'sort_menu');
-    uresRenderMenu(menu, uresMenuButton.getAttribute('data-sort-area'), uresButtonTable(uresMenuButton));
+    var area = uresMenuButton.getAttribute('data-sort-area');
+    if (area === 'index') uresRenderIndexMenu(menu, uresButtonTable(uresMenuButton));
+    else uresRenderMenu(menu, area, uresButtonTable(uresMenuButton));
     uresPlaceMenu(menu);
 }, true);
 
@@ -509,7 +585,7 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('DOMContentLoaded', function() {
     uresLoadChains();
     var restored = uresRestoreSorts();
-    ['results', 'opt'].forEach(function(area) {
+    ['results', 'opt', 'index'].forEach(function(area) {
         var buttons = document.querySelectorAll('[data-sort-area="' + area + '"]');
         if (!buttons.length) return;
         var menu = uresMenu(area);
@@ -522,8 +598,12 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             btn.addEventListener('keydown', function(e) { e.stopPropagation(); });
         });
+        if (area === 'index') return;
         uresShowChain(area);
         if (uresChains[area].length) uresAreaTables(area).forEach(uresResort);
     });
-    restored.forEach(uresResort);
+    restored.forEach(function(table) {
+        uresResort(table);
+        uresShowIndex(table);
+    });
 });

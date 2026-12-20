@@ -61,7 +61,7 @@ function table(headers, rows, above = [], kind = 'ures-table') {
 
 function load(document = { addEventListener: () => {} }, localStorage = storage(), window = {}) {
     return new Function('document', 'localStorage', 'window', source +
-        '\nreturn {uresSortBy, uresParseChain, uresMenuAct, uresRenderMenu, uresRefresh, opened: (btn) => { uresMenuButton = btn; }, chains: () => uresChains};')(document, localStorage, window);
+        '\nreturn {uresSortBy, uresParseChain, uresMenuAct, uresRenderMenu, uresIndexAct, uresRenderIndexMenu, uresRefresh, opened: (btn) => { uresMenuButton = btn; }, chains: () => uresChains};')(document, localStorage, window);
 }
 
 // A localStorage that counts its writes
@@ -239,6 +239,76 @@ test('headers marked data-sort-method="none" are not made sortable', () => {
     expect(asked).toBe('.ures-table thead th, .opt-table thead th');
     expect(ths.map((th) => th.events.join(','))).toEqual(['click,keydown', '', 'click,keydown']);
     expect(ths.map((th) => th.getAttribute('tabindex'))).toEqual(['0', null, '0']);
+});
+
+// An Index cell lists its prices by index, as the template marks them
+function indexCell(prices) {
+    const spans = Object.fromEntries(Object.entries(prices).map(([key, price]) => [key,
+        Object.assign(element({ 'data-index': key, 'data-index-price': price }), { querySelector: () => ({ textContent: labels[key] }) })]));
+    return Object.assign(cell(Object.values(prices).join(' ')), { querySelector: (sel) => spans[sel.match(/data-index="(\w+)"/)[1]] || null });
+}
+const labels = { TCGLow: 'TCG Low', TCGMarket: 'TCG Market', MKMLow: 'MKM Low' };
+
+// A results table whose second column is Index, and its header's menu button
+function indexTable(rows, make = (heads, trs) => table(heads, trs)) {
+    const btn = button('index');
+    const th = Object.assign(header('Index', { 'data-sort-method': 'number', 'data-sort-descending': '', 'data-sort-indexes': 'TCGLow,TCGMarket,MKMLow' }), { querySelector: () => btn });
+    const t = make([header('Card'), th], rows.map(([hash, prices]) => row([cell(hash), indexCell(prices)], hash)));
+    t.querySelector = (sel) => t.tBodies[0].rows.map((r) => r.cells[1].querySelector(sel)).find(Boolean) || null;
+    btn.closest = () => t;
+    return { t, th, btn };
+}
+const indexed = () => [
+    ['a', { TCGLow: '2.00', TCGMarket: '30.00' }],
+    ['b', { TCGMarket: '4.00' }],
+    ['c', { TCGLow: '10.00', TCGMarket: '12.00' }],
+    ['d', { TCGLow: '3.00' }],
+];
+
+test('the Index column sorts by its first price, then by the one picked from its menu', () => {
+    const { t, th, btn } = indexTable(indexed());
+    const { uresSortBy, uresIndexAct } = load(page([t], [btn]));
+    uresSortBy(th);
+    expect(hashes(t)).toEqual(['c', 'd', 'a', 'b']);
+    expect(btn.title).toBe('Sorted by TCG Low ▼');
+
+    // Another price starts highest first, whichever way the last one went
+    uresSortBy(th);
+    expect(hashes(t)).toEqual(['a', 'd', 'c', 'b']);
+    uresIndexAct(t, 'TCGMarket', 'index');
+    expect(hashes(t)).toEqual(['a', 'c', 'b', 'd']);
+    expect(th.getAttribute('aria-sort')).toBe('descending');
+    uresIndexAct(t, 'TCGMarket', 'dir');
+    expect(hashes(t)).toEqual(['b', 'c', 'a', 'd']);
+    expect(btn.title).toBe('Sorted by TCG Market ▲');
+    // The header keeps the price picked
+    uresSortBy(th);
+    expect(hashes(t)).toEqual(['a', 'c', 'b', 'd']);
+});
+
+test('the Index menu lists the prices some row has, the sorted one picked and turnable', () => {
+    const { t, th, btn } = indexTable(indexed());
+    const { uresIndexAct, uresRenderIndexMenu, uresSortBy } = load(page([t], [btn]));
+    const menu = {};
+    uresRenderIndexMenu(menu, t);
+    expect([...menu.innerHTML.matchAll(/data-key="(\w+)"/g)].map((m) => m[1])).toEqual(['TCGLow', 'TCGMarket']);
+    expect(menu.innerHTML).not.toContain('checked');
+    expect(menu.innerHTML).not.toContain('data-act="dir"');
+    uresIndexAct(t, 'TCGMarket', 'index');
+    uresRenderIndexMenu(menu, t);
+    expect(menu.innerHTML).toMatch(/data-key="TCGMarket"><label><input type="radio" [^>]*checked>TCG Market<\/label><button type="button" data-act="dir" title="Descending">▼/);
+    expect(menu.innerHTML.match(/checked/g).length).toBe(1);
+
+    // Sorted by another column, no price is picked and the button dims
+    uresSortBy(t.tHead.rows[0].cells[0]);
+    uresRenderIndexMenu(menu, t);
+    expect(menu.innerHTML).not.toContain('checked');
+    expect(btn.classList.has('on')).toBe(false);
+});
+
+test('the results Index header keeps its arrow on its own line and marks each price', () => {
+    expect(html).toMatch(/data-sort-indexes="[^>]*>Index\{\{if gt \(len \$indexKeys\) 1\}\} <button type="button" class="sort-ties-btn" data-sort-area="index"/);
+    expect(html).toContain('<span data-index="{{$indexName}}" data-index-price="{{printf "%.2f" $idxPrice}}">');
 });
 
 test('the results totals row is marked to stay at the end', () => {
@@ -566,7 +636,7 @@ function reloaded(tables, session, reload = true, local = storage(), sorting = '
     const doc = page(tables);
     const getCookie = (name) => (name === 'UploadSorting' ? sorting : '');
     const fns = new Function('document', 'localStorage', 'sessionStorage', 'window', 'getCookie', source +
-        '\nreturn {uresSortBy, uresMenuAct};')(doc, local, session, { BAN_UPLOAD_RELOAD: reload }, getCookie);
+        '\nreturn {uresSortBy, uresMenuAct, uresIndexAct};')(doc, local, session, { BAN_UPLOAD_RELOAD: reload }, getCookie);
     doc.listeners.DOMContentLoaded.forEach((fn) => fn());
     return fns;
 }
@@ -599,6 +669,18 @@ test('a clicked header sorts its own table again after a reload, the same way ro
     expect(idxs(ha)).toEqual(['0', '1', '2']);
     expect(idxs(sz)).toEqual(['1', '2', '0']);
     expect(after[1].getAttribute('aria-sort')).toBe('ascending');
+});
+
+test('the Index price picked from the menu sorts again after a reload', () => {
+    const session = tabSession();
+    const make = (heads, rows) => resultsTable('singles', heads, rows);
+    const before = indexTable(indexed(), make);
+    reloaded([before.t], session, false).uresIndexAct(before.t, 'TCGMarket', 'index');
+
+    const after = indexTable(indexed(), make);
+    reloaded([after.t], session);
+    expect(hashes(after.t)).toEqual(['a', 'c', 'b', 'd']);
+    expect(after.th.getAttribute('aria-sort')).toBe('descending');
 });
 
 test('a new list starts unsorted and forgets the last one', () => {
