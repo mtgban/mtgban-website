@@ -86,20 +86,6 @@
 <script type="text/javascript" src="/js/favorites.js?hash=HASH" defer></script>
 
 
-<script>
-        
-        
-        
-        if (localStorage.getItem("adminFixMode") === "on") {
-            document.documentElement.classList.add("admin-fix-mode");
-        }
-        function toggleAdminFixMode() {
-            var on = document.documentElement.classList.toggle("admin-fix-mode");
-            localStorage.setItem("adminFixMode", on ? "on" : "off");
-        }
-    </script>
-
-
 
 <script type="text/javascript" src="/js/card-art-fallback.js?hash=HASH"></script>
 </head>
@@ -791,7 +777,6 @@ data-hover="[&#34;&#34;,false,false,&#34;FIXTUREG&#34;,false,0,&#34;&#34;,&#34;F
 <div class="qi-actions">
 
 <a class="raw-record" href="/search/raw/FIXTUREG-1" target="_blank" rel="noopener" title="Raw matcher record for this card (admin)" data-track="ui.result.icon" data-track-value="admin_raw" data-track-scope="header"><span class="emoji">&#128300;</span></a>
-<span class="emoji" style="cursor: pointer;" title="Toggle Fix mode - show a Fix link on each store (admin)" onclick="toggleAdminFixMode()" data-track="ui.result.icon" data-track-value="admin_fix" data-track-scope="header">&#128295;</span>
 
 
 <span class="emoji" style="cursor: pointer;" onclick="window.copyAndBlink && copyAndBlink(this, 'Fixture Card Slab')" title="Copy card name" data-track="ui.result.icon" data-track-value="copy_name" data-track-scope="header">&#128221;</span>
@@ -856,9 +841,6 @@ data-hover="[&#34;&#34;,false,false,&#34;FIXTUREG&#34;,false,0,&#34;&#34;,&#34;F
 
 
 
-
-<a class="store-fix" href="/admin?page=overrides&fixstore=SLABSHOP&fixkind=retail&fixwrong=FIXTUREG-1" target="_blank" rel="noopener" title="Fix this card's match for Slab Shop" data-track="ui.row.admin_fix" data-track-value="retail">FIX</a>
-
 </span>
 
 
@@ -909,9 +891,6 @@ data-hover="[&#34;&#34;,false,false,&#34;FIXTUREG&#34;,false,0,&#34;&#34;,&#34;F
 
 
 
-
-
-<a class="store-fix" href="/admin?page=overrides&fixstore=SLABSHOP&fixkind=retail&fixwrong=FIXTUREG-1" target="_blank" rel="noopener" title="Fix this card's match for Slab Shop" data-track="ui.row.admin_fix" data-track-value="retail">FIX</a>
 
 </span>
 

@@ -92,8 +92,8 @@ func TestSettingsCounts(t *testing.T) {
 			byPath[s.Path]++
 		}
 	}
-	if byClass["preference"] != 98 || byClass["transient"] != 19 || byClass["admin"] != 1 {
-		t.Errorf("classes = %v, want 98 preference, 19 transient, 1 admin", byClass)
+	if byClass["preference"] != 98 || byClass["transient"] != 19 || byClass["admin"] != 0 {
+		t.Errorf("classes = %v, want 98 preference, 19 transient, 0 admin", byClass)
 	}
 	want := map[string]int{"root": 69, "upload": 23, "arbit": 1, "reverse": 1, "global": 1, "sleepers": 2, "newspaper": 1}
 	if !maps.Equal(byPath, want) {
@@ -138,7 +138,6 @@ func TestSettingEntries(t *testing.T) {
 		{"ArbitFiltersOpen", "cookie", "root", "flag", "", "transient", ""},
 		{"mtgban_metrics_queue", "local", "root", "blob", "", "transient", ""},
 		{"mtgban_metrics_snap", "local", "root", "blob", "", "transient", ""},
-		{"adminFixMode", "local", "root", "flag", "", "admin", ""},
 	} {
 		s, ok := LookupSetting(c.name)
 		if !ok {
@@ -211,7 +210,6 @@ func TestSettingValue(t *testing.T) {
 		{"UploadSorting", "", false},          // a value is required
 		{"uploadTab", "set", false},           // transient
 		{"mtgban_metrics_snap", "set", false}, // the script's own mark is transient
-		{"adminFixMode", "on", false},         // admin
 		{"NoSuchSetting", "on", false},
 		{"SearchMiscOpts", "on", false}, // the cookie is not an entry, its flags are
 		{"chartSpanGaps", "on", false},  // a default is not a snapshot value
@@ -260,7 +258,7 @@ func TestSettingsJSONServesPreferencesOnly(t *testing.T) {
 		t.Fatalf("served %d entries, want 98", len(got.Settings))
 	}
 	raw := string(SettingsJSON())
-	for _, leak := range []string{"uploadTab", "adminFixMode", "mtgban_metrics_snap", "mtgban_metrics_queue", "mtgban_search_layout", "upload.value_set", "\"class\"", "\"area\""} {
+	for _, leak := range []string{"uploadTab", "mtgban_metrics_snap", "mtgban_metrics_queue", "mtgban_search_layout", "upload.value_set", "\"class\"", "\"area\""} {
 		if strings.Contains(raw, leak) {
 			t.Errorf("the served registry carries %s", leak)
 		}

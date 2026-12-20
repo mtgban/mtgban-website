@@ -51,7 +51,6 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.graded.sale", "sales", "eBay", "", "", false},
 		{"ui.row.locked", "", "velocity_upsell", "", "velocity_upsell", true},
 		{"ui.row.velocity", "", "open", "", "open", true},
-		{"ui.row.admin_fix", "", "retail", "", "retail", true},
 		{"ui.search.pager", "", "last", "", "last", true},
 		{"ui.search.suggestion", "", "unpin_scope", "", "unpin_scope", true},
 		{"ui.chart.roster", "page", "add", "page", "add", true},
@@ -172,8 +171,8 @@ func TestSearchUIPages(t *testing.T) {
 			t.Errorf("%s: denom %q, want %q", n.Name, n.Denom, denoms[n.Name])
 		}
 	}
-	// 54 from this phase and ui.search.key, the palette stage's results page shortcuts.
-	if seen != 55 {
-		t.Errorf("%d names under this phase's prefixes, want 55", seen)
+	// 53 from this phase and ui.search.key, the palette stage's results page shortcuts.
+	if seen != 54 {
+		t.Errorf("%d names under this phase's prefixes, want 54", seen)
 	}
 }

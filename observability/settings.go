@@ -153,7 +153,6 @@ var settings = []Setting{
 	{Name: "enabledIndexes", Storage: "cookie", Path: "upload", Kind: "list", Class: "transient"},
 	{Name: "enabledSealedIndexes", Storage: "cookie", Path: "upload", Kind: "list", Class: "transient"},
 	{Name: "gdocURL", Storage: "cookie", Path: "upload", Kind: "blob", Class: "transient"},
-	{Name: "adminFixMode", Storage: "local", Path: "root", Kind: "flag", Class: "admin"},
 }
 
 // Stored keys that hold data or bookkeeping, not a choice; one per line for the bun test.

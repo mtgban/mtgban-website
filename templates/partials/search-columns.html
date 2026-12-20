@@ -103,9 +103,6 @@
                         {{if .Listings}}
                             <span class="tcg-listings" title="{{plain_tip .ListingsTitle}}" data-tip="{{.ListingsTitle}}">{{.Listings}}</span>
                         {{end}}
-                        {{if $page.CanFixSearch}}
-                            <a class="store-fix" href="/admin?page=overrides&fixstore={{.Shorthand}}&fixkind=retail&fixwrong={{$cardId}}" target="_blank" rel="noopener" title="Fix this card's match for {{.ScraperName}}" data-track="ui.row.admin_fix" data-track-value="retail">FIX</a>
-                        {{end}}
                         </span>
                     {{end}}
                     {{if not .Locked}}
@@ -328,9 +325,6 @@
                         <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}"{{with .RuleTip}} title="{{.}}"{{end}}>{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
                     {{else}}
                         <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="buyer">{{.ScraperName}} {{.Country}}</a>{{if eq $conditions "NM"}}{{buylist_badge .Shorthand $card.HotlistStore $card.HotlistNew $card.HotlistNewTip}}{{end}}{{buylist_wait .Shorthand $conditions $card.CKSignal $card.CKSignalTip}}{{buylist_pause_wait .Shorthand $conditions $card.CKPauseWait}}
-                    {{end}}
-                    {{if and $page.CanFixSearch (ne .Shorthand "AvgCopies")}}
-                        <a class="store-fix" href="/admin?page=overrides&fixstore={{.Shorthand}}&fixkind=buylist&fixwrong={{$cardId}}" target="_blank" rel="noopener" title="Fix this card's match for {{.ScraperName}}" data-track="ui.row.admin_fix" data-track-value="buylist">FIX</a>
                     {{end}}
                     </span>
                 {{end}}

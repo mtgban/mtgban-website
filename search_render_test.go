@@ -167,7 +167,7 @@ func trackPage() PageVars {
 			CondKeys:     []mtgban.Condition{"INDEX", "NM", "SP"},
 			FoundSellers: map[string]map[mtgban.Condition][]SearchEntry{},
 			FoundVendors: map[string]map[mtgban.Condition][]SearchEntry{},
-			CanFixSearch: true, HasAvailable: true,
+			CanRawRecord: true, HasAvailable: true,
 		},
 	}
 }
@@ -184,7 +184,7 @@ func TestResultHeaderTracks(t *testing.T) {
 		track("ui.result.icon_menu", "open", ""):         1,
 		track("ui.result.image", "focus_search", ""):     1,
 	}
-	for _, v := range []string{"admin_raw", "admin_fix", "find_in_sealed", "copy_name", "deckbox", "ck_restock",
+	for _, v := range []string{"admin_raw", "find_in_sealed", "copy_name", "deckbox", "ck_restock",
 		"scryfall", "tcg_inventory", "chart_view", "view_image", "star_add", "pack_add", "pack_take", "bell"} {
 		want[track("ui.result.icon", v, "header")] = 1
 	}
@@ -411,12 +411,6 @@ func TestRowControlsTrack(t *testing.T) {
 	v.CanVelocity = false
 	wantTracks(t, "desktop", renderPage(t, "search.html", false, v), map[string]int{
 		track("ui.row.locked", "velocity_upsell", ""): 1,
-		track("ui.row.admin_fix", "retail", ""):       3, // every unlocked row, linked or not
-		track("ui.row.admin_fix", "buylist", ""):      3,
-	})
-	v.CanFixSearch = false
-	wantTracks(t, "desktop, no fix mode", renderPage(t, "search.html", false, v), map[string]int{
-		`data-track="ui.row.admin_fix"`: 0,
 	})
 
 	pages := []struct {
@@ -448,9 +442,6 @@ func TestRowControlsTrack(t *testing.T) {
 		track("ui.cards.pane", "sellers", "tap"):      1,
 		track("ui.cards.pane", "buyers", "tap"):       1,
 		track("ui.row.locked", "velocity_upsell", ""): 1,
-		// The desktop table's admin links, hidden until fix mode is on
-		track("ui.row.admin_fix", "retail", ""):  3,
-		track("ui.row.admin_fix", "buylist", ""): 3,
 	})
 	// The phone drawer's Join link shows only while the listing priority is locked.
 	wantTracks(t, "mobile drawer unlocked", renderPage(t, "search.html", true, v), map[string]int{

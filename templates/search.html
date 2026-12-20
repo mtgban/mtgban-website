@@ -73,20 +73,6 @@
     {{if .PatreonLogin}}
     {{template "patreon-login-script" .}}
     {{end}}
-    {{if .CanFixSearch}}
-    <script>
-        // Admin Fix mode: the per-result toggle shows a Fix link on each store
-        // and persists across page loads until clicked again. Applied in <head>
-        // so the links don't flash on/off as the page loads.
-        if (localStorage.getItem("adminFixMode") === "on") {
-            document.documentElement.classList.add("admin-fix-mode");
-        }
-        function toggleAdminFixMode() {
-            var on = document.documentElement.classList.toggle("admin-fix-mode");
-            localStorage.setItem("adminFixMode", on ? "on" : "off");
-        }
-    </script>
-    {{end}}
 {{end}}
 
 {{define "content"}}
@@ -459,9 +445,8 @@
                                 <div class="result-quick-icons">
                                     <button type="button" class="qi-toggle" title="More actions" aria-label="More actions" aria-expanded="false" data-track="ui.result.icon_menu" data-track-value="open"><i data-lucide="ellipsis-vertical"></i></button>
                                     <div class="qi-actions">
-                                    {{if $.CanFixSearch}}
+                                    {{if $.CanRawRecord}}
                                         <a class="raw-record" href="/search/raw/{{$cardId}}" target="_blank" rel="noopener" title="Raw matcher record for this card (admin)" data-track="ui.result.icon" data-track-value="admin_raw" data-track-scope="header"><span class="emoji">&#128300;</span></a>
-                                        <span class="emoji" style="cursor: pointer;" title="Toggle Fix mode - show a Fix link on each store (admin)" onclick="toggleAdminFixMode()" data-track="ui.result.icon" data-track-value="admin_fix" data-track-scope="header">&#128295;</span>
                                     {{end}}
                                     {{if $card.Sealed}}
                                         {{if $card.Booster}}
