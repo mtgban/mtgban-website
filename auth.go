@@ -445,6 +445,100 @@ func openPage(path string) string {
 	return ""
 }
 
+// browserCookie holds the token browserCheckPage's script sets. The token is
+// in the page's text, so what the check costs a client is fetching the page
+// from each address it uses, not running the script.
+const browserCookie = "BAN_JS"
+
+// browserTokenAge is how long a browser check's token holds.
+const browserTokenAge = 7 * 24 * time.Hour
+
+// browserCheckPage sets token and reloads once the cookie holds it, at most
+// once in ten seconds, so a client whose address changes on every request
+// does not reload forever. A browser that refuses the cookie stays on the
+// message, which offers the Patreon login, since a signed reader skips the
+// check.
+func browserCheckPage(token string) string {
+	cookie := fmt.Sprintf("%s=%s; path=/; max-age=%d; samesite=lax", browserCookie, token, int(browserTokenAge.Seconds()))
+	return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>MTGBAN</title>
+<script>document.cookie = "` + cookie + `";
+var last = 0;
+try { last = Number(sessionStorage.getItem("mtgban_browser_check")) || 0; } catch (e) {}
+if (document.cookie.indexOf("` + browserCookie + `=` + token + `") >= 0 && Date.now() - last > 10000) {
+  try { sessionStorage.setItem("mtgban_browser_check", String(Date.now())); } catch (e) {}
+  location.reload();
+}</script>
+</head><body><a href="` + trapPath + `" rel="nofollow" hidden>All cards</a>
+<p>This page needs JavaScript and cookies turned on. If it stays, reload it, or <a href="/">log in with Patreon</a> to skip this check.</p>
+<p>Not a member yet? <a href="https://www.patreon.com/MTGBAN">Join MTGBAN on Patreon</a>.</p></body></html>`
+}
+
+// browserToken is the token for addr that holds until expires, a Unix time:
+// the expiry and an HMAC of it with the address, so it cannot be made up or
+// carried to another address.
+func browserToken(addr string, expires int64) string {
+	data := fmt.Sprintf("browser|%s|%d", addr, expires)
+	return fmt.Sprintf("%d.%s", expires, signHMACSHA1Base64([]byte(os.Getenv("BAN_SECRET")), []byte(data)))
+}
+
+// browserTokenValid says r carries a token browserToken made for its address
+// that has not expired.
+func browserTokenValid(r *http.Request) bool {
+	c, err := r.Cookie(browserCookie)
+	if err != nil {
+		return false
+	}
+	expiresText, _, ok := strings.Cut(c.Value, ".")
+	if !ok {
+		return false
+	}
+	expires, err := strconv.ParseInt(expiresText, 10, 64)
+	if err != nil || time.Now().Unix() > expires {
+		return false
+	}
+	return hmac.Equal([]byte(c.Value), []byte(browserToken(limitedAddress(r), expires)))
+}
+
+// linkPreviewers are link previewers IsBot does not take for bots, matched
+// anywhere in the user agent: Apple's calls itself Safari beside
+// facebookexternalhit, and Signal sends WhatsApp's.
+var linkPreviewers = []string{"facebookexternalhit", "WhatsApp/", "Cardyb", "SkypeUriPreview", "Viber"}
+
+// linkPreviewer says ua names one of linkPreviewers.
+func linkPreviewer(ua string) bool {
+	for _, name := range linkPreviewers {
+		if strings.Contains(ua, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// needsBrowserCheck reports whether an open page answers r with
+// browserCheckPage: a request with no signature and no browser token, from a
+// client that is neither a declared bot nor a link previewer. Both pass on
+// their user agent's word: a declared bot is robots.txt's to turn away, and a
+// previewer reads the page's og tags.
+func needsBrowserCheck(r *http.Request) bool {
+	if DevMode && !SigCheck {
+		return false
+	}
+	if browserTokenValid(r) {
+		return false
+	}
+	ua := r.UserAgent()
+	if observability.IsBot(ua) || linkPreviewer(ua) {
+		return false
+	}
+	sig := r.FormValue("sig")
+	if sig == "" {
+		sig = unverifiedSignature(r)
+	}
+	_, signed := signatureIsValid(sig)
+	return !signed
+}
+
 // noSigning runs the handler it wraps without checking a signature; it only
 // keeps the one an invite link carries in ?sig= as the cookie, once that
 // checks out.
@@ -481,6 +575,16 @@ func apiLimitAddress(r *http.Request) (net.IP, error) {
 		ip = ip.Mask(net.CIDRMask(64, 128))
 	}
 	return ip, nil
+}
+
+// limitedAddress is apiLimitAddress as text, the key the browser check binds
+// its token to and the honeypot flags; empty when the address can't be read.
+func limitedAddress(r *http.Request) string {
+	ip, err := apiLimitAddress(r)
+	if err != nil {
+		return ""
+	}
+	return ip.String()
 }
 
 // clientAddress is the client's own address, resolved as apiLimitAddress
@@ -691,11 +795,39 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 		// parses a multipart body whole, on every path through here.
 		r.Body = http.MaxBytesReader(rw, r.Body, MaxUploadBodySize)
 
+		// Ahead of the open pages, so no method skips their browser check
+		switch r.Method {
+		case "GET":
+		case "POST":
+			var ok bool
+			for _, nav := range ExtraNavs {
+				if nav.Link == r.URL.Path {
+					ok = nav.CanPOST
+				}
+			}
+			if !ok {
+				http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
+				return
+			}
+		default:
+			http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
 		// A page the ACL opens to everyone needs no signature
 		if openPage(r.URL.Path) != "" {
 			if s.trapped(r) {
 				observe(r, "browser.trapped", "")
 				writeTrapped(w)
+				return
+			}
+			if needsBrowserCheck(r) {
+				observe(r, "browser.check", "")
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusForbidden)
+				token := browserToken(limitedAddress(r), time.Now().Add(browserTokenAge).Unix())
+				fmt.Fprint(w, browserCheckPage(token))
 				return
 			}
 			recordHit(r)
@@ -715,24 +847,6 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 			// Handlers read the cookie first: give them the signature checked
 			// here, not one the request carried beside it.
 			r = withSignatureCookie(r, querySig)
-		}
-
-		switch r.Method {
-		case "GET":
-		case "POST":
-			var ok bool
-			for _, nav := range ExtraNavs {
-				if nav.Link == r.URL.Path {
-					ok = nav.CanPOST
-				}
-			}
-			if !ok {
-				http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
-				return
-			}
-		default:
-			http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
-			return
 		}
 
 		// The error nav is built lazily inside each failing branch: on the

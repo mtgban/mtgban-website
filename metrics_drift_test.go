@@ -1195,6 +1195,7 @@ var rootWrittenCookies = map[string]string{
 	"ArbitFiltersOpen":  "js/arbit-filters.js writes it at /",
 	"MobileView":        "mobile.go sets Path /",
 	"MobileChartHidden": "js/mobile-chart.js writes path=/",
+	"BAN_JS":            "auth.go's browserCheckPage writes path=/",
 }
 
 // serverStrings is every string literal in the root package's non-test files.
