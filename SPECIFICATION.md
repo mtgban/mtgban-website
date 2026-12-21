@@ -716,6 +716,28 @@ opens through `noSigning` too (`openPage`), and `mountNav` mounts a
 sub-page marked `NoSigning` on its own `Handle` behind `noSigning`, never
 the parent's.
 
+Before it does, an open page runs three checks, in this order, against
+the reader `openPageReader` finds: a checked signature in `?sig=` or the
+cookie, or a cookie that ran out within `grace_days` and comes with its
+`BAN_SESSION`, as `signing` would renew it. Each check counts the address
+as `limitedAddress` reads it, an IPv6 one by its /64.
+
+1. **Trap** (`honeypot.go`, `internal/honeypot`): an address that followed
+   the hidden `trapPath` link with no reader is flagged for
+   `honeypot.TTL`; while it is, a request from it with no reader gets
+   `trapPage`, a 403 that offers the Patreon login.
+2. **Browser check**: a request with no reader and no valid `BAN_JS`
+   cookie gets `browserCheckPage`, a 403 whose script sets the cookie and
+   reloads the page. The token is an HMAC over the address and its expiry,
+   good for `browserTokenAge`. Declared bots (`observability.IsBot`) and
+   the link previewers in `linkPreviewers` pass on their user agent.
+3. **Limit**: a reader counts against `OpenUserRateLimiter`, by email (or
+   invite signature), and a request with none against `AnonRateLimiter`,
+   by address; a refusal is the page limiter's refusal page.
+
+They count as `browser.trapped`, `browser.check` and
+`ratelimit.reject` (`open`). Dev mode without `-sig` skips the first two.
+
 `/api/load/datastore` instead uses its own HMAC-SHA256 scheme (`verify()` in
 api.go) over the request body with `X-Signature`/`X-Timestamp` headers,
 rejecting a timestamp too old.
@@ -1129,7 +1151,15 @@ holds `maxUploadColumns` columns, and posted-back rows stop at
 price by store credit or market credit (`credit`, `marketCredit`);
 `nocond`, `noprice`, `multiplier` and `maxqty` change how rows are read.
 A row the reader moved (`readOptMoves`) stays with the store it was moved
-to, and rows no store takes go to Not bought or Filtered out. The custom
+to, and rows no store takes go to Not bought or Filtered out. A row the
+reader excluded from stores (a `!store` line, `readOptExcluded`, by the
+line's price or the card's) goes to the best store left; on buylist, one
+excluded from every store goes to Not bought with its exclusions, while
+retail, which has no Not bought, offers Exclude only while the row has
+another store to go to. A move to an excluded store lifts that exclusion.
+The backpack a list was sent from keeps both, per side, in its entries'
+`retailStore`/`buylistStore` and `retailExcluded`/`buylistExcluded`, and
+sends them with the list again. The custom
 buylist joins as the stores `CUSTOM`/`CUSTOM_SEALED`. `serveUploadTag()`
 sends the picked rows to a store's cart (CK, SCG, SCGRetail, TCG), and
 each split gets a "Load at" button where the store has one (§5.14).
