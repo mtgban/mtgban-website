@@ -92,9 +92,7 @@ output, not a claim written here.
   `BAN_CONFIG_KEY` and `BAN_CONFIG_SECRET` are the B2 key pair a `b2://`
   config path, and everything filed beside the config, is read with.
   `RESEND_API_KEY` turns alert mail on, and `RESEND_WEBHOOK_SECRET` checks
-  Resend's mail events; without it they are refused. `MAIL_SMTP_HOST`,
-  `MAIL_SMTP_PORT`, `MAIL_SMTP_USER` and `MAIL_SMTP_PASS` are the SMTP
-  mailer's (`mailer/`).
+  Resend's mail events; without it they are refused.
 - `metrics_jobs`, set on one instance only, turns on the metrics
   jobs. The crons read it once, when they are scheduled at start-up; the
   admin fold reads it live. Neither runs without `instance_name` set and
@@ -268,7 +266,7 @@ output, not a claim written here.
 | `apisig/` | Holds the API signature format (`Sign`, `Payload`, `Mint`, `Decode`, `Verify`); the API gateway repo imports it, so its payload bytes are frozen by golden tests |
 | `apihandoff/` | The signed Patreon handoff token (`Mint`, `Verify`) the game sites hand to the API gateway for trials and sign-in; the gateway imports it, so the golden test freezes its bytes |
 | `apiproductlist/` | The API price list (`products.json`, embedded; amounts in cents): packages, add-ons, intervals, store families. The API gateway repo pins this module by commit and seeds Stripe from it, so a price edit needs a gateway dependency bump; the pricing page renders from it |
-| `mailer/` | Sends mail through one `Mailer` interface: SMTP, Resend over HTTP, and a logging mailer for dev and tests; alert mail goes out through it (`alerts_mail.go`) |
+| `mailer/` | Sends mail through one `Mailer` interface: Resend over HTTP, and a logging mailer for dev and tests; alert mail goes out through it (`alerts_mail.go`) |
 | `ratelimit/`, `patreon/`, `moxfield/`, `manabox/`, `archidekt/`, `cubecobra/`, `mythictools/`, `collectr/`, `cardconduit/`, `fuzzy/` | Support packages |
 | `internal/` | Packages only this module imports: the palette and offline APIs, suggest, upload row parsing, the reload tracker and more; SPECIFICATION.md §6 lists them |
 
