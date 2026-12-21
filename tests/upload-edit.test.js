@@ -109,7 +109,7 @@ function optRow(id, cond, qty, price = '1.00', share = '0') {
 
 function load({ results, opt = [], optB = [], sentPack = 0, packHas = [], packFull = false }) {
     listeners = {};
-    const calls = { track: [], pack: [], reprocessed: 0, rendered: 0 };
+    const calls = { track: [], pack: [], rendered: 0 };
     // The reload bar as upload.html draws it
     const stat = (kind) => el('span', { id: 'reload-' + kind + '-wrap' }, [el('span', { id: 'reload-' + kind + '-count' }, ['0'])]);
     const bar = el('div', { id: 'reload-bar' }, [stat('fixed'), stat('removed'), el('button', { class: 'opt-btn load' }, ['Reload'])]);

@@ -28,7 +28,6 @@ function loadPage() {
         'm-offline-live-toggle': el({ on: false, classList: { toggle(_name, on) { elements['m-offline-live-toggle'].on = on; } } }),
     };
     const doc = {
-        readyState: 'interactive',
         getElementById: (id) => elements[id] || null,
         addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
     };

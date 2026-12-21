@@ -44,8 +44,6 @@ function load(headers, opts) {
         addEventListener: (ev, fn) => { listeners.window[ev] = fn; },
         scrollBy: () => {},
         scrollTo: () => {},
-        scrollY: 0,
-        innerHeight: 800,
         parent: null,
         location: { origin: 'http://localhost' },
         showHoverFor: (el, trusted) => { showHoverCalls.push([el, trusted]); },

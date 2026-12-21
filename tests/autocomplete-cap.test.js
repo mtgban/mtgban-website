@@ -24,14 +24,13 @@ async function suggest(names, typed) {
         id: 'searchbox', value: '', defaultValue: '', parentNode: parent,
         addEventListener(type, fn) { if (type === 'input') handlers.push(fn); },
         dispatchEvent() { handlers.forEach((fn) => fn.call(inp, {})); },
-        getBoundingClientRect() { return { bottom: 0 }; },
     };
     const documentStub = {
         activeElement: inp, body: { contains: () => true }, addEventListener() {},
         createElement: element, createTextNode: (text) => ({ text }),
         getElementsByClassName: (cls) => parent.childNodes.filter((c) => (c.attrs.class || '').split(' ').includes(cls)),
     };
-    const windowStub = { innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+    const windowStub = { addEventListener() {}, removeEventListener() {} };
     const fn = new Function('fetchNames', 'document', 'window', 'self', autocomplete + '\n;return autocomplete;');
     fn(() => Promise.resolve(names), documentStub, windowStub, {})({}, inp, 'false');
 

@@ -40,7 +40,7 @@ function runFavorites(btn) {
     const ListStorage = {
         read: () => list.map((f) => ({ ...f })),
         save: (_, favs) => { list = favs.map((f) => ({ ...f })); },
-        isLive: (f) => !f.del, pinnedFirst: (l) => l, tombstones: () => [],
+        isLive: (f) => !f.del, pinnedFirst: (l) => l,
     };
     const localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
     new Function('window', 'document', 'localStorage', 'fetch', 'navigator', 'location', 'ListStorage', 'escapeAttr', 'escapeHtml', 'setTimeout',

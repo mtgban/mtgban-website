@@ -64,7 +64,7 @@ test('open reuses an existing link, creates one otherwise, stop revokes', async 
     const localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
     const window = { location: { origin: 'https://ban.test' }, addEventListener: () => {} };
     new Function('window', 'document', 'localStorage', 'fetch', 'navigator', 'location', 'ListStorage', 'escapeAttr', 'escapeHtml',
-        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l, tombstones: () => [] }, s => String(s), s => String(s));
+        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l }, s => String(s), s => String(s));
 
     await click(clicks, 'share-open', btn);
     expect(calls).toEqual(['GET /api/userstate/share']);
@@ -109,7 +109,7 @@ test('a second click while the share opens sends nothing new', async () => {
     const localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
     const window = { location: { origin: 'https://ban.test' }, addEventListener: () => {} };
     new Function('window', 'document', 'localStorage', 'fetch', 'navigator', 'location', 'ListStorage', 'escapeAttr', 'escapeHtml',
-        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l, tombstones: () => [] }, s => String(s), s => String(s));
+        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l }, s => String(s), s => String(s));
 
     click(clicks, 'share-open', btn);
     await click(clicks, 'share-open', btn);
@@ -141,7 +141,7 @@ test('opening the share counts open or create, and closing counts nothing', asyn
     const localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
     const window = { location: { origin: 'https://ban.test' }, addEventListener: () => {}, BAN: { track: (...a) => calls.push(a) } };
     new Function('window', 'document', 'localStorage', 'fetch', 'navigator', 'location', 'ListStorage', 'escapeAttr', 'escapeHtml',
-        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l, tombstones: () => [] }, s => String(s), s => String(s));
+        source)(window, document, localStorage, fetch, {}, window.location, { read: () => [], save: () => {}, isLive: () => true, pinnedFirst: l => l }, s => String(s), s => String(s));
 
     await click(clicks, 'share-open', btn);
     expect(calls).toEqual([['ui.fav.share', 'open']]);
