@@ -5,11 +5,9 @@
 
 /* Page-specific variables */
 .light-theme {
-    --news-card-border: rgba(0, 0, 0, 0.06);
     --news-card-glow: rgba(91, 141, 239, 0.06);
 }
 .dark-theme {
-    --news-card-border: rgba(255, 255, 255, 0.05);
     --news-card-glow: rgba(91, 141, 239, 0.04);
 }
 

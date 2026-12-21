@@ -60,11 +60,9 @@ html {
     --red: red;
     --black: black;
 
-    --verywhite: #d4d4d4;
     --lightblack: #161616;
 
     --paleblue: #96b1cf;
-    --darkpaleblue: #768190;
     --navbackblue: #181b20;
 
     --grey: gray;
@@ -80,14 +78,10 @@ html {
 
     --almostblue: #879ced;
 
-    --yellow: yellow;
     --lightyellow: #f2e9a2;
     --darkyellow: #bf9b6b;
     --lighteryellow: #e8e4c8;
     --darkeryellow: #c7a44c;
-
-    --mainImage: url("/img/misc/background.png");
-    --darkImage: url("/img/misc/background-dark.png");
 
     --chartjs-default-grid: rgba(0,0,0,0.1);
     --chartjs-dark-grid: rgba(140,140,140,0.2);
@@ -123,16 +117,12 @@ html {
     --text-7xl:  1.5125rem; /* ~24px */
     --text-8xl:  1.65rem;   /* ~26px */
     --text-9xl:  1.7875rem; /* ~29px */
-    --text-10xl: 1.925rem;  /* ~31px */
     --text-11xl: 2.2rem;    /* ~35px */
 
-    --tier-s: #ff7f7f;
     --tier-a: #ffbf7f;
     --tier-b: #ffff7f;
     --tier-c: #7fff7f;
     --tier-d: #7fbfff;
-    --tier-e: #7f7fff;
-    --tier-f: #ff7fff;
 }
 
 .light-theme {
@@ -155,7 +145,6 @@ html {
     --selectedhover: var(--almostblue);
     --headerbackground: var(--lightgrey);
     --normaltext: var(--quasiblack);
-    --autocomplete: var(--verywhite);
 
     /* Deeper than the named colours: these sit as text on tinted pills
        and buttons, where green, orange and #559eff are under 4.5:1 */
@@ -168,25 +157,14 @@ html {
     --blue: #2a56ad;
 
     --aliasing: var(--lightyellow);
-    --antialiasing: var(--lighteryellow);
-    --slider: var(--yellow);
-    --backgroundImage: var(--mainImage);
     --chartjs-grid: var(--chartjs-default-grid);
     --chartjs-text: var(--chartjs-default-text);
     --chartjs-crosshair: var(--chartjs-default-crosshair);
 
-    --bg-active: var(--headerbackground);
-    --bg-example: var(--headerbackground);
     --bg-hover: var(--hover);
 
-    --text-tag: var(--normal);
     --text-primary: var(--headingtext);
     --text-secondary: var(--normaltext);
-
-    --border-example: var(--ainfo);
-
-    --syntax-text: var(--ainfo);
-    --syntax-border-color: var(--navbackground);
 
     /* Layered surfaces for card-based layouts */
     --surface-0: var(--background);
@@ -221,7 +199,6 @@ html {
     --selectedhover: var(--almostblue);
     --headerbackground: var(--quasiblack);
     --normaltext: var(--white);
-    --autocomplete: var(--verywhite);
 
     --asuccess: var(--green);
     --anormal: var(--blueish);
@@ -231,25 +208,14 @@ html {
     --adefault: var(--white);
 
     --aliasing: var(--darkyellow);
-    --antialiasing: var(--darkeryellow);
-    --slider: var(--navbackground);
-    --backgroundImage: var(--darkImage);
     --chartjs-grid: var(--chartjs-dark-grid);
     --chartjs-text: var(--chartjs-dark-text);
     --chartjs-crosshair: var(--chartjs-dark-crosshair);
 
-    --bg-active: var(--headerbackground);
-    --bg-example: var(--headerbackground);
     --bg-hover: var(--hover);
 
-    --text-tag: var(--normal);
     --text-primary: var(--headingtext);
     --text-secondary: var(--normaltext);
-
-    --border-example: var(--awarning);
-
-    --syntax-text: var(--awarning);
-    --syntax-border-color: var(--navbackground);
 
     /* Layered surfaces for card-based layouts */
     --surface-0: var(--background);
