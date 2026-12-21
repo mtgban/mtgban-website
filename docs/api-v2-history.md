@@ -137,11 +137,11 @@ scrape, so its series also moves with the yen against the dollar.
 **Other games have only TCGplayer's history, with holes.** The Lorcana and
 One Piece deployments list no datasets of their own, so their history is
 the TCGplayer series (Low, Market, Mid, High, Direct Low) the tcgcsv
-ingest writes, from 2024-02-08 on. tcgcsv withdrew its archive in September
-2026 (`docs/archive-withdrawal.md` in `mtgban/tcgcsv`), so a day the ingest misses can
-no longer be backfilled and stays a gap in the series. The endpoint's docs
-say this beside the Magic sources, so a client reads a missing day as a
-missing day and not as a bug.
+ingest writes, from 2024-02-08 on. A day the ingest misses stays a gap in
+the series until a backfill from tcgcsv's archive fills it
+(`docs/price-archive.md` in `mtgban/tcgcsv`). The endpoint's docs say this
+beside the Magic sources, so a client reads a missing day as a missing day
+and not as a bug.
 
 ### Days and timezones
 
