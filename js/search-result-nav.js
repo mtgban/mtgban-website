@@ -65,7 +65,6 @@
             currentIdx--;
             // Stuck headers report rect.top=77 (sticky position), so
             // briefly scroll to top to measure the natural position
-            var saved = window.scrollY;
             window.scrollTo(0, 0);
             var target = headers[currentIdx].getBoundingClientRect().top - stickyOffset();
             window.scrollTo(0, target);
