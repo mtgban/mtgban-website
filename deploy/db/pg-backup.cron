@@ -1,0 +1,1 @@
+23 4 * * * root /usr/local/bin/pg-backup.sh >> /var/log/pg-backup.log 2>&1
