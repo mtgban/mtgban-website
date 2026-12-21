@@ -162,3 +162,17 @@ func TestUserStateAPIHandsItsRequestToTheHook(t *testing.T) {
 		t.Fatalf("ratelimit.reject rows %+v, want one userstate, signed", got)
 	}
 }
+
+// A page served on a lapsed signature still syncs once it is renewed, so it
+// carries the tier's backpack limits off the cookie, not the defaults a
+// cut-down backpack would be saved to.
+func TestPageLimitsComeOffTheCookie(t *testing.T) {
+	signingEnabled(t, false)
+	lapsed := signedAs(t, url.Values{"UserEmail": {"grace@example.com"}, "SearchBackpackMax": {"1000"}, "SearchBackpackTabs": {"7"}}, time.Now().Add(-time.Hour))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: signatureCookie, Value: lapsed})
+	pageVars := genPageNav(testSite, req, "Home", verifiedSignature(req))
+	if !pageVars.ScriptSignedIn || pageVars.BackpackMax != 1000 || pageVars.BackpackTabs != 7 {
+		t.Errorf("signed in %v, limits %d x %d, want true, 1000 x 7", pageVars.ScriptSignedIn, pageVars.BackpackMax, pageVars.BackpackTabs)
+	}
+}
