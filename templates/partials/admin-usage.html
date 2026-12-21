@@ -8,7 +8,7 @@
     </div>
 </div>
 {{if or .UsageStats.Dropped .UsageStats.Failed}}
-<p class="admin-usage-loss">This process since start: {{.UsageStats.Dropped}} events dropped (buffer full), {{.UsageStats.Failed}} not written (insert failed)</p>
+<p>This process since start: {{.UsageStats.Dropped}} events dropped (buffer full), {{.UsageStats.Failed}} not written (insert failed)</p>
 {{end}}
 
 <div class="admin-usage-grid">

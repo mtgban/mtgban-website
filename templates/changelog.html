@@ -48,7 +48,7 @@
 
                         {{range .Embeds}}
                         <section class="changelog-embed">
-                            <div class="changelog-embed-layout{{if or .ImageURL .ThumbnailURL}} changelog-embed-layout-with-media{{end}}">
+                            <div{{if or .ImageURL .ThumbnailURL}} class="changelog-embed-layout-with-media"{{end}}>
                                 <div class="changelog-embed-copy">
                                     {{if .AuthorName}}
                                     <div class="changelog-embed-author">

@@ -37,7 +37,7 @@
         <!-- image corpus editions picker -->
         <div id="settings-offline-editions-mount">
         {{if .OfflineModeAllowed}}
-        <div class="offline-img-picker">
+        <div>
             <p class="section-desc">Select a group or an edition, then press Sync Images Now to download its pictures.</p>
             {{template "editions-picker" (dict "PickerID" "offline-img-editions-picker" "EditionsCategories" .EditionsCategories "EditionsByCategory" .EditionsByCategory)}}
             <div class="offline-img-estimate" id="offline-img-estimate" aria-live="polite"></div>

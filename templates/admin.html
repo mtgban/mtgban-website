@@ -102,7 +102,7 @@
                         <td class="admin-mono{{if .Problem}} admin-stale-date{{end}}">{{if .Started.IsZero}}not run yet{{else}}<time class="admin-localtime" datetime="{{.Started.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Started.Format "Jan 02 15:04"}}</time>{{end}}</td>
                         <td class="admin-mono">{{.TookText}}</td>
                         <td class="admin-mono admin-job-found">{{.Result}}</td>
-                        <td class="c admin-status">{{if .Problem}}<span class="admin-status-icon">🔴</span> <span class="admin-stale-badge">{{.Problem}}</span>{{else if .Running}}<span class="admin-status-icon">🔶</span> running{{else if not .Started.IsZero}}<span class="admin-status-icon">✅</span>{{end}}</td>
+                        <td class="c">{{if .Problem}}<span class="admin-status-icon">🔴</span> <span class="admin-stale-badge">{{.Problem}}</span>{{else if .Running}}<span class="admin-status-icon">🔶</span> running{{else if not .Started.IsZero}}<span class="admin-status-icon">✅</span>{{end}}</td>
                     </tr>
                 {{end}}
                 </tbody>
@@ -131,7 +131,7 @@
                         <td class="admin-mono{{if index $row 8}} admin-stale-date{{end}}"><time class="admin-localtime" datetime="{{index $row 3}}">{{index $row 3}}</time></td>
                         <td class="admin-mono">{{index $row 4}}</td>
                         <td class="c">{{index $row 5}}</td>
-                        <td class="c admin-status">{{template "admin-status-cell" $row}}</td>
+                        <td class="c">{{template "admin-status-cell" $row}}</td>
                     </tr>
                 {{end}}
                 </tbody>
@@ -160,7 +160,7 @@
                         <td class="admin-mono{{if index $row 8}} admin-stale-date{{end}}"><time class="admin-localtime" datetime="{{index $row 3}}">{{index $row 3}}</time></td>
                         <td class="admin-mono">{{index $row 4}}</td>
                         <td class="c">{{index $row 5}}</td>
-                        <td class="c admin-status">{{template "admin-status-cell" $row}}</td>
+                        <td class="c">{{template "admin-status-cell" $row}}</td>
                     </tr>
                 {{end}}
                 </tbody>
@@ -348,7 +348,7 @@
         <button type="button" class="admin-file-link{{if eq .Page "infrastructure"}} active{{end}}" data-file="infrastructure" onclick="window.showFile && showFile('infrastructure')">Infrastructure</button>
         <button type="button" class="admin-file-link{{if eq .Page "overrides"}} active{{end}}" data-file="overrides" onclick="window.showFile && showFile('overrides')">Key Overrides</button>
     </nav>
-    <div class="admin-file-body">
+    <div>
 
     <!-- ═══════════════════════
          CONFIG
