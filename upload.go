@@ -292,6 +292,8 @@ type OptimizedUploadEntry struct {
 	// Moved is set when the reader put the row in this store, whatever the
 	// optimizer's rules said
 	Moved bool
+	// Excluded is the stores the reader kept the row from, joined by commas
+	Excluded string
 
 	// MoveTo is the page's other stores that offer for the row, best offer
 	// first, as "store:offer" pairs joined by commas
@@ -1302,10 +1304,11 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 
 		offers := rows.tallyOffers(row, blMode, st, prices, indexes)
 		rows.tallyMissing(row, prices, indexes)
-		priced = append(priced, pricedRow{row, offers})
+		open := lessStores(offers, optExcluded(st.excluded, row))
+		priced = append(priced, pricedRow{row, offers, open})
 		// A row moved to Not bought goes to no store, so it tips no tie
 		if row.counts && !(blMode && optMove(st.moves, row) == notBoughtMove) {
-			shares.Add(offers, blMode)
+			shares.Add(open, blMode)
 		}
 	}
 
@@ -1314,7 +1317,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 	tie := uploadTiebreak(blMode, st, prices, shares)
 	for _, pr := range priced {
 		row, offers := pr.row, pr.offers
-		bestStores := bestOffers(offers, blMode, st.percMargin, tie)
+		bestStores := bestOffers(pr.open, blMode, st.percMargin, tie)
 
 		// What the box is worth whole, which is the number its section is read
 		// against. The cards it became are the optimizer's business; it is not.
@@ -1330,7 +1333,8 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 		}
 
 		// A row the reader moved goes to their store alone, while that
-		// store still offers for it, or to Not bought, which a buylist has
+		// store still offers for it, even one they excluded, or to Not
+		// bought, which a buylist has
 		moved := optMove(st.moves, row)
 		if offers[moved] > 0 {
 			bestStores = []string{moved}
@@ -1348,7 +1352,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 
 		listed := rows.optimizeRow(row, offers, bestStores, st, indexes)
 		if blMode && !listed {
-			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition), Notes: row.Notes}
+			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, Excluded: strings.Join(optExcluded(st.excluded, row), ","), LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition), Notes: row.Notes}
 			if len(bestStores) == 0 && !bulkTakes {
 				rows.notBought.add(row, e)
 			} else {
@@ -1400,10 +1404,24 @@ func bulkRate(st uploadSettings) float64 {
 	return 1
 }
 
-// pricedRow is a matched row and its offers, by store.
+// pricedRow is a matched row, its offers by store, and those the optimizer
+// picks its best from, less the stores the reader excluded.
 type pricedRow struct {
 	row    uploadRow
 	offers map[string]float64
+	open   map[string]float64
+}
+
+// lessStores is offers less stores, offers itself when there are none.
+func lessStores(offers map[string]float64, stores []string) map[string]float64 {
+	if len(stores) == 0 {
+		return offers
+	}
+	open := maps.Clone(offers)
+	for _, store := range stores {
+		delete(open, store)
+	}
+	return open
 }
 
 // uploadTiebreak is the tiebreak the settings pick. Credit is a buylist's
@@ -1453,6 +1471,9 @@ type LeftoverEntry struct {
 	MoveTo string
 	// Moved is whether the reader moved the row to Not bought
 	Moved bool
+	// Excluded is the stores the reader kept the row from, as
+	// OptimizedUploadEntry's
+	Excluded string
 	// LoadedPrice is the row's own price, which names its line in a move,
 	// and with LoadedCondition what a share sends, as OptimizedUploadEntry's
 	LoadedPrice     float64
@@ -1558,6 +1579,7 @@ func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, be
 				LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition),
 				CompareSource:   st.altPriceSource,
 				Moved:           moved,
+				Excluded:        strings.Join(optExcluded(st.excluded, row), ","),
 				Spread:          factor,
 				BestPrice:       price,
 				Quantity:        row.qty,
@@ -1978,6 +2000,9 @@ type uploadSettings struct {
 	// The optimizer rows the reader moved, their store by price key
 	// (readOptMoves)
 	moves map[string]string
+	// The stores the reader kept optimizer rows from, keyed as moves
+	// (readOptExcluded)
+	excluded map[string][]string
 }
 
 // readUploadSettings parses the upload page's settings from the request. The
@@ -2124,6 +2149,7 @@ func readUploadSettings(r *http.Request, blMode bool) uploadSettings {
 		tiebreak:         tiebreak,
 		tieOrder:         tieOrder,
 		moves:            readOptMoves(r, blMode, skipConds),
+		excluded:         readOptExcluded(r, blMode, skipConds),
 	}
 }
 
@@ -2141,37 +2167,21 @@ const maxTieOrder = 3
 // mode and one "id<TAB>condition<TAB>store<TAB>price" line a row, the store
 // notBoughtMove for a row moved to Not bought; a line with no price moves
 // every line of the card. A store's shorthand names its buylist and its
-// retail alike, so a move made in the other mode is dropped.
+// retail alike, so a move made in the other mode is dropped. A store after
+// a "!" is one the row is kept from (readOptExcluded), not a move.
 func readOptMoves(r *http.Request, blMode, skipConds bool) map[string]string {
-	if r.FormValue("rows") == "" && r.FormValue("hashes") == "" {
-		return nil
-	}
-	mode, lines, _ := strings.Cut(r.FormValue("opt_moves"), "\n")
-	want := "retail"
-	if blMode {
-		want = "buylist"
-	}
-	if strings.TrimSpace(mode) != want {
-		return nil
-	}
 	moves := map[string]string{}
-	for line := range strings.SplitSeq(lines, "\n") {
+	for line := range strings.SplitSeq(optMoveLines(r, blMode), "\n") {
 		if len(moves) >= maxPackedRows {
 			break
 		}
 		fields := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
-		if len(fields) < 3 || len(fields) > 4 || fields[0] == "" || fields[2] == "" {
+		if len(fields) < 3 || len(fields) > 4 || fields[0] == "" || fields[2] == "" || strings.HasPrefix(fields[2], "!") {
 			continue
 		}
 		// No row holds a condition once the settings ignore them, and a
 		// card its conditions sent to two stores then moves to neither
-		if skipConds {
-			fields[1] = ""
-		}
-		key := fields[0] + fields[1]
-		if len(fields) == 4 {
-			key += "\t" + fields[3]
-		}
+		key := optMoveKey(fields, skipConds)
 		store, found := moves[key]
 		if found && store != fields[2] {
 			fields[2] = ""
@@ -2181,18 +2191,90 @@ func readOptMoves(r *http.Request, blMode, skipConds bool) map[string]string {
 	return moves
 }
 
+// readOptExcluded reads the stores the reader kept optimizer rows from,
+// sent among the moves as "!" and the store's shorthand, by the keys
+// readOptMoves gives its moves.
+func readOptExcluded(r *http.Request, blMode, skipConds bool) map[string][]string {
+	excluded := map[string][]string{}
+	n := 0
+	for line := range strings.SplitSeq(optMoveLines(r, blMode), "\n") {
+		if n >= maxPackedRows {
+			break
+		}
+		fields := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
+		if len(fields) < 3 || len(fields) > 4 || fields[0] == "" {
+			continue
+		}
+		store, found := strings.CutPrefix(fields[2], "!")
+		if !found || store == "" {
+			continue
+		}
+		key := optMoveKey(fields, skipConds)
+		if !slices.Contains(excluded[key], store) {
+			excluded[key] = append(excluded[key], store)
+			n++
+		}
+	}
+	return excluded
+}
+
+// optMoveLines is the lines of the reader's moves when they were made in
+// the page's mode, past the line naming it.
+func optMoveLines(r *http.Request, blMode bool) string {
+	if r.FormValue("rows") == "" && r.FormValue("hashes") == "" {
+		return ""
+	}
+	mode, lines, _ := strings.Cut(r.FormValue("opt_moves"), "\n")
+	want := "retail"
+	if blMode {
+		want = "buylist"
+	}
+	if strings.TrimSpace(mode) != want {
+		return ""
+	}
+	return lines
+}
+
+// optMoveKey is the key a move's line files it under: its card and
+// condition, and its price when it names one.
+func optMoveKey(fields []string, skipConds bool) string {
+	cond := fields[1]
+	if skipConds {
+		cond = ""
+	}
+	key := fields[0] + cond
+	if len(fields) == 4 {
+		key += "\t" + fields[3]
+	}
+	return key
+}
+
 // optMove is the store the reader moved the row's line to: the move naming
 // its price as the page shows it (data-share-price), else its card's.
 func optMove(moves map[string]string, row uploadRow) string {
-	price := fmt.Sprint(row.OriginalPrice)
-	if row.PriceIsMarket {
-		price += "m"
-	}
-	store, found := moves[row.priceKey+"\t"+price]
+	store, found := moves[optLineKey(row)]
 	if !found {
 		store = moves[row.priceKey]
 	}
 	return store
+}
+
+// optExcluded is the stores the reader kept the row's line from, by its
+// price or its card's, sorted.
+func optExcluded(excluded map[string][]string, row uploadRow) []string {
+	stores := slices.Concat(excluded[optLineKey(row)], excluded[row.priceKey])
+	slices.Sort(stores)
+	return slices.Compact(stores)
+}
+
+// optLineKey is the key of a move naming the row's line by its price, as
+// the page shows it (data-share-price).
+func optLineKey(row uploadRow) string {
+	price := fmt.Sprint(row.OriginalPrice)
+	if row.PriceIsMarket {
+		price += "m"
+	}
+	return row.priceKey + "\t" + price
 }
 
 // uploadStores are the stores and index prices an upload is priced against,
