@@ -71,7 +71,7 @@ is chosen from these controls:
 |---|---|---|
 | Tier | The ACL tier the invite signs | Any tier in the ACL that does not open `Admin` |
 | Features | Pages and options on top of the tier, stored as overrides | What a grant's overrides accept, less the refused keys below |
-| Uses | How many times it can be accepted | `MinUses` to `MaxUses`, default `DefaultUses` |
+| Uses | How many times it can be accepted | `MinUses` to `MaxUses`, default 1 |
 | Open for | How long it can be accepted, from minting | `MinOpenFor` to `MaxOpenFor`, default `DefaultOpenFor` |
 | Access | How long each acceptance's signature lasts, from acceptance | `MinAccessDays` to `MaxAccessDays`, default `DefaultAccessDays` |
 | Note | Who it is for, free text, shown only to admins | `MaxNote` characters |
