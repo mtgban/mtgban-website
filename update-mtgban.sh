@@ -1,10 +1,5 @@
 #!/bin/bash
 
-# from https://stackoverflow.com/a/12704727/377439
-TIP=$(git -c 'versionsort.suffix=-' ls-remote --exit-code --refs \
-      --sort='version:refname' --tags  https://github.com/mtgban/go-mtgban.git '*.*.*' | \
-      tail --lines=1 | cut -d "/" -f 3)
-
 if [[ "${1}" == "local" ]]
 then
     echo "Using local checkout at ../go-mtgban"
@@ -23,8 +18,13 @@ elif [[ -n "${1}" ]]
 then
     echo "unknown argument: ${1} (want local, remote, latest, or none for the latest tag)" >&2
     exit 1
+else
+    # from https://stackoverflow.com/a/12704727/377439
+    TIP=$(git -c 'versionsort.suffix=-' ls-remote --exit-code --refs \
+          --sort='version:refname' --tags  https://github.com/mtgban/go-mtgban.git '*.*.*' | \
+          tail --lines=1 | cut -d "/" -f 3)
 fi
 
-go get -u github.com/mtgban/go-mtgban@$TIP
+go get -u "github.com/mtgban/go-mtgban@$TIP"
 
 go mod tidy
