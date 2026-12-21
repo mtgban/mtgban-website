@@ -711,8 +711,8 @@ window.__BAN_GUIDE = {
             category: 'Search Syntax',
             title: 'Price Filters',
             icon: 'dollar-sign',
-            summary: 'Filter by price (price>10), buylist (buy_price>5), ratio (ratio>50), or cross-store (price>TCGLow).',
-            snippets: ['price>10', 'price<5', 'buy_price>5', 'ratio>50', 'price>TCGLow', 'arb_price', 'rev_price', 'v>1'],
+            summary: 'Filter by price (price>10), buylist (buy_price>5), ratio (ratio>50), or cross-store (price>=TCGLow).',
+            snippets: ['price>10', 'price<5', 'buy_price>5', 'ratio>50', 'price>=TCGLow', 'arb_price', 'rev_price', 'v>1'],
             keywords: ['price', 'buy_price', 'arb_price', 'rev_price', 'ratio', 'velocity', 'cost', 'value', 'retail', 'buylist', 'TCGLow', 'filter', 'comparison', 'desirability'],
             content: {
                 table: [
@@ -726,7 +726,7 @@ window.__BAN_GUIDE = {
                 examples: [
                     { query: 'price<10', desc: 'Cards selling under $10 retail' },
                     { query: 'price<=10', desc: 'Cards selling at $10 or less' },
-                    { query: 'price>TCGLow', desc: 'Stores above TCG Low price' },
+                    { query: 'price>=TCGLow', desc: 'Stores at TCG Low or above, TCG Low included' },
                     { query: 'buy_price>5', desc: 'Buylists paying over $5' },
                     { query: 'ratio>50', desc: 'High buylist demand cards' },
                     { query: 'v>1', desc: 'Cards selling more than once a day' }
