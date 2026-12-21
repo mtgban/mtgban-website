@@ -91,7 +91,7 @@ func TestBackpackErrorCountsLiveCards(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := backpackError(json.RawMessage(tc.raw), 2, 2)
+			got := backpackError(json.RawMessage(tc.raw), nil, 2, 2)
 			if got != tc.want {
 				t.Errorf("backpackError(%s, 2, 2) = %q, want %q", tc.raw, got, tc.want)
 			}
@@ -102,11 +102,84 @@ func TestBackpackErrorCountsLiveCards(t *testing.T) {
 // A one-backpack tier cannot spread past its size across more backpacks.
 func TestBackpackErrorCapsTheTotal(t *testing.T) {
 	two := json.RawMessage(`[{"id":"a"},{"id":"b","pack":2}]`)
-	if got := backpackError(two, 1, 1); got != "backpack is full" {
+	if got := backpackError(two, nil, 1, 1); got != "backpack is full" {
 		t.Errorf("two cards in two backpacks of one, one allowed: %q", got)
 	}
-	if got := backpackError(two, 1, 2); got != "" {
+	if got := backpackError(two, nil, 1, 2); got != "" {
 		t.Errorf("two cards in two backpacks of one, two allowed: %q", got)
+	}
+}
+
+// A backpack stored over the reader's limits, after a tier change, may
+// shrink toward them but not grow.
+func TestBackpackErrorLetsAnOverFullBackpackShrink(t *testing.T) {
+	stored := json.RawMessage(`[{"id":"a"},{"id":"b"},{"id":"c"},{"id":"d"}]`)
+	if got := backpackError(json.RawMessage(`[{"id":"a"},{"id":"b"},{"id":"c"}]`), stored, 2, 1); got != "" {
+		t.Errorf("shrinking from four to three of two: %q", got)
+	}
+	if got := backpackError(json.RawMessage(`[{"id":"a"},{"id":"b"},{"id":"c"},{"id":"d"},{"id":"e"}]`), stored, 2, 1); got != "backpack is full" {
+		t.Errorf("growing from four to five of two: %q", got)
+	}
+}
+
+func TestBackpackDrops(t *testing.T) {
+	stored := `[{"id":"a"},{"id":"b","cond":"SP"},{"id":"c","pack":2},{"id":"d","del":5},{"id":7}]`
+	cases := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"keeps every card", `[{"id":"a"},{"id":"b","cond":"SP"},{"id":"c","pack":2}]`, false},
+		{"marks one removed", `[{"id":"a","del":9},{"id":"b","cond":"SP"},{"id":"c","pack":2}]`, false},
+		{"leaves one out", `[{"id":"a"},{"id":"c","pack":2}]`, true},
+		{"keeps a card in another backpack only", `[{"id":"a"},{"id":"b","cond":"SP"},{"id":"c"}]`, true},
+		{"keeps a card in another grade only", `[{"id":"a"},{"id":"b"},{"id":"c","pack":2}]`, true},
+		{"no grade is NM", `[{"id":"a","cond":"NM"},{"id":"b","cond":"SP"},{"id":"c","pack":"2"}]`, false},
+		{"empty", `[]`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := backpackDrops(json.RawMessage(tc.raw), json.RawMessage(stored)); got != tc.want {
+				t.Errorf("backpackDrops(%s) = %v, want %v", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+// A write that leaves out a stored card gets 409 with the stored state, so
+// the browser merges the card back; one marking it removed is taken.
+func TestServeAPIRefusesABackpackThatDropsACard(t *testing.T) {
+	c := testClient(t)
+	freshHash(t, c)
+	email := t.Name() + "@example.com"
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ServeAPI(w, httptest.NewRequest(method, path, strings.NewReader(body)), c, email, "", 200, 1, Hooks{})
+		return w
+	}
+	w := call(http.MethodPatch, "/api/userstate/backpack", `{"data":[{"id":"a"},{"id":"b"}],"version":0}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("first PATCH = %d", w.Code)
+	}
+	var written struct {
+		Version int64 `json:"version"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &written); err != nil {
+		t.Fatal(err)
+	}
+	v := strconv.FormatInt(written.Version, 10)
+	w = call(http.MethodPut, "/api/userstate/", `{"backpack":[{"id":"a"}],"version":`+v+`}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"b"`) {
+		t.Fatalf("PUT dropping b = %d %s", w.Code, w.Body.String())
+	}
+	w = call(http.MethodPatch, "/api/userstate/backpack", `{"data":[{"id":"a"}],"version":`+v+`}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("PATCH dropping b = %d", w.Code)
+	}
+	w = call(http.MethodPatch, "/api/userstate/backpack", `{"data":[{"id":"a"},{"id":"b","del":5}],"version":`+v+`}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH removing b = %d %s", w.Code, w.Body.String())
 	}
 }
 

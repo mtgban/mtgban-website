@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,36 +60,93 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// backpackError is the error a backpack is refused with, "" when it is a
-// list holding at most limit live cards in each of its backpacks and limit
-// times tabs in all: the entries without a del stamp, by pack, as
-// js/list-storage.js counts them.
-func backpackError(raw json.RawMessage, limit, tabs int) string {
-	var list []struct {
-		Del  any `json:"del"`
-		Pack any `json:"pack"`
+// backpackEntry is what the server reads of a backpack entry: what names it
+// and whether it is live.
+type backpackEntry struct {
+	ID   any `json:"id"`
+	Cond any `json:"cond"`
+	Pack any `json:"pack"`
+	Del  any `json:"del"`
+}
+
+func (e backpackEntry) live() bool {
+	return e.Del == nil || e.Del == false || e.Del == 0.0 || e.Del == ""
+}
+
+// key names an entry by backpack, card and grade as js/list-storage.js's
+// backpackKey does; "" for an entry without a card id, which the browser
+// drops on read.
+func (e backpackEntry) key() string {
+	id, ok := e.ID.(string)
+	if !ok || id == "" {
+		return ""
 	}
-	err := json.Unmarshal(raw, &list)
-	if err != nil {
-		return "bad body"
+	cond, ok := e.Cond.(string)
+	if !ok || !slices.Contains([]string{"SP", "MP", "HP", "PO"}, cond) {
+		cond = "NM"
 	}
+	return strconv.Itoa(backpackPack(e.Pack)) + "/" + id + "|" + cond
+}
+
+// liveByPack counts list's live entries in each backpack and in all.
+func liveByPack(list []backpackEntry) (map[int]int, int) {
 	live := map[int]int{}
 	total := 0
 	for _, e := range list {
-		if e.Del == nil || e.Del == false || e.Del == 0.0 || e.Del == "" {
+		if e.live() {
 			live[backpackPack(e.Pack)]++
 			total++
 		}
 	}
-	if total > limit*tabs {
+	return live, total
+}
+
+// backpackError is the error a backpack is refused with, "" when it is a
+// list holding at most limit live cards in each of its backpacks and limit
+// times tabs in all: the entries without a del stamp, by pack, as
+// js/list-storage.js counts them. A backpack the stored list already holds
+// over a limit, after a tier change, may shrink but not grow.
+func backpackError(raw, stored json.RawMessage, limit, tabs int) string {
+	var list, had []backpackEntry
+	err := json.Unmarshal(raw, &list)
+	if err != nil {
+		return "bad body"
+	}
+	// A stored list that does not read is no room to grow into
+	_ = json.Unmarshal(stored, &had)
+	live, total := liveByPack(list)
+	wasLive, wasTotal := liveByPack(had)
+	if total > limit*tabs && total > wasTotal {
 		return "backpack is full"
 	}
-	for _, n := range live {
-		if n > limit {
+	for p, n := range live {
+		if n > limit && n > wasLive[p] {
 			return "backpack is full"
 		}
 	}
 	return ""
+}
+
+// backpackDrops says whether raw leaves out a card stored holds live:
+// one it neither keeps nor marks removed. The browser removes a card by
+// stamping it, so a card that is simply gone was cut, and the write is
+// refused rather than lose it.
+func backpackDrops(raw, stored json.RawMessage) bool {
+	var list, had []backpackEntry
+	if json.Unmarshal(raw, &list) != nil || json.Unmarshal(stored, &had) != nil {
+		return false
+	}
+	sent := map[string]bool{}
+	for _, e := range list {
+		sent[e.key()] = true
+	}
+	for _, e := range had {
+		k := e.key()
+		if k != "" && e.live() && !sent[k] {
+			return true
+		}
+	}
+	return false
 }
 
 // backpackPack is the backpack an entry's pack names, 1 for anything that
@@ -174,12 +232,8 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			badBody(w, err)
 			return
 		}
-		if body.Backpack != nil {
-			msg := backpackError(body.Backpack, backpackMax, backpackTabs)
-			if msg != "" {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
-				return
-			}
+		if body.Backpack != nil && !checkBackpack(w, r, db, hash, body.Backpack, body.Version, backpackMax, backpackTabs, h) {
+			return
 		}
 		result, conflict, err := db.Put(ctx, hash, body, body.Version)
 		if err != nil {
@@ -213,12 +267,8 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			badBody(w, err)
 			return
 		}
-		if section == "backpack" {
-			msg := backpackError(body.Data, backpackMax, backpackTabs)
-			if msg != "" {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
-				return
-			}
+		if section == "backpack" && !checkBackpack(w, r, db, hash, body.Data, body.Version, backpackMax, backpackTabs, h) {
+			return
 		}
 		result, conflict, err := db.Patch(ctx, hash, section, body.Data, body.Version)
 		if err != nil {
@@ -237,6 +287,31 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 	default:
 		http.Error(w, "405 Method Not Allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// checkBackpack holds a backpack write to the reader's limits and to the
+// stored list, answering for it and returning false when it is refused: 400
+// when it is over a limit, 409 with the stored state when a write made on
+// that state's version would drop a stored card, so the browser merges the
+// card back in. A write on an older version is left to the store's 409.
+func checkBackpack(w http.ResponseWriter, r *http.Request, db *Client, hash string, raw json.RawMessage, version int64, limit, tabs int, h Hooks) bool {
+	st, err := db.Get(r.Context(), hash)
+	if err != nil {
+		log.Printf("userstate: backpack read failed for %.10s: %v", hash, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "write failed"})
+		return false
+	}
+	msg := backpackError(raw, st.Backpack, limit, tabs)
+	if msg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+		return false
+	}
+	if st.Version == version && backpackDrops(raw, st.Backpack) {
+		writeJSON(w, http.StatusConflict, st)
+		h.Observe(r, "", "userstate.dropped", "")
+		return false
+	}
+	return true
 }
 
 // shareStore is what serveShare asks of the store; *Client is one, tests

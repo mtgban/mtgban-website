@@ -2011,7 +2011,10 @@ backpacks follow them across devices. §7 has the browser side
 - **Backpack limits.** `SearchBackpackMax` (`defaultBackpackMax`,
   `maxBackpackMax`, `maxBackpackTotal`) and
   `SearchBackpackTabs` come from the signature and are checked on write
-  (`backpackError`).
+  (`backpackError`); a backpack stored over them may shrink but not grow.
+  A write made on the stored version that leaves out a stored card,
+  neither keeping it nor marking it removed, gets 409 with the stored
+  state (`backpackDrops`). The browser never drops a live card to fit.
 - **Reads on the server.** `syncedPreference` reads one stored preference
   for a handler (`NewspaperList` in news.go, `SleepersEditionList` in
   sleep.go). `resolveBackpacks` (search_backpacks.go) reads the reader's
