@@ -2303,14 +2303,13 @@ func TestAdminTotalsAndListRecentAcrossUsers(t *testing.T) {
 
 	var ids []int64
 	for _, row := range []struct {
-		user   string
-		card   string
-		side   Side
-		status Status
+		user string
+		card string
+		side Side
 	}{
-		{h, "card-1", SideBuylist, StatusActive},
-		{h, "card-2", SideRetail, StatusActive},
-		{other, "card-1", SideBuylist, StatusActive},
+		{h, "card-1", SideBuylist},
+		{h, "card-2", SideRetail},
+		{other, "card-1", SideBuylist},
 	} {
 		a := sample(row.user)
 		a.Game, a.CardID, a.Side = game, row.card, row.side
