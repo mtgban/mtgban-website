@@ -34,7 +34,7 @@ func TestNumbersSnapshotMatchesScan(t *testing.T) {
 			config := parseSearchOptionsNG(backend(), currentPrices(), tt.query, nil, nil, nil)
 			seeded, ok := numberSeedUUIDs(numbers, config.CardFilters)
 			if !ok {
-				t.Fatalf("%s did not seed", tt.query)
+				t.Fatalf("%s (%s) did not seed", tt.query, tt.filter)
 			}
 			// The scan the seed replaces: every uuid, same filters.
 			scanned := filterUUIDs(backend(), currentPrices(), backend().GetUUIDs(), config.CardFilters)
@@ -43,7 +43,7 @@ func TestNumbersSnapshotMatchesScan(t *testing.T) {
 			slices.Sort(got)
 			slices.Sort(scanned)
 			if !slices.Equal(got, scanned) {
-				t.Errorf("%s: seed gave %d uuids, scan gave %d", tt.query, len(got), len(scanned))
+				t.Errorf("%s (%s): seed gave %d uuids, scan gave %d", tt.query, tt.filter, len(got), len(scanned))
 			}
 		})
 	}
