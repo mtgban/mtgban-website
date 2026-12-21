@@ -371,12 +371,6 @@ type Arbitrage struct {
 	// Disable the Conditions column
 	HasNoConds bool
 
-	// Disable the Buy Price column
-	HasNoPrice bool
-
-	// Disable the Profitability, Difference, and Spread columns
-	HasNoArbit bool
-
 	// The section sells at the median sale, which has no buylist's ratio
 	MedianSales bool
 
