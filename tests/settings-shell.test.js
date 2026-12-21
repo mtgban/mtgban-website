@@ -6,7 +6,7 @@ import { join } from 'path';
 function loadShell() {
     const src = readFileSync(join(import.meta.dir, '..', 'js', 'settings-shell.js'), 'utf8');
     const win = {};
-    const doc = { addEventListener: () => {}, getElementById: () => null };
+    const doc = { addEventListener: () => {} };
     new Function('window', 'document', src)(win, doc);
     return win.SettingsShell;
 }

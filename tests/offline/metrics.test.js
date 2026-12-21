@@ -281,7 +281,7 @@ function loadPage({ search = '', pathname = '/offline', ban = true, queries = {}
         searchState: async () => ({ catalogVersion: 'c1', stored: [] }),
         catalog: async () => ({ list: [], byId: new Map() }),
         getMeta: async () => undefined, lookupName: async () => [], allNames: async () => [],
-        getCard: async () => null, hasSet: async () => true, getAllRows: async () => [],
+        getCard: async () => null, getAllRows: async () => [],
     };
     const dicts = { sets: {}, stores: {}, finishes: [], rarities: [] };
     const OfflineUtil = { normName: (s) => s, loadCatalogDicts: async () => dicts, loadSetPayload: async () => null };

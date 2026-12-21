@@ -59,7 +59,6 @@ function runFavorites({ favs = [], panes = {}, stars = [], sort = {}, BAN, confi
         save: (_, next) => { list = next.map((f) => ({ ...f })); },
         isLive: (f) => !f.del,
         pinnedFirst: (l) => l.filter((f) => f.pinned).concat(l.filter((f) => !f.pinned)),
-        tombstones: () => [],
     };
     const localStorage = {
         getItem: (k) => (sortValues.has(k) ? sortValues.get(k) : null),

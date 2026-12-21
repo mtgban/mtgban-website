@@ -44,7 +44,7 @@ function phone(n, stored = {}) {
         querySelectorAll: () => cards,
     });
     Object.defineProperty(deck, 'scrollTop', { get: () => top, set: (v) => { top = v; tops.push(v); } });
-    Object.assign(win, { innerWidth: W, innerHeight: H, scrollY: 0, matchMedia: (q) => (q.includes('portrait') ? media : { matches: false, addEventListener() {} }) });
+    Object.assign(win, { innerWidth: W, innerHeight: H, matchMedia: (q) => (q.includes('portrait') ? media : { matches: false, addEventListener() {} }) });
     doc.querySelector = (s) => (s === '.m-layout-cards .m-results' ? deck : null);
     const storage = { getItem: (k) => (k in stored ? stored[k] : null), setItem: (k, v) => { stored[k] = String(v); }, removeItem: (k) => { delete stored[k]; } };
     const timers = [];

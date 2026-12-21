@@ -81,7 +81,6 @@ function loadPage(file, { search = '', pathname = '/offline', ids = [], pills = 
         lookupName: async () => [],
         allNames: async (version) => { log.namesRead.push(version); return []; },
         getCard: async () => null,
-        hasSet: async () => true,
         getAllRows: async () => [],
     };
     const dicts = { sets: { NEO: {} }, stores: {}, finishes: [], rarities: [] };

@@ -55,9 +55,6 @@ function fakeEventTarget() {
                 }
             }
         },
-        listenerCount(type) {
-            return (registry[type] || []).length;
-        },
         /* The code under test calls this directly (inp.dispatchEvent(new
          * Event('input'))); recording it is enough to prove the call
          * happened without rebuilding the real input handler's DOM calls. */

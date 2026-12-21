@@ -96,7 +96,7 @@ function mountDoc() {
         'preset-delete': fakeEl(), 'preset-save-toggle': fakeEl(), 'preset-cancel': fakeEl(),
     };
     Object.keys(boxes).forEach(id => { byId[id] = { querySelectorAll: (sel) => sel.indexOf('checkbox') >= 0 ? boxes[id] : [] }; });
-    const doc = { getElementById: (id) => byId[id] || null, createElement: () => ({ value: '', textContent: '', selected: false }), _byId: byId, _boxes: boxes };
+    const doc = { getElementById: (id) => byId[id] || null, createElement: () => ({ value: '', textContent: '', selected: false }), _byId: byId };
     return { doc, select: byId['preset-select'], note: byId['preset-note'], form };
 }
 
