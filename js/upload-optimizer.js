@@ -208,11 +208,12 @@ function fillMoveMenu(menu, row, packOnly) {
         items.push(moveMenuItem(names[store] || store, BanCurrency.money(parseFloat(pair.slice(at + 1))), store));
     });
     var mode = document.getElementById('res_mode');
-    if (!packOnly && mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
+    var buylist = mode && mode.value === 'true';
+    if (!packOnly && buylist && row.dataset.optMoved !== '-') {
         items.push(moveMenuItem('Not bought', '', '-'));
     }
     var section = row.closest('.opt-store:not(.opt-leftovers)');
-    if (!packOnly && section) {
+    if (!packOnly && section && (buylist || storeLeft(row))) {
         var here = section.id.slice('opt-'.length);
         var exclude = moveMenuItem('Exclude from ' + (names[here] || here), '', '');
         exclude.dataset.exclude = here;
@@ -235,6 +236,16 @@ function fillMoveMenu(menu, row, packOnly) {
         menu.appendChild(item);
     });
     return true;
+}
+
+// storeLeft says a row can go to a store it is not excluded from. Retail has
+// no Not bought, so a row excluded from its last store would leave the page.
+function storeLeft(row) {
+    var excluded = (row.dataset.optExcluded || '').split(',');
+    return (row.dataset.move || '').split(',').some(function(pair) {
+        var at = pair.lastIndexOf(':');
+        return at > 0 && excluded.indexOf(pair.slice(0, at)) < 0;
+    });
 }
 
 function moveMenuTitle(text, extra) {
