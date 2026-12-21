@@ -18,7 +18,6 @@ type AlertsPageVars struct {
 	Alerts     []alerts.View
 	InviteURL  string
 	Error      string
-	Form       *alerts.Options
 	FormSide   alerts.Side
 	// FormCardID is the card id the create or edit form is for; the JS
 	// reads it off the form's data-card-id attribute.
@@ -97,23 +96,23 @@ func (s *site) Alerts(w http.ResponseWriter, r *http.Request) {
 			vars.Error = "That alert no longer exists."
 			return
 		}
-		opts, status, msg := api.OptionsFor(ctx, c, cur.CardID, cur.Side, cur.Stores)
+		_, status, msg := api.OptionsFor(ctx, c, cur.CardID, cur.Side, cur.Stores)
 		if status != http.StatusOK {
 			vars.Error = msg
 			return
 		}
-		vars.Form, vars.FormSide, vars.Editing = &opts, cur.Side, &alerts.View{Alert: cur}
+		vars.FormSide, vars.Editing = cur.Side, &alerts.View{Alert: cur}
 		vars.FormCardID = cur.CardID
 		return
 	}
 	card := r.FormValue("card")
 	if card != "" && vars.Allowed {
-		opts, status, msg := api.OptionsFor(ctx, c, card, side, nil)
+		_, status, msg := api.OptionsFor(ctx, c, card, side, nil)
 		if status != http.StatusOK {
 			vars.Error = msg
 			return
 		}
-		vars.Form, vars.FormSide = &opts, side
+		vars.FormSide = side
 		vars.FormCardID = card
 		return
 	}
