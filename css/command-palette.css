@@ -337,12 +337,6 @@ body.dark-theme .cp-result-icon img[src*="cardconduit"] {
     gap: 16px;
 }
 
-.cp-footer-hint {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
 .cp-footer kbd {
     display: inline-flex;
     align-items: center;

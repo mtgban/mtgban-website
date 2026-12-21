@@ -378,7 +378,6 @@ p {
 
 .success {color: var(--asuccess);}
 .normal {color: var(--anormal);}
-.info {color: var(--ainfo);}
 .warning {color: var(--awarning);}
 .danger {color: var(--adanger);}
 .default {color: var(--adefault);}
@@ -564,22 +563,6 @@ body:not([data-theme-pref])    .theme-icon-system {
 /*********** END OF TOP NAVBAR ***********/
 
 
-.index ol {
-    padding: 14px 16px;
-}
-
-.index li {
-    float: left;
-    padding: 4px 8px;
-    margin: 4px 20px;
-}
-
-/* Dropdown container - needed to position the dropdown content */
-.dropdown {
-  float: left;
-  overflow: hidden;
-}
-
 .active {
     background-color: var(--background);
     color: var(--activetext);
@@ -595,17 +578,6 @@ a.selected:hover{
     color: var(--selectedhover);
 }
 
-#container{width: 900px;}
-#left{float: left; width: 215px;}
-#right{float: right; width: 215px;}
-#center{margin: 0 auto; width: 215px;}
-
-.bg{
-    height: 480px;
-    background-image: var(--backgroundImage);
-    background-repeat: no-repeat;
-    background-color: var(--background);
-}
 /* ═══ Base template layout ═══ */
 /* A bare <svg>, default display:inline, sitting between the fixed navbar
    and .page-content in every base.html page - all width/height:0, holding
@@ -798,39 +770,9 @@ a.selected:hover{
     margin-left: 30px;
 }
 
-.footer {
-    color: var(--activetext);
-    margin-left: 20px;
-}
-
-.search {
-    padding: 8px 8px;
-    display: inline-block;
-    width: 354px;
-}
-
-.sticky {
-    position: -webkit-sticky;
-    position: sticky;
-    z-index: 2;
-}
-
-
-
 th a {
     color: var(--normal);
     text-decoration: none;
-}
-
-.center {
-    display: block;
-    margin-left: auto;
-    margin-right: auto;
-    width: 50%;
-
-    top: 50%;
-    -ms-transform: translateY(10%);
-    transform: translateY(10%);
 }
 
 .autocomplete {
@@ -1059,33 +1001,6 @@ th nobr {
 .up {
   transform: rotate(-135deg);
   -webkit-transform: rotate(-135deg);
-}
-
-.down {
-  transform: rotate(45deg);
-  -webkit-transform: rotate(45deg);
-}
-
-/* Create three equal columns that floats next to each other */
-.column {
-  float: left;
-  width: 30%;
-  padding: 10px;
-}
-
-/* Clear floats after the columns */
-.row:after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-/* Responsive layout - when the screen is too small, make the columns stack on
- * top of each other instead of next to each other */
-@media screen and (max-width: 1300px) {
-  .column {
-    width: 90%;
-  }
 }
 
 
@@ -1330,11 +1245,6 @@ table.tiers td div {
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 4px;
-}
-
-.mono {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
 }
 
 .toolbar-sep {
