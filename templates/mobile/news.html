@@ -150,7 +150,7 @@
 
                     {{/* Primary metric - find the most important visible numeric column */}}
                     <div class="m-news-row-right">
-                        {{range $i, $head := $.Headings}}
+                        {{range $head := $.Headings}}
                             {{if and (not $head.IsHidden) $head.IsPerc}}
                                 {{$val := $row.FieldValue $head.Field}}
                                 {{if $val}}
@@ -163,7 +163,7 @@
 
                 {{/* Expanded detail - all visible columns as label:value */}}
                 <div class="m-news-detail">
-                    {{range $i, $head := $.Headings}}
+                    {{range $head := $.Headings}}
                         {{if and (not $head.IsHidden) (ne $head.Title "Card Name") (ne $head.Title "Edition") (ne $head.Title "#") (ne $head.Title "Ranking")}}
                             {{$val := $row.FieldValue $head.Field}}
                             {{if $val}}
