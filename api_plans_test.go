@@ -985,21 +985,14 @@ func TestStepTotalsMatchGatewayFormula(t *testing.T) {
 	}
 }
 
-// Neither the admin key-override builder nor the API plans' families list
-// the auction house.
-func TestAuctionSellerLeftOutOfAdminAndAPIPlans(t *testing.T) {
+// The API plans' families do not list the auction house.
+func TestAuctionSellerLeftOutOfAPIPlans(t *testing.T) {
 	auctionStores(t)
 	idx := newScraperIndex()
 	idx.add("zzrawfamily", "retail", rawShorthand)
 	idx.add("zzauctionfamily", "retail", auctionShorthand)
 	withScraperIndex(t, idx)
 	p := currentPrices()
-
-	pageVars := &PageVars{}
-	testSite.adminKeyOverrides(httptest.NewRequest(http.MethodGet, "/admin", nil), backend(), p, pageVars)
-	if !slices.Contains(pageVars.OverrideStores, rawShorthand) || slices.Contains(pageVars.OverrideStores, auctionShorthand) {
-		t.Errorf("key override stores = %v, want the raw store and not the auction house", pageVars.OverrideStores)
-	}
 
 	bundled, selectable, sealed := storeFamilies(p)
 	var keys []string

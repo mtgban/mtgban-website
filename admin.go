@@ -90,17 +90,12 @@ type AdminVars struct {
 	// MetricsOff says why the Metrics section has no store, when it has none.
 	MetricsOff string
 
-	CheckpointsText    string
-	ACLText            string
-	ACLSource          string
-	AffiliatesText     string
-	AffiliatesSource   string
-	KeyOverridesText   string
-	OverrideStores     []string
-	OverrideFixStore   string
-	OverrideFixKind    string
-	OverrideWrongCard  *OverrideCard
-	OverrideCandidates []OverrideCard
+	CheckpointsText  string
+	ACLText          string
+	ACLSource        string
+	AffiliatesText   string
+	AffiliatesSource string
+	KeyOverridesText string
 
 	Tables          [][][]string
 	GrantsStamp     string
@@ -182,7 +177,7 @@ func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 
 	adminInfrastructureEditor(r, &pageVars)
 
-	s.adminKeyOverrides(r, b, p, &pageVars)
+	s.adminKeyOverrides(r, b, &pageVars)
 
 	// now anchors every staleness check below, so one row is never compared
 	// against a slightly later "now" than its neighbor.
@@ -720,10 +715,8 @@ func adminInfrastructureEditor(r *http.Request, pageVars *PageVars) {
 }
 
 // adminKeyOverrides saves key overrides posted from the dashboard's editor and
-// reloads the scrapers they touch, then fills the editor, the override
-// builder's store list, and the builder itself when a search "Fix" link
-// pre-filled it.
-func (s *site) adminKeyOverrides(r *http.Request, b *matcher.Backend, p *prices, pageVars *PageVars) {
+// reloads the scrapers they touch, then fills the editor.
+func (s *site) adminKeyOverrides(r *http.Request, b *matcher.Backend, pageVars *PageVars) {
 	// -- Key overrides: handle POST if submitted --
 	newOverrides := r.PostFormValue("keyOverridesTextArea")
 	if newOverrides != "" {
@@ -764,34 +757,6 @@ func (s *site) adminKeyOverrides(r *http.Request, b *matcher.Backend, p *prices,
 		}
 	} else {
 		pageVars.KeyOverridesText = koText
-	}
-
-	// -- Key overrides: store list for the builder dropdown --
-	storeSet := map[string]struct{}{}
-	for _, seller := range p.storeSellers() {
-		storeSet[seller.Info().Shorthand] = struct{}{}
-	}
-	for _, v := range p.vendors {
-		storeSet[v.Info().Shorthand] = struct{}{}
-	}
-	stores := make([]string, 0, len(storeSet))
-	for shorthand := range storeSet {
-		stores = append(stores, shorthand)
-	}
-	sort.Strings(stores)
-	pageVars.OverrideStores = stores
-
-	// -- Key overrides: pre-fill the builder from a search "Fix" link. Store,
-	// kind (retail/buylist) and the wrong card all come from the link; the wrong
-	// card and its same-name printings are resolved here from the in-memory card
-	// database and rendered straight into the page (no lookup endpoint). --
-	if wrong := r.FormValue("fixwrong"); wrong != "" {
-		if card, candidates := overrideFixCandidates(b, wrong); card != nil {
-			pageVars.OverrideFixStore = r.FormValue("fixstore")
-			pageVars.OverrideFixKind = r.FormValue("fixkind")
-			pageVars.OverrideWrongCard = card
-			pageVars.OverrideCandidates = candidates
-		}
 	}
 }
 

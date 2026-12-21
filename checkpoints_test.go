@@ -186,7 +186,7 @@ func TestAdminEditorsWithoutAFile(t *testing.T) {
 		var pv PageVars
 		r := httptest.NewRequest(http.MethodGet, "/admin", nil)
 		adminCheckpointsEditor(r, &pv)
-		testSite.adminKeyOverrides(r, nil, currentPrices(), &pv)
+		testSite.adminKeyOverrides(r, nil, &pv)
 		return pv
 	}
 

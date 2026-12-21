@@ -510,51 +510,7 @@
                     <button class="cfg-btn cfg-primary" data-update-for="overrides" onclick="document.getElementById('overridesForm').requestSubmit()">Update</button>
                 </div>
             </div>
-            <p class="admin-hint">Per-store UUID remaps applied when a scraper (re)loads, split by section: <code>{"SELLER": {"retail": {"wrong-uuid": "correct-uuid"}, "buylist": {…}}}</code>. Use <code>""</code> as the target to drop a listing. Saving validates the target UUIDs and reloads the affected sellers. Open the builder from a <strong>Fix</strong> link on a search result.</p>
-            {{if .OverrideWrongCard}}
-            <div class="uuid-builder">
-                <div class="uuid-builder-row">
-                    <div class="uuid-field uuid-field-store">
-                        <label>Store</label>
-                        <select id="ovrStore" class="uuid-store">
-                            <option value="" disabled {{if not .OverrideFixStore}}selected{{end}}>Store…</option>
-                            {{range .OverrideStores}}<option value="{{.}}"{{if eq . $.OverrideFixStore}} selected{{end}}>{{.}}</option>{{end}}
-                        </select>
-                    </div>
-                    <div class="uuid-field uuid-field-store">
-                        <label>Section</label>
-                        {{$kind := or .OverrideFixKind "retail"}}
-                        <input type="hidden" id="ovrKind" value="{{$kind}}">
-                        <span class="uuid-kind-badge {{$kind}}">{{if eq $kind "buylist"}}Buylist{{else}}Retail{{end}}</span>
-                    </div>
-                    <div class="uuid-field">
-                        <label>Wrong card (current match)</label>
-                        <div class="uuid-selected">
-                            <div class="uuid-result" id="ovrWrong" data-uuid="{{.OverrideWrongCard.UUID}}">
-                                {{if .OverrideWrongCard.Image}}<img class="uuid-thumb" src="{{.OverrideWrongCard.Image}}" alt="">{{end}}
-                                <div class="uuid-result-text"><code>{{.OverrideWrongCard.UUID}}</code><span>{{.OverrideWrongCard.Label}}</span></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="uuid-field">
-                    <label>Correct card - pick the right printing</label>
-                    {{if .OverrideCandidates}}
-                    <ul class="uuid-candidates" id="ovrCandidates">
-                        {{range .OverrideCandidates}}
-                        <li class="uuid-result" data-uuid="{{.UUID}}" title="Click to select">
-                            {{if .Image}}<img class="uuid-thumb" src="{{.Image}}" alt="">{{end}}
-                            <div class="uuid-result-text"><code>{{.UUID}}</code><span>{{.Label}}</span></div>
-                        </li>
-                        {{end}}
-                    </ul>
-                    {{else}}
-                    <p class="admin-hint">No other printings share this card's name - edit the JSON below directly to set a cross-name target.</p>
-                    {{end}}
-                </div>
-                <button type="button" id="ovrAdd" class="cfg-btn cfg-primary uuid-add">Add to overrides</button>
-            </div>
-            {{end}}
+            <p class="admin-hint">Per-store UUID remaps applied when a scraper (re)loads, split by section: <code>{"SELLER": {"retail": {"wrong-uuid": "correct-uuid"}, "buylist": {…}}}</code>. Use <code>""</code> as the target to drop a listing. Saving validates the target UUIDs and reloads the affected sellers.</p>
             <form id="overridesForm" action="/admin?page=overrides" method="post">
                 <textarea id="keyOverridesTextArea" name="keyOverridesTextArea" style="display:none;">{{.KeyOverridesText}}</textarea>
                 <div id="overridesEditor"></div>
