@@ -2547,6 +2547,21 @@ describe('the stores an Exclude keeps a card from', () => {
         expect(kept(p)).toEqual([['a', 'SP', undefined, ['SCG', 'CK'], undefined]]);
     });
 
+    test('give way to a move to the store when copies join an entry', () => {
+        const p = page({ store: [{ id: 'a', qty: 1, t: 2, m: 2, retailStore: 'CK' }, { id: 'a', cond: 'SP', qty: 1, t: 1, m: 1, retailExcluded: ['CK', 'SCG'] }] });
+        p.window.Backpack.setCond('a', 'SP');
+        expect(kept(p)).toEqual([['a', 'SP', 'CK', ['SCG'], undefined]]);
+    });
+
+    test('lift a move to the store already excluded', () => {
+        const both = store();
+        both[0].retailExcluded = ['CK'];
+        const p = page({ store: both, tabs: 2, tabList: [{ pack: 1 }, { pack: 2 }], session: session(), ban: { canUpload: true, priced: ['a', 'a', 'b'] } });
+        expect(p.window.Backpack.exclude('a', 'NM', 'retail', 'CK')).toBe(true);
+        expect(p.window.Backpack.exclude('a', 'NM', 'retail', 'CK')).toBe(false);
+        expect(kept(p)[0]).toEqual(['a', 'NM', undefined, ['CK'], undefined]);
+    });
+
     test('show struck through in the panel, and a click clears one as an undo step', () => {
         const p = page({ store: [{ id: 'a', name: 'A', qty: 1, t: 2, m: 2, buylistStore: '-', buylistExcluded: ['CK', 'SCG'], retailExcluded: ['ABU'] }], uploadMode: 'buylist' });
         p.nav.click();
