@@ -250,8 +250,7 @@
                  data-finish-class="{{$card.FinishClass}}"
                  data-treatments="{{range $i, $t := $card.Treatments}}{{if $i}},{{end}}{{index $card.PromoLabels $t}}{{end}}"
                  data-has-warning="{{$card.HasContentWarning}}"
-                 data-crop-url="{{$card.CropURL}}"
-                 data-setcode="{{$card.SetCode}}">
+                 data-crop-url="{{$card.CropURL}}">
                 <div class="m-card-icon">
                     {{template "set-symbol" dict "Keyrune" $card.Keyrune "Edition" $card.Edition "Code" $card.SetCode "Rarity" $card.Rarity "Color" $card.RarityColor "Foil" $card.Foil "Symbol" $card.SetSymbol "Size" 20 "Class" ""}}
                 </div>
