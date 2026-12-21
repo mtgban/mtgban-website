@@ -220,7 +220,7 @@ func (p *patreonStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/oauth2/token":
 		p.serveToken(w, r)
 	case r.URL.Path == "/api/oauth2/v2/identity":
-		p.serveIdentity(w, r)
+		p.serveIdentity(w)
 	case strings.HasPrefix(r.URL.Path, "/api/oauth2/v2/members/"):
 		p.serveMember(w)
 	default:
@@ -269,7 +269,7 @@ func (p *patreonStub) serveToken(w http.ResponseWriter, r *http.Request) {
 	reply(w, stubAnswer{http.StatusOK, body})
 }
 
-func (p *patreonStub) serveIdentity(w http.ResponseWriter, r *http.Request) {
+func (p *patreonStub) serveIdentity(w http.ResponseWriter) {
 	p.mu.Lock()
 	p.identityCalls++
 	canned := p.identity
@@ -2557,8 +2557,8 @@ func TestSigningStaleInTheEditsOwnSecond(t *testing.T) {
 
 // wantResigned fails unless the request was served on a signature re-signed
 // from old, with the same reader and Expires and the tier and flag given, and
-// a request on it is left alone. It returns the new signature.
-func (rig *renewalRig) wantResigned(got *served, old, session, tier, flag string) string {
+// a request on it is left alone.
+func (rig *renewalRig) wantResigned(got *served, old, session, tier, flag string) {
 	rig.t.Helper()
 	fresh := setCookies(got.rec)[signatureCookie]
 	if fresh == nil {
@@ -2580,7 +2580,6 @@ func (rig *renewalRig) wantResigned(got *served, old, session, tier, flag string
 	if setCookies(again.rec)[signatureCookie] != nil || again.sig != fresh.Value {
 		rig.t.Error("the re-signed signature was re-signed again")
 	}
-	return fresh.Value
 }
 
 // An edit of the access table reaches a reader Patreon does not renew: one
