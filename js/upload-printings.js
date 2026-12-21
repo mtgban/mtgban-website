@@ -46,7 +46,6 @@ function setRowRemoved(row, removed) {
 }
 
 function updateRowHash(btn, newHash) {
-    var form = document.getElementById("upload_form");
     var oldHash = btn.dataset.hash;
 
     ensureHashesLoaded();
