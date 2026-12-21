@@ -576,8 +576,10 @@ func genPageNav(s *site, r *http.Request, activeTab, sig string) PageVars {
 		// can wear the tier without asking anybody
 		UserTier: strings.ToLower(sigParams.Get("UserTier")),
 
-		BackpackMax:  backpackMaxFromValues(sigParams),
-		BackpackTabs: backpackTabsFromValues(sigParams),
+		// Off the cookie, as ScriptSignedIn and the sync API read it: a
+		// signature in grace verifies as none, but still syncs once renewed.
+		BackpackMax:  backpackMaxFromValues(cookieParams),
+		BackpackTabs: backpackTabsFromValues(cookieParams),
 		CanUpload:    navOffers(s, sigParams, "Upload"),
 
 		ScriptSignedIn:    cookie != "",
