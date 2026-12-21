@@ -5,11 +5,6 @@
 
 {{define "title"}}{{.Title}} - {{.Subtitle}}{{end}}
 
-{{define "extra-head"}}
-{{if ne .Subtitle ""}}
-{{end}}
-{{end}}
-
 {{define "content"}}
     {{if eq .Subtitle ""}}
         {{template "m-news-index" .}}
