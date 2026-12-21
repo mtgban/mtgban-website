@@ -261,7 +261,6 @@
 }
 
 /* Mobile body: hide ALL desktop chrome */
-body.mobile .ban-nav,
 body.mobile .ban-nav-mobile-overlay,
 body.mobile .ban-nav-mobile-menu,
 body.mobile .search-layout,
