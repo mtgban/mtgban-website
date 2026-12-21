@@ -693,6 +693,11 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 
 		// A page the ACL opens to everyone needs no signature
 		if openPage(r.URL.Path) != "" {
+			if s.trapped(r) {
+				observe(r, "browser.trapped", "")
+				writeTrapped(w)
+				return
+			}
 			recordHit(r)
 			noSigning(next).ServeHTTP(w, r)
 			return

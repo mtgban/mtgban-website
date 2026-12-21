@@ -2253,6 +2253,9 @@ Access and sign-in:
   re-signed on its next request (§3.2).
 - `invites`: an invite link's code, the bounds of what an admin may mint,
   which tiers, pages and options an invite may sign, and its state (§5.17).
+- `honeypot`: the addresses, an IPv6 one by its /64, that followed the link
+  hidden on every base page, each for a while; open pages refuse them to a
+  client with no signature (`honeypot.go`).
 - `siteorigin`: the public origin a request reached the site at behind the
   proxy, and whether a host is the site's own.
 - `infrastructure`: the shared infrastructure file's settings (§2.4).

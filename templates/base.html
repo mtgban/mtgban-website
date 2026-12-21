@@ -71,5 +71,6 @@ window.__BAN_NAV = [{{range .Nav}}{ tool:"{{slug .Name}}", icon:"{{.Short}}", na
 <!-- The modal's own scripts and sheets come with its first open, through the loader. -->
 <script type="text/javascript" src="/js/settings-loader.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-type-focus.js?hash={{.Hash}}" defer></script>
+{{template "base-trap"}}
 </body>
 </html>
