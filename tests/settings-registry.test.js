@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { readFileSync, readdirSync } from 'fs';
-import { join, relative, sep } from 'path';
+import { join } from 'path';
 
 // Every stored key a script writes is a registered setting, a mirror, or
 // listed as not a setting in observability/settings.go, and the reverse.

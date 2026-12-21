@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const source = readFileSync(new URL('../js/upload-presets.js', import.meta.url), 'utf8');
 
-export function loadPresets({ cookies = {}, storage = null, document = null, win = {} } = {}) {
+function loadPresets({ cookies = {}, storage = null, document = null, win = {} } = {}) {
     const window = Object.assign({}, win);
     const getCookie = (n) => (n in cookies ? cookies[n] : null);
     const written = [];
@@ -15,7 +15,7 @@ export function loadPresets({ cookies = {}, storage = null, document = null, win
     return { P: window.UploadPresets, written, cookies, localStorage, window };
 }
 
-export function fakeStorage(initial = {}) {
+function fakeStorage(initial = {}) {
     const m = Object.assign({}, initial);
     return {
         getItem: (k) => (k in m ? m[k] : null),
