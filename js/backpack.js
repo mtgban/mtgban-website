@@ -58,14 +58,16 @@
     // kept its card from on mode's side, a list of shorthands.
     function exclField(mode) { return mode === "buylist" ? "buylistExcluded" : "retailExcluded"; }
     // joinPins gives entry to the stores from keeps for a side to has none
-    // on, and the stores from is kept from on top of to's.
+    // on, and the stores from is kept from on top of to's, less the store
+    // the side keeps it in, as a move there lifts an Exclude of it.
     function joinPins(to, from) {
-        ["retailStore", "buylistStore"].forEach(function (f) { if (!to[f] && from[f]) to[f] = from[f]; });
-        ["retailExcluded", "buylistExcluded"].forEach(function (f) {
-            (from[f] || []).forEach(function (st) {
-                if (!to[f]) to[f] = [];
-                if (to[f].indexOf(st) === -1) to[f].push(st);
+        ["retail", "buylist"].forEach(function (mode) {
+            var f = pinField(mode), x = exclField(mode);
+            if (!to[f] && from[f]) to[f] = from[f];
+            var kept = (to[x] || []).concat(from[x] || []).filter(function (st, i, all) {
+                return st !== to[f] && all.indexOf(st) === i;
             });
+            if (kept.length) to[x] = kept; else delete to[x];
         });
     }
     // An entry is one card in one grade in one backpack; key names it.
@@ -611,10 +613,10 @@
     // send's Upload page did, and from a move there; says whether it changed.
     function exclude(id, cond, mode, store) {
         return eachSent(id, cond, function (e) {
-            var f = pinField(mode), x = exclField(mode);
-            if ((e[x] || []).indexOf(store) !== -1) return false;
+            var f = pinField(mode), x = exclField(mode), moved = e[f] === store;
+            if (moved) delete e[f];
+            if ((e[x] || []).indexOf(store) !== -1) return moved;
             e[x] = (e[x] || []).concat(store);
-            if (e[f] === store) delete e[f];
             return true;
         });
     }
