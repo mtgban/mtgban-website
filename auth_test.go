@@ -633,17 +633,27 @@ func TestAnyTierPageNeedsNoSignature(t *testing.T) {
 // AnonRequestBurst, and a signed reader against OpenUserRateLimiter, whose
 // burst of 2 here outlasts UserRateLimiter's 1.
 // A throttled reader gets the refusal page, served 200 like the page limiter's.
+// A cookie that ran out within grace_days, with its session, names its reader
+// as signing reads it: no browser check, and the reader's own budget. Past
+// grace_days or with no session it names nobody.
 func TestOpenPageRateLimit(t *testing.T) {
 	const marker = "ANY-BODY"
 	handler := anyTierNav(t, marker)
 	t.Setenv("BAN_SECRET", "test-secret")
+	renewalConfig(t, infrastructure.PatreonRenewal{AfterDays: 8, GraceDays: 3}, "client-id")
+	savedDB := UserStateDB
+	t.Cleanup(func() { UserStateDB = savedDB })
+	UserStateDB = &userstate.Client{}
 	signed := signedAs(t, url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}, time.Now().Add(time.Hour))
+	lapsed := signedAs(t, url.Values{"UserEmail": {"lapsed@example.com"}, "UserTier": {"Test"}}, time.Now().Add(-time.Hour))
+	stale := signedAs(t, url.Values{"UserEmail": {"stale@example.com"}, "UserTier": {"Test"}}, time.Now().Add(-4*24*time.Hour))
 
 	served := func(addr, sig string) bool {
 		req := httptest.NewRequest("GET", "/open", nil)
 		req.RemoteAddr = addr
 		if sig != "" {
 			req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
+			req.AddCookie(&http.Cookie{Name: "BAN_SESSION", Value: "session"})
 		} else {
 			withBrowserToken(req)
 		}
@@ -666,11 +676,26 @@ func TestOpenPageRateLimit(t *testing.T) {
 		{"signed, from the throttled address", "203.0.113.7:3000", signed, true},
 		{"signed, within OpenUserRateLimiter's burst of 2", "203.0.113.7:4000", signed, true},
 		{"signed, past it", "203.0.113.7:5000", signed, false},
+		{"in grace, from the throttled address", "203.0.113.7:6000", lapsed, true},
+		{"in grace, within the burst of 2", "203.0.113.7:7000", lapsed, true},
+		{"in grace, past it", "203.0.113.7:8000", lapsed, false},
+		{"past grace_days, at another address", "203.0.113.9:1000", stale, false},
 	} {
 		got := served(tc.addr, tc.sig)
 		if got != tc.want {
 			t.Errorf("%s: page served %v, want %v", tc.name, got, tc.want)
 		}
+	}
+
+	// A lapsed cookie with no session to renew it names nobody.
+	unrenewable := signedAs(t, url.Values{"UserEmail": {"nosession@example.com"}, "UserTier": {"Test"}}, time.Now().Add(-time.Hour))
+	req := httptest.NewRequest("GET", "/open", nil)
+	req.RemoteAddr = "203.0.113.10:1000"
+	req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: unrenewable})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if strings.Contains(rec.Body.String(), marker) {
+		t.Error("in grace with no session: page served, want the browser check")
 	}
 }
 

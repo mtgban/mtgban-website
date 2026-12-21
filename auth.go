@@ -530,12 +530,37 @@ func linkPreviewer(ua string) bool {
 	return false
 }
 
+// openPageReader is the signature an open page takes r's reader from: the
+// checked one in ?sig= or the cookie, or the cookie's while signing would
+// renew it, within grace_days and with its session. Nil when none names a
+// reader.
+func openPageReader(r *http.Request) url.Values {
+	querySig := r.FormValue("sig")
+	sig := querySig
+	if sig == "" {
+		sig = unverifiedSignature(r)
+	}
+	checked, signed := signatureIsValid(sig)
+	if signed {
+		return checked
+	}
+	lapsed := graceSignature(r, sig, querySig)
+	if lapsed == nil || readCookie(r, sessionCookie) == "" {
+		return nil
+	}
+	expires, err := strconv.ParseInt(lapsed.Get("Expires"), 10, 64)
+	if err != nil || time.Since(time.Unix(expires, 0)) > Infrastructure().PatreonRenewal.Grace() {
+		return nil
+	}
+	return lapsed
+}
+
 // needsBrowserCheck reports whether an open page answers r with
-// browserCheckPage: a request with no signature and no browser token, from a
+// browserCheckPage: a request with no reader and no browser token, from a
 // client that is neither a declared bot nor a link previewer. Both pass on
 // their user agent's word: a declared bot is robots.txt's to turn away, and a
 // previewer reads the page's og tags.
-func needsBrowserCheck(r *http.Request) bool {
+func needsBrowserCheck(r *http.Request, reader url.Values) bool {
 	if DevMode && !SigCheck {
 		return false
 	}
@@ -546,27 +571,17 @@ func needsBrowserCheck(r *http.Request) bool {
 	if observability.IsBot(ua) || linkPreviewer(ua) {
 		return false
 	}
-	sig := r.FormValue("sig")
-	if sig == "" {
-		sig = unverifiedSignature(r)
-	}
-	_, signed := signatureIsValid(sig)
-	return !signed
+	return reader == nil
 }
 
-// openPageLimit is the limiter and key an open page counts r under: the
-// reader a checked signature names, as signing counts them, or with none,
-// the address the API limiter would count.
-func openPageLimit(r *http.Request) (*ratelimit.Limiter, string) {
-	sig := r.FormValue("sig")
-	if sig == "" {
-		sig = unverifiedSignature(r)
-	}
-	checked, signed := signatureIsValid(sig)
-	if signed {
-		key := checked.Get("UserEmail")
+// openPageLimit is the limiter and key an open page counts r under: its
+// reader, as signing counts them, or with none, the address the API limiter
+// would count.
+func openPageLimit(r *http.Request, reader url.Values) (*ratelimit.Limiter, string) {
+	if reader != nil {
+		key := reader.Get("UserEmail")
 		if key == "" {
-			key = checked.Get("Signature")
+			key = reader.Get("Signature")
 		}
 		return OpenUserRateLimiter, key
 	}
@@ -850,12 +865,13 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 
 		// A page the ACL opens to everyone needs no signature
 		if openPage(r.URL.Path) != "" {
-			if s.trapped(r) {
+			reader := openPageReader(r)
+			if s.trapped(r, reader) {
 				observe(r, "browser.trapped", "")
 				writeTrapped(w)
 				return
 			}
-			if needsBrowserCheck(r) {
+			if needsBrowserCheck(r, reader) {
 				observe(r, "browser.check", "")
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -864,7 +880,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				fmt.Fprint(w, browserCheckPage(token))
 				return
 			}
-			limiter, key := openPageLimit(r)
+			limiter, key := openPageLimit(r, reader)
 			if !limiter.Allow(key) {
 				observe(r, "ratelimit.reject", "open")
 				signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI, named: limiter == OpenUserRateLimiter}.write(w, r, s, unverifiedSignature(r), script)

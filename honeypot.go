@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -18,20 +19,20 @@ const trapPage = `<!DOCTYPE html>
 <body><p>Automated traffic from your network has been blocked. <a href="/">Log in with Patreon</a> to keep searching.</p>
 <p>Not a member yet? <a href="https://www.patreon.com/MTGBAN">Join MTGBAN on Patreon</a>.</p></body></html>`
 
-// Trap flags the address of a client with no signature that followed the
+// Trap flags the address of a client with no reader that followed the
 // hidden link, and answers 404 either way.
 func (s *site) Trap(w http.ResponseWriter, r *http.Request) {
 	addr := limitedAddress(r)
-	if addr != "" && verifiedRequestSignature(r) == "" {
+	if addr != "" && openPageReader(r) == nil {
 		s.trap.Flag(addr, time.Now())
 		observe(r, "browser.trap", "")
 	}
 	http.NotFound(w, r)
 }
 
-// trapped says an open page refuses r: a request with no signature from a
+// trapped says an open page refuses r: a request with no reader from a
 // flagged address.
-func (s *site) trapped(r *http.Request) bool {
+func (s *site) trapped(r *http.Request, reader url.Values) bool {
 	if DevMode && !SigCheck {
 		return false
 	}
@@ -39,7 +40,7 @@ func (s *site) trapped(r *http.Request) bool {
 	if addr == "" || !s.trap.Flagged(addr, time.Now()) {
 		return false
 	}
-	return verifiedRequestSignature(r) == ""
+	return reader == nil
 }
 
 // writeTrapped answers a refused open page with trapPage.
