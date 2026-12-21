@@ -70,7 +70,7 @@
         <div class="settings-upload-fields">
             <label class="settings-field-row">
                 <span>Sort by</span>
-                <select id="opt-sorting" data-cookie="UploadSorting">
+                <select data-cookie="UploadSorting">
                     <option value="">keep as uploaded</option>
                     <option value="setchrono">set (chronological), name, number</option>
                     <option value="setalpha">set (alphabetical), name, number</option>
@@ -83,7 +83,7 @@
             </label>
             <label class="settings-field-row">
                 <span>Optimize by</span>
-                <select id="opt-pricesource" data-cookie="UploadPriceSource">
+                <select data-cookie="UploadPriceSource">
                     <option value="">cash prices</option>
                     <option value="credit">store credit</option>
                     <option value="marketCredit">market store credit</option>
@@ -109,7 +109,7 @@
             </div>
             <label class="settings-field-row">
                 <span>Alternate price source</span>
-                <select id="opt-altPrice" data-cookie="UploadAltPrice">
+                <select data-cookie="UploadAltPrice">
                     {{range $.UploadAltKeys}}{{$name := index $.StoreNames .}}{{if $name}}
                     <option value="{{.}}">{{$name}}</option>
                     {{end}}{{end}}
