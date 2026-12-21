@@ -552,7 +552,7 @@
                         <div class="m-settings-dropdown-label">Retail</div>
                         <select class="m-settings-select" id="m-set-sellers-priority" aria-label="Preferred retail store">
                             <option value="" selected>Best Price</option>
-                            {{range $i, $key := .SellerKeys}}
+                            {{range $key := .SellerKeys}}
                             <option value="{{$key}}">{{storeLabel (index $.StoreNames $key) (index $.SealedStores $key)}}</option>
                             {{end}}
                         </select>
@@ -561,7 +561,7 @@
                         <div class="m-settings-dropdown-label">Buylist</div>
                         <select class="m-settings-select" id="m-set-vendors-priority" aria-label="Preferred buylist store">
                             <option value="" selected>Best Price</option>
-                            {{range $i, $key := .VendorKeys}}
+                            {{range $key := .VendorKeys}}
                             <option value="{{$key}}">{{storeLabel (index $.StoreNames $key) (index $.SealedStores $key)}}</option>
                             {{end}}
                         </select>
