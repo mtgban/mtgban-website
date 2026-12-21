@@ -42,8 +42,6 @@ type Heading struct {
 	IsNum bool
 	// Do not display this field in HTML
 	IsHidden bool
-	// This field can be sorted when filtered
-	ConditionalSort bool
 	// Shown large on a phone, where each row is a card
 	Key bool
 }

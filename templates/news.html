@@ -163,7 +163,7 @@
                                 {{else}}
                                     <th class="{{if eq $i $.OffsetCards}}news-th-card{{end}} {{if $head.IsDollar}}r{{end}} {{if $head.IsNum}}c{{end}} {{if eq $head.Title "Ranking"}}news-rank-col{{end}}">
                                         {{if eq $i $.OffsetCards}}Card{{else}}{{$head.Title}}{{end}}
-                                        {{if or $head.CanSort (and (not (eq $.FilterSet "")) $head.ConditionalSort)}}
+                                        {{if $head.CanSort}}
                                             <span class="sort-links">
                                                 <a href="newspaper?page={{$.Page}}&sort={{$head.Field}}&dir=desc&filter={{$.FilterSet}}&rarity={{$.FilterRarity}}&min_price={{$.FilterMinPrice}}&max_price={{$.FilterMaxPrice}}&min_change={{$.FilterMinPercChange}}&max_change={{$.FilterMaxPercChange}}&bucket={{$.FilterBucket}}&finish={{$.FilterFinish}}" data-track="ui.news.sort" data-track-value="{{$head.Field}}" data-track-scope="desc">&#9660;</a>
                                                 <a href="newspaper?page={{$.Page}}&sort={{$head.Field}}&dir=asc&filter={{$.FilterSet}}&rarity={{$.FilterRarity}}&min_price={{$.FilterMinPrice}}&max_price={{$.FilterMaxPrice}}&min_change={{$.FilterMinPercChange}}&max_change={{$.FilterMaxPercChange}}&bucket={{$.FilterBucket}}&finish={{$.FilterFinish}}" data-track="ui.news.sort" data-track-value="{{$head.Field}}" data-track-scope="asc">&#9650;</a>
