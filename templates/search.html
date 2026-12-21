@@ -192,7 +192,7 @@
                 <div class="search-suggestions">
                     <p class="search-suggestion-label">Pinned filters are narrowing this search:</p>
                     <ul class="search-suggestion-list">
-                        <li><a class="search-suggestion-unpin" href="?q={{.SearchQuery}}" data-track="ui.search.suggestion" data-track-value="unpin_scope">Search again without <code>{{.SearchScope}}</code></a></li>
+                        <li><a href="?q={{.SearchQuery}}" data-track="ui.search.suggestion" data-track-value="unpin_scope">Search again without <code>{{.SearchScope}}</code></a></li>
                     </ul>
                 </div>
             {{end}}
@@ -445,7 +445,7 @@
                                     <button type="button" class="qi-toggle" title="More actions" aria-label="More actions" aria-expanded="false" data-track="ui.result.icon_menu" data-track-value="open"><i data-lucide="ellipsis-vertical"></i></button>
                                     <div class="qi-actions">
                                     {{if $.CanRawRecord}}
-                                        <a class="raw-record" href="/search/raw/{{$cardId}}" target="_blank" rel="noopener" title="Raw matcher record for this card (admin)" data-track="ui.result.icon" data-track-value="admin_raw" data-track-scope="header"><span class="emoji">&#128300;</span></a>
+                                        <a href="/search/raw/{{$cardId}}" target="_blank" rel="noopener" title="Raw matcher record for this card (admin)" data-track="ui.result.icon" data-track-value="admin_raw" data-track-scope="header"><span class="emoji">&#128300;</span></a>
                                     {{end}}
                                     {{if $card.Sealed}}
                                         {{if $card.Booster}}
@@ -537,7 +537,7 @@
                     {{end}}
 
                     {{if .Notices}}
-                        <div class="search-info-message">
+                        <div>
                             <br>
                             <h4 class="indent"><i>{{range $i, $n := .Notices}}{{if $i}}<br>{{end}}{{$n}}{{end}}</i></h4>
                         </div>
