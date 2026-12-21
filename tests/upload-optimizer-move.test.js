@@ -15,6 +15,7 @@ function row(id, cond, move, moved, price) {
     const dataset = {
         optId: id, optCond: cond, move,
         get optMoved() { return attrs['data-opt-moved']; },
+        get optExcluded() { return attrs['data-opt-excluded']; },
     };
     if (price !== undefined) dataset.sharePrice = price;
     const classes = new Set();
@@ -45,6 +46,7 @@ function fakeDocument(rows, mode, sections = [CK]) {
     return {
         querySelectorAll: (sel) => ({
             '.opt-store tr[data-opt-moved]': rows.filter((r) => r.hasAttribute('data-opt-moved')),
+            '.opt-store tr[data-opt-excluded]': rows.filter((r) => r.hasAttribute('data-opt-excluded')),
             '.opt-store tr[data-opt-id]': rows,
             '.opt-store': sections,
         })[sel] || [],
@@ -79,6 +81,12 @@ test('the moves go with the mode they were made in, one line a card', () => {
     expect(packOptMoves(rows, 'true')).toBe('buylist\na\tNM\tSCG\nb\t\tCK');
     expect(packOptMoves(rows, 'false')).toBe('retail\na\tNM\tSCG\nb\t\tCK');
     expect(packOptMoves([row('c', 'NM', '', undefined)], 'true')).toBe('');
+});
+
+test('the stores a line is kept from go with the moves, "!" before each, once a line', () => {
+    const kept = (r, stores) => { r.setAttribute('data-opt-excluded', stores); return r; };
+    const rows = [row('a', 'NM', '', 'CK', '10'), kept(row('a', 'NM', '', undefined, '4'), 'ABU,CK'), kept(row('a', 'NM', '', undefined, '4'), 'ABU,CK')];
+    expect(packOptMoves(rows, 'true')).toBe('buylist\na\tNM\tCK\t10\na\tNM\t!ABU\t4\na\tNM\t!CK\t4');
 });
 
 test('a card\'s lines at two prices move apart, each naming its price', () => {

@@ -1523,8 +1523,8 @@ func moveRows(t *testing.T, entries []UploadEntry, st uploadSettings) uploadRows
 	return priceUploadRows(backend(), true, st, prices, uploadIndexes{}, nil, entries)
 }
 
-// sectionOf lists the stores each card is filed under, and whether it was
-// moved there.
+// sectionOf lists the stores each card is filed under, whether it was moved
+// there, and the stores it is kept from, "-" for Not bought where some are.
 func sectionOf(rows uploadRows, card string) []string {
 	var out []string
 	for _, store := range []string{"CK", "SCG", "ABU"} {
@@ -1532,11 +1532,19 @@ func sectionOf(rows uploadRows, card string) []string {
 			if entry.CardID != card {
 				continue
 			}
+			line := store
 			if entry.Moved {
-				out = append(out, store+" moved")
-			} else {
-				out = append(out, store)
+				line += " moved"
 			}
+			if entry.Excluded != "" {
+				line += " not " + entry.Excluded
+			}
+			out = append(out, line)
+		}
+	}
+	for _, entry := range rows.notBought.rows {
+		if entry.CardID == card && entry.Excluded != "" {
+			out = append(out, "- not "+entry.Excluded)
 		}
 	}
 	return out
@@ -1545,7 +1553,9 @@ func sectionOf(rows uploadRows, card string) []string {
 // A move puts the card at the reader's store alone, past the margin and
 // each of the value and spread filters, and leaves the other cards where
 // the optimizer put them; a move to a store with no offer for the card is
-// no move. Both cards were loaded at 10, so SCG's 4 is a 40% spread.
+// no move. An excluded store is passed over for the next best, and a card
+// excluded from every store is not bought, unless moved. Both cards were
+// loaded at 10, so SCG's 4 is a 40% spread.
 func TestOptimizerHonoursMoves(t *testing.T) {
 	toSCG := map[string]string{"card": "SCG"}
 	for _, tc := range []struct {
@@ -1563,6 +1573,11 @@ func TestOptimizerHonoursMoves(t *testing.T) {
 		{"to its best offer", uploadSettings{moves: map[string]string{"card": "CK"}}, []string{"CK moved"}, []string{"CK"}},
 		{"to a store with no offer", uploadSettings{moves: map[string]string{"card": "ABU"}}, []string{"CK"}, []string{"CK"}},
 		{"to a store not priced", uploadSettings{moves: map[string]string{"card": "ZZZ"}}, []string{"CK"}, []string{"CK"}},
+		{"excluded from its best offer", uploadSettings{excluded: map[string][]string{"card": {"CK"}}}, []string{"SCG not CK"}, []string{"CK"}},
+		{"excluded from every store", uploadSettings{excluded: map[string][]string{"card": {"SCG", "CK"}}}, []string{"- not CK,SCG"}, []string{"CK"}},
+		{"excluded from a line it does not have", uploadSettings{excluded: map[string][]string{"card\t4": {"CK"}}}, []string{"CK"}, []string{"CK"}},
+		{"excluded from its line's price", uploadSettings{excluded: map[string][]string{"card\t10": {"CK"}}}, []string{"SCG not CK"}, []string{"CK"}},
+		{"moved to a store it is excluded from", uploadSettings{moves: toSCG, excluded: map[string][]string{"card": {"SCG"}}}, []string{"SCG moved not SCG"}, []string{"CK"}},
 	} {
 		entries := []UploadEntry{{CardID: "card", OriginalPrice: 10}, {CardID: "other", OriginalPrice: 10}}
 		rows := moveRows(t, entries, tc.st)
@@ -1652,6 +1667,7 @@ func TestReadOptMoves(t *testing.T) {
 		{"a backpack's send", "hashes", "card", "retail\ncard\tNM\tABU", false, false, map[string]string{"cardNM": "ABU"}},
 		{"retail", "rows", "card\t1", "retail\ncard\t\tCK", false, false, map[string]string{"card": "CK"}},
 		{"a line's price", "rows", "card\t1", "retail\ncard\tNM\tSCG\t4\ncard\tNM\tCK\t10m", false, false, map[string]string{"cardNM\t4": "SCG", "cardNM\t10m": "CK"}},
+		{"an exclusion", "rows", "card\t1", "retail\ncard\tNM\t!CK\nother\t\tSCG", false, false, map[string]string{"other": "SCG"}},
 		{"no moves", "rows", "card\t1", "", true, false, nil},
 		{
 			"conditions ignored", "rows", "card\t1", "retail\ncard\tSP\tSCG\ncard\tMP\tSCG\nother\t\tCK\nsplit\tSP\tSCG\nsplit\tMP\tCK\nsplit\tHP\tCK", false, true,
@@ -1663,6 +1679,33 @@ func TestReadOptMoves(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		got := readOptMoves(req, tc.blMode, tc.ignoreConds)
 		if !maps.Equal(got, tc.want) {
+			t.Errorf("%s: read %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Exclusions ride among the moves, "!" before the store, in the mode they
+// were made in, each store once a line, a line's price keeping it apart;
+// with conditions ignored they gather under the card.
+func TestReadOptExcluded(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		moves       string
+		blMode      bool
+		ignoreConds bool
+		want        map[string][]string
+	}{
+		{"buylist", "buylist\ncard\tNM\t!CK\ncard\tNM\t!SCG\ncard\tNM\t!CK\nother\t\tCK", true, false, map[string][]string{"cardNM": {"CK", "SCG"}}},
+		{"switched to retail", "buylist\ncard\tNM\t!CK", false, false, nil},
+		{"a line's price", "retail\ncard\tNM\t!CK\t4\ncard\tNM\t!SCG", false, false, map[string][]string{"cardNM\t4": {"CK"}, "cardNM": {"SCG"}}},
+		{"no store", "retail\ncard\tNM\t!", false, false, nil},
+		{"conditions ignored", "retail\ncard\tSP\t!CK\ncard\tMP\t!SCG", false, true, map[string][]string{"card": {"CK", "SCG"}}},
+	} {
+		form := url.Values{"rows": {"card\t1"}, "opt_moves": {tc.moves}}
+		req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		got := readOptExcluded(req, tc.blMode, tc.ignoreConds)
+		if !maps.EqualFunc(got, tc.want, slices.Equal) {
 			t.Errorf("%s: read %v, want %v", tc.name, got, tc.want)
 		}
 	}
