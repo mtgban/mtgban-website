@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -243,7 +244,13 @@ func cardFilterVelocity(name string, sales *salesvelocity.Snapshot, limit float6
 	if !found {
 		return true
 	}
-	return !compared(name, compareCents(v.PerDay(salesvelocity.Window), limit))
+	// Read at the tenth the row prints, and under 0.1, which it prints as
+	// "<0.1/day", as it is.
+	rate := v.PerDay(salesvelocity.Window)
+	if rate >= 0.1 {
+		rate = math.Round(rate*10) / 10
+	}
+	return !compared(name, compareCents(rate, limit))
 }
 
 // A velocity filter or is:lastsold parses locked and a locked one matches

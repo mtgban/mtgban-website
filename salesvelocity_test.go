@@ -868,10 +868,20 @@ func TestVelocityFilterParses(t *testing.T) {
 // TestVelocityFilterCompares judges the rate the row shows, skips a card with
 // no data, and matches nothing until unlocked.
 func TestVelocityFilterCompares(t *testing.T) {
-	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{"velocity-card": {Copies: 69, Orders: 31, Days: 18}})
+	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{
+		"velocity-card": {Copies: 69, Orders: 31, Days: 18},
+		"just-under":    {Copies: 68, Orders: 30, Days: 18},
+		"slow":          {Copies: 2, Orders: 2, Days: 2},
+	})
 	co := velocityCard()
 	missing := &matcher.CardObject{}
 	missing.UUID = "no-data"
+	// 68 copies in 30 days is 2.27 a day, which the row shows as 2.3/day;
+	// 2 copies it shows as <0.1/day.
+	under := &matcher.CardObject{}
+	under.UUID = "just-under"
+	slow := &matcher.CardObject{}
+	slow.UUID = "slow"
 	for _, tc := range []struct {
 		desc string
 		name string
@@ -890,6 +900,11 @@ func TestVelocityFilterCompares(t *testing.T) {
 		{"at the limit, at most", "velocity_at_most", false, co, 2.3, false},
 		{"at the limit, equal", "velocity_equal", false, co, 2.3, false},
 		{"over the limit, equal", "velocity_equal", false, co, 1, true},
+		{"shown at the limit, equal", "velocity_equal", false, under, 2.3, false},
+		{"shown at the limit, at least", "velocity_at_least", false, under, 2.3, false},
+		{"shown at the limit, less than", "velocity_less_than", false, under, 2.3, true},
+		{"under 0.1, less than 0.1", "velocity_less_than", false, slow, 0.1, false},
+		{"under 0.1, more than none", "velocity_greater_than", false, slow, 0, false},
 		{"negated", "velocity_greater_than", true, co, 5, false},
 		{"no data, greater", "velocity_greater_than", false, missing, 0, true},
 		{"no data, less", "velocity_less_than", false, missing, 5, true},
