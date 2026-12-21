@@ -53,10 +53,10 @@ var (
 )
 
 // closedTrackSet fails for each value or scope in out outside its name's
-// registered set; stores are the shorthands a store-typed value may take.
-func closedTrackSet(t *testing.T, page, out string, stores ...string) {
+// registered set, with no store shorthand among them.
+func closedTrackSet(t *testing.T, page, out string) {
 	t.Helper()
-	for _, p := range trackSetProblems(out, stores) {
+	for _, p := range trackSetProblems(out, nil) {
 		t.Errorf("%s: %s", page, p)
 	}
 }

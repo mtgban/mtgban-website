@@ -97,20 +97,20 @@ func canceledContext() context.Context {
 }
 
 // observedAPI is testAlertsAPI with a Discord contact for a@b.com and rec as its hook.
-func observedAPI(rec *recorder) (*API, *fakeAlertStore) {
+func observedAPI(rec *recorder) *API {
 	store := newFakeAlertStore()
 	hash := testHash("a@b.com")
 	store.contacts[hash] = Contact{UserHash: hash, DiscordUserID: "1", Tier: "Legacy"}
 	api := testAlertsAPI(store)
 	api.deps.Observe = rec.request
-	return api, store
+	return api
 }
 
 const observedCreate = `{"card_id":"card-1","side":"buylist","condition":"NM","stores":["CK"],"above":{"kind":"abs","value":20}}`
 
 func TestCreateIsObserved(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, alertsRequest("POST", "/api/alerts/", observedCreate, testCaller("a@b.com", "Legacy")))
 	if w.Code != http.StatusCreated {
@@ -134,7 +134,7 @@ func TestCreateIsObserved(t *testing.T) {
 // unset one adds none.
 func TestCreateQuantityIsObserved(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	body := `{"card_id":"card-1","side":"buylist","condition":"NM","quantity":4,"above":{"kind":"abs","value":20}}`
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, alertsRequest("POST", "/api/alerts/", body, testCaller("a@b.com", "Legacy")))
@@ -148,7 +148,7 @@ func TestCreateQuantityIsObserved(t *testing.T) {
 
 func TestCreateIsObservedOnItsPage(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	identity := api.deps.Identity
 	api.deps.Identity = func(r *http.Request) (Caller, int, string) {
 		c, status, msg := identity(r)
@@ -173,7 +173,7 @@ func TestCreateIsObservedOnItsPage(t *testing.T) {
 
 func TestARefusedCreateIsNotObserved(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	body := `{"card_id":"nope","side":"buylist","condition":"NM","above":{"kind":"abs","value":20}}`
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, alertsRequest("POST", "/api/alerts/", body, testCaller("a@b.com", "Legacy")))
@@ -195,7 +195,7 @@ func TestARefusedCreateIsNotObserved(t *testing.T) {
 
 func TestRowActionsAreObserved(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	sig := testCaller("a@b.com", "Legacy")
 	for _, step := range []struct {
 		method, path, body string
@@ -225,7 +225,7 @@ func TestRowActionsAreObserved(t *testing.T) {
 
 func TestTheLimiterRefusalIsObserved(t *testing.T) {
 	rec := &recorder{}
-	api, _ := observedAPI(rec)
+	api := observedAPI(rec)
 	api.deps.Limiter = ratelimit.NewLimiter(rate.Every(time.Hour), 1)
 	codes := []int{}
 	for range 2 {
