@@ -96,6 +96,20 @@ func NewClient(cfg SQLConfig) (*Client, error) {
 		log.Println("userstate: favorites shares unavailable:", err)
 	}
 
+	// Non-fatal too: losing these loses only the backpack history.
+	_, err = db.Exec(createBackpackHistorySQL)
+	if err != nil {
+		log.Println("userstate: backpack history unavailable:", err)
+	} else {
+		err = db.QueryRow(backpackHistoryTriggerExistsSQL).Scan(&one)
+		if err == sql.ErrNoRows {
+			_, err = db.Exec(backpackHistoryTriggerSQL)
+		}
+		if err != nil {
+			log.Println("userstate: backpack history not kept (run backpackHistoryTriggerSQL in userstate/schema.go as the user_state owner):", err)
+		}
+	}
+
 	// Non-fatal too: losing these tables loses only invite links.
 	if _, err := db.Exec(createInvitesSQL); err != nil {
 		log.Println("userstate: invites unavailable:", err)

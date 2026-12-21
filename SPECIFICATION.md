@@ -2032,6 +2032,10 @@ backpacks follow them across devices. §7 has the browser side
   JSONB sections, `version`) and `favorites_shares`, beside the
   tables other features keep there: `upload_shares` (§5.2),
   `patreon_sessions` (§3.2), `invites` and `invite_redemptions` (§5.17).
+  `backpack_history` holds the backpacks a write replaced, an account's
+  newest five and the earliest of each hour in the last week, filed by
+  a trigger on `user_state` that its owner installs where the site's
+  role cannot.
   The alerts tables share the pool (§5.10).
 
 ### 5.13 Offline mode (`offline_page.go`, `internal/offlineapi`)
