@@ -66,7 +66,7 @@
                 <label class="custom-rule-field"><span>Buy rate</span><input type="text" id="opt-customsealedrate" value="0.8" class="settings-inline-num" data-field="rate" data-unset="UploadCustomRate" aria-label="Buy rate (sealed)"></label>
                 <label class="custom-rule-field"><span>Minimum price</span><input type="text" id="opt-customsealedminprice" value="7" class="settings-inline-num" data-field="min" data-unset="UploadCustomMinPrice" aria-label="Minimum price ($, sealed)"></label>
                 <label class="custom-rule-field"><span>Sealed reference</span>
-                <select id="opt-customsealedseller" data-cookie="UploadCustomSealedBuyer" data-field="seller" aria-label="Reference seller (sealed)">
+                <select data-cookie="UploadCustomSealedBuyer" data-field="seller" aria-label="Reference seller (sealed)">
                     {{range $.UploadSealedSellerKeys}}{{$name := index $.StoreNames .}}{{if $name}}
                     <option value="{{.}}" {{if eq . "TCGSealed"}}selected{{end}}>{{$name}}</option>
                     {{end}}{{end}}
