@@ -62,6 +62,49 @@ const addBackpackSQL = `ALTER TABLE user_state ADD COLUMN IF NOT EXISTS backpack
 
 const backpackColumnSQL = `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'user_state' AND column_name = 'backpack'`
 
+// createBackpackHistorySQL keeps the backpacks a write replaced, so a bad
+// sync can be undone by hand; additive like the tables above.
+const createBackpackHistorySQL = `
+CREATE TABLE IF NOT EXISTS backpack_history (
+    id          BIGSERIAL PRIMARY KEY,
+    email_hash  TEXT NOT NULL,
+    version     BIGINT NOT NULL,
+    backpack    JSONB NOT NULL,
+    saved_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS backpack_history_by_owner ON backpack_history (email_hash, id DESC)`
+
+// backpackHistoryTriggerSQL files a row's old backpack in backpack_history
+// whenever a write changes it, keeping an account's newest five copies and,
+// for the last seven days, the earliest copy of each hour, so a client
+// syncing in a loop adds at most one copy an hour. CREATE TRIGGER needs the
+// user_state owner, so NewClient runs it only when
+// backpackHistoryTriggerExistsSQL finds no trigger; where the site's role
+// is not the owner, run it once as the owner.
+const backpackHistoryTriggerSQL = `
+CREATE OR REPLACE FUNCTION keep_backpack_history() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO backpack_history (email_hash, version, backpack)
+    VALUES (OLD.email_hash, OLD.version, OLD.backpack);
+    DELETE FROM backpack_history h
+     WHERE h.email_hash = OLD.email_hash
+       AND h.id NOT IN (SELECT id FROM backpack_history
+                         WHERE email_hash = OLD.email_hash
+                         ORDER BY id DESC LIMIT 5)
+       AND (h.saved_at < now() - interval '7 days'
+            OR EXISTS (SELECT 1 FROM backpack_history e
+                        WHERE e.email_hash = h.email_hash AND e.id < h.id
+                          AND date_trunc('hour', e.saved_at) = date_trunc('hour', h.saved_at)));
+    RETURN NULL;
+END
+$$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER user_state_backpack_history
+    AFTER UPDATE OF backpack ON user_state
+    FOR EACH ROW WHEN (OLD.backpack IS DISTINCT FROM NEW.backpack)
+    EXECUTE FUNCTION keep_backpack_history()`
+
+const backpackHistoryTriggerExistsSQL = `SELECT 1 FROM pg_trigger WHERE tgname = 'user_state_backpack_history' AND tgrelid = 'user_state'::regclass`
+
 // createSharesSQL is the share-link table, additive like the alerts
 // schema: a later start applies it to an existing database. The unique
 // index holds one live share per owner and game.

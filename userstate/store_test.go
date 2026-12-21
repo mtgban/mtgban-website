@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -276,9 +277,119 @@ func TestEnsureSchemaIsIdempotent(t *testing.T) {
 	if _, err := c.db.Exec(addBackpackSQL); err != nil {
 		t.Fatalf("alter again: %v", err)
 	}
+	_, err := c.db.Exec(createBackpackHistorySQL)
+	if err != nil {
+		t.Fatalf("history table again: %v", err)
+	}
+	_, err = c.db.Exec(backpackHistoryTriggerSQL)
+	if err != nil {
+		t.Fatalf("history trigger again: %v", err)
+	}
 	// NewClient skips the ALTER when this finds the column.
 	var one int
 	if err := c.db.QueryRow(backpackColumnSQL).Scan(&one); err != nil || one != 1 {
 		t.Fatalf("column lookup: one=%d err=%v", one, err)
+	}
+	// And the trigger's creation when this finds the trigger.
+	err = c.db.QueryRow(backpackHistoryTriggerExistsSQL).Scan(&one)
+	if err != nil || one != 1 {
+		t.Fatalf("trigger lookup: one=%d err=%v", one, err)
+	}
+}
+
+// TestBackpackHistory pins that a write changing the backpack files the
+// old one, that other writes file nothing, and that beyond the newest five
+// only the earliest copy of each hour in the window is kept.
+func TestBackpackHistory(t *testing.T) {
+	c := testClient(t)
+	h := freshHash(t, c)
+	ctx := context.Background()
+	_, err := c.db.ExecContext(ctx, `DELETE FROM backpack_history WHERE email_hash = $1`, h)
+	if err != nil {
+		t.Fatalf("cleanup: %v", err)
+	}
+	history := func() []string {
+		t.Helper()
+		rows, err := c.db.QueryContext(ctx, `SELECT backpack FROM backpack_history WHERE email_hash = $1 ORDER BY id`, h)
+		if err != nil {
+			t.Fatalf("history: %v", err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var b string
+			err := rows.Scan(&b)
+			if err != nil {
+				t.Fatalf("scan: %v", err)
+			}
+			out = append(out, b)
+		}
+		return out
+	}
+	patch := func(section, body string, version int64) int64 {
+		t.Helper()
+		res, conflict, err := c.Patch(ctx, h, section, json.RawMessage(body), version)
+		if err != nil || conflict {
+			t.Fatalf("Patch %s: err=%v conflict=%v", section, err, conflict)
+		}
+		return res.Version
+	}
+
+	v := patch("backpack", `[{"id":"a","qty":1,"t":1,"m":1}]`, 0)
+	got := history()
+	if len(got) != 0 {
+		t.Fatalf("a new row filed %v", got)
+	}
+	v = patch("backpack", `[{"id":"b","qty":1,"t":2,"m":2}]`, v)
+	got = history()
+	if len(got) != 1 || !sameBackpack(t, json.RawMessage(got[0]), json.RawMessage(`[{"id":"a","qty":1,"t":1,"m":1}]`)) {
+		t.Fatalf("after a backpack write: %v", got)
+	}
+	v = patch("favorites", `[{"id":"f"}]`, v)
+	got = history()
+	if len(got) != 1 {
+		t.Fatalf("a favorites write filed a backpack: %v", got)
+	}
+
+	// Each copy is moved into the previous hour as it is filed, so the
+	// thinning sees them share one hour whatever the clock says.
+	sameHour := func() {
+		t.Helper()
+		_, err := c.db.ExecContext(ctx, `UPDATE backpack_history SET saved_at = date_trunc('hour', now()) - interval '1 hour' WHERE email_hash = $1`, h)
+		if err != nil {
+			t.Fatalf("same hour: %v", err)
+		}
+	}
+	sameHour()
+	for i := range 7 {
+		v = patch("backpack", `[{"id":"c`+strconv.Itoa(i)+`","qty":1,"t":3,"m":3}]`, v)
+		sameHour()
+	}
+	got = history()
+	if len(got) != 6 || !sameBackpack(t, json.RawMessage(got[0]), json.RawMessage(`[{"id":"a","qty":1,"t":1,"m":1}]`)) {
+		t.Fatalf("one hour's copies: %d, want the earliest and the newest five: %v", len(got), got)
+	}
+
+	// Copies from different hours are all kept within the window.
+	_, err = c.db.ExecContext(ctx, `UPDATE backpack_history b SET saved_at = now() - make_interval(hours => r.n::int)
+		FROM (SELECT id, row_number() OVER (ORDER BY id DESC) AS n FROM backpack_history WHERE email_hash = $1) r
+		WHERE b.id = r.id`, h)
+	if err != nil {
+		t.Fatalf("spread: %v", err)
+	}
+	v = patch("backpack", `[{"id":"d","qty":1,"t":4,"m":4}]`, v)
+	got = history()
+	if len(got) != 7 {
+		t.Fatalf("copies an hour apart: %d, want 7", len(got))
+	}
+
+	_, err = c.db.ExecContext(ctx, `UPDATE backpack_history SET saved_at = now() - interval '8 days' WHERE email_hash = $1`, h)
+	if err != nil {
+		t.Fatalf("age: %v", err)
+	}
+	patch("backpack", `[{"id":"e","qty":1,"t":5,"m":5}]`, v)
+	got = history()
+	if len(got) != 5 || !sameBackpack(t, json.RawMessage(got[4]), json.RawMessage(`[{"id":"d","qty":1,"t":4,"m":4}]`)) {
+		t.Fatalf("after aging: %d copies, newest %v", len(got), got)
 	}
 }
