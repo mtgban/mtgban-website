@@ -4,8 +4,8 @@ import { join } from 'path';
 
 const source = readFileSync(join(import.meta.dir, '..', 'js', 'icons.js'), 'utf8');
 
-export function run(opts = {}) {
-    const { cards = [], placeholders = [], activeCards = [], deck = null, portrait = true } = opts;
+function run(opts = {}) {
+    const { cards = [], placeholders = [], deck = null, portrait = true } = opts;
     const calls = [];
     const lucideMock = { createIcons: (o) => calls.push(o === undefined ? 'document' : o.root) };
     const lucide = Object.hasOwn(opts, 'lucide') ? opts.lucide : lucideMock;

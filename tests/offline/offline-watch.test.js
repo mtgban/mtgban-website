@@ -232,11 +232,6 @@ test('repeated probe failures keep toast visible but not stacked', () => {
 });
 
 test('toast element is built only once across failures', () => {
-    var m = createMachine();
-    var buildCount = 0;
-    var orig = m.onProbe; // closures already share toastBuilt
-
-    // Use a variant that counts builds via first-show.
     var m2 = createMachine();
     m2.onProbe(false);
     var builtAfterFirst = m2.toastBuilt;
