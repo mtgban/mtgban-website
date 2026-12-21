@@ -80,12 +80,8 @@ func NewCache(stamp func(context.Context) (string, error), now func() time.Time)
 	}
 }
 
-// Load returns the cached value for k, running load once when there is none.
-func Load[T any](ctx context.Context, c *Cache, k Key, load func(context.Context) (T, error)) (T, error) {
-	return LoadFor(ctx, c, k, 0, load)
-}
-
-// LoadFor is Load for a value good for at most maxAge; zero means until the fold stamp moves.
+// LoadFor returns the cached value for k, running load once when there is
+// none, for a value good for at most maxAge; zero means until the fold stamp moves.
 func LoadFor[T any](ctx context.Context, c *Cache, k Key, maxAge time.Duration, load func(context.Context) (T, error)) (T, error) {
 	return LoadRemembering(ctx, c, k, maxAge, 0, load)
 }

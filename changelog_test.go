@@ -262,7 +262,7 @@ func TestGetChangelogChannelIDReportsMissingChannel(t *testing.T) {
 	}
 }
 
-func TestChangelogEntryFromMessage(t *testing.T) {
+func TestChangelogEntryFromMessageWithLabels(t *testing.T) {
 	message := &discordgo.Message{
 		ID:        "123",
 		GuildID:   "guild",
@@ -288,9 +288,9 @@ func TestChangelogEntryFromMessage(t *testing.T) {
 		}},
 	}
 
-	entry, ok := changelogEntryFromMessage(message, "channel")
+	entry, ok := changelogEntryFromMessageWithLabels(message, "channel", changelogMentionLabels{})
 	if !ok {
-		t.Fatal("changelogEntryFromMessage returned ok=false")
+		t.Fatal("changelogEntryFromMessageWithLabels returned ok=false")
 	}
 	if entry.Published != "Sep 17, 2026" {
 		t.Fatalf("Published = %q, want %q", entry.Published, "Sep 17, 2026")
@@ -316,7 +316,7 @@ func TestChangelogEntryFromMessage(t *testing.T) {
 }
 
 func TestChangelogEntryFromMessageSkipsEmptyMessages(t *testing.T) {
-	if _, ok := changelogEntryFromMessage(&discordgo.Message{}, "channel"); ok {
+	if _, ok := changelogEntryFromMessageWithLabels(&discordgo.Message{}, "channel", changelogMentionLabels{}); ok {
 		t.Fatal("empty message should not become a changelog entry")
 	}
 }
@@ -386,9 +386,9 @@ func TestChangelogEntryKeepsEmbeddedURL(t *testing.T) {
 			URL: "https://mtgban.com/search?q=secret",
 		}},
 	}
-	entry, ok := changelogEntryFromMessage(message, "channel")
+	entry, ok := changelogEntryFromMessageWithLabels(message, "channel", changelogMentionLabels{})
 	if !ok {
-		t.Fatal("changelogEntryFromMessage returned ok=false")
+		t.Fatal("changelogEntryFromMessageWithLabels returned ok=false")
 	}
 	if entry.Content == "" || !strings.Contains(string(entry.ContentHTML), "https://mtgban.com/search?q=secret") {
 		t.Fatalf("embedded URL was not kept in message content: content=%q html=%q", entry.Content, entry.ContentHTML)
@@ -408,9 +408,9 @@ func TestChangelogEntrySanitizesMediaURLs(t *testing.T) {
 		Attachments: []*discordgo.MessageAttachment{{URL: "javascript:alert(1)", Filename: "unsafe.png"}},
 	}
 
-	entry, ok := changelogEntryFromMessage(message, "channel")
+	entry, ok := changelogEntryFromMessageWithLabels(message, "channel", changelogMentionLabels{})
 	if !ok {
-		t.Fatal("changelogEntryFromMessage returned ok=false")
+		t.Fatal("changelogEntryFromMessageWithLabels returned ok=false")
 	}
 	embed := entry.Embeds[0]
 	if embed.URL != "" || embed.ThumbnailURL != "" || embed.AuthorIconURL != "" {
@@ -433,7 +433,7 @@ func TestChangelogPaginationKeepsPartialLastPage(t *testing.T) {
 }
 
 func TestRenderDiscordMarkdownEscapesAndDecorates(t *testing.T) {
-	rendered := string(renderDiscordMarkdown("**bold** and *italic* [site](https://mtgban.com) https://mtgban.com/search?q=secret <script>\n> quote\n- list with `code`\n||hidden||"))
+	rendered := string(renderDiscordMarkdownWithLabels("**bold** and *italic* [site](https://mtgban.com) https://mtgban.com/search?q=secret <script>\n> quote\n- list with `code`\n||hidden||", changelogMentionLabels{}))
 	for _, want := range []string{
 		"<strong>bold</strong>",
 		"<em>italic</em>",
@@ -469,7 +469,7 @@ func TestRenderDiscordMarkdownNestsIndentedBullets(t *testing.T) {
 		{"text ends the list", "  - a\ntext\n- b", []string{"", ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rendered := string(renderDiscordMarkdown(tc.input))
+			rendered := string(renderDiscordMarkdownWithLabels(tc.input, changelogMentionLabels{}))
 			var got []string
 			for _, match := range itemPattern.FindAllStringSubmatch(rendered, -1) {
 				got = append(got, match[1])

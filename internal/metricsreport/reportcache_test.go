@@ -46,7 +46,7 @@ func entryCount(c *Cache) int {
 
 func mustLoad(t *testing.T, c *Cache, k Key, load func(context.Context) (string, error)) string {
 	t.Helper()
-	v, err := Load(context.Background(), c, k, load)
+	v, err := LoadFor(context.Background(), c, k, 0, load)
 	if err != nil {
 		t.Fatalf("load %v: %v", k, err)
 	}
@@ -61,7 +61,7 @@ type result struct {
 func goLoad(ctx context.Context, c *Cache, k Key, load func(context.Context) (string, error)) chan result {
 	out := make(chan result, 1)
 	go func() {
-		v, err := Load(ctx, c, k, load)
+		v, err := LoadFor(ctx, c, k, 0, load)
 		out <- result{v, err}
 	}()
 	return out
@@ -110,13 +110,13 @@ func TestAFailedLoadIsNotCached(t *testing.T) {
 	k := Key{Report: "bundle", Instance: "magic", Days: 90}
 	calls := 0
 	fail := func(context.Context) (string, error) { calls++; return "", errors.New("down") }
-	if _, err := Load(context.Background(), c, k, fail); err == nil {
+	if _, err := LoadFor(context.Background(), c, k, 0, fail); err == nil {
 		t.Fatal("the error is returned")
 	}
 	if n := entryCount(c); n != 0 {
 		t.Errorf("a failed load left %d entries, want 0", n)
 	}
-	if _, err := Load(context.Background(), c, k, fail); err == nil {
+	if _, err := LoadFor(context.Background(), c, k, 0, fail); err == nil {
 		t.Fatal("the second error is returned")
 	}
 	if calls != 2 {
@@ -195,7 +195,7 @@ func TestTheStampQueryIgnoresTheRequestsCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	k := Key{Report: "bundle", Instance: "magic", Days: 90}
-	if _, err := Load(ctx, c, k, func(context.Context) (string, error) { return "v", nil }); err != nil && !errors.Is(err, context.Canceled) {
+	if _, err := LoadFor(ctx, c, k, 0, func(context.Context) (string, error) { return "v", nil }); err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
 	mustLoad(t, c, k, func(context.Context) (string, error) { return "v", nil }) // waits out the first load
@@ -353,7 +353,7 @@ func TestALoadPastItsDeadlineFails(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}
-	if _, err := Load(context.Background(), c, k, hung); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := LoadFor(context.Background(), c, k, 0, hung); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a hung load returned %v, want context.DeadlineExceeded", err)
 	}
 	if n := entryCount(c); n != 0 {
@@ -530,7 +530,7 @@ func TestAWrongTypeForAKeyLoadsAgain(t *testing.T) {
 	k := Key{Report: "bundle", Instance: "magic", Days: 90}
 	n := 0
 	mustLoad(t, c, k, counting(&n, "v"))
-	got, err := Load(context.Background(), c, k, func(context.Context) (int, error) { n++; return 7, nil })
+	got, err := LoadFor(context.Background(), c, k, 0, func(context.Context) (int, error) { n++; return 7, nil })
 	if err != nil || got != 7 || n != 2 {
 		t.Errorf("got %d %v after %d loads, want 7 after 2", got, err, n)
 	}
@@ -546,7 +546,7 @@ func TestAJoinerOfAnotherTypeGetsErrType(t *testing.T) {
 	<-entered
 	second := make(chan error, 1)
 	go func() {
-		_, err := Load(context.Background(), c, k, func(context.Context) (int, error) {
+		_, err := LoadFor(context.Background(), c, k, 0, func(context.Context) (int, error) {
 			t.Error("the int joiner ran its own load")
 			return 7, nil
 		})
@@ -568,7 +568,7 @@ func TestADoneCallerStartsNoLoad(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	calls := 0
-	if _, err := Load(ctx, c, Key{Report: "bundle"}, counting(&calls, "v")); !errors.Is(err, context.Canceled) {
+	if _, err := LoadFor(ctx, c, Key{Report: "bundle"}, 0, counting(&calls, "v")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
 	if calls != 0 || entryCount(c) != 0 {
@@ -604,7 +604,7 @@ func TestARememberedFailureIsServedForItsTime(t *testing.T) {
 	n := 0
 	failN := func(context.Context) (string, error) { n++; return "", errors.New("down") }
 	for range 2 {
-		if _, err := Load(context.Background(), c, other, failN); err == nil || err.Error() != "down" {
+		if _, err := LoadFor(context.Background(), c, other, 0, failN); err == nil || err.Error() != "down" {
 			t.Fatalf("a plain failure: %v", err)
 		}
 	}
@@ -624,7 +624,7 @@ func TestTheStampQueryKeepsTheCallersDeadline(t *testing.T) {
 	}, clk.now)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if _, err := Load(ctx, c, Key{Report: "bundle"}, func(context.Context) (string, error) { return "v", nil }); err != nil {
+	if _, err := LoadFor(ctx, c, Key{Report: "bundle"}, 0, func(context.Context) (string, error) { return "v", nil }); err != nil {
 		t.Fatal(err)
 	}
 	if left <= 0 || left > time.Second {

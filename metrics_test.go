@@ -543,8 +543,8 @@ func TestUnknownTiersFoldToOther(t *testing.T) {
 	}
 }
 
-// dimsSignature picks the signature verifiedRequestSignature picks on a GET.
-func TestDimsSignatureAgreesWithVerifiedRequestSignature(t *testing.T) {
+// dimsValues picks the signature verifiedRequestSignature picks on a GET.
+func TestDimsValuesAgreesWithVerifiedRequestSignature(t *testing.T) {
 	signingEnabled(t, false)
 	valid := signedAs(t, url.Values{"UserEmail": {"a@b.com"}, "UserTier": {"Legacy"}}, time.Now().Add(time.Hour))
 	other := signedAs(t, url.Values{"UserEmail": {"c@d.com"}, "UserTier": {"Vintage"}}, time.Now().Add(time.Hour))
@@ -571,9 +571,9 @@ func TestDimsSignatureAgreesWithVerifiedRequestSignature(t *testing.T) {
 		return r
 	}
 	for _, c := range cases {
-		got := dimsSignature(build(c))
+		got, _ := dimsValues(build(c))
 		if want := verifiedRequestSignature(build(c)); got != want {
-			t.Errorf("%s: dimsSignature = %.12q, verifiedRequestSignature = %.12q", c.name, got, want)
+			t.Errorf("%s: dimsValues = %.12q, verifiedRequestSignature = %.12q", c.name, got, want)
 		}
 	}
 }

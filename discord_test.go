@@ -399,7 +399,7 @@ func manapoolLinkPrintings() map[string]map[string]bool {
 // not a sample: a wrong answer is one card, and a sample that misses it
 // reads exactly like a population that does not hold it. Some 300k lookups,
 // about three seconds beside the datastore's own load.
-func TestCheckForLinksResolvesTheProductItNames(t *testing.T) {
+func TestMatchStoreLinkResolvesTheProductItNames(t *testing.T) {
 	t.Parallel()
 	skipWithoutDatastore(t)
 
@@ -420,7 +420,7 @@ func TestCheckForLinksResolvesTheProductItNames(t *testing.T) {
 				sharedTCG++
 			} else {
 				checkedTCG++
-				got := offeredPrinting(t, checkForLinks(backend(), discordGuildID(), "look at "+link))
+				got := offeredPrinting(t, storeLinkReply(backend(), discordGuildID(), "look at "+link))
 				if got == "" {
 					t.Errorf("%s %s #%s: %s offered no printing", co.Name, co.SetCode, co.Number, link)
 				} else if got != co.UUID {
@@ -433,7 +433,7 @@ func TestCheckForLinksResolvesTheProductItNames(t *testing.T) {
 		if manapoolAddressed(co) {
 			link := manapoolLinkFor(co)
 			checkedMP++
-			reply := checkForLinks(backend(), discordGuildID(), link)
+			reply := storeLinkReply(backend(), discordGuildID(), link)
 			got := offeredPrinting(t, reply)
 			title := printingTitle(co) + " at Manapool"
 			if want, ok := sheetFoilAnswer(co); ok {
@@ -500,7 +500,7 @@ func TestManaPoolFinishItDoesNotSellNamesNothing(t *testing.T) {
 
 		link := fmt.Sprintf("https://manapool.com/card/%s/%s/a-card?finish=etched",
 			strings.ToLower(co.SetCode), strings.ToLower(co.Number))
-		if got := offeredPrinting(t, checkForLinks(backend(), discordGuildID(), link)); got != "" {
+		if got := offeredPrinting(t, storeLinkReply(backend(), discordGuildID(), link)); got != "" {
 			t.Errorf("%s %s #%s is not sold etched, yet %s offers %s",
 				co.Name, co.SetCode, co.Number, link, got)
 		}
@@ -572,7 +572,7 @@ func TestTCGplayerEtchedIDNamesTheEtchedPrinting(t *testing.T) {
 // whole number in the path" the way the TCGplayer one does would answer with
 // whatever card TCGplayer happens to file under that number. The number here
 // is a real TCGplayer product id, so that mistake cannot pass quietly.
-func TestCheckForLinksNamesNothingItCannotResolve(t *testing.T) {
+func TestMatchStoreLinkNamesNothingItCannotResolve(t *testing.T) {
 	skipWithoutDatastore(t)
 
 	for _, tt := range []struct{ name, message string }{
@@ -587,7 +587,7 @@ func TestCheckForLinksNamesNothingItCannotResolve(t *testing.T) {
 		{"a mana pool card across every set", "https://manapool.com/card/caravan-vigil"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			reply := checkForLinks(backend(), discordGuildID(), tt.message)
+			reply := storeLinkReply(backend(), discordGuildID(), tt.message)
 			if reply == nil {
 				t.Fatal("the store's own link went unanswered")
 			}
@@ -605,7 +605,7 @@ func TestCheckForLinksNamesNothingItCannotResolve(t *testing.T) {
 // link under the store's name, with the printing it seems to name offered on
 // this site beside it. Only the store's own host is a store link, and a host of
 // the store's that sells no cards, as Star City's convention site, is not one.
-func TestCheckForLinksAnswersOnlyTheStoresOwnHost(t *testing.T) {
+func TestMatchStoreLinkAnswersOnlyTheStoresOwnHost(t *testing.T) {
 	for _, message := range []string{
 		"https://evil.example/card/lea/232/x?manapool.com/card",
 		"https://evil.example/x/tcgplayer.com/product/1435/magic-product",
@@ -613,7 +613,7 @@ func TestCheckForLinksAnswersOnlyTheStoresOwnHost(t *testing.T) {
 		"https://evil.example/cardkingdom.com/mtg/revised-edition/goblin-king",
 		"https://scgcon.starcitygames.com/",
 	} {
-		reply := checkForLinks(backend(), discordGuildID(), message)
+		reply := storeLinkReply(backend(), discordGuildID(), message)
 		if reply != nil {
 			t.Errorf("%s was answered as %q", message, reply.Title)
 		}
@@ -624,11 +624,11 @@ func TestCheckForLinksAnswersOnlyTheStoresOwnHost(t *testing.T) {
 // everything but its variation, and a link already carrying a campaign is
 // someone's own and goes unanswered, as is every eBay link while no campaign
 // is set.
-func TestCheckForLinksTagsEbay(t *testing.T) {
+func TestMatchStoreLinkTagsEbay(t *testing.T) {
 	saved := affiliatesPtr.Load()
 	t.Cleanup(func() { affiliatesPtr.Store(saved) })
 	affiliatesPtr.Store(&AffiliatesConfig{})
-	if reply := checkForLinks(backend(), discordGuildID(), "https://www.ebay.com/itm/357409617632"); reply != nil {
+	if reply := storeLinkReply(backend(), discordGuildID(), "https://www.ebay.com/itm/357409617632"); reply != nil {
 		t.Errorf("answered with no campaign set: %s", reply.URL)
 	}
 	affiliatesPtr.Store(&AffiliatesConfig{Codes: map[string]string{"EBAY": "1234567890"}})
@@ -642,7 +642,7 @@ func TestCheckForLinksTagsEbay(t *testing.T) {
 		{"https://www.ebay.com/sch/i.html?_nkw=charizard+psa+10",
 			"Your search at eBay", "https://www.ebay.com/sch/i.html?_nkw=charizard+psa+10&" + tag},
 	} {
-		reply := checkForLinks(backend(), discordGuildID(), c.message)
+		reply := storeLinkReply(backend(), discordGuildID(), c.message)
 		if reply == nil {
 			t.Errorf("%s went unanswered", c.message)
 			continue
@@ -656,18 +656,18 @@ func TestCheckForLinksTagsEbay(t *testing.T) {
 		"https://i.ebayimg.com/images/g/x/s-l1600.jpg",
 		"https://evil.example/www.ebay.com/itm/357409617632",
 	} {
-		if reply := checkForLinks(backend(), discordGuildID(), message); reply != nil {
+		if reply := storeLinkReply(backend(), discordGuildID(), message); reply != nil {
 			t.Errorf("%s was answered as %s", message, reply.URL)
 		}
 	}
 }
 
 // The bot speaks for one guild and one game. Everything below rides on
-// checkForLinks, so these are the gates that keep it off every other server.
-func TestCheckForLinksStaysOnItsOwnGuildAndGame(t *testing.T) {
+// matchStoreLink, so these are the gates that keep it off every other server.
+func TestMatchStoreLinkStaysOnItsOwnGuildAndGame(t *testing.T) {
 	message := "https://www.tcgplayer.com/product/1435/magic-product"
 
-	if reply := checkForLinks(backend(), "some-other-guild", message); reply != nil {
+	if reply := storeLinkReply(backend(), "some-other-guild", message); reply != nil {
 		t.Errorf("another guild was answered: %q", reply.Title)
 	}
 
@@ -675,7 +675,7 @@ func TestCheckForLinksStaysOnItsOwnGuildAndGame(t *testing.T) {
 	backend().Game = "lorcana"
 	defer func() { backend().Game = previous }()
 
-	if reply := checkForLinks(backend(), discordGuildID(), message); reply != nil {
+	if reply := storeLinkReply(backend(), discordGuildID(), message); reply != nil {
 		t.Errorf("another game was answered: %q", reply.Title)
 	}
 }
@@ -1019,4 +1019,10 @@ func TestADiscordLookupRecoversAlone(t *testing.T) {
 	if message != "the reply broke" || source != "source job: discord messageCreate" {
 		t.Errorf("report %q from %q, want the send's panic from the handler", message, source)
 	}
+}
+
+// storeLinkReply is matchStoreLink's reply alone.
+func storeLinkReply(b *matcher.Backend, guildID, content string) *discordgo.MessageEmbed {
+	reply, _ := matchStoreLink(b, guildID, content)
+	return reply
 }
