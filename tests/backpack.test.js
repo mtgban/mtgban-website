@@ -592,11 +592,18 @@ describe('numbered backpacks', () => {
         expect(p.stored().filter((e) => !e.del)).toHaveLength(8);
     });
 
-    test('a tier lowered to fewer backpacks keeps its newest cards up to the total', () => {
+    test('a tier lowered to fewer backpacks keeps every card it holds', () => {
         const store = [{ id: 'a', qty: 1, t: 1, m: 1 }, { id: 'b', pack: 2, qty: 1, t: 2, m: 2 }, { id: 'c', pack: 2, qty: 1, t: 3, m: 3 }];
         const p = page({ store, max: 2, tabs: 1 });
         p.window.Backpack.setQty('2/c', 2);
-        expect(p.stored().filter((e) => !e.del).map((e) => e.id).sort()).toEqual(['b', 'c']);
+        expect(p.stored().filter((e) => !e.del).map((e) => e.id).sort()).toEqual(['a', 'b', 'c']);
+    });
+
+    test('a Clear on a backpack kept over a lowered tier stamps every card', () => {
+        const store = [{ id: 'a', qty: 1, t: 1, m: 1 }, { id: 'b', qty: 1, t: 2, m: 2 }, { id: 'c', qty: 1, t: 3, m: 3 }];
+        const p = page({ store, max: 1, tabs: 1 });
+        p.window.Backpack.clear();
+        expect(p.stored().filter((e) => e.del).map((e) => e.id).sort()).toEqual(['a', 'b', 'c']);
     });
 
     test('an add past the total across backpacks is refused', () => {

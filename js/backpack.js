@@ -200,10 +200,11 @@
         list.forEach(function (e, i) { if (!(e.id in at)) at[e.id] = i; });
         return at;
     }
-    // A Clear tombstones every card, so keep as many tombstones as cards.
+    // A Clear tombstones every card, so keep as many tombstones as cards,
+    // more than the limits allow on a backpack kept over a lowered tier.
     function save(list) {
-        var kept = ListStorage.capBackpack(list, MAX, MAX * TABS).map(function (e) { return e.del ? ListStorage.backpackGone(e) : e; });
-        ListStorage.save(KEY, kept, kept.length, MAX * TABS);
+        var kept = ListStorage.backpackOrder(list).map(function (e) { return e.del ? ListStorage.backpackGone(e) : e; });
+        ListStorage.save(KEY, kept, kept.length, Math.max(MAX * TABS, kept.length));
     }
     // full says, with a toast, when backpack p or all of them together have
     // no room for another product.

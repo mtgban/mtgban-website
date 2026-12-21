@@ -58,7 +58,7 @@ async function reconcilePresets(local, server) {
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(state) });
     };
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', source)(
-        window, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list });
+        window, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] });
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(puts.length).toBe(1);
     return JSON.parse(puts[0].preferences.mtgban_upload_presets);
@@ -115,7 +115,7 @@ async function reconcileArbit(local, server, key = 'mtgban_arbit_filters') {
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(state) });
     };
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', source)(
-        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list });
+        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] });
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(puts.length).toBe(1);
     return JSON.parse(puts[0].preferences[key]);
@@ -163,7 +163,7 @@ async function reconcileArbitPresets(local, server) {
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(state) });
     };
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', source)(
-        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list });
+        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] });
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(puts.length).toBe(1);
     return JSON.parse(puts[0].preferences.mtgban_arbit_presets);
@@ -361,7 +361,7 @@ async function hydrateBehind(preferences) {
     };
     const timers = [];
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
-        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list },
+        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] },
         (fn) => timers.push(fn), () => {});
     for (let i = 0; i < 10; i++) await Promise.resolve();
     timers.splice(0).forEach((fn) => fn());
@@ -420,7 +420,7 @@ async function syncDevice(server, device) {
     const timers = [];
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', 'Date', source)(
         { addEventListener() {} }, { documentElement: { dataset: { signedIn: 'true' } }, readyState: 'complete', addEventListener() {} }, storage,
-        { getItem: () => null, setItem() {} }, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list },
+        { getItem: () => null, setItem() {} }, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] },
         (fn) => timers.push(fn), () => {}, FakeDate);
     for (let i = 0; i < 20; i++) await Promise.resolve();
     timers.splice(0).forEach((fn) => fn());
@@ -550,7 +550,7 @@ async function reconcileGapPairs(local, server) {
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(state) });
     };
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', source)(
-        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [], capBackpack: (list) => list });
+        { addEventListener() {} }, document, storage, session, fetch, { mtime: (x) => x.m || x.t || 0, tombstones: () => [] });
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(puts.length).toBe(1);
     return puts[0].preferences.mtgban_sleepers_gap_pairs;

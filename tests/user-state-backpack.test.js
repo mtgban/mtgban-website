@@ -79,17 +79,16 @@ test('the pushed entries carry only the synced fields', async () => {
     expect(pushed[0].sellPrice).toBeUndefined();
 });
 
-test('the merge caps the backpack at 100 live entries, newest first', async () => {
+test('the merge keeps every live card past the default size, newest first', async () => {
     const local = [];
     for (let i = 0; i < 150; i++) local.push(entry('l' + i, 1, 1000 + i));
     const server = [];
     for (let i = 0; i < 60; i++) server.push(entry('s' + i, 1, 2000 + i));
-    const { pushed } = await reconcileBackpack(local, server);
+    const { pushed, stored } = await reconcileBackpack(local, server);
     const live = pushed.filter((e) => !e.del);
-    expect(live.length).toBe(100);
-    expect(live.some((e) => e.id === 's59')).toBe(true);
-    expect(live.some((e) => e.id === 'l149')).toBe(true);
-    expect(live.some((e) => e.id === 'l0')).toBe(false);
+    expect(live).toHaveLength(210);
+    expect(live[0].id).toBe('s59');
+    expect(stored.filter((e) => !e.del)).toHaveLength(210);
 });
 
 test('a larger tier size keeps every card through the merge', async () => {
@@ -154,19 +153,23 @@ test('the merge keeps a card in two backpacks apart', async () => {
     expect(pushed.filter((e) => !e.del).map((e) => [e.pack || 1, e.qty]).sort()).toEqual([[1, 2], [2, 3]]);
 });
 
-test('the merge caps each backpack at the size, newest first', async () => {
+// A page that misreads the tier must not cut what the server holds.
+test('the merge keeps every card in each backpack whatever the size', async () => {
     const local = [], server = [];
     for (let i = 0; i < 5; i++) local.push(entry('l' + i, 1, 1000 + i, { pack: 2 }));
     for (let i = 0; i < 4; i++) server.push(entry('s' + i, 1, 2000 + i));
     const { pushed } = await reconcileBackpack(local, server, false, 3, 2);
     const live = pushed.filter((e) => !e.del).map((e) => e.id).sort();
-    expect(live).toEqual(['l2', 'l3', 'l4', 's1', 's2', 's3']);
+    expect(live).toEqual(['l0', 'l1', 'l2', 'l3', 'l4', 's0', 's1', 's2', 's3']);
 });
 
-test('the merge caps the backpacks together at size times allowance', async () => {
-    const local = [entry('a', 1, 1000), entry('b', 1, 1001, { pack: 2 }), entry('c', 1, 1002, { pack: 3 })];
-    const { pushed } = await reconcileBackpack(local, [], false, 1, 2);
-    expect(pushed.filter((e) => !e.del).map((e) => e.id).sort()).toEqual(['b', 'c']);
+test('the merge keeps a tombstone for every card a Clear removed past the size', async () => {
+    const now = Date.now();
+    const local = [], server = [];
+    for (let i = 0; i < 4; i++) local.push(entry('c' + i, 1, now - 10, { del: now - 1, m: now - 1 }));
+    for (let i = 0; i < 4; i++) server.push(entry('c' + i, 1, now - 10));
+    const { pushed } = await reconcileBackpack(local, server, false, 1, 1);
+    expect(pushed.filter((e) => e.del).map((e) => e.id).sort()).toEqual(['c0', 'c1', 'c2', 'c3']);
 });
 
 test('the backpack names sync as a preference', async () => {
