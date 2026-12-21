@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/mtgban/mtgban-website/internal/honeypot"
+	"github.com/mtgban/mtgban-website/internal/infrastructure"
+	"github.com/mtgban/mtgban-website/userstate"
 )
 
 // Every base template and the browser check page carry the hidden link, so a
@@ -73,6 +75,36 @@ func TestTrap(t *testing.T) {
 		refused := strings.Contains(body, `<a href="/">Log in with Patreon</a>`)
 		if rec.Code != tc.want || served != (tc.want == http.StatusOK) || refused != (tc.want == http.StatusForbidden) {
 			t.Errorf("%s: status %d, page served %v, refusal page %v; want %d", tc.name, rec.Code, served, refused, tc.want)
+		}
+	}
+
+	// A member within grace_days who follows the link is not flagged; one
+	// past it is.
+	renewalConfig(t, infrastructure.PatreonRenewal{AfterDays: 8, GraceDays: 3}, "client-id")
+	savedDB := UserStateDB
+	t.Cleanup(func() { UserStateDB = savedDB })
+	UserStateDB = &userstate.Client{}
+	lapsed := signedAs(t, url.Values{"UserEmail": {"lapsed@example.com"}, "UserTier": {"Test"}}, time.Now().Add(-time.Hour))
+	stale := signedAs(t, url.Values{"UserEmail": {"stale@example.com"}, "UserTier": {"Test"}}, time.Now().Add(-4*24*time.Hour))
+	for _, tc := range []struct {
+		name, addr, sig string
+		want            int
+	}{
+		{"in grace", "198.51.100.4:1234", lapsed, http.StatusOK},
+		{"past grace_days", "198.51.100.5:1234", stale, http.StatusForbidden},
+	} {
+		follow := httptest.NewRequest("GET", trapPath, nil)
+		follow.RemoteAddr = tc.addr
+		follow.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: tc.sig})
+		follow.AddCookie(&http.Cookie{Name: "BAN_SESSION", Value: "session"})
+		trap.ServeHTTP(httptest.NewRecorder(), follow)
+		req := httptest.NewRequest("GET", "/open", nil)
+		req.RemoteAddr = tc.addr
+		withBrowserToken(req)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s follows the link: its address then gets %d, want %d", tc.name, rec.Code, tc.want)
 		}
 	}
 
