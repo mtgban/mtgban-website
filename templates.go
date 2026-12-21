@@ -309,6 +309,7 @@ var funcMap = template.FuncMap{
 	"uploadLimit":    func() int { return MaxUploadEntries },
 	"uploadProLimit": func() int { return MaxUploadProEntries },
 	"uploadMaxMB":    func() int { return MaxUploadFileSize >> 20 },
+	"trapPath":       func() string { return trapPath },
 	"sourceLink":     sourceLink,
 	"thousands":      thousands,
 	"inc": func(i, j int) int {

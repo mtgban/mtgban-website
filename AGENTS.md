@@ -254,6 +254,7 @@ output, not a claim written here.
 | `metrics_jobs.go`, `metrics_stock.go` | The metrics jobs: the fold of feature minutes into days, the stored-state counts, the `events` roll-up, each behind `metrics_jobs` and an advisory lock |
 | `admin_metrics.go` | The admin Metrics section (`?page=metrics`): Overview, Remove, Invest, Feature, Health and Explore, its rules in `internal/metricsreport` |
 | `upload_handoff.go` | The page other sites hand a card list to |
+| `honeypot.go`, `internal/honeypot` | The link hidden on every base page, which robots.txt disallows: a client with no signature that follows it has its address flagged for a while, and open pages refuse that address to anyone unsigned |
 | `api_plans.go`, `api_handoff.go` | The public API pricing page and configurator (`/api-plans`, renders `apiproductlist`), and the Patreon handoff redirects to the gateway (`/api-trial`, `/api-login`) |
 | `utils.go`, `redirect.go`, `mobile.go` | Helpers (including the non-Magic rarity-badge `colorRarityMap` — see `img/setsymbol/README.md`); affiliate redirects, the inbound `/card/` and `/sealed/` links, `/random*`, `/discord` and `/monroecards`; the mobile toggle and `mobileEnabledPages` |
 | `home.go`, `privacy.go` | The landing page (`/`): the login errors, the logout that deletes this browser's Patreon session and clears its cookies, the popular searches, and the chart's "add a card" modal; the privacy policy (`/privacy`) |

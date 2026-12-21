@@ -99,6 +99,12 @@ window.__BAN_PALETTE_TARGETS = {
 <script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
 {{- end}}
 
+{{/* The honeypot link (honeypot.go): hidden from readers, disallowed by
+     robots.txt, followed only by a crawler that ignores both. */}}
+{{define "base-trap" -}}
+<a href="{{trapPath}}" rel="nofollow" hidden>All cards</a>
+{{- end}}
+
 {{/* The scripts the desktop and phone bases end with, ahead of the navbar's and
      the palette's, which read the offline ones. */}}
 {{define "base-scripts" -}}

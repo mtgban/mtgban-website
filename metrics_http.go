@@ -25,6 +25,7 @@ var routeLabels = map[string]string{
 	"/offline": "offline", "/upload/handoff": "upload/handoff", "/toggle-mobile": "toggle-mobile",
 
 	"/search/oembed":               "search.oembed",
+	"/search/all":                  "search.trap",
 	"/search/decklist/tcgplayer/":  "search.decklist",
 	"/search/decklist/cardmarket/": "search.decklist",
 	"/search/export/":              "search.export",

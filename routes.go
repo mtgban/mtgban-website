@@ -128,6 +128,8 @@ func (s *site) registerRoutes() {
 	http.Handle("/upload/handoff", noSigning(http.HandlerFunc(s.UploadHandoff)))
 
 	http.Handle("/search/oembed", noSigning(http.HandlerFunc(s.SearchOEmbed)))
+	// trapPath, the honeypot link (honeypot.go)
+	http.Handle("/search/all", noSigning(http.HandlerFunc(s.Trap)))
 	// The downloads and the raw record a search result links to
 	http.Handle("/search/decklist/tcgplayer/", enforceSigning(s, http.HandlerFunc(s.TCGHandler)))
 	http.Handle("/search/decklist/cardmarket/", enforceSigning(s, http.HandlerFunc(s.MKMHandler)))

@@ -16,6 +16,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/bulkrates"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/dsreload"
+	"github.com/mtgban/mtgban-website/internal/honeypot"
 	"github.com/mtgban/mtgban-website/internal/offline"
 	"github.com/mtgban/mtgban-website/internal/offlineapi"
 	"github.com/mtgban/mtgban-website/internal/palette"
@@ -40,6 +41,8 @@ type site struct {
 	palette    *palette.Service
 	offline    *offlineapi.Service
 	reloads    dsreload.Tracker
+	// trap is the addresses that followed the hidden link (honeypot.go).
+	trap honeypot.Set
 
 	// auctionLots is the auction lots job, built once, on first use, so the
 	// datastore load and the scheduler share it; nil where the site has none.
