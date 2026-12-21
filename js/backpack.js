@@ -54,9 +54,19 @@
     // its card in on mode's side, retail or buylist: one shorthand names a
     // store's two sides, so each side keeps its own. "-" is Not bought.
     function pinField(mode) { return mode === "buylist" ? "buylistStore" : "retailStore"; }
-    // joinPins gives entry to the stores from keeps for a side to has none on.
+    // exclField is the entry's field for the stores an Exclude on Upload
+    // kept its card from on mode's side, a list of shorthands.
+    function exclField(mode) { return mode === "buylist" ? "buylistExcluded" : "retailExcluded"; }
+    // joinPins gives entry to the stores from keeps for a side to has none
+    // on, and the stores from is kept from on top of to's.
     function joinPins(to, from) {
         ["retailStore", "buylistStore"].forEach(function (f) { if (!to[f] && from[f]) to[f] = from[f]; });
+        ["retailExcluded", "buylistExcluded"].forEach(function (f) {
+            (from[f] || []).forEach(function (st) {
+                if (!to[f]) to[f] = [];
+                if (to[f].indexOf(st) === -1) to[f].push(st);
+            });
+        });
     }
     // An entry is one card in one grade in one backpack; key names it.
     var key = ListStorage.backpackKey;
@@ -583,15 +593,40 @@
 
     // pin keeps store as where the sent backpack's card id in grade cond
     // goes on mode's side, every grade of it with cond "", as a Move to on
-    // the send's Upload page put it; "" leaves it to the optimizer again.
-    // Not an undo step, as the move itself is not; says whether it changed.
+    // the send's Upload page put it, lifting an Exclude of it; "" leaves it
+    // to the optimizer again, every Exclude lifted. Not an undo step, as the
+    // move itself is not; says whether it changed.
     function pin(id, cond, mode, store) {
+        return eachSent(id, cond, function (e) {
+            var f = pinField(mode), x = exclField(mode), was = JSON.stringify([e[f], e[x]]);
+            if (store) e[f] = store; else delete e[f];
+            var left = store ? (e[x] || []).filter(function (st) { return st !== store; }) : [];
+            if (left.length) e[x] = left; else delete e[x];
+            return JSON.stringify([e[f], e[x]]) !== was;
+        });
+    }
+
+    // exclude keeps the sent backpack's card id in grade cond, every grade
+    // of it with cond "", from store on mode's side, as an Exclude on the
+    // send's Upload page did, and from a move there; says whether it changed.
+    function exclude(id, cond, mode, store) {
+        return eachSent(id, cond, function (e) {
+            var f = pinField(mode), x = exclField(mode);
+            if ((e[x] || []).indexOf(store) !== -1) return false;
+            e[x] = (e[x] || []).concat(store);
+            if (e[f] === store) delete e[f];
+            return true;
+        });
+    }
+
+    // eachSent runs change on the sent backpack's entries of card id in grade
+    // cond, every grade with cond "", saving those it says it changed.
+    function eachSent(id, cond, change) {
         if (!sentPack) return false;
-        var list = read(), f = pinField(mode), t = now(), changed = false;
+        var list = read(), t = now(), changed = false;
         list.forEach(function (e) {
             if (e.del || e.id !== id || e.pack !== sentPack || (cond && e.cond !== ListStorage.backpackCond({ cond: cond }))) return;
-            if ((e[f] || "") === store) return;
-            if (store) e[f] = store; else delete e[f];
+            if (!change(e)) return;
             e.m = t;
             changed = true;
         });
@@ -618,6 +653,20 @@
         if (i < 0 || list[i].del || !list[i][f]) return false;
         remember(list, [k]);
         delete list[i][f];
+        list[i].m = now();
+        save(list);
+        return true;
+    }
+
+    // unexclude lifts the entry k names' Exclude of store on mode's side, as
+    // an undo step; says whether it held one.
+    function unexclude(k, mode, store) {
+        var list = read();
+        var i = find(list, k), x = exclField(mode);
+        if (i < 0 || list[i].del || (list[i][x] || []).indexOf(store) === -1) return false;
+        remember(list, [k]);
+        var left = list[i][x].filter(function (st) { return st !== store; });
+        if (left.length) list[i][x] = left; else delete list[i][x];
         list[i].m = now();
         save(list);
         return true;
@@ -677,8 +726,12 @@
             p.type = "hidden"; p.name = "hashesPrice"; p.value = e.paid ? String(e.paid) : "";
             form.appendChild(p);
         });
-        var side = mode === "buylist" ? "buylist" : "retail", f = pinField(side);
-        var moves = entries.filter(function (e) { return e[f]; }).map(function (e) { return e.id + "\t" + e.cond + "\t" + e[f]; });
+        var side = mode === "buylist" ? "buylist" : "retail", f = pinField(side), x = exclField(side);
+        var moves = [];
+        entries.forEach(function (e) {
+            if (e[f]) moves.push(e.id + "\t" + e.cond + "\t" + e[f]);
+            (e[x] || []).forEach(function (st) { moves.push(e.id + "\t" + e.cond + "\t!" + st); });
+        });
         if (moves.length) {
             var mv = document.createElement("input");
             mv.type = "hidden"; mv.name = "opt_moves"; mv.value = side + "\n" + moves.join("\n");
@@ -1814,6 +1867,24 @@
         return tag;
     }
 
+    // exclTags are the stores an Exclude keeps the row's card from on the
+    // side Upload last priced, struck through, each cleared by a click.
+    function exclTags(e) {
+        var mode = lastMode();
+        return (e[exclField(mode)] || []).map(function (store) {
+            var tag = text("button", "backpack-row-pin backpack-row-excl", store);
+            tag.setAttribute("type", "button");
+            tag.setAttribute("title", "Never goes to " + store + " on " + mode + ", click to clear");
+            tag.setAttribute("aria-label", "Clear the exclusion of " + store + " on " + mode);
+            tag.addEventListener("click", function () {
+                if (!unexclude(key(e), mode, store)) return;
+                if (window.BAN && window.BAN.track) window.BAN.track("ui.backpack.card", "unexclude");
+                render();
+            });
+            return tag;
+        });
+    }
+
     function row(e, held, others, price) {
         var r = text("div", "backpack-row");
         r.setAttribute("data-card-id", e.id);
@@ -1849,6 +1920,7 @@
         if (e.finishTag) body.appendChild(text("span", "backpack-row-finish " + (e.finishClass || ""), e.finishTag));
         var tag = pinTag(e);
         if (tag) body.appendChild(tag);
+        exclTags(e).forEach(function (t) { body.appendChild(t); });
         if (price) body.appendChild(price);
 
         // The minus takes the last copy with the card; Undo brings it back.
@@ -2220,7 +2292,7 @@
         if (panel && panel.classList.contains("open")) close(); else open();
     }
 
-    window.Backpack = { sentPack: function () { return sentPack; }, read: read, add: add, setQty: setQty, remove: remove, setPaid: setPaid, setCond: setCond, addCond: addCond, split: split, moveTo: moveTo, take: take, clear: clear, undo: undo, sendForm: sendForm, pin: pin, pinned: pinned, count: count, tabs: tabs, addTab: addTab, renameTab: renameTab, deleteTab: deleteTab, open: open, close: close };
+    window.Backpack = { sentPack: function () { return sentPack; }, read: read, add: add, setQty: setQty, remove: remove, setPaid: setPaid, setCond: setCond, addCond: addCond, split: split, moveTo: moveTo, take: take, clear: clear, undo: undo, sendForm: sendForm, pin: pin, exclude: exclude, pinned: pinned, count: count, tabs: tabs, addTab: addTab, renameTab: renameTab, deleteTab: deleteTab, open: open, close: close };
 
     function init() {
         var nav = document.getElementById("nav-backpack");

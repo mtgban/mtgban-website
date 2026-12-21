@@ -374,6 +374,10 @@ html:has(.backpack-panel.open) { overflow: hidden; }
 .backpack-row-pin::after { content: " ×"; opacity: 0.6; }
 .backpack-row-pin:hover { border-color: var(--dodgerblue); color: var(--dodgerblue); }
 .backpack-row-finish + .backpack-row-pin { margin-left: 0.3em; }
+.backpack-row-pin + .backpack-row-pin { margin-left: 0.3em; }
+/* a store an Exclude keeps the card from */
+.backpack-row-excl { text-decoration: line-through; }
+.backpack-row-excl::after { display: inline-block; white-space: pre; }
 
 /* the grade and count on a line, the price paid right-aligned below */
 .backpack-row-ctl {
