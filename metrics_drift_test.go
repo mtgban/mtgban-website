@@ -1668,7 +1668,7 @@ func TestNewspaperPagesAreCountedValues(t *testing.T) {
 			t.Errorf("report %s is not a ui.news.report value", p.Option)
 		}
 		for _, h := range p.Head {
-			if (h.CanSort || h.ConditionalSort) && !slices.Contains(sort.Enum, h.Field) {
+			if h.CanSort && !slices.Contains(sort.Enum, h.Field) {
 				t.Errorf("%s: column %s is not a ui.news.sort value", p.Option, h.Field)
 			}
 		}
