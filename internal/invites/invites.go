@@ -33,7 +33,6 @@ const CodeLen = 8
 const (
 	MinUses           = 1
 	MaxUses           = 25
-	DefaultUses       = 1
 	MinOpenFor        = time.Hour
 	MaxOpenFor        = 30 * 24 * time.Hour
 	DefaultOpenFor    = 7 * 24 * time.Hour

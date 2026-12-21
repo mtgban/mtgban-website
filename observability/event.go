@@ -7,14 +7,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/mileusna/useragent"
 )
 
-// Event is one recorded page hit. Ts is left zero and filled by the DB default.
+// Event is one recorded page hit; the DB stamps its time.
 type Event struct {
-	Ts       time.Time
 	Path     string
 	Tier     string
 	Device   string // "mobile" | "desktop"
