@@ -66,15 +66,9 @@ func metricDims(r *http.Request) observability.Dims {
 	return h.d
 }
 
-// dimsSignature is verifiedRequestSignature without parsing the body: a sig
-// only an unparsed body carries is ignored, and one in both it and the URL is
-// read from the URL.
-func dimsSignature(r *http.Request) string {
-	sig, _ := dimsValues(r)
-	return sig
-}
-
-// dimsValues is dimsSignature and the values it carries, nil for none.
+// dimsValues is verifiedRequestSignature without parsing the body, and the
+// values the signature carries, nil for none: a sig only an unparsed body
+// carries is ignored, and one in both it and the URL is read from the URL.
 func dimsValues(r *http.Request) (string, url.Values) {
 	formSig := r.URL.Query().Get("sig")
 	if r.Form != nil {

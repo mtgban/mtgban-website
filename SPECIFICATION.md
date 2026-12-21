@@ -1070,7 +1070,7 @@ build, 403 otherwise.
   nothing but `ebaylistings.Store.For` reads them, so they are in no
   seller, search result, price, API, export, feed, alert or upload,
   and lists each card's offers
-  under their slabs' grades (`groupBySlab`: "PSA 10", "CGC 10 Pristine",
+  under their slabs' grades (`gradedGroups`: "PSA 10", "CGC 10 Pristine",
   a grader's unscored labels, then the other slabs) in place of the
   conditions. The Buyers column is Last Sold, which shows no buylist and
   none of the raw copies' sales: for a signature carrying `SearchSales`,
@@ -1731,7 +1731,7 @@ goroutine a `$$` lookup fetches on: a panic on one of them is reported
 rather than the process. The scans the search of a
 `!card`/`?card` lookup fans out to (`searchParallel`) recover their own
 panics, so one that panics costs only its side of the reply's prices.
-Automatic affiliate-link rewriting (`checkForLinks`: Card Kingdom, Cool
+Automatic affiliate-link rewriting (`matchStoreLink`: Card Kingdom, Cool
 Stuff Inc, TCGplayer, Star City Games, Manapool, CardTrader, Amazon, and
 eBay only while the affiliates file holds an `EBAY` code) is
 gated to the configured Discord server *and* the default game, so a non-Magic
@@ -2158,7 +2158,7 @@ The public pages are mounted through `publicPage` (telemetry.go), which is
   messages, `changelog_channel_id` or the channel named `ban-nouncement`,
   read through the bot (`fetchChangelogEntries`). Messages
   of one day posted close together make one entry
-  (`groupChangelogEntries`); `renderDiscordMarkdown` renders them.
+  (`groupChangelogEntries`); `renderDiscordMarkdownWithLabels` renders them.
   Entries are cached briefly and paged. The bot
   answers no command posted in that channel.
 - **Guide (`/guide`).** `Guide` (guide.go) fills `GuideVars`: the promo list

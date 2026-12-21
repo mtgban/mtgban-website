@@ -199,11 +199,6 @@ func (d denominator) noRate() string {
 	return NoRateDays
 }
 
-// NoRateText is why a name has no rate when its denominator summed to nothing; see NoRateDays and NoRateEmpty.
-func NoRateText(n observability.Name) string {
-	return denominatorOf(n).noRate()
-}
-
 // noRowsBasis is the Basis of a name measured on flushed days that has no row at all.
 const noRowsBasis = "no rows for this name on this site in the window"
 

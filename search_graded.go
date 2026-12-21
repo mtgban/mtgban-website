@@ -330,15 +330,6 @@ func slabGroup(slab *mtgban.Slab) (mtgban.Condition, bool) {
 	return mtgban.Condition(slabName(slab)), true
 }
 
-// groupBySlab lists each card's offers under their slabs' grades rather than
-// the conditions they fold to, and returns the grades in order: by grader,
-// best score first, its labels above the plain score and one with no score
-// below them all, the other slabs last. A grade's offers are cheapest first with byPrice, else
-// in the order they came in.
-func groupBySlab(found map[string]map[mtgban.Condition][]SearchEntry, byPrice bool) []mtgban.Condition {
-	return regroupBySlab(found, offerOrder(byPrice)).keys()
-}
-
 // offerOrder is the order of a grade's offers: cheapest first with byPrice,
 // else nil, the order they came in.
 func offerOrder(byPrice bool) func(a, b SearchEntry) int {
@@ -350,10 +341,12 @@ func offerOrder(byPrice bool) func(a, b SearchEntry) int {
 	}
 }
 
-// gradedGroups is groupBySlab over the stores' offers and the lots, each kept
+// gradedGroups lists each card's offers under their slabs' grades rather
+// than the conditions they fold to, the stores' offers and the lots each kept
 // in its own map, and returns the grades of both in the page's order, with
 // the slabs of ebay among them, which have eBay listings and maybe nothing
-// else; a grade's lots end soonest first.
+// else. A grade's offers are cheapest first with byPrice, else in the order
+// they came in; its lots end soonest first.
 func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool, ebay ...mtgban.Slab) []mtgban.Condition {
 	set := regroupBySlab(sellers, offerOrder(byPrice))
 	if len(lots) > 0 {
@@ -534,7 +527,9 @@ func regroupBySlab(found map[string]map[mtgban.Condition][]SearchEntry, order fu
 	return set
 }
 
-// keys is the grades in the page's order.
+// keys is the grades in the page's order: by grader, best score first, its
+// labels above the plain score and one with no score below them all, the
+// other slabs last.
 func (set slabSet) keys() []mtgban.Condition {
 	var keys []mtgban.Condition
 	for group := range set.slabs {

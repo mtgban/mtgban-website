@@ -519,7 +519,7 @@ func TestAnOkMetricsJobDropsTheReportCache(t *testing.T) {
 	key := metricsreport.Key{Report: "bundle", Instance: "magic"}
 	mustLoad := func() {
 		t.Helper()
-		if _, err := metricsreport.Load(context.Background(), cache, key, load); err != nil {
+		if _, err := metricsreport.LoadFor(context.Background(), cache, key, 0, load); err != nil {
 			t.Fatal(err)
 		}
 	}

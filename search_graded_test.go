@@ -20,7 +20,7 @@ import (
 	"github.com/mtgban/mtgban-website/observability"
 )
 
-func TestGroupBySlab(t *testing.T) {
+func TestRegroupBySlab(t *testing.T) {
 	row := func(store string, price float64, slab mtgban.Slab) SearchEntry {
 		return SearchEntry{Shorthand: store, Price: price, Slab: &slab}
 	}
@@ -49,7 +49,7 @@ func TestGroupBySlab(t *testing.T) {
 
 	for byPrice, wantCGC := range map[bool]string{true: "DA", false: "AD"} {
 		found := gather()
-		keys := groupBySlab(found, byPrice)
+		keys := regroupBySlab(found, offerOrder(byPrice)).keys()
 		want := []mtgban.Condition{"PSA 10", "BGS 10 Black Label", "BGS 10 Pristine", "BGS 10", "BGS 9.5", "CGC 10 Perfect", "CGC 10 Pristine", "CGC 10", "CGC Less than 8", "GRAAD 9.5", "AiGrading 10", otherSlabs}
 		if !slices.Equal(keys, want) {
 			t.Errorf("byPrice %v: groups = %q, want %q", byPrice, keys, want)
@@ -69,7 +69,7 @@ func TestGroupBySlab(t *testing.T) {
 		}
 	}
 
-	if keys := groupBySlab(map[string]map[mtgban.Condition][]SearchEntry{}, true); len(keys) != 0 {
+	if keys := regroupBySlab(map[string]map[mtgban.Condition][]SearchEntry{}, offerOrder(true)).keys(); len(keys) != 0 {
 		t.Errorf("groups of nothing = %q", keys)
 	}
 }
@@ -946,7 +946,7 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 		}
 	}
 
-	// With no lots the grades are groupBySlab's, and so are the offers
+	// With no lots the grades are regroupBySlab's, and so are the offers
 	fresh := func() map[string]map[mtgban.Condition][]SearchEntry {
 		return map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
 			offer("SHOPB", 950, psa10), offer("SHOPA", 900, psa10), offer("SHOPA", 400, cgc10), offer("SHOPC", 10, mtgban.Slab{}),
@@ -954,9 +954,9 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 	}
 	for _, byPrice := range []bool{false, true} {
 		got, want := fresh(), fresh()
-		gotKeys, wantKeys := gradedGroups(got, nil, byPrice), groupBySlab(want, byPrice)
+		gotKeys, wantKeys := gradedGroups(got, nil, byPrice), regroupBySlab(want, offerOrder(byPrice)).keys()
 		if !slices.Equal(gotKeys, wantKeys) || groupsText(got) != groupsText(want) {
-			t.Errorf("byPrice %v: without lots the grades are %q and %v, groupBySlab gives %q and %v", byPrice, gotKeys, got, wantKeys, want)
+			t.Errorf("byPrice %v: without lots the grades are %q and %v, regroupBySlab gives %q and %v", byPrice, gotKeys, got, wantKeys, want)
 		}
 	}
 }

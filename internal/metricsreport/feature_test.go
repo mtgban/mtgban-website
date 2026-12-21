@@ -42,7 +42,7 @@ func TestNameUse(t *testing.T) {
 	}
 }
 
-func TestNoRateText(t *testing.T) {
+func TestDenominatorNoRate(t *testing.T) {
 	ui := observability.FamilyUI
 	for _, c := range []struct {
 		n    observability.Name
@@ -56,8 +56,8 @@ func TestNoRateText(t *testing.T) {
 		{observability.Name{Name: "search.view", Page: "search"}, NoRateEmpty},
 		{observability.Name{Name: "search.sort", Denom: "search.result"}, NoRateEmpty},
 	} {
-		if got := NoRateText(c.n); got != c.want {
-			t.Errorf("NoRateText(%+v) = %q, want %q", c.n, got, c.want)
+		if got := denominatorOf(c.n).noRate(); got != c.want {
+			t.Errorf("denominatorOf(%+v).noRate() = %q, want %q", c.n, got, c.want)
 		}
 	}
 }

@@ -370,7 +370,7 @@ func printingTitle(co *matcher.CardObject) string {
 // two name one card: of the 106,229 pairs this datastore files, none is
 // answered by two. Other games do file a number under two names - see
 // openingName in redirect.go - but the bot reads links for Magic only, which
-// checkForLinks gates on.
+// matchStoreLink gates on.
 //
 // The finish is not in the path at all; Mana Pool spells it in the query, as
 // finish=nonfoil, foil or etched. A link that names one is answered with that
@@ -669,18 +669,12 @@ func onStore(u *url.URL, trigger string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(u.Path, "/"), prefix)
 }
 
-// checkForLinks answers a message carrying a well-known store's link with the
-// reply the bot posts for it, and with nil where the message carries none.
-// Nil is the whole of "nothing to say": a message naming no store, a store
-// this guild or this game does not answer for, and a link that parsed into
-// nothing all end the same way, and there is nothing a caller could do
-// differently about any of them.
-func checkForLinks(b *matcher.Backend, mGuildID, mContent string) *discordgo.MessageEmbed {
-	reply, _ := matchStoreLink(b, mGuildID, mContent)
-	return reply
-}
-
-// matchStoreLink is checkForLinks, also naming the store the reply is for.
+// matchStoreLink answers a message carrying a well-known store's link with
+// the reply the bot posts for it and the store it is for, and with nil where
+// the message carries none. Nil is the whole of "nothing to say": a message
+// naming no store, a store this guild or this game does not answer for, and a
+// link that parsed into nothing all end the same way, and there is nothing a
+// caller could do differently about any of them.
 func matchStoreLink(b *matcher.Backend, mGuildID, mContent string) (*discordgo.MessageEmbed, string) {
 	// Only for the main discord and only for the main game
 	if mGuildID != discordGuildID() || b.Game != DefaultGame {

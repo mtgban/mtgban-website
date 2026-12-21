@@ -268,10 +268,6 @@ func listChangelogChannels() ([]*discordgo.Channel, error) {
 	return dg.GuildChannels(discordGuildID())
 }
 
-func changelogEntryFromMessage(message *discordgo.Message, channelID string) (changelogEntry, bool) {
-	return changelogEntryFromMessageWithLabels(message, channelID, changelogMentionLabels{})
-}
-
 func changelogEntryFromMessageWithLabels(message *discordgo.Message, channelID string, mentionLabels changelogMentionLabels) (changelogEntry, bool) {
 	if message == nil {
 		return changelogEntry{}, false
@@ -541,10 +537,6 @@ func isChangelogImage(filename, contentType string) bool {
 	default:
 		return false
 	}
-}
-
-func renderDiscordMarkdown(input string) template.HTML {
-	return renderDiscordMarkdownWithLabels(input, changelogMentionLabels{})
 }
 
 func renderDiscordMarkdownWithLabels(input string, mentionLabels changelogMentionLabels) template.HTML {
