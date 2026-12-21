@@ -115,67 +115,6 @@ func detectOverrideChains(overrides KeyOverrides) []string {
 	return chains
 }
 
-// OverrideCard is a card rendered into the overrides builder (the wrong match
-// and the candidate printings). Plain template data — no endpoint involved.
-type OverrideCard struct {
-	UUID  string
-	Label string
-	Image string
-}
-
-// uuidCardLabel renders a card as "Name · Edition (SET) #Number · Finish".
-func uuidCardLabel(co *matcher.CardObject) string {
-	label := fmt.Sprintf("%s · %s (%s) #%s", co.Name, co.Edition, co.SetCode, co.Number)
-	switch {
-	case co.Sealed:
-		label += " · Sealed"
-	case co.Etched:
-		label += " · Etched"
-	case co.Foil:
-		label += " · Foil"
-	}
-	return label
-}
-
-// newOverrideCard builds the display data for a card uuid, or nil if unknown.
-func newOverrideCard(b *matcher.Backend, uuid string) *OverrideCard {
-	co, err := b.GetUUID(uuid)
-	if err != nil {
-		return nil
-	}
-	image := co.Images["thumbnail"]
-	if image == "" {
-		image = co.Images["full"]
-	}
-	return &OverrideCard{UUID: uuid, Label: uuidCardLabel(co), Image: image}
-}
-
-// overrideFixCandidates resolves the wrongly-matched card and every other
-// printing that shares its name — the realistic targets when fixing a bad
-// match. Everything comes from the in-memory card database at render time;
-// there is no lookup endpoint. Returns nil when the uuid is unknown.
-func overrideFixCandidates(b *matcher.Backend, wrongUUID string) (wrong *OverrideCard, candidates []OverrideCard) {
-	co, err := b.GetUUID(wrongUUID)
-	if err != nil {
-		return nil, nil
-	}
-	wrong = newOverrideCard(b, wrongUUID)
-
-	uuids, err := b.SearchEquals(co.Name)
-	if err != nil {
-		return wrong, nil
-	}
-	for _, id := range uuids {
-		if id == wrongUUID {
-			continue
-		}
-		if card := newOverrideCard(b, id); card != nil {
-			candidates = append(candidates, *card)
-		}
-	}
-	return wrong, candidates
-}
-
 // currentKeyOverridesJSON returns the loaded overrides as pretty JSON, for the
 // admin editor. With no overrides loaded, or the config read from a local file,
 // it returns "", which tells the page to offer no editor.

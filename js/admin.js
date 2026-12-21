@@ -243,7 +243,7 @@ window.addEventListener("beforeunload", function(e) {
     });
 })();
 
-// The JSON editors and the key-override builder, on a page that has them.
+// The JSON editors, on a page that has them.
 if (window.BAN_ADMIN) (function() {
     var cfg = initJSONEditor({ name: "config", textareaId: "textArea", editorId: "configEditor", formId: "configForm" });
     if (cfg) window.__jsonEditors["config"] = cfg;
@@ -261,71 +261,4 @@ if (window.BAN_ADMIN) (function() {
 
     var ovr = initJSONEditor({ name: "overrides", textareaId: "keyOverridesTextArea", editorId: "overridesEditor", formId: "overridesForm" });
     if (ovr) window.__jsonEditors["overrides"] = ovr;
-
-    // Key Overrides builder: store, section (retail/buylist), the wrong card and
-    // the candidate printings are all rendered server-side from the search Fix
-    // link. Here we track which correct printing is clicked and merge the entry
-    // into the JSON editor under store → kind — no card-search endpoint involved.
-    var storeSel = document.getElementById("ovrStore");
-    var kindEl = document.getElementById("ovrKind");
-    var addBtn = document.getElementById("ovrAdd");
-    var wrongEl = document.getElementById("ovrWrong");
-    var candidates = document.getElementById("ovrCandidates");
-    if (storeSel && kindEl && addBtn && wrongEl && candidates) {
-        var selected = null;
-        // Enable Add only once both a store and a printing are chosen, so the
-        // requirement is visible instead of surfacing as an easily-missed alert.
-        function updateAddState() {
-            addBtn.disabled = !(storeSel.value && selected);
-            addBtn.title = addBtn.disabled ? "Pick a store and a printing first" : "";
-        }
-        candidates.querySelectorAll(".uuid-result").forEach(function(li) {
-            li.addEventListener("click", function() {
-                if (selected) selected.classList.remove("selected");
-                selected = li;
-                li.classList.add("selected");
-                updateAddState();
-            });
-        });
-        storeSel.addEventListener("change", updateAddState);
-        updateAddState();
-
-        addBtn.addEventListener("click", function() {
-            var store = storeSel.value;
-            if (!store) { alert("Pick a store first."); return; }
-            if (!selected) { alert("Pick the correct printing."); return; }
-            var kind = kindEl.value || "retail";
-            var wrongUuid = wrongEl.getAttribute("data-uuid");
-            var correctUuid = selected.getAttribute("data-uuid");
-            var editor = window.__jsonEditors["overrides"];
-            if (!editor) return;
-            var obj;
-            try { obj = JSON.parse(editor.getValue() || "{}"); }
-            catch (e) { alert("The JSON is currently invalid; fix it before adding."); return; }
-            if (typeof obj !== "object" || obj === null || Array.isArray(obj)) obj = {};
-            if (typeof obj[store] !== "object" || obj[store] === null || Array.isArray(obj[store])) obj[store] = {};
-            if (typeof obj[store][kind] !== "object" || obj[store][kind] === null || Array.isArray(obj[store][kind])) obj[store][kind] = {};
-            var kindMap = obj[store][kind];
-            // Warn on chains within this store+section: the wrong card is already
-            // a target (X → wrong), or the correct card is itself remapped
-            // (correct → Y). Both are ambiguous when applied at load.
-            var chain = null;
-            if (Object.prototype.hasOwnProperty.call(kindMap, correctUuid)) {
-                chain = "the correct card " + correctUuid + " is itself remapped (→ " + kindMap[correctUuid] + ") in " + store + "/" + kind;
-            } else {
-                for (var k in kindMap) {
-                    if (kindMap[k] === wrongUuid) {
-                        chain = "the wrong card " + wrongUuid + " is already the target of " + k + " → " + wrongUuid + " in " + store + "/" + kind;
-                        break;
-                    }
-                }
-            }
-            if (chain && !confirm("Chained override: " + chain + ".\nThis is ambiguous at load. Add anyway?")) return;
-            kindMap[wrongUuid] = correctUuid;
-            editor.setValue(JSON.stringify(obj, null, 4));
-            // Persist immediately: submitting saves to B2 (validating targets)
-            // and reloads the affected scrapers, then reloads this page.
-            document.getElementById("overridesForm").requestSubmit();
-        });
-    }
 })();

@@ -1752,9 +1752,8 @@ checkpoints, ACL/access table, affiliates, chart datasets, infrastructure
 file and key overrides; the datasets and
 infrastructure editors are read-only when the config names no path for
 them, and the infrastructure one shows the file alone, without the keys
-the deployment's own config sets. Key overrides are backed
-by a per-store UUID-remap builder reached from a "Fix" link on search
-results (`search.go`/`search.html`). `overrides.go` holds the store:
+the deployment's own config sets. Key overrides are edited as JSON
+there. `overrides.go` holds the store:
 `key_overrides.json` beside the config in the config bucket, a
 `KeyOverrides` map of shorthand → kind → wrong id → right id, where an
 empty right id drops the row. Loads apply it to every seller and vendor
