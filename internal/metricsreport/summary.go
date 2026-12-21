@@ -128,6 +128,7 @@ var notUse = map[string]bool{
 	"alerts.delivered":    true, // the alert job's deliveries, deferred retries counted again
 	"alerts.mail_event":   true, // the mail provider's bounce and complaint webhooks
 	"userstate.conflict":  true, // sync writes lost to a newer version
+	"userstate.dropped":   true, // backpack writes refused for leaving out a stored card
 	"favshare.view_gone":  true, // share links opened after they ended
 	"invite.closed":       true, // invite links opened or pressed after they closed
 	"ui.offline.sync":     true, // offline syncs, most run at a page load

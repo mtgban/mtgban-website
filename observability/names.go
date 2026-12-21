@@ -225,6 +225,7 @@ var names = []Name{
 	{Name: "userstate.put", Area: "account", Page: "*", Report: ReportContext, Help: "A browser wrote its whole synced state."},
 	{Name: "userstate.patch", Area: "account", Page: "*", Values: ValueEnum, Enum: []string{"favorites", "recents", "preferences", "backpack"}, Report: ReportContext, Help: "A browser wrote one section of its synced state."},
 	{Name: "userstate.conflict", Area: "account", Page: "*", Report: ReportSignal, Help: "A sync write lost to a newer version."},
+	{Name: "userstate.dropped", Area: "account", Page: "*", Report: ReportSignal, Help: "A backpack write was refused for leaving out a card the stored backpack holds."},
 	{Name: "favshare.create", Area: "favorites", Page: "search,sealed", Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A favorites share link was made or replaced."},
 	{Name: "favshare.stop", Area: "favorites", Page: "search,sealed", Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A favorites share link was ended."},
 	{Name: "favshare.view", Area: "favorites", Page: "search/shared", Report: ReportContext, Help: "A shared favorites list was shown."},
