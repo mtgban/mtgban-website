@@ -487,7 +487,6 @@
                             {{end}}
                         </a>
                     </th>
-                    {{if not .HasNoPrice}}
                         <th class="c">
                             <a href="javascript:sortBy('buy_price', '{{.Name}}')">
                                 {{if $.GlobalMode}}
@@ -499,19 +498,16 @@
                                 {{end}}
                             </a>
                         </th>
-                    {{end}}
                     {{$save := .}}
                     {{if not .HasNoCredit}}
                         <th class="c"><a href="javascript:sortBy('buy_price', '{{.Name}}')">Trade Price</a></th>
                     {{end}}
-                    {{if not .HasNoArbit}}
                         <th class="c"><a href="javascript:sortBy('profitability', '{{.Name}}')">Profit</a></th>
                         <th class="c"><a href="javascript:sortBy('diff', '{{.Name}}')">Diff</a></th>
                         <th class="c"><a href="javascript:sortBy('spread', '{{.Name}}')">Spread</a></th>
                         {{if not (or $.GlobalMode .MedianSales)}}
                             <th class="c">Ratio</th>
                         {{end}}
-                    {{end}}
                     {{if not $.GlobalMode}}<th class="c">Links</th>{{end}}
                     <th class="c"><input type="checkbox" checked autocomplete="off" title="Toggle all" onchange="window.toggleAllArbitRows && toggleAllArbitRows(this)"></th>
                 </tr>
@@ -560,7 +556,6 @@
                                 {{money $.Currency .InventoryEntry.Price}}
                             {{end}}
                         </td>
-                        {{if not $save.HasNoPrice}}
                             <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$refName}}{{else if $save.MedianSales}}Median Sales{{else}}Buy Price{{end}}">
                                 {{if eq .BuylistEntry.BuyPrice 0.0}}
                                     {{if and $.GlobalMode (ne .ReferenceEntry.URL "") (not $card.Sealed)}}
@@ -574,13 +569,11 @@
                                     {{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .BuylistEntry.BuyPrice}}
                                 {{end}}
                             </td>
-                        {{end}}
                         {{if not $save.HasNoCredit}}
                             <td class="m" data-label="Trade Price">
                                 {{money $.Currency (mulf .BuylistEntry.BuyPrice $save.CreditMultiplier)}}
                             </td>
                         {{end}}
-                        {{if not $save.HasNoArbit}}
                             <td class="m pc-key" data-label="Profit">
                                 {{if gt .Spread 0.0}}
                                     {{printf "%.2f" .Profitability}}
@@ -599,7 +592,6 @@
                                     {{printf "%.2f" .BuylistEntry.PriceRatio}} %
                                 </td>
                             {{end}}
-                        {{end}}
                         {{if not $.GlobalMode}}
                         <td class="pc-act">
                             <div class="arb-quick-links">
