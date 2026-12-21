@@ -30,7 +30,6 @@ type Key struct {
 	Days     int
 	Signed   bool
 	Humans   bool
-	Shift    int    // days To is moved back; 7 for the digest's earlier snapshot
 	Name     string // a registry name or area, for the per-name loads
 	To       string // the load's last day as 2006-01-02, "" when it has none
 }

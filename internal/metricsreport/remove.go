@@ -202,9 +202,6 @@ func (d denominator) noRate() string {
 // noRowsBasis is the Basis of a name measured on flushed days that has no row at all.
 const noRowsBasis = "no rows for this name on this site in the window"
 
-// NoRowsBasis is the Basis of a name measured on flushed days that has no row at all.
-const NoRowsBasis = noRowsBasis
-
 // hasRows reports whether the name has any row, any scope and value, in the window.
 func (idx index) hasRows(name string) bool {
 	for _, p := range idx.window(Unit{Name: name}) {

@@ -33,11 +33,9 @@ type DatasetConfig struct {
 }
 
 type Dataset struct {
-	Name   string
-	Data   []ChartPoint
-	Color  string
-	AxisID string
-	Sealed bool
+	Name  string
+	Data  []ChartPoint
+	Color string
 
 	// CardID is the stable per-card identity on a multi-card chart — the same
 	// roster id the result rows use for data-card-id. The front-end groups
