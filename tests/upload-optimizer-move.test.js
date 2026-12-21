@@ -283,6 +283,19 @@ test('in a store\'s section the menu offers to keep the card out of that store, 
     expect(items(excluded).map((i) => i[0])).toEqual(['Star City Games', 'Exclude from Card Kingdom', 'Let the optimizer place it']);
     // Not bought and Filtered out are no store's
     expect(items(row('a', 'NM', 'SCG:4.00')).map((i) => i[0])).toEqual(['Star City Games']);
+    // Retail has no Not bought: a row with no other store to go to keeps this one
+    expect(items(inStore(row('a', 'NM', ''))).map((i) => i[0])).toEqual([]);
+    const lastStore = inStore(row('a', 'NM', 'SCG:4.00'));
+    lastStore.setAttribute('data-opt-excluded', 'SCG');
+    expect(items(lastStore).map((i) => i[0])).toEqual(['Star City Games', 'Let the optimizer place it']);
+});
+
+test('a buylist row can be excluded from its last store, into Not bought', () => {
+    const { fillMoveMenu, window } = loadOptimizer([], 'true');
+    window.BAN_OPT_STORE_NAMES.CK = 'Card Kingdom';
+    const menu = element('div');
+    fillMoveMenu(menu, inStore(row('a', 'NM', '')), false);
+    expect(menu.children.slice(1).map((b) => b.children[0].text)).toEqual(['Not bought', 'Exclude from Card Kingdom']);
 });
 
 test('an exclusion marks every row of the line, lifts a move there, and prices the list again', () => {
