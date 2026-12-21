@@ -134,7 +134,8 @@ function restoreOptUnticked() {
 
 // A row's Move to menu is built when it opens, from the row's data-move:
 // the page's other stores that offer for the card, best first, then Not
-// bought on a buylist, which has that section, then, apart, the other
+// bought on a buylist, which has that section, and in a store's section a
+// way to keep the card out of that store, then, apart, the other
 // backpacks while the card is in the open one. It opens beside its button,
 // on the side toward the middle of the window, level with the button's top,
 // or its bottom in the lower part of the window; where that side has no
@@ -210,7 +211,14 @@ function fillMoveMenu(menu, row, packOnly) {
     if (!packOnly && mode && mode.value === 'true' && row.dataset.optMoved !== '-') {
         items.push(moveMenuItem('Not bought', '', '-'));
     }
-    if (row.hasAttribute('data-opt-moved') || optPinned(row)) {
+    var section = row.closest('.opt-store:not(.opt-leftovers)');
+    if (!packOnly && section) {
+        var here = section.id.slice('opt-'.length);
+        var exclude = moveMenuItem('Exclude from ' + (names[here] || here), '', '');
+        exclude.dataset.exclude = here;
+        items.push(exclude);
+    }
+    if (row.hasAttribute('data-opt-moved') || row.hasAttribute('data-opt-excluded') || optPinned(row)) {
         items.push(moveMenuItem('Let the optimizer place it', '', ''));
     }
     var packs = window.rowPackMoves ? window.rowPackMoves(row) : [];
@@ -263,16 +271,16 @@ function optPinned(row) {
 
 // moveOptRow puts the row's line in store whatever the optimizer's rules
 // say, in Not bought when store is '-', or back in the optimizer's hands
-// when store is empty, and prices the list again, landing back in the
-// section it left. The next re-post carries the move (ensureHashesLoaded),
-// and the backpack the list was sent from keeps it for the card's next send.
+// when store is empty, which also lifts the stores it was kept from, and
+// prices the list again, landing back in the section it left. The next
+// re-post carries the move (ensureHashesLoaded), and the backpack the list
+// was sent from keeps it for the card's next send.
 function moveOptRow(row, store) {
-    var id = row.dataset.optId;
-    var cond = row.dataset.optCond || '';
-    document.querySelectorAll('.opt-store tr[data-opt-moved]').forEach(function(tr) {
-        if (tr.dataset.optId === id && (tr.dataset.optCond || '') === cond && tr.dataset.sharePrice === row.dataset.sharePrice) {
-            tr.removeAttribute('data-opt-moved');
-        }
+    var line = optLineKey(row);
+    document.querySelectorAll('.opt-store tr[data-opt-id]').forEach(function(tr) {
+        if (optLineKey(tr) !== line) return;
+        tr.removeAttribute('data-opt-moved');
+        setOptExcluded(tr, store ? optExcluded(tr).filter(function(s) { return s !== store; }) : []);
     });
     if (store) row.setAttribute('data-opt-moved', store);
     // No grade on the row: the settings ignore them, so every grade moves
@@ -281,6 +289,38 @@ function moveOptRow(row, store) {
         if (store) window.BAN.track('ui.optimizer', 'row_move');
         else window.BAN.track('ui.optimizer', 'row_unmove');
     }
+    repriceOptRows(row);
+}
+
+// excludeOptRow keeps the row's line out of store, and out of a move there,
+// and prices the list again for the optimizer to place it elsewhere, as
+// moveOptRow does; the backpack the list was sent from keeps it too.
+function excludeOptRow(row, store) {
+    var line = optLineKey(row);
+    var stores = optExcluded(row).filter(function(s) { return s !== store; }).concat(store);
+    document.querySelectorAll('.opt-store tr[data-opt-id]').forEach(function(tr) {
+        if (optLineKey(tr) !== line) return;
+        if (tr.dataset.optMoved === store) tr.removeAttribute('data-opt-moved');
+        setOptExcluded(tr, stores);
+    });
+    if (window.Backpack) window.Backpack.exclude(row.dataset.optId, row.dataset.optCond || '', optMode(), store);
+    if (window.BAN && window.BAN.track) window.BAN.track('ui.optimizer', 'row_exclude');
+    repriceOptRows(row);
+}
+
+// optExcluded is the stores the row's line is kept from.
+function optExcluded(tr) {
+    return tr.dataset.optExcluded ? tr.dataset.optExcluded.split(',') : [];
+}
+
+function setOptExcluded(tr, stores) {
+    if (stores.length) tr.setAttribute('data-opt-excluded', stores.join(','));
+    else tr.removeAttribute('data-opt-excluded');
+}
+
+// repriceOptRows prices the list again after a change to row's line, to
+// land back where it was.
+function repriceOptRows(row) {
     try {
         sessionStorage.setItem('uploadOptFocus', JSON.stringify(optMoveFocus(row)));
         sessionStorage.setItem('uploadResView', 'optimizer');
@@ -358,6 +398,8 @@ document.addEventListener('click', function(e) {
             if (window.moveRowsToPack) moveRowsToPack(btn, parseInt(pick.dataset.pack, 10));
         } else if (btn && pick.dataset.pack) {
             if (window.moveRowToPack) moveRowToPack(btn.closest('tr'), parseInt(pick.dataset.pack, 10));
+        } else if (btn && pick.dataset.exclude) {
+            excludeOptRow(btn.closest('tr'), pick.dataset.exclude);
         } else if (btn) {
             moveOptRow(btn.closest('tr'), pick.dataset.store);
         }

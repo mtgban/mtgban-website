@@ -65,7 +65,7 @@ function loadOptimizer(rows, mode = 'true', sections) {
     };
     const sessionStorage = { setItem: (k, v) => { calls.stored[k] = v; } };
     const fns = new Function('window', 'document', 'wireLoadLists', 'sessionStorage', 'reprocessUploadResults',
-        optimizer + '\nreturn {moveOptRow, fillMoveMenu, landOptMove};')(
+        optimizer + '\nreturn {moveOptRow, excludeOptRow, fillMoveMenu, landOptMove};')(
         window, fakeDocument(rows, mode, sections), () => {}, sessionStorage, () => { calls.reprocessed++; });
     window.reprocessUploadResults = true;
     return { ...fns, calls, window };
@@ -257,6 +257,55 @@ test('a move to Not bought goes with the others', () => {
     expect(picked.dataset.optMoved).toBe('-');
     expect(calls.track).toEqual(['ui.optimizer:row_move']);
     expect(packOptMoves([picked], 'true')).toBe('buylist\na\tNM\t-');
+});
+
+// inStore puts a row in a store's own section, where it can be excluded
+// from that store, rather than in Not bought or Filtered out.
+function inStore(r) {
+    r.closest = (sel) => (sel === '.opt-store' || sel === '.opt-store:not(.opt-leftovers)' ? r.section : null);
+    return r;
+}
+
+test('in a store\'s section the menu offers to keep the card out of that store, and a way back', () => {
+    const { fillMoveMenu, window } = loadOptimizer([], 'false');
+    window.BAN_OPT_STORE_NAMES.CK = 'Card Kingdom';
+    const menu = element('div');
+    const items = (r, packOnly) => {
+        fillMoveMenu(menu, r, packOnly);
+        return menu.children.slice(1).map((b) => [b.children[0].text, b.dataset.store, b.dataset.exclude || '']);
+    };
+    expect(items(inStore(row('a', 'NM', 'SCG:4.00')))).toEqual([
+        ['Star City Games', 'SCG', ''],
+        ['Exclude from Card Kingdom', '', 'CK'],
+    ]);
+    const excluded = inStore(row('a', 'NM', 'SCG:4.00'));
+    excluded.setAttribute('data-opt-excluded', 'ABU');
+    expect(items(excluded).map((i) => i[0])).toEqual(['Star City Games', 'Exclude from Card Kingdom', 'Let the optimizer place it']);
+    // Not bought and Filtered out are no store's
+    expect(items(row('a', 'NM', 'SCG:4.00')).map((i) => i[0])).toEqual(['Star City Games']);
+});
+
+test('an exclusion marks every row of the line, lifts a move there, and prices the list again', () => {
+    const picked = inStore(row('a', 'NM', 'SCG:4.00', 'CK', '4'));
+    const twin = row('a', 'NM', '', 'CK', '4');
+    const other = row('a', 'NM', '', 'CK', '10');
+    const { excludeOptRow, moveOptRow, calls, window } = loadOptimizer([picked, twin, other], 'true');
+    const kept = [];
+    window.Backpack = { exclude: (...a) => kept.push(a), pin() {} };
+
+    picked.setAttribute('data-opt-excluded', 'ABU');
+    excludeOptRow(picked, 'CK');
+    expect([picked.dataset.optExcluded, twin.dataset.optExcluded, other.dataset.optExcluded]).toEqual(['ABU,CK', 'ABU,CK', undefined]);
+    expect([picked.hasAttribute('data-opt-moved'), other.dataset.optMoved]).toEqual([false, 'CK']);
+    expect(kept).toEqual([['a', 'NM', 'buylist', 'CK']]);
+    expect(calls.track).toEqual(['ui.optimizer:row_exclude']);
+    expect(calls.reprocessed).toBe(1);
+
+    // A move to an excluded store lifts that one; the way back lifts them all
+    moveOptRow(picked, 'ABU');
+    expect([picked.dataset.optMoved, picked.dataset.optExcluded, twin.dataset.optExcluded]).toEqual(['ABU', 'CK', 'CK']);
+    moveOptRow(picked, '');
+    expect([picked.hasAttribute('data-opt-excluded'), twin.hasAttribute('data-opt-excluded')]).toEqual([false, false]);
 });
 
 test('an added store takes its place by name, and a dragged order stays', () => {
