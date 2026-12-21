@@ -411,8 +411,10 @@
         if (!serverState) return Promise.resolve(false);
         var mergedFavs = mergeList(localFavorites(), serverState.favorites || [], function(f) { return f.id; }, 50);
         var mergedRecents = mergeList(localRecents(), serverState.recents || [], recentId, 15);
-        // BACKPACK_MAX is each backpack's size, so the cap goes per backpack.
-        var mergedPack = ListStorage.capBackpack(mergeList(localBackpack(), serverState.backpack || [], ListStorage.backpackKey, 0, BACKPACK_MAX * BACKPACK_TABS), BACKPACK_MAX, BACKPACK_MAX * BACKPACK_TABS);
+        // No live card is dropped to fit the tier, nor a tombstone of one a
+        // Clear removed from a backpack kept over a lowered tier.
+        var localPack = localBackpack(), serverPack = serverState.backpack || [];
+        var mergedPack = mergeList(localPack, serverPack, ListStorage.backpackKey, 0, Math.max(BACKPACK_MAX * BACKPACK_TABS, localPack.length + serverPack.length));
         var mergedPrefs = mergePrefs(buildPreferences(), serverState.preferences || {});
         // Must run before the write below: it reads the pre-merge local copies.
         mergedRecents = keepRecentArt(mergedRecents);

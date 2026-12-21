@@ -77,17 +77,11 @@ var ListStorage = (function() {
         return { id: e.id, cond: e.cond, pack: e.pack, t: e.t, m: e.m, del: e.del };
     }
 
-    // capBackpack keeps a backpack list's live entries, newest first, at
-    // most max in each backpack and total in all, and its tombstones after.
-    function capBackpack(list, max, total) {
-        var per = {}, kept = 0;
-        var live = list.filter(isLive).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).filter(function (e) {
-            var p = backpackPack(e);
-            if (kept >= total || (per[p] || 0) >= max) return false;
-            per[p] = (per[p] || 0) + 1;
-            kept++;
-            return true;
-        });
+    // backpackOrder puts a backpack list's live entries newest first and its
+    // tombstones after. It drops no live entry: a list over the reader's
+    // limit is the server's to refuse, never the browser's to cut.
+    function backpackOrder(list) {
+        var live = list.filter(isLive).sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
         return live.concat(list.filter(function (x) { return !isLive(x); }));
     }
 
@@ -97,7 +91,7 @@ var ListStorage = (function() {
         backpackKey: backpackKey,
         backpackPack: backpackPack,
         backpackGone: backpackGone,
-        capBackpack: capBackpack,
+        backpackOrder: backpackOrder,
         isLive: isLive,
         mtime: mtime,
         read: read,
