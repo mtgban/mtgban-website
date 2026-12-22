@@ -11,7 +11,7 @@ import (
 const MedianSalesStore = "MedianSales"
 
 // MedianSalesTip says what MedianSalesVendor's prices are.
-const MedianSalesTip = "Median of recent sales in the condition\nFrom 5 to 20 orders in the last 90 days\nBefore fees and shipping"
+const MedianSalesTip = "Median of recent sales in the condition\nApproximate, within 5%\nFrom 5 to 20 orders in the last 90 days\nBefore fees and shipping"
 
 const (
 	// The fewest orders a grade is priced from, and how far back they go.

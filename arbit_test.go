@@ -463,7 +463,7 @@ func TestArbitMedianSales(t *testing.T) {
 	if !found {
 		t.Fatalf("no median sale section in the %d byte page", len(page))
 	}
-	for _, want := range []string{">Median Sales</a>", "$ 40.00", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
+	for _, want := range []string{">Median Sales</a>", "~$ 40.00", "Approximate, within 5%", "300.00 %", "tcgplayer.com/product/", "Condition=Lightly"} {
 		if !strings.Contains(median, want) {
 			t.Errorf("the section lacks %q", want)
 		}
@@ -541,7 +541,7 @@ func TestArbitMedianSales(t *testing.T) {
 	// On Global sealed it starts from 25%, a default the reader lowers, and
 	// "only Stable" leaves it alone: a sale owes nothing to a simulation
 	median = arbitSection(render("/global?source=BOXSHOP", testSite.Global), "MedianSales")
-	for _, want := range []string{row(box), "$ 200.00", "Spread from 25% by default", `data-label="Median Sales"`} {
+	for _, want := range []string{row(box), "~$ 200.00", "Spread from 25% by default", `data-label="Median Sales"`} {
 		if !strings.Contains(median, want) {
 			t.Errorf("Global sealed's section lacks %q", want)
 		}

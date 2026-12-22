@@ -11,7 +11,6 @@ import (
 	"log"
 	"maps"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -61,7 +60,8 @@ func (m Market) String() string {
 type Order struct {
 	// Seconds since the epoch, UTC. Mana Pool tells the day alone, so its
 	// orders are at the start of it.
-	At    uint32
+	At uint32
+	// Cents is near the price paid where approximate moved it, see newOrder.
 	Cents uint32
 	// The rest of the newspaper's key, hashed, so two sales stay two:
 	// TCGplayer's product, printing, listing and the date's fraction of a
@@ -440,11 +440,14 @@ func (rb *recentBuilder) snapshot(base *RecentSnapshot) *RecentSnapshot {
 	return &RecentSnapshot{Cards: cards, Pulled: rb.pulled}
 }
 
-// newOrder is row as an Order, false when its date does not fit.
+// newOrder is row as an Order at an approximate price, false when its date does
+// not fit.
 func newOrder(row recentRow) (Order, bool) {
 	h := fnv.New32a()
 	fmt.Fprintf(h, "%d\x00%s\x00%s\x00%d", row.ProductID, row.Variant, row.ListingID, row.At.Nanosecond())
-	return clampOrder(TCGplayer, row.At, row.Cents, row.Qty, h.Sum32())
+	o, ok := clampOrder(TCGplayer, row.At, row.Cents, row.Qty, h.Sum32())
+	o.Cents = approximate(o)
+	return o, ok
 }
 
 // clampOrder is an order with its price and copies held to what fits, false
@@ -540,28 +543,18 @@ type Group struct {
 }
 
 // Groups is r's orders per grade in Grades' order, priced in d; none for a
-// grade with no order. TCGplayer's prices are approximate, by now's day, and the
-// average is of the prices shown. link is where a market sells the card in a
-// grade, asked once for each pair on show.
-func (r *Recent) Groups(d currency.Display, now time.Time, link func(market Market, grade string) string) []Group {
+// grade with no order. link is where a market sells the card in a grade, asked
+// once for each pair on show.
+func (r *Recent) Groups(d currency.Display, link func(market Market, grade string) string) []Group {
 	if r == nil {
 		return nil
 	}
 	var groups []Group
-	for i, exact := range r.Grades {
-		if len(exact) == 0 {
+	for i, orders := range r.Grades {
+		if len(orders) == 0 {
 			continue
 		}
-		// The snapshot's orders are shared
-		orders := slices.Clone(exact)
-		approx := false
-		for j, o := range orders {
-			if o.Market == TCGplayer {
-				orders[j].Cents = approximate(o, now)
-				approx = true
-			}
-		}
-		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Approx: approx, Symbol: d.Symbol()}
+		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Symbol: d.Symbol()}
 		var links [marketCount]*string
 		for j, o := range orders {
 			if links[o.Market] == nil {
@@ -570,6 +563,7 @@ func (r *Recent) Groups(d currency.Display, now time.Time, link func(market Mark
 			}
 			line := orderLine(o, d)
 			line.Link = *links[o.Market]
+			g.Approx = g.Approx || line.Approx
 			if j < RecentShown {
 				g.Shown = append(g.Shown, line)
 			} else {
@@ -603,23 +597,38 @@ func orderLine(o Order, d currency.Display) Line {
 // approxNote explains an approximate price.
 const approxNote = "Approximate, within 5% of the sale's price"
 
-// approximate is o's price moved up or down by 1 to 5% of itself, the same all
-// of now's UTC day and another the next. The cents are rounded toward o's
-// price, so it is never further off, and one under 20 cents may not move.
-func approximate(o Order, now time.Time) uint32 {
+// approximate is o's price moved up or down: by 1 to 5 cents under a dollar,
+// else by a share of itself that shrinks as the price grows. It is always the
+// same for one order: a price that changed would average out to the one paid,
+// and an order read twice would count as two.
+func approximate(o Order) uint32 {
 	h := fnv.New64a()
-	var key [16]byte
+	var key [12]byte
 	binary.LittleEndian.PutUint32(key[0:], o.At)
 	binary.LittleEndian.PutUint32(key[4:], o.Cents)
 	binary.LittleEndian.PutUint32(key[8:], o.ID)
-	binary.LittleEndian.PutUint32(key[12:], uint32(now.Unix()/(24*60*60)))
 	_, _ = h.Write(key[:])
 	sum := h.Sum64()
 
-	// In hundredths of a percent
-	share := 100 + sum%401
-	by := uint32(uint64(o.Cents) * share / 10000)
-	if sum>>63 == 1 {
+	// between is low to high hundredths of a percent of the price
+	between := func(low, high uint64) uint32 {
+		return uint32(uint64(o.Cents) * (low + sum%(high-low+1)) / 10000)
+	}
+	var by uint32
+	switch {
+	case o.Cents == 0:
+		return 0
+	case o.Cents < 1_00:
+		by = uint32(1 + sum%5)
+	case o.Cents <= 100_00:
+		by = between(100, 500)
+	case o.Cents <= 10_000_00:
+		by = between(50, 200)
+	default:
+		by = between(10, 50)
+	}
+	// A sale of a few cents only goes up, never to nothing
+	if sum>>63 == 1 && by < o.Cents {
 		return o.Cents - by
 	}
 	return o.Cents + by

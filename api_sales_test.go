@@ -197,13 +197,10 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>~$ ", "2026-11-19", `<span class="cur">~$</span>`, "~ approximate, within 5%", "×4", "/img/misc/market.svg"} {
+	for _, want := range []string{"Condition: NM", "avg <b>~$ 145.28</b>", "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, "~ approximate, within 5%", "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
-	}
-	if strings.Contains(panes["sold"], "147.59") {
-		t.Errorf("sold pane has the price paid:\n%s", panes["sold"])
 	}
 	// The fixture's card is in no datastore, so its name links nowhere.
 	if strings.Contains(panes["sold"], "href") {
