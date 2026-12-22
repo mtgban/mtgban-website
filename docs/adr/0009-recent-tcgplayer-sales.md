@@ -126,7 +126,7 @@ What exists:
    - Each header carries the condition's average price per copy over every
      order kept, weighted by copies. A sealed product's header is the
      average alone, since it only sells unopened.
-   - A row is the source (its logo and name, linked to the card's page
+   - A row is the source (its icon and name, linked to the card's page
      there in that condition and printing: TCGplayer, or Mana Pool by
      ADR-0018), the date
      (white, centred: `2026-11-19`), and the

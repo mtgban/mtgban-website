@@ -197,7 +197,7 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>$ 145.28</b>", "2026-11-19", "147.59", "×4", "/img/logo/tcgplayer.png"} {
+	for _, want := range []string{"Condition: NM", "avg <b>$ 145.28</b>", "2026-11-19", "147.59", "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
