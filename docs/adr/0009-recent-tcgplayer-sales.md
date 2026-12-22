@@ -134,6 +134,11 @@ What exists:
      beside it above one copy. Rows are half the height of a buyer's,
      since a card can have 25 on show. The third column has room for
      neither the source's name nor the quantity, and leaves them out.
+   - A TCGplayer price is approximate: 1 to 5% above or below the one paid,
+     the same all of a UTC day and another the next. It carries a `~`, and a
+     line under the orders says so. The average is of the prices shown, with
+     a `~` of its own. The orders in memory keep the price paid, which Median
+     Sales reads.
    - A condition with more folds the rest under "N more (show)", which
      becomes a "Hide" drawn after the last of them. In the page the fold
      comes first, so a keyboard or screen reader goes on from it to the

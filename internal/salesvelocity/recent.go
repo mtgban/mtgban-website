@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"log"
 	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -514,8 +516,10 @@ type Line struct {
 	// Icon is a Lucide icon drawn in Qty's place.
 	Icon string
 	// Link is where Source sells the card in this grade, or a graded sale's
-	// own listing, "" for a name with no link. Note is on a graded sale's price.
+	// own listing, "" for a name with no link. Note explains the price.
 	Link, Note string
+	// Approx is a price near the sale's own, not the one paid.
+	Approx bool
 	// Sponsored is a Link that carries an affiliate campaign.
 	Sponsored bool
 }
@@ -529,23 +533,35 @@ type Group struct {
 	Avg         string
 	Symbol      string
 	Shown, More []Line
+	// Approx is an average that counts approximate prices.
+	Approx bool
 	// Slab is a graded sale's grade, which names no condition.
 	Slab bool
 }
 
 // Groups is r's orders per grade in Grades' order, priced in d; none for a
-// grade with no order. link is where a market sells the card in a grade, asked
-// once for each pair on show.
-func (r *Recent) Groups(d currency.Display, link func(market Market, grade string) string) []Group {
+// grade with no order. TCGplayer's prices are approximate, by now's day, and the
+// average is of the prices shown. link is where a market sells the card in a
+// grade, asked once for each pair on show.
+func (r *Recent) Groups(d currency.Display, now time.Time, link func(market Market, grade string) string) []Group {
 	if r == nil {
 		return nil
 	}
 	var groups []Group
-	for i, orders := range r.Grades {
-		if len(orders) == 0 {
+	for i, exact := range r.Grades {
+		if len(exact) == 0 {
 			continue
 		}
-		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Symbol: d.Symbol()}
+		// The snapshot's orders are shared
+		orders := slices.Clone(exact)
+		approx := false
+		for j, o := range orders {
+			if o.Market == TCGplayer {
+				orders[j].Cents = approximate(o, now)
+				approx = true
+			}
+		}
+		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Approx: approx, Symbol: d.Symbol()}
 		var links [marketCount]*string
 		for j, o := range orders {
 			if links[o.Market] == nil {
@@ -577,7 +593,36 @@ func orderLine(o Order, d currency.Display) Line {
 	if o.Qty > 1 {
 		line.Qty = fmt.Sprintf("×%d", o.Qty)
 	}
+	if o.Market == TCGplayer {
+		line.Approx = true
+		line.Note = approxNote
+	}
 	return line
+}
+
+// approxNote explains an approximate price.
+const approxNote = "Approximate, within 5% of the sale's price"
+
+// approximate is o's price moved up or down by 1 to 5% of itself, the same all
+// of now's UTC day and another the next. The cents are rounded toward o's
+// price, so it is never further off, and one under 20 cents may not move.
+func approximate(o Order, now time.Time) uint32 {
+	h := fnv.New64a()
+	var key [16]byte
+	binary.LittleEndian.PutUint32(key[0:], o.At)
+	binary.LittleEndian.PutUint32(key[4:], o.Cents)
+	binary.LittleEndian.PutUint32(key[8:], o.ID)
+	binary.LittleEndian.PutUint32(key[12:], uint32(now.Unix()/(24*60*60)))
+	_, _ = h.Write(key[:])
+	sum := h.Sum64()
+
+	// In hundredths of a percent
+	share := 100 + sum%401
+	by := uint32(uint64(o.Cents) * share / 10000)
+	if sum>>63 == 1 {
+		return o.Cents - by
+	}
+	return o.Cents + by
 }
 
 // averageText is the average price of one copy over orders, weighted by
