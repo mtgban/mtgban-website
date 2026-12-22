@@ -5,7 +5,7 @@
 
     var CONDITIONS = ['NM', 'SP', 'MP', 'HP', 'PO'];
     // Mirror of Country2flag.
-    var FLAGS = {EU: '\u{1F1EA}\u{1F1FA}', JP: '\u{1F1EF}\u{1F1F5}'};
+    var FLAGS = {EU: '\u{1F1EA}\u{1F1FA}', JP: '\u{1F1EF}\u{1F1F5}', GB: '\u{1F1EC}\u{1F1E7}', CA: '\u{1F1E8}\u{1F1E6}'};
     // Static index pairing rules, mirroring the collapseIndex calls (rebuildIndexRows).
     var INDEX_PAIRS = [
         {low: 'TCGLow', high: 'TCGMarket', label: 'TCG (Low / Market)'},

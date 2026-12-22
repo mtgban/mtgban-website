@@ -51,6 +51,7 @@ var Country2flag = map[string]string{
 	"EU": "🇪🇺",
 	"JP": "🇯🇵",
 	"GB": "🇬🇧",
+	"CA": "🇨🇦",
 }
 
 func cookiePath(r *http.Request, cookieName string) string {
