@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ type ChartCheckpoint struct {
 	IconURL     string `json:"iconUrl,omitempty"`
 	IconText    string `json:"iconText,omitempty"`
 	KeyruneCode string `json:"keyruneCode,omitempty"`
+	SetCode     string `json:"-"` // a release's or reprint's set
 }
 
 // checkpointsStore holds the checkpoints document that checkpoints_path names.
@@ -192,6 +194,55 @@ func multiCardCheckpoints(ds *datastore, cardNames []string, earliest time.Time)
 	return out
 }
 
+// cardEvents names what happened to a card since a day, for its row in a list
+// of price moves: each change to its legality, newest first, and where its
+// price fell, its latest reprint since that printing came out. A reprint does
+// not explain a rise, and a basic land is in every set.
+func cardEvents(ds *datastore, cardID string, since time.Time, fell bool) []string {
+	co, err := ds.backend.GetUUID(cardID)
+	if err != nil || co.Sealed {
+		return nil
+	}
+	var legality, reprints []ChartCheckpoint
+	for _, cp := range relevantCheckpoints(ds, co.Name, since) {
+		switch cp.Type {
+		case "ban", "unban", "restrict", "unrestrict", "legal":
+			legality = append(legality, cp)
+		case "reprint":
+			reprints = append(reprints, cp)
+		}
+	}
+	sort.SliceStable(legality, func(i, j int) bool {
+		if legality[i].Date != legality[j].Date {
+			return legality[i].Date > legality[j].Date
+		}
+		return legality[i].Detail < legality[j].Detail
+	})
+
+	var out []string
+	for _, cp := range legality {
+		out = append(out, cp.Detail+", "+eventDay(cp.Date))
+	}
+	if !fell || len(reprints) == 0 || slices.Contains(co.Supertypes, "Basic") {
+		return out
+	}
+	last := reprints[len(reprints)-1]
+	released, err := ds.backend.CardReleaseDate(cardID)
+	if err == nil && last.Date > released.Format("2006-01-02") {
+		out = append(out, "Reprinted in "+last.SetCode+", "+eventDay(last.Date))
+	}
+	return out
+}
+
+// eventDay is a checkpoint's date as a tag shows it, "Dec 14".
+func eventDay(date string) string {
+	day, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return day.Format("Jan 2")
+}
+
 func curatedCheckpoints(cardName string, earliest time.Time) []ChartCheckpoint {
 	if Config().Game == DefaultGame {
 		return banlistCheckpoints(cardName, earliest)
@@ -321,6 +372,7 @@ func setCheckpointsFromEditions(ds *datastore, cardName string, earliest time.Ti
 				Date:        e.Date.Format("2006-01-02"),
 				Title:       e.Name,
 				KeyruneCode: e.Keyrune,
+				SetCode:     e.Code,
 			}
 			if isReprint {
 				cp.Type = "reprint"
@@ -420,6 +472,7 @@ func perCardSetCheckpoints(b *matcher.Backend, cardName string, e EditionEntry, 
 			Title:       e.Name,
 			Detail:      "Reprinted",
 			KeyruneCode: e.Keyrune,
+			SetCode:     e.Code,
 		})
 	}
 	return out

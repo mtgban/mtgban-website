@@ -526,7 +526,9 @@ the same way: a half whose walk panics drops nothing.
   list instead (`banlist.go`). The editor is offered, and a save accepted,
   only when the config itself is read from B2. `format_events` in the
   config lists the game-wide chart markers no ban list reports, such as a
-  format launching.
+  format launching. The Screener and the Newspaper tag their rows from the
+  same markers (`cardEvents`): a card's legality changes, and its latest
+  reprint where its price fell.
 
 ### 2.4 Configuration (`ConfigType`, main.go)
 
