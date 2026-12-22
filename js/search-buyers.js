@@ -1,4 +1,4 @@
-// The recent sales (docs/adr/0009-recent-tcgplayer-sales.md), in a column of
+// The recent sales (docs/adr/0009-recent-sales.md), in a column of
 // their own or, where it has no room, in the Buyers column's place by its
 // switch. A switch sets every card on the page and is remembered in
 // SearchBuyersMode. The search draws no sales, so the page fetches every

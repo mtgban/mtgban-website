@@ -1,4 +1,4 @@
-# ADR-0009: Recent TCGplayer sales in search
+# ADR-0009: Recent sales in search
 
 **Status:** Accepted
 **Date:** 2026-11-22
@@ -8,23 +8,24 @@
 ## Context
 
 Search's Buyers column lists each store's buylist offer, grouped by
-condition, under the TCGplayer sales row: copies sold a day, from the
-newspaper's daily totals, for the Newspaper tiers
-(`docs/search-sales-velocity.md`). A reader pricing a card to sell often
+condition, under the Sales Velocity row: copies sold a day on the
+marketplace the newspaper pulls, from its daily totals, for the Newspaper
+tiers (`docs/search-sales-velocity.md`). A reader pricing a card to sell often
 wants what it actually sold for, not what stores offer. On Pokemon the
 buylists are thin and the sales are the better guide.
 
 What exists:
 
 - **The newspaper keeps no individual sale.** Its nightly pull reads
-  TCGplayer's `latestsales` for every product of each game: English only,
+  the marketplace's `latestsales` for every product of each game: English only,
   newest first, 25 orders a page. It always reads the first page, then
   pages back to its cutoff (`today - days_back`, one day) or 5,000 orders.
   It keeps orders up to the end of yesterday (UTC) and stores these.
-  `tcgplayersalesdata` holds one row per product, sale day and printing
-  (`variant`): copies, orders and price statistics, with no condition.
-  `tcgplayerlastsalemodel` holds the single newest order per product and
-  printing. Every other order is thrown away.
+  The daily totals table holds one row per product, sale day and printing
+  (`variant`): copies, orders and price statistics, with no condition. The
+  last-sale table holds the single newest order per product and printing.
+  Every other order is thrown away. The queries in `internal/salesvelocity`
+  name each table.
 - **An order** carries `condition`, `variant`, `language`, `quantity`,
   `title`, `listingType`, `customListingId`, `purchasePrice` (one copy),
   `shippingPrice` (what it covers is not established) and `orderDate`.
@@ -43,10 +44,11 @@ What exists:
 ## Decision
 
 1. **The newspaper keeps the newest 20 orders per product, printing and
-   condition, whatever their age,** in a new table, `tcgplayerrecentsalemodel`. Its columns are
-   `product_id`, `variant`, `condition`, `order_date`, `purchase_price`,
-   `shipping_price`, `quantity`, `custom_listing_id` and `pulled_at`
-   (stamped by the database's clock on insert, indexed). The key is `(product_id, variant,
+   condition, whatever their age,** in a new recent-sales table
+   (`RecentQuery` reads it). Its columns are `product_id`, `variant`,
+   `condition`, `order_date`, `purchase_price`, `shipping_price`,
+   `quantity`, `custom_listing_id` and `pulled_at` (stamped by the
+   database's clock on insert, indexed). The key is `(product_id, variant,
    condition, order_date, purchase_price, quantity, custom_listing_id)`, so
    reading one order on two nights stores it once. The key is checked
    against one raw signed-in record before the table is created.
@@ -64,8 +66,8 @@ What exists:
    25 orders in the 120 days is read whole by its first page on the first
    night. A busier product's first page holds its newest 25, mostly in the
    condition that sells most. So the backfill takes the game's products
-   with over 25 orders in the last 120 days of `tcgplayersalesdata`,
-   busiest first. For each condition still under 20, it reads with the
+   with over 25 orders in the last 120 days of the daily totals, busiest
+   first. For each condition still under 20, it reads with the
    request's `conditions` filter, empty in the pull today, until each
    printing has 20 or the feed ends. It is a newspaper flag beside
    `--backfill-from`. It runs signed in only, under the nightly's rate
@@ -73,7 +75,7 @@ What exists:
    condition with fewer than 20 sales in 120 days cannot fill. The run
    logs, per game, how many groups reach 5 and 20. Before it runs, one
    signed-in read must settle the condition ids and show that the filter
-   holds. An agent may not call TCGplayer, so the user makes that read.
+   holds. An agent may not call the marketplace, so the user makes that read.
 4. **The site caches the orders in memory**, in `internal/salesvelocity`
    beside the velocity, with a store, snapshot and job row of their own.
    - A full load reads every order of the game, matches each pair to a
@@ -91,12 +93,12 @@ What exists:
    - A datastore reload, the first load of a day and one after a load that
      read no order are full loads.
    - A failed load keeps the last snapshot and is retried at the next load.
-   - The grades are the site's: TCGplayer's `Near Mint`, `Lightly Played`,
+   - The grades are the site's: the feed's `Near Mint`, `Lightly Played`,
      `Moderately Played`, `Heavily Played` and `Damaged` become NM, SP, MP,
      HP and PO, the headers the Buyers column already uses, and a sealed
      product's `Unopened` is a grade of its own. Any other condition is
      dropped and counted in the job's report.
-   - A sealed order finds its product by TCGplayer id among the
+   - A sealed order finds its product by the marketplace's id among the
      datastore's sealed products, because only Magic's datastore matches a
      sealed id as a card's. An id two products share answers for neither.
    - Nothing on a request path reads the newspaper.
@@ -107,12 +109,13 @@ What exists:
    so no store name is cut. Narrower, each card's Buyers header holds a
    two-way switch between Buylist and Sales, and a click sets every card on
    the page. Both show the one pane a card has. A page where no card has
-   an order on record has neither, and keeps its two columns. The choice is kept in a cookie, `SearchBuyersMode` (`buylist`,
-   `sales`), registered in the settings registry. Clicks are tracked as
+   an order on record has neither, and keeps its two columns. The choice is
+   kept in a cookie, `SearchBuyersMode` (`buylist`, `sales`), registered in
+   the settings registry. Clicks are tracked as
    `ui.search.buyers_mode`. With no cookie, the mode is the game
    config's `search_buyers_default` (Pokemon's sets `sales`), else
    `buylist`; the three columns ignore it. Sealed search is the same and
-   shares the choice. The TCGplayer sales row stays atop Buyers,
+   shares the choice. The Sales Velocity row stays atop Buyers,
    unchanged. Offline search, which has no orders, shows no sales.
 6. **The search draws no sales.** The buylist renders as today, and each
    card gets an empty Sales pane. When one is on show within a screen of the
@@ -126,8 +129,8 @@ What exists:
    - Each header carries the condition's average price per copy over every
      order kept, weighted by copies. A sealed product's header is the
      average alone, since it only sells unopened.
-   - A row is the source (its icon and name: "5% approximate" with no link
-     for TCGplayer, or Mana Pool linked by ADR-0018), the date
+   - A row is the source (a plain shop icon and "5% approximate", with no
+     link, or Mana Pool's own, linked, by ADR-0018), the date
      (white, centred: `2026-11-19`), and the
      price per copy with the quantity
      beside it above one copy. Rows are half the height of a buyer's,
@@ -164,12 +167,12 @@ What exists:
 
 ## Options considered
 
-- **Fetch from TCGplayer on demand**, as Discord's `$$` does: rejected. It
-  puts TCGplayer on a request path, sees only 5 orders signed out, and
+- **Fetch from the marketplace on demand**, as Discord's `$$` does: rejected.
+  It puts the marketplace on a request path, sees only 5 orders signed out, and
   each page view would cost calls the site's IP would answer for.
 - **Read the newspaper per request**: rejected. It puts the newspaper
   database on a page's path for the first time.
-- **Derive orders from `tcgplayersalesdata`**: impossible. It has no
+- **Derive orders from the daily totals**: impossible. They have no
   condition and no single order.
 - **Keep N orders per printing rather than per condition**: rejected. NM
   crowds out the rest, and the reader asked for each condition's own five.
@@ -188,7 +191,7 @@ What exists:
   wrapper around each card and leaves the pinned headers alone.
 - **Reload the whole table on the velocity's day**: rejected. The day
   lands when the pull starts, so it would show orders a day old.
-- **Seed from `tcgplayerlastsalemodel`**: rejected. It has no listing id,
+- **Seed from the last-sale table**: rejected. It has no listing id,
   and it holds products no longer pulled, which would never trim.
 - **Hard-code Pokemon's default**: rejected for a config field. The site
   has no per-game branch of that kind.
@@ -200,8 +203,8 @@ What exists:
   such a day's orders are never read, and its groups miss them. Signed-out
   nights give 5 orders a product. The newest orders still arrive on the
   next clean night.
-- **An order TCGplayer later drops**, cancelled for instance, stays while it
-  ranks in its group's 20. Nothing reconciles a group against the feed.
+- **An order the marketplace later drops**, cancelled for instance, stays
+  while it ranks in its group's 20. Nothing reconciles a group against the feed.
 - **History starts at launch,** plus what the backfill recovers from 120
   days. A slow card's rarer conditions may stay under 5.
 - **Memory and load time are measured, not estimated.** The live test
