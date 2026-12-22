@@ -234,6 +234,8 @@ func TestResolveTCGplayer(t *testing.T) {
 	}
 	etched := card("ritual-etched", "Dark Ritual")
 	etched.Etched = true
+	box := card("box-10e", "Tenth Edition Booster Box")
+	box.Sealed = true
 	b := &matcher.Backend{
 		UUIDs: map[string]*matcher.CardObject{
 			"glasses-2ed":   card("glasses-2ed", "Glasses of Urza"),
@@ -241,12 +243,13 @@ func TestResolveTCGplayer(t *testing.T) {
 			"gate-mrd":      card("gate-mrd", "Gate to the Aether"),
 			"ape-token":     card("ape-token", "Shapeshifter Token // Ape"),
 			"ritual-etched": etched,
+			"box-10e":       box,
 		},
 		ExternalIdentifiers: map[matcher.IDSpace]map[string]string{
-			matcher.IDSpaceTCGplayer: {"9073": "glasses-2ed", "235": "ritual-etched"},
+			matcher.IDSpaceTCGplayer: {"9073": "glasses-2ed", "235": "ritual-etched", "601": "box-10e", "602": "box-10e"},
 		},
 	}
-	skus := map[string]string{"9073": "gate-mrd", "501": "glasses-2ed", "502": "glasses-3ed", "503": "ape-token"}
+	skus := map[string]string{"9073": "gate-mrd", "501": "glasses-2ed", "502": "glasses-3ed", "503": "ape-token", "602": "gate-mrd", "701": "box-10e", "235": "box-10e"}
 	p := &Parser{Backend: b, TCGSkuToUUID: func(sku string) string { return skus[sku] }}
 
 	for _, tc := range []struct {
@@ -259,6 +262,10 @@ func TestResolveTCGplayer(t *testing.T) {
 		{"no name to check", "Set,TCGplayer ID", "Unlimited Edition,9073", "gate-mrd", "9073"},
 		{"TCGplayer's export is all SKUs", "TCGplayer Id,Product Line,Product Name", "9073,Magic,Renamed", "gate-mrd", "9073"},
 		{"a listing's wording around the name", "Card,TCGplayer ID", "Shapeshifter // Ape Double-Sided Token,503", "ape-token", "503"},
+		{"a sealed product named otherwise", "Name,TCGplayer ID", "10th Edition - Booster Box,601", "box-10e", ""},
+		{"a sealed product's SKU", "Name,TCGplayer ID", "10th Edition - Booster Box,701", "box-10e", "701"},
+		{"a sealed product id that is a card's SKU", "Name,TCGplayer ID", "10th Edition - Booster Box,602", "", ""},
+		{"a sealed SKU that is a card's product id", "Name,TCGplayer ID", "10th Edition - Booster Box,235", "", ""},
 		{"a SKU over the product id", "Card,TCGplayer ID,SKU ID", "Glasses of Urza,9073,501", "glasses-2ed", "501"},
 		{"a SKU before the product id", "SKU ID,TCGplayer ID,Card", "501,9073,Glasses of Urza", "glasses-2ed", "501"},
 		{"a SKU of another card", "Card,TCGplayer ID,SKU ID", "Dark Ritual,235,501", "ritual-etched", ""},

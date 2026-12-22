@@ -262,6 +262,8 @@ func isCardmarketIDHeader(field string) bool {
 // that named it where one did. "TCGplayer Id" heads a SKU in TCGplayer's own
 // export and a product id in other lists, and one number can be both, so
 // outside that export an id counts only where the row's name agrees with it.
+// A sealed product's name differs too often between the two to say, so there
+// an id counts where only one of the two number spaces knows it.
 // A SKU is preferred, naming the finish and condition too, wherever the
 // columns sit; one in a column of its own yields to a product id or uuid
 // naming another printing, since any store's SKU can be there.
@@ -270,16 +272,16 @@ func (p *Parser) resolveTCGplayer(indexMap map[string]int, record []string) (uui
 	name := column(indexMap, record, "cardName")
 	id := column(indexMap, record, "tcgSku")
 
+	product := b.ConvertID(matcher.IDSpaceTCGplayer, id)
 	if id != "" && p.TCGSkuToUUID != nil {
 		uuid = p.TCGSkuToUUID(id)
 		_, isExport := indexMap["tcgExport"]
-		if uuid != "" && (isExport || name == "" || namesCard(b, name, uuid)) {
+		if uuid != "" && (isExport || name == "" || namesCard(b, name, uuid) || (product == "" && isSealed(b, uuid))) {
 			return uuid, id
 		}
 	}
 
-	product := b.ConvertID(matcher.IDSpaceTCGplayer, id)
-	if name != "" && !namesCard(b, name, product) {
+	if name != "" && !namesCard(b, name, product) && (uuid != "" || !isSealed(b, product)) {
 		product = ""
 	}
 
@@ -313,6 +315,12 @@ func column(indexMap map[string]int, record []string, key string) string {
 		return ""
 	}
 	return record[idx]
+}
+
+// isSealed reports whether a uuid is a sealed product's.
+func isSealed(b *matcher.Backend, uuid string) bool {
+	co, err := b.GetUUID(uuid)
+	return err == nil && co.Sealed
 }
 
 // namesCard reports whether a listing's name holds the name of the card, or
