@@ -620,6 +620,10 @@ func (s *site) cacheNewspaperWith(b *matcher.Backend) {
 		}
 	}
 
+	if last := newsLatest(current); last != "" && newsLatest(next) > last {
+		now := time.Now()
+		newsPublishedPtr.Store(&now)
+	}
 	newspaperPagesPtr.Store(&next)
 	newspaperUUIDsPtr.Store(&newspaperUUIDs)
 	log.Println("Newspaper UUIDs cached:", len(newspaperUUIDs))
@@ -658,6 +662,63 @@ func init() {
 	// configured pages even before the first cacheNewspaper run completes.
 	initial := newspaperPagesInitial
 	newspaperPagesPtr.Store(&initial)
+}
+
+// newsPublishedPtr is when a refresh first took the day now shown, nil when
+// this process started with that day already out.
+var newsPublishedPtr atomic.Pointer[time.Time]
+
+// newsLandsAt is the time of day, UTC, by which the newspaper's nightly run
+// has scored that day. The scores carry a date and no time of their own.
+const newsLandsAt = 19 * time.Hour
+
+// newsTimes returns when the edition of day (YYYY-MM-DD) went up and when the
+// next one is due: the first refresh after each day's scores land.
+func newsTimes(day string) (published, next time.Time) {
+	date, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return time.Time{}, time.Time{}
+	}
+	lands := date.Add(newsLandsAt)
+	published = newsSchedule.Next(lands)
+	next = newsSchedule.Next(lands.AddDate(0, 0, 1))
+	return published, next
+}
+
+// newsRemaining spells out d in hours and minutes, rounded up to the minute.
+func newsRemaining(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	minutes := int((d + time.Minute - 1) / time.Minute)
+	unit := func(n int, name string) string {
+		if n == 1 {
+			return "1 " + name
+		}
+		return fmt.Sprintf("%d %ss", n, name)
+	}
+	switch {
+	case minutes < 60:
+		return unit(minutes, "minute")
+	case minutes%60 == 0:
+		return unit(minutes/60, "hour")
+	}
+	return unit(minutes/60, "hour") + ", " + unit(minutes%60, "minute")
+}
+
+// fillNewsTimes sets when the edition on show went up and the time left to the
+// next one.
+func fillNewsTimes(pageVars *PageVars, pages []NewspaperPage, now time.Time) {
+	published, next := newsTimes(newsLatest(pages))
+	seen := loadTime(newsPublishedPtr.Load())
+	if !seen.IsZero() {
+		published = seen
+	} else if published.After(pageVars.LastUpdate) {
+		// Loaded at startup, ahead of the scheduled refresh
+		published = pageVars.LastUpdate
+	}
+	pageVars.NewsPublished = published.UTC()
+	pageVars.NextNews = newsRemaining(next.Sub(now))
 }
 
 // newspaperCalcDateFilter builds the WHERE fragment that picks which stored
@@ -1198,6 +1259,9 @@ type NewsVars struct {
 
 	Rarities []string
 	Finishes []string
+
+	NewsPublished time.Time // zero before the first load
+	NextNews      string    // time left to the next edition, "" once it is late
 }
 
 // newspaperTier reports whether the signature carries the Newspaper page.
@@ -1401,6 +1465,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 
 	switch page {
 	case "":
+		fillNewsTimes(&pageVars, newspaperPages, time.Now())
 		if isPageView(r) {
 			observe(r, "news.report", "index")
 		}

@@ -64,6 +64,7 @@
     padding-bottom: 40px;
 }
 
+.news-index-title,
 .news-index-meta {
     display: flex;
     align-items: center;

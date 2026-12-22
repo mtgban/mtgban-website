@@ -26,10 +26,13 @@
     <div class="page-compact news-index">
         <div class="page-header">
             <div>
-                <h1>{{.Title}}</h1>
-                <div class="news-index-meta">
+                <div class="news-index-title">
+                    <h1>{{.Title}}</h1>
                     {{if .IsOneDay}}<span class="news-badge">Early Edition</span>{{end}}
-                    <span class="news-date">Published {{.LastUpdate.Format "Jan 02, 2006"}}</span>
+                </div>
+                <div class="news-index-meta">
+                    {{if not .NewsPublished.IsZero}}<span class="news-date">Published {{.NewsPublished.Format "Jan 2, 2006 15:04 MST"}}</span>{{end}}
+                    {{with .NextNews}}<span class="news-date">Next update in {{.}}</span>{{end}}
                 </div>
             </div>
         </div>

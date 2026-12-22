@@ -15,9 +15,17 @@
     margin: 0;
 }
 
+.m-news-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5em;
+}
+
 .m-news-meta {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.5em;
     margin-top: 0.25em;
     font-size: 0.75rem;
