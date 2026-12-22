@@ -5,7 +5,7 @@ def load(path):
     data = open(path, 'rb').read(); pos = 8; idat = b''; w = h = 0
     while pos < len(data):
         n, typ = struct.unpack('>I4s', data[pos:pos + 8]); body = data[pos + 8:pos + 8 + n]; pos += 12 + n
-        if typ == b'IHDR': w, h, depth, ctype = struct.unpack('>IIBB', body[:10]); bpp = {2: 3, 6: 4}[ctype]
+        if typ == b'IHDR': w, h, _, ctype = struct.unpack('>IIBB', body[:10]); bpp = {2: 3, 6: 4}[ctype]
         elif typ == b'IDAT': idat += body
     raw = zlib.decompress(idat); stride = w * bpp; rows = []; prev = bytearray(stride); i = 0
     for _ in range(h):
