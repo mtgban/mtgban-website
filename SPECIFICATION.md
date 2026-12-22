@@ -170,7 +170,7 @@ Boot sequence (`main()`):
    - `s.runSealedAnalysis()`
    - `s.refreshNewspaper()` (salesvelocity.go):
      `s.cacheNewspaper()`, then `s.loadSalesVelocity()`, which reloads
-     TCGplayer's copies sold per card over its window, to the newspaper's
+     the copies sold per card over its window, to the newspaper's
      last complete sale day, and each card's last sale in the year before, for
      search's sales velocity row, once the newspaper adds a sale day or a
      datastore reload brings new card ids;
@@ -195,7 +195,7 @@ Boot sequence (`main()`):
      load failed, after a wait; every datastore load also runs it, which
      queries only if no day is loaded yet
    - `s.loadRecentSales()` (salesvelocity.go): reads the
-     TCGplayer orders the newspaper wrote since the last load, or all of
+     orders the newspaper wrote since the last load, or all of
      them on a new day or datastore, for search's recent sales and
      the Median Sales of Arbitrage and Global
      (`docs/adr/0009-recent-sales.md`)
@@ -1015,8 +1015,8 @@ build, 403 otherwise.
   cached,
   OpenSearch-compatible array response.
 - **Sales velocity** (`internal/salesvelocity`, `salesvelocity.go`, `docs/search-sales-velocity.md`):
-  a collapsible row atop each result's Buyers with TCGplayer's copies sold
-  a day over its window, from the newspaper's `tcgplayersalesdata`:
+  a collapsible row atop each result's Buyers with the copies sold
+  a day over its window, from the newspaper's daily totals:
   `0/day` for a card that sold in the year but not the window, nothing for one with
   no sale in the year. Shown only to the Newspaper tiers (`newspaperTier`,
   news.go, through `SearchVars.CanVelocity`); other readers get an upsell
@@ -1527,7 +1527,7 @@ in the Search settings), `/data/sales/{ids}`
 (`SalesPaneAPI`, search's Sales panes, a third column or the Buyers
 column's switch where there is no room, for a capped list of ids, from the
 recent
-orders of TCGplayer and Mana Pool in memory, for a signature carrying
+orders in memory, Mana Pool's among them, for a signature carrying
 `SearchSales`, ADR-0009, ADR-0018),
 `/api/palette/*` (public metadata for the command palette), and
 `/api/mtgban/search/` (`SearchAPI`, which shares `searchPrices` with the
@@ -2344,8 +2344,8 @@ Upload:
 
 Prices from the newspaper and the catalog:
 
-- `salesvelocity`: TCGplayer's copies sold a day per card, its and Mana
-  Pool's recent orders per grade, the last loads, the median sale Arbitrage compares with,
+- `salesvelocity`: the copies sold a day per card, the recent orders per
+  grade, Mana Pool's among them, the last loads, the median sale Arbitrage compares with,
   and the check on the pull behind them; and the slabs' sales on eBay and
   auction houses for the Graded page, from the newspaper's pokemonpricetracker
   pull or, for a house `auction_sales_live` names, our own auction crawl

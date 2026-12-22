@@ -11,7 +11,7 @@ import (
 
 const (
 	// The share of a day's rows over five orders under which its pull looks signed
-	// out, when TCGplayer returns only the newest five sales of a product. Signed
+	// out, when the feed returns only the newest five sales of a product. Signed
 	// in it has not gone below 5% in a year.
 	signedInShare = 0.01
 	// How old the newest sale day may be. It is under 56 hours just before the

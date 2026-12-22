@@ -57,7 +57,7 @@
 }
 
 
-/* TCGplayer copies sold a day, newspaper tiers (salesvelocity.go) */
+/* Copies sold a day, newspaper tiers (salesvelocity.go) */
 .sales-velocity summary {
     cursor: pointer;
     list-style: none;

@@ -22,7 +22,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
-// Grades are the conditions an order is kept under: TCGplayer's Near Mint
+// Grades are the conditions an order is kept under: the feed's Near Mint
 // through Damaged as the Buyers column heads its buylist, then the one a
 // sealed product sells in.
 var Grades = [...]string{"NM", "SP", "MP", "HP", "PO", unopened}
@@ -64,7 +64,7 @@ type Order struct {
 	// Cents is near the price paid where approximate moved it, see newOrder.
 	Cents uint32
 	// The rest of the newspaper's key, hashed, so two sales stay two:
-	// TCGplayer's product, printing, listing and the date's fraction of a
+	// the product, printing, listing and the date's fraction of a
 	// second, or Mana Pool's product, language, finish and ordinal.
 	ID     uint32
 	Qty    uint16

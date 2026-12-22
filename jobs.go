@@ -103,7 +103,7 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// Update set values with new prices
 	addJob("30 */12 * * *", jobSetAnalysis, s.runSealedAnalysis)
 
-	// Reload DB Newspaper every 3 hours, TCGplayer's copies sold a day after it.
+	// Reload DB Newspaper every 3 hours, the copies sold a day after it.
 	// refreshNewspaper tracks each as its own job.
 	newspaperSchedule, err := cron.Parse(newsCron)
 	if err != nil {
@@ -134,12 +134,12 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// finishes a scrape; until then that is one MAX(calc_date).
 	addJob("50 * * * *", jobTCGListings, s.loadTCGListings)
 
-	// Load TCGplayer's recent orders as the newspaper's pull writes them. The
+	// Load the recent orders as the newspaper's pull writes them. The
 	// pull runs once a day, over a few hours; the other runs find nothing new
 	// and read one indexed range.
 	addJob("40 */3 * * *", jobRecentSales, s.loadRecentSales)
 
-	// Load Mana Pool's likewise, an hour apart from TCGplayer's: a day's first
+	// Load Mana Pool's likewise, an hour apart from those: a day's first
 	// load of each reads everything.
 	if readsManaPoolSales() {
 		addJob("40 1-22/3 * * *", jobManaPoolSales, s.loadManaPoolSales)
