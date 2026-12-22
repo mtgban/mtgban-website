@@ -914,8 +914,8 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 // writeSearchCSV downloads the search as the page lists it: the same post
 // filters and order, with the offers the page shows, keyed by BAN UUID so
 // foil and nonfoil stay separate, up to MaxAPISearchResults cards, with
-// X-MTGBAN-Cut naming how many it left out when it left any. CSV is never
-// the demo mode. It returns the write error after answering it.
+// X-MTGBAN-Cut naming how many it left out when it left any. It returns the
+// write error after answering it.
 func writeSearchCSV(w http.ResponseWriter, r *http.Request, s *site, ds *datastore, p *prices, config SearchConfig, sig string, retail, buylist bool, tagName string) error {
 	b := ds.backend
 	result := runSearch(r, ds, p, config)
