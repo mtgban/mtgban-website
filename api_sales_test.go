@@ -197,10 +197,13 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>$ 145.28</b>", "2026-11-19", "147.59", "×4", "/img/misc/market.svg"} {
+	for _, want := range []string{"Condition: NM", "avg <b>~$ ", "2026-11-19", `<span class="cur">~$</span>`, "~ approximate, within 5%", "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
+	}
+	if strings.Contains(panes["sold"], "147.59") {
+		t.Errorf("sold pane has the price paid:\n%s", panes["sold"])
 	}
 	// The fixture's card is in no datastore, so its name links nowhere.
 	if strings.Contains(panes["sold"], "href") {
@@ -209,6 +212,9 @@ func TestSalesPaneAPI(t *testing.T) {
 	// Mana Pool's sales join the card's, or are its only ones.
 	if pane := get("/data/sales/pool", "")["pool"]; !strings.Contains(panes["sold"], "7.77") || !strings.Contains(pane, "Condition: SP") || strings.Contains(pane, "TCGplayer") {
 		t.Errorf("sold pane:\n%s\npane of a card sold on Mana Pool alone:\n%s", panes["sold"], pane)
+	}
+	if pane := get("/data/sales/pool", "")["pool"]; strings.Contains(pane, "~") {
+		t.Errorf("Mana Pool's prices are marked approximate:\n%s", pane)
 	}
 	if !strings.Contains(panes["unsold"], "No sales on record") {
 		t.Errorf("unsold pane = %q", panes["unsold"])

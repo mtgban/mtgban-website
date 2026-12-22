@@ -179,16 +179,16 @@ func TestMarkets(t *testing.T) {
 	}
 
 	asked := map[Market]int{}
-	groups := both.Groups(currency.Display{}, func(market Market, grade string) string {
+	groups := both.Groups(currency.Display{}, recentNow, func(market Market, grade string) string {
 		asked[market]++
 		return market.String() + " " + grade
 	})
-	if len(groups) != 1 || groups[0].Avg != "3.75" {
-		t.Fatalf("groups = %+v, want one averaging 3.75", groups)
+	if len(groups) != 1 || !groups[0].Approx {
+		t.Fatalf("groups = %+v, want one, its average approximate", groups)
 	}
 	day := recentAt(1, 0).Format(time.DateOnly)
 	want := []Line{
-		{Date: day, Source: "TCGplayer", Price: "5.00", Link: "TCGplayer NM"},
+		{Date: day, Source: "TCGplayer", Price: shownPrice(both.Grades[0][0]), Link: "TCGplayer NM", Note: approxNote, Approx: true},
 		{Date: day, Source: "Mana Pool", Price: "1.00", Link: "Mana Pool NM"},
 	}
 	if got := groups[0].Shown[:2]; !slices.Equal(got, want) {

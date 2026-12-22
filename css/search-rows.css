@@ -200,6 +200,11 @@
     color: var(--normaltext);
     font-weight: 600;
 }
+.sales-approx {
+    padding: 4px 10px;
+    font-size: var(--text-xs);
+    color: var(--search-text-dim);
+}
 /* Half a buyer's row: a card has up to 20 orders a condition. The date and
    the price follow the row's size, whatever the page's own rows take. */
 .price-row.sales-row {
