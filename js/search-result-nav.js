@@ -44,6 +44,8 @@
 
         // Only paging drives the sidebar; it works even when the searchbox is focused
         if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+        // The image grid hides the headers, and pages as any page does
+        if (!headers[0].getClientRects().length) return;
 
         if (e.key === 'PageDown') {
             e.preventDefault();
@@ -85,7 +87,7 @@
     function hoverRowUnderPointer() {
         if (typeof __mx !== 'number' || typeof __my !== 'number') return false;
         var el = document.elementFromPoint(__mx, __my);
-        var row = el && el.closest ? el.closest('.result-header, .result-body') : null;
+        var row = el && el.closest ? el.closest('.result-header, .result-body, .result-tile') : null;
         if (!row || typeof window.showHoverFor !== 'function') {
             lastPointerTarget = null;
             return false;
@@ -106,6 +108,7 @@
         requestAnimationFrame(function() {
             scrollTick = false;
             var pointerHandled = hoverRowUnderPointer();
+            if (!headers[0].getClientRects().length) return;
             // Find the last header that is stuck (rect.top ≈ sticky position)
             var stuckIdx = -1;
             var off = stickyOffset();

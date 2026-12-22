@@ -712,6 +712,7 @@ type SearchVars struct {
 	AltSearches        []suggest.AltSearch
 	CanDownloadCSV     bool
 	VelocityOpen       bool
+	ResultsView        string // the desktop results' view: "rows" or "grid"
 	OfflineModeAllowed bool
 	MaxLookbackDays    int
 	// ChartLoadedDays is how much history the page actually rendered inline:
@@ -1230,6 +1231,12 @@ func readerAlertChannels(s *site, r *http.Request) string {
 	return alertChannelList(sigParams)
 }
 
+// CanGrid says whether the results can show as a grid of images: more than
+// one card, and no chart above them, whose rows add and remove its cards.
+func (v PageVars) CanGrid() bool {
+	return len(v.AllKeys) > 1 && v.ChartID == "" && !v.ModalMode
+}
+
 // fillSearchPrefs puts the reader's search preferences on the page: from
 // their cookies, and from their signature what their tier may see and
 // download.
@@ -1242,6 +1249,10 @@ func fillSearchPrefs(pageVars *SearchVars, r *http.Request) {
 
 	pageVars.VelocityOpen = readCookie(r, "SearchVelocityOpen") == "open"
 	pageVars.BuylistSecondary = readCookie(r, "SearchBuylistSecondary")
+	pageVars.ResultsView = "rows"
+	if readCookie(r, "SearchResultsView") == "grid" {
+		pageVars.ResultsView = "grid"
+	}
 
 	// The Alphabetical button asks for the sort grouped by set where that is
 	// the reader's saved default, and for plain alpha otherwise
