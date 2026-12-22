@@ -59,7 +59,7 @@
 /* Desktop: text and button line up with the search columns below, the
    same centring .search-layout uses, never closer to the edge than the gutter */
 .offline-shell .offline-banner {
-    padding-inline: max(var(--page-gutter, 3vw), calc(50% - var(--page-max-width) / 2));
+    padding-inline: max(var(--page-gutter, 3vw), calc(50% - var(--search-page-width) / 2));
 }
 .light-theme .offline-banner {
     background: var(--lightgrey, #eaeaea);
