@@ -31,6 +31,7 @@
         </div>
         <div class="guide-tabs" role="tablist">
             <button type="button" class="guide-tab" data-tab="overview" role="tab" data-track="ui.guide.tab" data-track-value="overview">Overview</button>
+            <button type="button" class="guide-tab" data-tab="tutorials" role="tab" data-track="ui.guide.tab" data-track-value="tutorials">Tutorials</button>
             <button type="button" class="guide-tab" data-tab="palette" role="tab" data-track="ui.guide.tab" data-track-value="palette">Command Palette</button>
             <button type="button" class="guide-tab" data-tab="syntax" role="tab" data-track="ui.guide.tab" data-track-value="syntax">Syntax</button>
             <button type="button" class="guide-tab" data-tab="api" role="tab" data-track="ui.guide.tab" data-track-value="api">API</button>
@@ -46,6 +47,7 @@
 </div>
 
 {{template "guide-overview-content" .}}
+{{template "guide-tutorials-content" .}}
 {{template "guide-palette-content" .}}
 {{template "guide-syntax-content" .}}
 {{template "guide-api-content" .}}

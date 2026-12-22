@@ -834,6 +834,7 @@ func renderTemplateFiles(tmpl string, isMobile bool) (baseName string, files []s
 	if name == "guide.html" {
 		files = append(files,
 			"templates/partials/guide-overview.html",
+			"templates/partials/guide-tutorials.html",
 			"templates/partials/guide-palette.html",
 			"templates/partials/guide-syntax.html",
 			"templates/partials/guide-api.html",
