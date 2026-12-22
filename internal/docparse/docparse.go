@@ -142,7 +142,7 @@ func (p *Parser) logf(format string, v ...any) {
 }
 
 // wholeNumber drops the decimal a spreadsheet leaves on a whole number.
-// A Cardmarket id is an integer, but a CSV that has been through Excel comes
+// A marketplace id is an integer, but a CSV that has been through Excel comes
 // back with "265854.0" where it went in as "265854", and an id compared as
 // written would match nothing and fall silently to name matching. Only a
 // trailing ".0" on digits is dropped; anything else is passed on as it came,
@@ -270,7 +270,7 @@ func isCardmarketIDHeader(field string) bool {
 func (p *Parser) resolveTCGplayer(indexMap map[string]int, record []string) (uuid, sku string) {
 	b := p.backend()
 	name := column(indexMap, record, "cardName")
-	id := column(indexMap, record, "tcgSku")
+	id := wholeNumber(column(indexMap, record, "tcgSku"))
 
 	product := b.ConvertID(matcher.IDSpaceTCGplayer, id)
 	if id != "" && p.TCGSkuToUUID != nil {
@@ -285,7 +285,7 @@ func (p *Parser) resolveTCGplayer(indexMap map[string]int, record []string) (uui
 		product = ""
 	}
 
-	sku = column(indexMap, record, "sku")
+	sku = wholeNumber(column(indexMap, record, "sku"))
 	if sku == "" || p.TCGSkuToUUID == nil {
 		return product, ""
 	}
@@ -295,7 +295,7 @@ func (p *Parser) resolveTCGplayer(indexMap map[string]int, record []string) (uui
 	}
 	other := product
 	if other == "" {
-		other = column(indexMap, record, "id")
+		other = wholeNumber(column(indexMap, record, "id"))
 	}
 	co, err := b.GetUUID(uuid)
 	if err != nil {
@@ -632,7 +632,7 @@ func (p *Parser) ParseRow(indexMap map[string]int, record []string) (Entry, erro
 
 	idx, found = indexMap["id"]
 	if found && idx < len(record) {
-		res.Card.ID = record[idx]
+		res.Card.ID = wholeNumber(record[idx])
 	}
 
 	// A TCGplayer id is looked up before the normal Match, or name matching
