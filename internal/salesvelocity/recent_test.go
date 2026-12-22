@@ -243,11 +243,11 @@ func TestRecentGroups(t *testing.T) {
 	if len(groups[0].Shown) != RecentShown || len(groups[0].More) != 2 {
 		t.Errorf("NM shown %d, more %d, want %d and 2", len(groups[0].Shown), len(groups[0].More), RecentShown)
 	}
-	want := Line{Date: "2026-11-22", Time: "2026-11-22 10:00 UTC", Source: "TCGplayer", Price: "12.34"}
+	want := Line{Date: "2026-11-22", Source: "TCGplayer", Price: "12.34"}
 	if got := groups[0].Shown[0]; got != want {
 		t.Errorf("NM first line = %+v, want %+v", got, want)
 	}
-	want = Line{Date: "2025-12-30", Time: "2025-12-30 00:00 UTC", Source: "TCGplayer", Price: "0.05", Qty: "×3"}
+	want = Line{Date: "2025-12-30", Source: "TCGplayer", Price: "0.05", Qty: "×3"}
 	if got := groups[1].Shown[0]; got != want {
 		t.Errorf("HP line = %+v, want %+v", got, want)
 	}

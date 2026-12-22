@@ -197,7 +197,7 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>$ 145.28</b>", "2026-11-19", `title="2026-11-19 14:32 UTC"`, "147.59", "×4", "/img/logo/tcgplayer.png"} {
+	for _, want := range []string{"Condition: NM", "avg <b>$ 145.28</b>", "2026-11-19", "147.59", "×4", "/img/logo/tcgplayer.png"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
@@ -236,7 +236,7 @@ func TestSalesPaneLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := salesvelocity.Line{Date: "2026-11-19", Source: "TCGplayer", Price: "1.00", Link: "https://example.com/p?a=1&b=2"}
-	pool := salesvelocity.Line{Date: "2026-11-18", Time: "2026-11-18", Source: "Mana Pool", Price: "2.00", Link: "https://manapool.com/card"}
+	pool := salesvelocity.Line{Date: "2026-11-18", Source: "Mana Pool", Price: "2.00", Link: "https://manapool.com/card"}
 	groups := []salesvelocity.Group{{
 		Grade: "SP",
 		Shown: []salesvelocity.Line{line, line, pool}, More: []salesvelocity.Line{line},
@@ -261,7 +261,7 @@ func TestSalesPaneLinks(t *testing.T) {
 	// The folded rows follow the fold, and a phone hides the source's name
 	// only beside its icon.
 	for _, want := range []string{
-		`<a class="sales-src" href="https://manapool.com/card" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date" title="2026-11-18">2026-11-18</span>`,
+		`<a class="sales-src" href="https://manapool.com/card" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date">2026-11-18</span>`,
 		"1 more (show)</span><span class=\"sales-more-close\">Hide</span></summary></details>\n<div class=\"price-row sales-row sales-row-more\">",
 		`title="TCGplayer" width="14" height="14"><span class="sales-src-name">TCGplayer</span>`,
 	} {

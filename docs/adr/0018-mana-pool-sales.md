@@ -39,7 +39,7 @@ A Mana Pool sale differs from a TCGplayer order:
 4. **The pane merges the two when it is drawn** (`Markets.For`): the newest
    20 of the two together per condition, under one average. A Mana Pool sale
    is dated the start of its day, so it follows the TCGplayer orders of that
-   day, and its tooltip gives the day alone.
+   day.
 5. **Each row names its own store**, by logo and link. A Mana Pool row opens
    the card's page there, in that finish and condition, with our `ref`. In the
    third column, which has room for the logo alone, the logo's tooltip gives

@@ -188,8 +188,8 @@ func TestMarkets(t *testing.T) {
 	}
 	day := recentAt(1, 0).Format(time.DateOnly)
 	want := []Line{
-		{Date: day, Time: day + " 10:00 UTC", Source: "TCGplayer", Price: "5.00", Link: "TCGplayer NM"},
-		{Date: day, Time: day, Source: "Mana Pool", Price: "1.00", Link: "Mana Pool NM"},
+		{Date: day, Source: "TCGplayer", Price: "5.00", Link: "TCGplayer NM"},
+		{Date: day, Source: "Mana Pool", Price: "1.00", Link: "Mana Pool NM"},
 	}
 	if got := groups[0].Shown[:2]; !slices.Equal(got, want) {
 		t.Errorf("lines = %+v, want %+v", got, want)
