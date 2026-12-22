@@ -557,15 +557,16 @@
                             {{end}}
                         </td>
                             <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$refName}}{{else if $save.MedianSales}}Median Sales{{else}}Buy Price{{end}}">
-                                {{if eq .BuylistEntry.BuyPrice 0.0}}
-                                    {{if and $.GlobalMode (ne .ReferenceEntry.URL "") (not $card.Sealed)}}
+                                {{if $save.MedianSales}}~{{end}}
+                                {{- if eq .BuylistEntry.BuyPrice 0.0}}
+                                    {{- if and $.GlobalMode (ne .ReferenceEntry.URL "") (not $card.Sealed)}}
                                         <a class="arb-price-link buy ref" href="{{.ReferenceEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$refName}}">{{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .ReferenceEntry.Price}}</a>
-                                    {{else}}
+                                    {{else -}}
                                         {{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .ReferenceEntry.Price}}
                                     {{end}}
                                     {{if and $.GlobalMode $.DirectStockNote (eq $scraperKey "TCGDirect")}}{{with direct_stock .CardID .ReferenceEntry.Conditions}}<span class="arb-direct-stock" title="{{$.DirectStockNote}}">{{.}} in stock</span>{{end}}{{end}}
                                     {{with slab_name .ReferenceEntry.Slab}}<span class="arb-slab" title="{{.}}">{{.}}</span>{{end}}
-                                {{else}}
+                                {{else -}}
                                     {{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .BuylistEntry.BuyPrice}}
                                 {{end}}
                             </td>

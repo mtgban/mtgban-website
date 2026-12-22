@@ -5,15 +5,15 @@
     reference column in global mode and the buy column in reverse.
 */}}
 {{define "sussy-price"}}
-    {{if (isSussy .List .CardID)}}
-        {{$susPrice := (index .List .CardID)}}
-        {{if .Sealed}}
+    {{- if (isSussy .List .CardID)}}
+        {{- $susPrice := (index .List .CardID)}}
+        {{- if .Sealed -}}
         <span class="arb-price-warn" title="CAUTION - This price looks a bit off, the contents of this product have a very uneven distribution, and simulation or data may be wrong (IQR: {{printf "%.2f" $susPrice}})">{{money .Currency .Price}}</span>
         {{else}}
-        {{$warnTip := price_warning_tip .Currency .Price $susPrice}}
+        {{- $warnTip := price_warning_tip .Currency .Price $susPrice -}}
         <span class="arb-price-warn" title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}">{{money .Currency .Price}}</span>
         {{end}}
-    {{else}}
+    {{else -}}
         {{money .Currency .Price}}
     {{end}}
 {{end}}

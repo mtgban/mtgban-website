@@ -171,7 +171,8 @@ func TestMarkets(t *testing.T) {
 
 	// Newest first over both, Mana Pool's below TCGplayer's of the same day.
 	both := m.For("opt")
-	if got := cents(both.Grades[0]); !slices.Equal(got, []uint32{500, 100, 200, 700}) {
+	sold := tcg.Cards["opt"].Grades[0]
+	if got := cents(both.Grades[0]); !slices.Equal(got, []uint32{sold[0].Cents, 100, 200, sold[1].Cents}) || !nearPaid(sold[0], 500) || !nearPaid(sold[1], 700) {
 		t.Errorf("NM = %v", got)
 	}
 	if len(tcg.Cards["opt"].Grades[0]) != 2 || len(pool.Cards["opt"].Grades[0]) != 2 {
@@ -179,7 +180,7 @@ func TestMarkets(t *testing.T) {
 	}
 
 	asked := map[Market]int{}
-	groups := both.Groups(currency.Display{}, recentNow, func(market Market, grade string) string {
+	groups := both.Groups(currency.Display{}, func(market Market, grade string) string {
 		asked[market]++
 		return market.String() + " " + grade
 	})

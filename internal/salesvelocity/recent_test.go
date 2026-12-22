@@ -116,10 +116,10 @@ func TestBuildRecentGradesAndCuts(t *testing.T) {
 	if len(nm) != recentDepth || nm[0] != recentAt(0, 10).Format("01-02T15") || nm[recentDepth-1] != recentAt(recentDepth-1, 10).Format("01-02T15") {
 		t.Errorf("NM orders = %v, want the newest %d, newest first", nm, recentDepth)
 	}
-	if len(a.Grades[3]) != 1 || a.Grades[3][0].Cents != 300 {
+	if len(a.Grades[3]) != 1 || !nearPaid(a.Grades[3][0], 300) {
 		t.Errorf("HP orders = %+v, want the old one", a.Grades[3])
 	}
-	if len(a.Grades[4]) != 1 || a.Grades[4][0].Cents != 100 {
+	if len(a.Grades[4]) != 1 || !nearPaid(a.Grades[4][0], 100) {
 		t.Errorf("PO orders = %+v, want the Damaged one", a.Grades[4])
 	}
 	foil, _ := snap.For("card-a_f")
@@ -130,8 +130,9 @@ func TestBuildRecentGradesAndCuts(t *testing.T) {
 	if box == nil || len(box.Grades[5]) != 1 {
 		t.Fatalf("box orders = %+v, want one unopened", box)
 	}
-	groups := box.Groups(currency.Display{}, recentNow, noLink)
-	if avg := shownPrice(box.Grades[5][0]); len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Avg != avg {
+	groups := box.Groups(currency.Display{}, noLink)
+	avg := shownPrice(box.Grades[5][0])
+	if len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Avg != avg {
 		t.Errorf("box groups = %+v, want one Unopened averaging %s", groups, avg)
 	}
 	if st.unmatched != 1 || st.undated != 0 || st.dropped["Graded"] != 1 {
@@ -229,44 +230,63 @@ func TestNewOrderClamps(t *testing.T) {
 	}
 }
 
-// shownPrice is what the pane prints for a TCGplayer order at recentNow.
+// shownPrice is what the pane prints for an order.
 func shownPrice(o Order) string {
-	return centsText(uint64(approximate(o, recentNow)), currency.Display{})
+	return centsText(uint64(o.Cents), currency.Display{})
 }
 
-// TestApproximate keeps a price 1 to 5% off, either way, the same all of a day
-// and not every day.
+// nearPaid reports whether o's price is within 5% or 5 cents of the one paid.
+func nearPaid(o Order, paid uint32) bool {
+	return max(o.Cents, paid)-min(o.Cents, paid) <= max(5, paid/20)
+}
+
+// An order is loaded off the price paid by its band's share, either way, and
+// the same each time its row is read.
 func TestApproximate(t *testing.T) {
-	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
-	var above, below, moved int
-	for i := range uint32(1000) {
-		o := Order{At: 1766188800 + i, Cents: 100000, ID: i * 7919, Qty: 1}
-		got := approximate(o, day)
-		off := int(got) - 100000
-		if off > 0 {
-			above++
-		} else {
-			below++
-			off = -off
+	for _, tt := range []struct {
+		paid, least, most int
+	}{
+		{10, 1, 5},
+		{99, 1, 5},
+		{1_00, 1, 5},
+		{100_00, 1_00, 5_00},
+		{1_000_00, 5_00, 20_00},
+		{10_000_00, 50_00, 200_00},
+		{20_000_00, 20_00, 100_00},
+	} {
+		var above, below int
+		for i := range 1000 {
+			sale := row(int64(i), "Normal", "Near Mint", recentAt(1, 10), int64(tt.paid))
+			o, _ := newOrder(sale)
+			off := int(o.Cents) - tt.paid
+			if off > 0 {
+				above++
+			} else {
+				below++
+				off = -off
+			}
+			if off < tt.least || off > tt.most {
+				t.Fatalf("order %d: %d cents off %d, want %d to %d", i, off, tt.paid, tt.least, tt.most)
+			}
+			again, _ := newOrder(sale)
+			if again != o {
+				t.Fatalf("order %d: %+v then %+v from one row", i, o, again)
+			}
 		}
-		if off < 1000 || off > 5000 {
-			t.Fatalf("order %d: %d cents off 100000, want 1000 to 5000", i, off)
-		}
-		if again := approximate(o, day.Add(23*time.Hour+59*time.Minute)); again != got {
-			t.Fatalf("order %d: %d then %d on one day", i, got, again)
-		}
-		if approximate(o, day.AddDate(0, 0, 1)) != got {
-			moved++
+		if above < 400 || below < 400 {
+			t.Errorf("%d cents: %d above, %d below, want about half each", tt.paid, above, below)
 		}
 	}
-	if above < 400 || below < 400 || moved < 950 {
-		t.Errorf("%d above, %d below, %d moved the next day, want about half, half and nearly all", above, below, moved)
-	}
-	for cents := range uint32(200) {
-		got := approximate(Order{Cents: cents, ID: cents}, day)
-		if diff := max(got, cents) - min(got, cents); diff*20 > cents {
-			t.Errorf("%d cents shown as %d, over 5%% off", cents, got)
+	// A few cents never become none, and no price stays none
+	for i := range 1000 {
+		o, _ := newOrder(row(int64(i), "Normal", "Near Mint", recentAt(1, 10), 3))
+		if o.Cents == 0 || o.Cents == 3 || !nearPaid(o, 3) {
+			t.Fatalf("order %d: 3 cents loaded as %d", i, o.Cents)
 		}
+	}
+	free, _ := newOrder(row(1, "Normal", "Near Mint", recentAt(1, 10), 0))
+	if free.Cents != 0 {
+		t.Errorf("no price loaded as %d cents", free.Cents)
 	}
 }
 
@@ -277,14 +297,14 @@ func TestRecentGroups(t *testing.T) {
 	}
 	r.Grades[3] = []Order{{At: uint32(time.Date(2025, 12, 30, 0, 0, 0, 0, time.UTC).Unix()), Cents: 5, Qty: 3}}
 
-	groups := r.Groups(currency.Display{}, recentNow, noLink)
+	groups := r.Groups(currency.Display{}, noLink)
 	if len(groups) != 2 || groups[0].Grade != "NM" || groups[1].Grade != "HP" {
 		t.Fatalf("groups = %+v, want NM then HP", groups)
 	}
 	if len(groups[0].Shown) != RecentShown || len(groups[0].More) != 2 {
 		t.Errorf("NM shown %d, more %d, want %d and 2", len(groups[0].Shown), len(groups[0].More), RecentShown)
 	}
-	want := Line{Date: "2026-11-22", Source: "TCGplayer", Price: shownPrice(r.Grades[0][0]), Note: approxNote, Approx: true}
+	want := Line{Date: "2026-11-22", Source: "TCGplayer", Price: "12.34", Note: approxNote, Approx: true}
 	if got := groups[0].Shown[0]; got != want {
 		t.Errorf("NM first line = %+v, want %+v", got, want)
 	}
@@ -292,19 +312,11 @@ func TestRecentGroups(t *testing.T) {
 	if got := groups[1].Shown[0]; got != want {
 		t.Errorf("HP line = %+v, want %+v", got, want)
 	}
-	var shown []Order
-	for _, o := range r.Grades[0] {
-		o.Cents = approximate(o, recentNow)
-		shown = append(shown, o)
-	}
-	if groups[0].Avg != averageText(shown, currency.Display{}) || groups[1].Avg != "0.05" || !groups[0].Approx {
-		t.Errorf("averages = %q, %q, approximate %v, want those of the prices shown", groups[0].Avg, groups[1].Avg, groups[0].Approx)
-	}
-	if r.Grades[0][0].Cents != 1234 {
-		t.Errorf("drawing changed the order in memory to %d", r.Grades[0][0].Cents)
+	if groups[0].Avg != "12.34" || groups[1].Avg != "0.05" || !groups[0].Approx {
+		t.Errorf("averages = %q, %q, approximate %v", groups[0].Avg, groups[1].Avg, groups[0].Approx)
 	}
 	var none *Recent
-	if none.Groups(currency.Display{}, recentNow, noLink) != nil {
+	if none.Groups(currency.Display{}, noLink) != nil {
 		t.Error("a card with no orders has groups")
 	}
 }

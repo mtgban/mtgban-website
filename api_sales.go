@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
@@ -45,7 +44,6 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 	p := s.prices()
 	recent := recentMarkets()
 	d := s.displayCurrency(r)
-	now := time.Now()
 	panes := map[string]string{}
 	for _, cardID := range strings.Split(idsParam, ",") {
 		cardID = strings.TrimSpace(cardID)
@@ -57,7 +55,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		orders := recent.For(cardID)
-		groups := orders.Groups(d, now, func(market salesvelocity.Market, grade string) string {
+		groups := orders.Groups(d, func(market salesvelocity.Market, grade string) string {
 			if market == salesvelocity.ManaPool {
 				return manaPoolSalesLink(b, cardID, orders.Page, grade)
 			}
