@@ -33,7 +33,7 @@ const (
 	SleepersMinPrice = 3.0
 
 	ErrNoSleepers = "No Sleepers Available (please try again in a few minutes)"
-	ErrNoRising   = "No card is selling at least twice as fast this week"
+	ErrNoRising   = "No card is selling at least twice as fast as in the weeks before"
 )
 
 var SleeperLetters = []string{

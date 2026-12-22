@@ -57,7 +57,7 @@
             <span class="m-sleep-tool-icon" style="color:var(--tier-d, #7fbfff);">&#9889;</span>
             <div class="m-sleep-tool-text">
                 <span class="m-sleep-tool-title">Sales Velocity <span class="m-sleep-tool-beta">Beta</span></span>
-                <span class="m-sleep-tool-desc">Copies sold a day.</span>
+                <span class="m-sleep-tool-desc">Copies sold per day over the last 30 days.</span>
             </div>
             <span class="m-sleep-tool-arrow">&rsaquo;</span>
         </a>
@@ -65,7 +65,7 @@
             <span class="m-sleep-tool-icon" style="color:var(--tier-s, #ff7f7f);">&#128640;</span>
             <div class="m-sleep-tool-text">
                 <span class="m-sleep-tool-title">Rising Sales <span class="m-sleep-tool-beta">Beta</span></span>
-                <span class="m-sleep-tool-desc">Selling at least twice as fast this week.</span>
+                <span class="m-sleep-tool-desc">At least twice as fast as in the weeks before.</span>
             </div>
             <span class="m-sleep-tool-arrow">&rsaquo;</span>
         </a>
@@ -150,6 +150,7 @@
     <div class="m-sleep-header">
         <a class="m-sleep-back" href="/sleepers">&larr; Sleepers</a>
         <h1>{{.Subtitle}}</h1>
+        {{if .SleepersNotes}}<p class="m-sleep-subtitle">How much faster each card is selling than in the 23 days before, then copies sold per day over the last 30 days.</p>{{end}}
     </div>
 
     {{if ne .InfoMessage ""}}
