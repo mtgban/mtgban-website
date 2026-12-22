@@ -271,6 +271,8 @@ func TestResolveTCGplayer(t *testing.T) {
 		{"a SKU of another card", "Card,TCGplayer ID,SKU ID", "Dark Ritual,235,501", "ritual-etched", ""},
 		{"a SKU of another printing", "Card,TCGplayer ID,SKU ID", "Glasses of Urza,9073,502", "glasses-2ed", ""},
 		{"a SKU of another printing than the uuid", "Card,UUID,SKU", "Glasses of Urza,glasses-2ed,502", "", ""},
+		{"ids a spreadsheet left a decimal on", "Card,TCGplayer ID,SKU ID", "Glasses of Urza,9073.0,501.0", "glasses-2ed", "501"},
+		{"a product id with a decimal", "Card,TCGplayer ID", "Glasses of Urza,9073.0", "glasses-2ed", ""},
 		{"a SKU alone", "Card,SKU", "Glasses of Urza,502", "glasses-3ed", "502"},
 	} {
 		indexMap, err := p.ParseHeader(strings.Split(tc.header, ","))
@@ -290,7 +292,7 @@ func TestResolveTCGplayer(t *testing.T) {
 			t.Fatalf("%s: ParseHeader: %v", header, err)
 		}
 		// Match needs a game's rules, which this backend has none of
-		entry, _ := p.ParseRow(indexMap, []string{"Dark Ritual (Foil Etched)", "235", "Foil"})
+		entry, _ := p.ParseRow(indexMap, []string{"Dark Ritual (Foil Etched)", "235.0", "Foil"})
 		if entry.Card.Finish != matcher.FinishEtched {
 			t.Errorf("%s: finish %q, want etched", header, entry.Card.Finish)
 		}
