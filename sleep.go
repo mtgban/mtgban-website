@@ -33,6 +33,7 @@ const (
 	SleepersMinPrice = 3.0
 
 	ErrNoSleepers = "No Sleepers Available (please try again in a few minutes)"
+	ErrNoRising   = "No card is selling at least twice as fast this week"
 )
 
 var SleeperLetters = []string{
@@ -73,6 +74,8 @@ type SleepVars struct {
 	Sleepers       map[string][]string
 	SleepersKeys   []string
 	SleepersColors []string
+	// Under each card of the rising page, how much faster it sells
+	SleepersNotes map[string]string
 }
 
 func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
@@ -120,8 +123,8 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 
 	page := r.FormValue("page")
-	// With no sales loaded the velocity page has nothing to rank.
-	if page == "velocity" && !pageVars.HasVelocity {
+	// With no sales loaded the two sales pages have nothing to rank.
+	if (page == "velocity" || page == "rising") && !pageVars.HasVelocity {
 		page = ""
 	}
 	switch page {
@@ -158,9 +161,17 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 		pageVars.Subtitle = "Sales Velocity"
 
 		tiers = getVelocity(b, sales, skipEditions)
+	case "rising":
+		pageVars.Subtitle = "Rising Sales"
 	}
 
-	sleepers, err := sleepersLayout(b, p, tiers)
+	var sleepers map[string][]string
+	var err error
+	if page == "rising" {
+		sleepers, err = risingSleepers(b, p, sales, skipEditions)
+	} else {
+		sleepers, err = sleepersLayout(b, p, tiers)
+	}
 	if err != nil {
 		msg := "unable to generate sleepers: " + err.Error()
 		// A gap pair or a store or edition list the reader chose can leave
@@ -174,6 +185,10 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 
 		pageVars.Title = "Errors have been made"
 		pageVars.InfoMessage = ErrNoSleepers
+		if page == "rising" && nothingToRank {
+			pageVars.Title = "Sleepers"
+			pageVars.InfoMessage = ErrNoRising
+		}
 
 		render(w, "sleep.html", pageVars)
 		return
@@ -191,6 +206,12 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	for _, cardIDs := range sleepers {
 		for _, cardID := range cardIDs {
 			pageVars.Metadata.add(b, p, cardID, preferFlavor)
+		}
+	}
+	if page == "rising" {
+		pageVars.SleepersNotes = map[string]string{}
+		for cardID := range pageVars.Metadata {
+			pageVars.SleepersNotes[cardID] = sales.TrendText(cardID)
 		}
 	}
 
@@ -216,10 +237,10 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 // sleepersShaped reports whether the reader's choices can have emptied page:
 // a gap pair, or a saved list the page reads. Every page reads the edition
 // list, Market Mismatch the seller and vendor lists too; Ocean Gap's sellers
-// are its pair.
+// are its pair. A quiet week empties the rising page on its own.
 func sleepersShaped(page, sellers, vendors, editions string) bool {
 	switch {
-	case page == "gap", editions != "":
+	case page == "gap", page == "rising", editions != "":
 		return true
 	case page == "mismatch":
 		return sellers != "" || vendors != ""
@@ -287,6 +308,29 @@ func getVelocity(b *matcher.Backend, snap *salesvelocity.Snapshot, skipEditions 
 		tiers[cardID] = int(100 * math.Log10(1+min(sales.PerDay(snap.Window), velocityTierCap)))
 	}
 	return tiers
+}
+
+// risingSleepers tiers the cards selling faster this week by how much faster.
+// Its steps are fixed, not stretched over what was found as sleepersLayout's
+// are: a small game has two or three such cards, which may share a tier.
+func risingSleepers(b *matcher.Backend, p *prices, snap *salesvelocity.Snapshot, skipEditions []string) (map[string][]string, error) {
+	sleepers := map[string][]string{}
+	for cardID, rank := range snap.RisingTiers(SleeperSize) {
+		co, err := b.GetUUID(cardID)
+		if err != nil || co.Sealed || co.HasPromoType("playtest") || slices.Contains(skipEditions, co.SetCode) {
+			continue
+		}
+		letter := SleeperLetters[SleeperSize-rank]
+		sleepers[letter] = append(sleepers[letter], cardID)
+	}
+	if len(sleepers) == 0 {
+		return nil, errNoSleeperResults
+	}
+	err := priciestSleepers(p, sleepers)
+	if err != nil {
+		return nil, err
+	}
+	return sleepers, nil
 }
 
 func getReprints(skipEditions []string) map[string]int {
@@ -670,10 +714,18 @@ func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[st
 		sleepers[letter] = append(sleepers[letter], res.CardID)
 	}
 
-	// Sort sleepers by price
-	inv, err := p.sellerInventory("TCGLow")
+	err := priciestSleepers(p, sleepers)
 	if err != nil {
 		return nil, err
+	}
+	return sleepers, nil
+}
+
+// priciestSleepers sorts each tier by price and keeps its MaxSleepers first.
+func priciestSleepers(p *prices, sleepers map[string][]string) error {
+	inv, err := p.sellerInventory("TCGLow")
+	if err != nil {
+		return err
 	}
 	for _, letter := range SleeperLetters {
 		sort.Slice(sleepers[letter], func(i, j int) bool {
@@ -699,5 +751,5 @@ func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[st
 		}
 	}
 
-	return sleepers, nil
+	return nil
 }

@@ -513,3 +513,13 @@
 .sleep-card-wrap.foil-wrap[data-etched="true"]::after {
     border-radius: var(--card-radius, 12px);
 }
+
+/* How much faster a card sells, under its image on the rising page. The tier
+   rows are dark in both themes, so the note is light in both. */
+.sleep-card-note {
+    display: block;
+    margin: 0 5px 5px;
+    font-size: 0.8rem;
+    text-align: center;
+    color: #d1d5db;
+}

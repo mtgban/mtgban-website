@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -769,10 +770,15 @@ func trendCells(rising float64) string {
 	if rising == 0 {
 		return ""
 	}
+	return fmt.Sprintf("|%d-day trend|%s", TrendDays, trendText(rising))
+}
+
+// trendText is how many times faster a card sells, as the pages print it.
+func trendText(rising float64) string {
 	if rising > trendCap {
-		return fmt.Sprintf("|%d-day trend|over %d×", TrendDays, trendCap)
+		return fmt.Sprintf("over %d×", trendCap)
 	}
-	return fmt.Sprintf("|%d-day trend|%.1f×", TrendDays, rising)
+	return fmt.Sprintf("%.1f×", rising)
 }
 
 // Heading names the details, for a tooltip showing them away from the sales row.
@@ -836,6 +842,38 @@ func (s *Snapshot) rising(v Sales) float64 {
 func (s *Snapshot) Rising(cardID string) bool {
 	v, found := s.For(cardID)
 	return found && s.rising(v) > 0
+}
+
+// RisingTiers ranks the cards Rising reports from 1 to tiers, tiers holding
+// those at trendCap or past it. The steps between are even on a log scale.
+func (s *Snapshot) RisingTiers(tiers int) map[string]int {
+	if s == nil {
+		return nil
+	}
+	ranked := map[string]int{}
+	for cardID, v := range s.Cards {
+		times := s.rising(*v)
+		if times == 0 {
+			continue
+		}
+		share := math.Log(times/trendFactor) / math.Log(float64(trendCap)/trendFactor)
+		ranked[cardID] = 1 + min(int(share*float64(tiers)), tiers-1)
+	}
+	return ranked
+}
+
+// TrendText is how many times faster than before a rising card sells, and its
+// copies a day, empty for a card not rising.
+func (s *Snapshot) TrendText(cardID string) string {
+	v, found := s.For(cardID)
+	if !found {
+		return ""
+	}
+	times := s.rising(v)
+	if times == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s · %.1f/day", trendText(times), v.PerDay(Window))
 }
 
 // Pace is how fast a card sells for its price, PaceNone without data.

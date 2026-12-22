@@ -881,6 +881,7 @@ func SleepersTargetsJSON() template.JS {
 		{Value: "gap", Label: "Ocean Gap"},
 		{Value: "hotlist", Label: "Highest Buylist Growth"},
 		{Value: "velocity", Label: "Sales Velocity"},
+		{Value: "rising", Label: "Rising Sales"},
 	}
 	data, _ := json.Marshal(out)
 	return template.JS(data)

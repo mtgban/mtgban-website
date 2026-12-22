@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -216,8 +217,40 @@ func TestVelocityTiers(t *testing.T) {
 	}
 }
 
-// TestSleepersVelocityNeedsSales links the page from the index once sales are
-// loaded, and not before, when the page itself serves the index.
+// TestRisingSleepers tiers a card on its own jump whatever else is listed, one
+// card being enough, and leaves out a skipped edition.
+func TestRisingSleepers(t *testing.T) {
+	skipWithoutDatastore(t)
+	b := backend()
+	cards := somePlainCardUUIDs(t, 2)
+	registerTestSeller(t, testSite, "TCGLow", cards)
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fast := &salesvelocity.Sales{Copies: 600, Orders: 580, RecentOrders: 350, FirstSale: first}
+	steady := &salesvelocity.Sales{Copies: 300, Orders: 300, RecentOrders: 70, FirstSale: first}
+	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{cards[0]: fast, cards[1]: steady})
+	snap := salesVelocityStore.Snapshot()
+
+	got, err := risingSleepers(b, currentPrices(), snap, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !slices.Equal(got["S"], cards[:1]) {
+		t.Errorf("got %v, want only %s in S", got, cards[0])
+	}
+
+	co, err := b.GetUUID(cards[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = risingSleepers(b, currentPrices(), snap, []string{co.SetCode})
+	if !errors.Is(err, errNoSleeperResults) {
+		t.Errorf("with %s skipped: got %v, want errNoSleeperResults", co.SetCode, err)
+	}
+}
+
+// TestSleepersVelocityNeedsSales links the two sales pages from the index once
+// sales are loaded, and not before, when the pages themselves serve the index.
+// Sales with nothing rising say so rather than failing.
 func TestSleepersVelocityNeedsSales(t *testing.T) {
 	if LogPages == nil {
 		LogPages = map[string]*log.Logger{}
@@ -232,19 +265,29 @@ func TestSleepersVelocityNeedsSales(t *testing.T) {
 		testSite.Sleepers(rec, httptest.NewRequest(http.MethodGet, target, nil))
 		return rec.Body.String()
 	}
-	const link = `href="?page=velocity"`
+	links := []string{`href="?page=velocity"`, `href="?page=rising"`}
 
 	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{"a-card": {Copies: 3}})
-	if !strings.Contains(get("/sleepers"), link) {
-		t.Error("no link on the index with sales loaded")
+	for _, link := range links {
+		if !strings.Contains(get("/sleepers"), link) {
+			t.Errorf("no %s on the index with sales loaded", link)
+		}
+	}
+	quiet := get("/sleepers?page=rising")
+	if strings.Contains(quiet, "Errors have been made") || !strings.Contains(quiet, ErrNoRising) {
+		t.Error("the rising page with nothing rising does not say so")
 	}
 	setSalesVelocityStore(t, &salesvelocity.Store{})
-	if strings.Contains(get("/sleepers"), link) {
-		t.Error("the link shows with no sales loaded")
+	for _, link := range links {
+		if strings.Contains(get("/sleepers"), link) {
+			t.Errorf("%s shows with no sales loaded", link)
+		}
 	}
-	page := get("/sleepers?page=velocity")
-	if strings.Contains(page, "Errors have been made") || !strings.Contains(page, "Sleepers - Index</title>") {
-		t.Error("the velocity page with no sales loaded does not serve the index")
+	for _, name := range []string{"velocity", "rising"} {
+		page := get("/sleepers?page=" + name)
+		if strings.Contains(page, "Errors have been made") || !strings.Contains(page, "Sleepers - Index</title>") {
+			t.Errorf("the %s page with no sales loaded does not serve the index", name)
+		}
 	}
 }
 
@@ -579,6 +622,7 @@ func TestSleepersShaped(t *testing.T) {
 		{page: "reprint", sellers: "CK"},
 		{page: "velocity", vendors: "CK"},
 		{page: "velocity"},
+		{page: "rising", want: true},
 	} {
 		got := sleepersShaped(tc.page, tc.sellers, tc.vendors, tc.editions)
 		if got != tc.want {

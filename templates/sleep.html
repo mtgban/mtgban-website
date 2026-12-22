@@ -73,6 +73,14 @@
             <h3>Sales Velocity <span class="sleepers-tool-beta">Beta</span></h3>
             <p>Copies sold a day over the last 30 days. The fastest-selling cards rank highest.</p>
         </a>
+        <a class="card sleepers-tool" href="?page=rising" data-track="ui.sleepers.tool" data-track-value="rising">
+            <div class="tool-top">
+                <span class="tool-icon" style="background:rgba(255,127,127,0.15); color:var(--tier-s);">&#128640;</span>
+                <span class="tool-arrow">&rarr;</span>
+            </div>
+            <h3>Rising Sales <span class="sleepers-tool-beta">Beta</span></h3>
+            <p>Selling at least twice as fast on TCGplayer this week as in the weeks before.</p>
+        </a>
         {{end}}
     </div>
 
@@ -202,6 +210,7 @@
                                     <div class="foil-wrap sleep-card-wrap{{if $card.HasContentWarning}} content-warning{{end}}" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}" style="margin: 5px;"{{if $card.HasContentWarning}} onclick="this.classList.add('cw-revealed');event.preventDefault()"{{end}}>
                                         <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width=146 height=204 title="{{$card.Name}} [{{$card.Title}}]">
                                     </div>
+                                    {{with index $.SleepersNotes $card.UUID}}<span class="sleep-card-note">{{.}}</span>{{end}}
                                 </nobr>
                             </a>
                         {{end}}
