@@ -41,7 +41,6 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b := s.backend()
-	p := s.prices()
 	recent := recentMarkets()
 	d := s.displayCurrency(r)
 	panes := map[string]string{}
@@ -56,10 +55,10 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		orders := recent.For(cardID)
 		groups := orders.Groups(d, func(market salesvelocity.Market, grade string) string {
-			if market == salesvelocity.ManaPool {
-				return manaPoolSalesLink(b, cardID, orders.Page, grade)
+			if market != salesvelocity.ManaPool {
+				return ""
 			}
-			return salesLink(b, p, cardID, mtgban.Condition(grade))
+			return manaPoolSalesLink(b, cardID, orders.Page, grade)
 		})
 		var buf bytes.Buffer
 		err := t.ExecuteTemplate(&buf, "sales-pane", groups)

@@ -777,7 +777,7 @@ func trendCells(rising float64) string {
 
 // Heading names the details, for a tooltip showing them away from the sales row.
 func Heading() string {
-	return fmt.Sprintf("**Sold on TCGplayer, last %d days**", Window)
+	return fmt.Sprintf("**Sold in the last %d days**", Window)
 }
 
 // text is a card's rate and its details (tip_html format) over the window of

@@ -126,9 +126,8 @@ What exists:
    - Each header carries the condition's average price per copy over every
      order kept, weighted by copies. A sealed product's header is the
      average alone, since it only sells unopened.
-   - A row is the source (its icon and name, linked to the card's page
-     there in that condition and printing: TCGplayer, or Mana Pool by
-     ADR-0018), the date
+   - A row is the source (its icon and name: "5% approximate" with no link
+     for TCGplayer, or Mana Pool linked by ADR-0018), the date
      (white, centred: `2026-11-19`), and the
      price per copy with the quantity
      beside it above one copy. Rows are half the height of a buyer's,
@@ -140,8 +139,8 @@ What exists:
      mislead by $50 on a $1,000 one. It is always the same for one order,
      since one that changed would average out to the price paid. It is set as
      the order is loaded, so the price paid is never in memory and Median
-     Sales is approximate too. A line under the orders explains the mark. The
-     average is of the prices shown, with a `~` of its own.
+     Sales is approximate too. The average is of the prices shown, with a
+     `~` of its own.
    - A condition with more folds the rest under "N more (show)", which
      becomes a "Hide" drawn after the last of them. In the page the fold
      comes first, so a keyboard or screen reader goes on from it to the
@@ -152,7 +151,7 @@ What exists:
    - Phones have no switch: a card with orders has a Sales list of its
      own, the same table, after its buyers or before them where the
      reader's mode is Sales (ADR-0010). It lays the orders out two to a line
-     to keep the list short: each is the source's icon (the link), the full
+     to keep the list short: each is the source's icon, the full
      date and the price, with no quantity. The fold takes the empty place
      beside the last one. A very narrow list goes back to one a line.
 8. **Sales shows to the tiers with `SearchSales`**, a flag on the ACL's
