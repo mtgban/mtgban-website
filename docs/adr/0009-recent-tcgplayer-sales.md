@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-22
 **Deciders:** Vittorio Giovara
+**Extended by:** ADR-0018, which adds Mana Pool's sales to the column
 
 ## Context
 
@@ -125,9 +126,11 @@ What exists:
    - Each header carries the condition's average price per copy over every
      order kept, weighted by copies. A sealed product's header is the
      average alone, since it only sells unopened.
-   - A row is the source (TCGplayer's logo and name, linked to the card's
-     product page in that condition and printing), the date
-     (white, centred: `2026-11-19`, the minute in its tooltip), and the
+   - A row is the source (its logo and name, linked to the card's page
+     there in that condition and printing: TCGplayer, or Mana Pool by
+     ADR-0018), the date
+     (white, centred: `2026-11-19`, the minute in its tooltip, where the
+     source gives one), and the
      price per copy with the quantity
      beside it above one copy. Rows are half the height of a buyer's,
      since a card can have 25 on show. The third column has room for

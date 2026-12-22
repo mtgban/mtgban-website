@@ -559,8 +559,8 @@ func TestGradedSaleLinesUnchanged(t *testing.T) {
 		t.Errorf("sponsored line not marked:\n%s", body)
 	}
 
-	tcg := salesvelocity.Line{Date: "2026-11-26", Source: "TCGplayer", Price: "5.00"}
-	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Link: "https://tcgplayer.com/x", Shown: []salesvelocity.Line{tcg}}})
+	tcg := salesvelocity.Line{Date: "2026-11-26", Source: "TCGplayer", Price: "5.00", Link: "https://tcgplayer.com/x"}
+	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Shown: []salesvelocity.Line{tcg}}})
 	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") || !strings.Contains(body, `<div class="sales-rows">`) {
 		t.Errorf("TCGplayer line tracked otherwise:\n%s", body)
 	}

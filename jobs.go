@@ -20,6 +20,7 @@ const (
 	jobTCGListings     = "TCG listings"
 	jobSalesVelocity   = "Sales velocity"
 	jobRecentSales     = "Recent sales"
+	jobManaPoolSales   = "Mana Pool sales"
 	jobGradedSales     = "Graded sales"
 	jobAuctionLots     = "Auction lots"
 	jobEbayListings    = "eBay listings"
@@ -137,6 +138,12 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// pull runs once a day, over a few hours; the other runs find nothing new
 	// and read one indexed range.
 	addJob("40 */3 * * *", jobRecentSales, s.loadRecentSales)
+
+	// Load Mana Pool's likewise, an hour apart from TCGplayer's: a day's first
+	// load of each reads everything.
+	if readsManaPoolSales() {
+		addJob("40 1-22/3 * * *", jobManaPoolSales, s.loadManaPoolSales)
+	}
 
 	// Reload the graded sales the newspaper pulls once a day: a load reads the
 	// whole table, about 25 seconds, once 6 hours old or on another datastore,

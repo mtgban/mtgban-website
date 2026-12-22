@@ -319,7 +319,7 @@ func TestGradeSalesGroup(t *testing.T) {
 	sales[3].Hammer, sales[3].Cents = true, 100
 
 	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}, "")
-	if group.Grade != "PSA 10" || !group.Slab || group.Link != "" {
+	if group.Grade != "PSA 10" || !group.Slab {
 		t.Errorf("group %+v", group)
 	}
 	if group.Avg != "503.00" {

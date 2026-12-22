@@ -1,6 +1,7 @@
 package salesvelocity
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -39,20 +40,40 @@ const (
 	recentOverlap = 10 * time.Minute
 )
 
-// Order is one TCGplayer order: when, the price of one copy, the copies.
+// Market is the marketplace an order sold on.
+type Market uint8
+
+// The marketplaces whose orders are loaded.
+const (
+	TCGplayer Market = iota
+	ManaPool
+	marketCount
+)
+
+// String is the market's name as the Sales pane prints it.
+func (m Market) String() string {
+	return [marketCount]string{"TCGplayer", "Mana Pool"}[m]
+}
+
+// Order is one order: when, the price of one copy, the copies.
 type Order struct {
-	// Seconds since the epoch, UTC.
+	// Seconds since the epoch, UTC. Mana Pool tells the day alone, so its
+	// orders are at the start of it.
 	At    uint32
 	Cents uint32
-	// The rest of the newspaper's key, hashed: product, printing, listing
-	// and the date's fraction of a second, so two sales stay two.
-	ID  uint32
-	Qty uint16
+	// The rest of the newspaper's key, hashed, so two sales stay two:
+	// TCGplayer's product, printing, listing and the date's fraction of a
+	// second, or Mana Pool's product, language, finish and ordinal.
+	ID     uint32
+	Qty    uint16
+	Market Market
 }
 
 // Recent is a card's newest orders per grade, Grades[i] in Grades[i], newest first.
 type Recent struct {
 	Grades [len(Grades)][]Order
+	// Page is the card's page on Mana Pool, "" with no order from there.
+	Page string
 }
 
 // RecentSnapshot is the loaded orders, keyed by card uuid.
@@ -77,8 +98,41 @@ func (s *RecentSnapshot) For(cardID string) (*Recent, bool) {
 	return r, found
 }
 
-// RecentStore is the last load of the orders. The zero value is empty and
-// ready to use.
+// Markets is the marketplaces' loaded orders, which the Sales pane shows as one.
+type Markets struct {
+	TCGplayer, ManaPool *RecentSnapshot
+}
+
+// Has reports whether the card has orders on any marketplace.
+func (m Markets) Has(cardID string) bool {
+	_, found := m.TCGplayer.For(cardID)
+	if !found {
+		_, found = m.ManaPool.For(cardID)
+	}
+	return found
+}
+
+// For is the card's newest orders per grade over the marketplaces, nil for none.
+func (m Markets) For(cardID string) *Recent {
+	tcg, _ := m.TCGplayer.For(cardID)
+	pool, _ := m.ManaPool.For(cardID)
+	if tcg == nil || pool == nil {
+		return cmp.Or(tcg, pool)
+	}
+	return tcg.with(pool)
+}
+
+// with is r and added together, each grade cut to its newest, in a new value.
+func (r *Recent) with(added *Recent) *Recent {
+	merged := &Recent{Page: cmp.Or(added.Page, r.Page)}
+	for i := range merged.Grades {
+		merged.Grades[i] = newestOrders(r.Grades[i], added.Grades[i])
+	}
+	return merged
+}
+
+// RecentStore is the last load of one marketplace's orders. The zero value is
+// empty and ready to use.
 type RecentStore struct {
 	current atomic.Pointer[RecentSnapshot]
 	loading atomic.Bool
@@ -120,6 +174,15 @@ type recentRow struct {
 // another UTC day, otherwise only those written since the last load. A
 // failure keeps the last snapshot for the next run to retry.
 func (s *RecentStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, now time.Time) (result, problem string) {
+	return s.load(b, now, "recent sales", func(since time.Time, rb *recentBuilder) error {
+		rb.match = recentMatcher(b)
+		return scanRecent(ctx, db, game, since, rb)
+	})
+}
+
+// load is Load over scan, which reads the orders stamped after a time into a
+// builder. The log names it by what.
+func (s *RecentStore) load(b *matcher.Backend, now time.Time, what string, scan func(since time.Time, rb *recentBuilder) error) (result, problem string) {
 	if !s.loading.CompareAndSwap(false, true) {
 		return "", ""
 	}
@@ -136,15 +199,15 @@ func (s *RecentStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 	if !full {
 		base = current
 	}
-	rb := newRecentBuilder(base, recentMatcher(b))
-	err := scanRecent(ctx, db, game, since, rb)
+	rb := newRecentBuilder(base, nil)
+	err := scan(since, rb)
 	if err != nil {
-		note := recentUnavailable(err)
+		note := recentUnavailable(what, err)
 		if note != "" {
 			return note, ""
 		}
-		log.Println("recent sales:", err)
-		return "", "cannot read recent sales: " + err.Error()
+		log.Println(what+":", err)
+		return "", "cannot read " + what + ": " + err.Error()
 	}
 
 	snap := rb.snapshot(base)
@@ -160,7 +223,7 @@ func (s *RecentStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 	s.current.Store(snap)
 
 	result = stats.report(full, len(snap.Cards))
-	log.Println("recent sales:", result)
+	log.Println(what+":", result)
 	return result, ""
 }
 
@@ -207,12 +270,12 @@ func asUTC(t time.Time) time.Time {
 	return time.Date(y, m, d, hh, mm, ss, t.Nanosecond(), time.UTC)
 }
 
-// recentUnavailable is the note for err being the order table missing or
+// recentUnavailable is the note for err being the table of what missing or
 // unreadable, empty for any other error.
-func recentUnavailable(err error) string {
+func recentUnavailable(what string, err error) string {
 	var pgErr *pq.Error
 	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42501") {
-		return "recent sales unavailable: " + pgErr.Message
+		return what + " unavailable: " + pgErr.Message
 	}
 	return ""
 }
@@ -239,6 +302,8 @@ func gradeIndex(condition string) int {
 // recentStats counts what a load read and could not keep.
 type recentStats struct {
 	rows, unmatched, undated int
+	// Orders of a card the datastore has, but not in their language.
+	foreign int
 	// Orders per condition with no grade.
 	dropped map[string]int
 }
@@ -252,6 +317,9 @@ func (st recentStats) report(full bool, cards int) string {
 	line := fmt.Sprintf("%d cards, %d orders read (%s)", cards, st.rows, kind)
 	if st.unmatched > 0 {
 		line += fmt.Sprintf(", %d unmatched", st.unmatched)
+	}
+	if st.foreign > 0 {
+		line += fmt.Sprintf(", %d in a language with no card", st.foreign)
 	}
 	if len(st.dropped) > 0 {
 		names := make([]string, 0, len(st.dropped))
@@ -302,19 +370,12 @@ func newRecentBuilder(base *RecentSnapshot, match func(row recentRow) string) *r
 	return rb
 }
 
-// add files row under its card and grade, cutting a busy grade back to its
-// newest as it grows.
+// add files row under its card and grade.
 func (rb *recentBuilder) add(row recentRow) {
-	rb.st.rows++
-	if row.Pulled.After(rb.pulled) {
-		rb.pulled = row.Pulled
-	}
+	rb.read(row.Pulled)
 	grade := gradeIndex(row.Condition)
 	if grade < 0 {
-		if rb.st.dropped == nil {
-			rb.st.dropped = map[string]int{}
-		}
-		rb.st.dropped[row.Condition]++
+		rb.drop(row.Condition)
 		return
 	}
 	order, ok := newOrder(row)
@@ -327,6 +388,28 @@ func (rb *recentBuilder) add(row recentRow) {
 		rb.st.unmatched++
 		return
 	}
+	rb.file(cardID, grade, order)
+}
+
+// read counts a row stamped at pulled.
+func (rb *recentBuilder) read(pulled time.Time) {
+	rb.st.rows++
+	if pulled.After(rb.pulled) {
+		rb.pulled = pulled
+	}
+}
+
+// drop counts a row whose condition is no grade.
+func (rb *recentBuilder) drop(condition string) {
+	if rb.st.dropped == nil {
+		rb.st.dropped = map[string]int{}
+	}
+	rb.st.dropped[condition]++
+}
+
+// file puts order under its card and grade, cutting a busy grade back to its
+// newest as it grows, and answers the card's orders.
+func (rb *recentBuilder) file(cardID string, grade int, order Order) *Recent {
 	r := rb.added[cardID]
 	if r == nil {
 		r = &Recent{}
@@ -336,6 +419,7 @@ func (rb *recentBuilder) add(row recentRow) {
 	if len(r.Grades[grade]) >= 2*recentDepth {
 		r.Grades[grade] = newestOrders(nil, r.Grades[grade])
 	}
+	return r
 }
 
 // snapshot is base with the cards the rows touched rebuilt; base is never changed.
@@ -345,31 +429,36 @@ func (rb *recentBuilder) snapshot(base *RecentSnapshot) *RecentSnapshot {
 		cards = maps.Clone(base.Cards)
 	}
 	for cardID, r := range rb.added {
-		merged := &Recent{}
 		old := cards[cardID]
-		for i := range r.Grades {
-			var kept []Order
-			if old != nil {
-				kept = old.Grades[i]
-			}
-			merged.Grades[i] = newestOrders(kept, r.Grades[i])
+		if old == nil {
+			old = &Recent{}
 		}
-		cards[cardID] = merged
+		cards[cardID] = old.with(r)
 	}
 	return &RecentSnapshot{Cards: cards, Pulled: rb.pulled}
 }
 
 // newOrder is row as an Order, false when its date does not fit.
 func newOrder(row recentRow) (Order, bool) {
-	at := row.At.Unix()
+	h := fnv.New32a()
+	fmt.Fprintf(h, "%d\x00%s\x00%s\x00%d", row.ProductID, row.Variant, row.ListingID, row.At.Nanosecond())
+	return clampOrder(TCGplayer, row.At, row.Cents, row.Qty, h.Sum32())
+}
+
+// clampOrder is an order with its price and copies held to what fits, false
+// when its date does not.
+func clampOrder(market Market, when time.Time, cents, qty int64, id uint32) (Order, bool) {
+	at := when.Unix()
 	if at < 0 || at > math.MaxUint32 {
 		return Order{}, false
 	}
-	cents := min(max(row.Cents, 0), math.MaxUint32)
-	qty := min(max(row.Qty, 1), math.MaxUint16)
-	h := fnv.New32a()
-	fmt.Fprintf(h, "%d\x00%s\x00%s\x00%d", row.ProductID, row.Variant, row.ListingID, row.At.Nanosecond())
-	return Order{At: uint32(at), Cents: uint32(cents), ID: h.Sum32(), Qty: uint16(qty)}, true
+	return Order{
+		At:     uint32(at),
+		Cents:  uint32(min(max(cents, 0), math.MaxUint32)),
+		ID:     id,
+		Qty:    uint16(min(max(qty, 1), math.MaxUint16)),
+		Market: market,
+	}, true
 }
 
 // byNewest sorts orders newest first, then by price and copies, as the
@@ -417,26 +506,23 @@ func newestOrders(kept, added []Order) []Order {
 	return out[:len(out):len(out)]
 }
 
-// Line is one order as the Sales pane prints it: the date, and to the minute
-// for its tooltip.
+// Line is one order as the Sales pane prints it: the date, and for its
+// tooltip the time as closely as its source tells it.
 type Line struct {
 	Date, Time string
 	Source     string
 	Price, Qty string
 	// Icon is a Lucide icon drawn in Qty's place.
 	Icon string
-	// A graded sale's own listing, and a note on its price.
+	// Link is where Source sells the card in this grade, or a graded sale's
+	// own listing, "" for a name with no link. Note is on a graded sale's price.
 	Link, Note string
 	// Sponsored is a Link that carries an affiliate campaign.
 	Sponsored bool
 }
 
-// recentSource is where every order here was sold.
-const recentSource = "TCGplayer"
-
 // Group is one grade's orders: the average price per copy over all of
-// them, the newest RecentShown, then the rest. Link is where the store sells
-// the card in this grade, filled by the caller, "" for a name with no link.
+// them, the newest RecentShown, then the rest.
 type Group struct {
 	Grade string
 	// Avg and each line's Price are amounts in the display currency whose
@@ -444,14 +530,14 @@ type Group struct {
 	Avg         string
 	Symbol      string
 	Shown, More []Line
-	Link        string
 	// Slab is a graded sale's grade, which names no condition.
 	Slab bool
 }
 
 // Groups is r's orders per grade in Grades' order, priced in d; none for a
-// grade with no order.
-func (r *Recent) Groups(d currency.Display) []Group {
+// grade with no order. link is where a market sells the card in a grade, asked
+// once for each pair on show.
+func (r *Recent) Groups(d currency.Display, link func(market Market, grade string) string) []Group {
 	if r == nil {
 		return nil
 	}
@@ -461,8 +547,14 @@ func (r *Recent) Groups(d currency.Display) []Group {
 			continue
 		}
 		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Symbol: d.Symbol()}
+		var links [marketCount]*string
 		for j, o := range orders {
+			if links[o.Market] == nil {
+				found := link(o.Market, Grades[i])
+				links[o.Market] = &found
+			}
 			line := orderLine(o, d)
+			line.Link = *links[o.Market]
 			if j < RecentShown {
 				g.Shown = append(g.Shown, line)
 			} else {
@@ -481,8 +573,11 @@ func orderLine(o Order, d currency.Display) Line {
 	line := Line{
 		Date:   at.Format(time.DateOnly),
 		Time:   at.Format("2006-01-02 15:04 UTC"),
-		Source: recentSource,
+		Source: o.Market.String(),
 		Price:  centsText(uint64(o.Cents), d),
+	}
+	if o.Market == ManaPool {
+		line.Time = line.Date
 	}
 	if o.Qty > 1 {
 		line.Qty = fmt.Sprintf("×%d", o.Qty)

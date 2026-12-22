@@ -1,4 +1,5 @@
-{{/* The recent sales (docs/adr/0009-recent-tcgplayer-sales.md):
+{{/* The recent sales (docs/adr/0009-recent-tcgplayer-sales.md,
+     docs/adr/0018-mana-pool-sales.md):
      each grade's newest orders, its average in the header. A sealed
      product's header names no condition, since it only sells unopened. The fold comes
      before the rest, so a reader goes on to them, and is drawn after them.
@@ -10,17 +11,17 @@
 <button type="button" class="buyers-switch-btn{{if ne . "sales"}} on{{end}}" aria-pressed="{{if ne . "sales"}}true{{else}}false{{end}}" data-buyers-set="buylist" data-track="ui.search.buyers_mode" data-track-value="buylist">Buylist</button><button type="button" class="buyers-switch-btn{{if eq . "sales"}} on{{end}}" aria-pressed="{{if eq . "sales"}}true{{else}}false{{end}}" data-buyers-set="sales" data-track="ui.search.buyers_mode" data-track-value="sales">Sales</button>
 </span>{{end}}
 
-{{define "sales-source"}}{{if eq . "TCGplayer"}}<img class="sales-src-icon" src="/img/logo/tcgplayer.png" alt="" width="14" height="14">{{end}}<span class="sales-src-name">{{.}}</span>{{end}}
+{{define "sales-source"}}{{if eq . "TCGplayer"}}<img class="sales-src-icon" src="/img/logo/tcgplayer.png" alt="" title="{{.}}" width="14" height="14">{{else if eq . "Mana Pool"}}<img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="{{.}}" width="14" height="14">{{end}}<span class="sales-src-name">{{.}}</span>{{end}}
 
-{{define "sales-row"}}{{$link := or .Line.Link .Link}}<div class="price-row sales-row{{if .More}} sales-row-more{{end}}">{{if $link}}{{if eq .Line.Source "TCGplayer"}}<a class="sales-src" href="{{$link}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales">{{else}}<a class="sales-src" href="{{$link}}" target="_blank" rel="{{if .Line.Sponsored}}sponsored {{end}}nofollow" data-track="ui.graded.sale" data-track-value="{{.Line.Source}}">{{end}}{{template "sales-source" .Line.Source}}</a>{{else}}<span class="sales-src">{{template "sales-source" .Line.Source}}</span>{{end}}{{with .Line}}<span class="sales-date" title="{{.Time}}">{{.Date}}</span><span class="sales-price"{{with .Note}} title="{{.}}"{{end}}><span class="price"><span class="cur">{{$.Symbol}}</span><span class="amt">{{.Price}}</span></span><span class="sales-qty">{{with .Icon}}<i data-lucide="{{.}}"></i>{{else}}{{.Qty}}{{end}}</span></span>{{end}}</div>{{end}}
+{{define "sales-row"}}{{$link := .Line.Link}}<div class="price-row sales-row{{if .More}} sales-row-more{{end}}">{{if $link}}{{if eq .Line.Source "TCGplayer"}}<a class="sales-src" href="{{$link}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales">{{else if eq .Line.Source "Mana Pool"}}<a class="sales-src" href="{{$link}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales">{{else}}<a class="sales-src" href="{{$link}}" target="_blank" rel="{{if .Line.Sponsored}}sponsored {{end}}nofollow" data-track="ui.graded.sale" data-track-value="{{.Line.Source}}">{{end}}{{template "sales-source" .Line.Source}}</a>{{else}}<span class="sales-src">{{template "sales-source" .Line.Source}}</span>{{end}}{{with .Line}}<span class="sales-date" title="{{.Time}}">{{.Date}}</span><span class="sales-price"{{with .Note}} title="{{.}}"{{end}}><span class="price"><span class="cur">{{$.Symbol}}</span><span class="amt">{{.Price}}</span></span><span class="sales-qty">{{with .Icon}}<i data-lucide="{{.}}"></i>{{else}}{{.Qty}}{{end}}</span></span>{{end}}</div>{{end}}
 
 {{define "sales-pane"}}
 {{range $group := .}}
 <div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{.Grade}}</span>{{else if ne .Grade "Unopened"}}<span>Condition: {{.Grade}}</span>{{end}}{{with .Avg}}<span class="sales-avg">avg <b>{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
 <div class="sales-rows{{if .Slab}} sales-slab-rows{{end}}">
-{{range .Shown}}{{template "sales-row" dict "Line" . "Link" $group.Link "Symbol" $group.Symbol}}{{end}}
+{{range .Shown}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol}}{{end}}
 {{with .More}}<details class="sales-more"><summary><span class="sales-more-open">{{len .}} more (show)</span><span class="sales-more-close">Hide</span></summary></details>
-{{range .}}{{template "sales-row" dict "Line" . "Link" $group.Link "Symbol" $group.Symbol "More" true}}{{end}}{{end}}
+{{range .}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol "More" true}}{{end}}{{end}}
 </div>
 {{else}}
 <div class="no-offers"><i>No sales on record</i></div>

@@ -125,7 +125,7 @@ Boot sequence (`main()`):
    (`s.newDatastore()`, site.go), publishes backend and snapshots together in
    one `s.ds.Store()`, and starts on goroutines of their own
    `s.refreshNewspaper()`, `s.loadTCGListings()`, `s.loadRecentSales()`,
-   `s.loadGradedSales()`, the eBay listings and auction lots jobs where the
+   `s.loadManaPoolSales()` on Magic's site, `s.loadGradedSales()`, the eBay listings and auction lots jobs where the
    site has them, and, where the observability database is configured,
    `s.refreshPopularSearches()`. The tracker's
    recover does not reach them: each runs under `tracked()` (recover.go),
@@ -199,6 +199,9 @@ Boot sequence (`main()`):
      them on a new day or datastore, for search's recent sales and
      the Median Sales of Arbitrage and Global
      (`docs/adr/0009-recent-tcgplayer-sales.md`)
+   - `s.loadManaPoolSales()` (salesvelocity.go), on Magic's site alone: the
+     same for Mana Pool's sales, an hour after, for search's recent sales
+     alone (`docs/adr/0018-mana-pool-sales.md`)
    - `s.loadGradedSales()` (salesvelocity.go): reads the
      slabs' sales the newspaper pulls, filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
@@ -381,7 +384,7 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   (`infrastructureMu`/`infrastructurePtr`), the access table and grants
   (`internal/access`), the currency rates (`site.rates`), TCGplayer's
   listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`,
-  `recentSalesStore`, `gradedSalesStore`), the eBay listings
+  `recentSalesStore`, `manaPoolSalesStore`, `gradedSalesStore`), the eBay listings
   (`ebayListingsStore`), the dropped stores (`droppedStoresPtr`) and CK's
   history, signals and odds (`ckHistoryPtr`, `ckSignalsPtr`, `ckOddsPtr`).
 - The poke set (`Pokes`, an `internal/poke.Set`) is a plain map of email
@@ -1524,7 +1527,8 @@ in the Search settings), `/data/sales/{ids}`
 (`SalesPaneAPI`, search's Sales panes, a third column or the Buyers
 column's switch where there is no room, for a capped list of ids, from the
 recent
-orders in memory, for a signature carrying `SearchSales`, ADR-0009),
+orders of TCGplayer and Mana Pool in memory, for a signature carrying
+`SearchSales`, ADR-0009, ADR-0018),
 `/api/palette/*` (public metadata for the command palette), and
 `/api/mtgban/search/` (`SearchAPI`, which shares `searchPrices` with the
 site's `/search/export/`, `SearchExport`). An API search with no signature,
@@ -2337,12 +2341,12 @@ Upload:
 
 Prices from the newspaper and the catalog:
 
-- `salesvelocity`: TCGplayer's copies sold a day per card and its recent
-  orders per grade, the last loads, the median sale Arbitrage compares with,
+- `salesvelocity`: TCGplayer's copies sold a day per card, its and Mana
+  Pool's recent orders per grade, the last loads, the median sale Arbitrage compares with,
   and the check on the pull behind them; and the slabs' sales on eBay and
   auction houses for the Graded page, from the newspaper's pokemonpricetracker
   pull or, for a house `auction_sales_live` names, our own auction crawl
-  (ADR-0009, ADR-0012, ADR-0013).
+  (ADR-0009, ADR-0012, ADR-0013, ADR-0018).
 - `auctionlots`: the auction houses' live, freshly matched lots of a game,
   read from the newspaper into the in-memory seller the lots job installs, the
   houses' table and the `auction_lots_live` check (ADR-0015).
