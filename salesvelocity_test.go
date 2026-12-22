@@ -1571,7 +1571,7 @@ func TestVelocityRateOnInfoPages(t *testing.T) {
 			t.Errorf("%s: a newspaper tier sees no rate in the %d byte page", name, len(got))
 			continue
 		}
-		if !strings.Contains(got, `>2.3/day</span>`) || !strings.Contains(got, `data-tip="**Sold on TCGplayer, last 30 days**`) {
+		if !strings.Contains(got, `>2.3/day</span>`) || !strings.Contains(got, `data-tip="**Sold in the last 30 days**`) {
 			t.Errorf("%s: the rate lacks its tooltip or text", name)
 		}
 		if strings.Contains(got, `>0.1/day</span>`) {

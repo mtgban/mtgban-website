@@ -65,7 +65,7 @@ value pairs, `copies 458 · days 30/30` over `orders 391 · 7-day trend
 is not the year of the window's last day. The rule is a blank line in the
 tooltip format, which ends a table (`tipBlocks`, templates.go). The row's
 name says what the details count, so they have no heading; the other pages'
-tooltip adds `Sold on TCGplayer, last 30 days` (`salesvelocity.Heading`).
+tooltip adds `Sold in the last 30 days` (`salesvelocity.Heading`).
 
 The price is the item's, per copy, without shipping. Conditions print as NM,
 LP, MP, HP and DMG, any other as TCGplayer sends it, and a sealed product's

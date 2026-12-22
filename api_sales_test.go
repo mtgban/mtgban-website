@@ -197,10 +197,13 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>~$ 145.28</b>", "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, "~ approximate, within 5%", "×4", "/img/misc/market.svg"} {
+	for _, want := range []string{"Condition: NM", "avg <b>~$ 145.28</b>", "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, `title="5% approximate"`, "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
+	}
+	if strings.Contains(panes["sold"], "TCGplayer") {
+		t.Errorf("sold pane names the approximate prices' store:\n%s", panes["sold"])
 	}
 	// The fixture's card is in no datastore, so its name links nowhere.
 	if strings.Contains(panes["sold"], "href") {
@@ -229,20 +232,30 @@ func TestSalesPaneAPI(t *testing.T) {
 	if got := len(get("/data/sales/"+strings.Join(many, ","), "")); got != salesPaneMaxIDs {
 		t.Errorf("drew %d panes, want at most %d", got, salesPaneMaxIDs)
 	}
+
+	// A card with a page on both links Mana Pool's rows alone.
+	skipWithoutDatastore(t)
+	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recentFixture().Cards["sold"]}})
+	manaPoolSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: pool}})
+	pane := get("/data/sales/"+bolt, "")[bolt]
+	if strings.Count(pane, "<a ") != 1 || !strings.Contains(pane, `href="https://manapool.com/card?`) || strings.Contains(strings.ToLower(pane), "tcgplayer") {
+		t.Errorf("want one link, Mana Pool's, and no other store:\n%s", pane)
+	}
 }
 
-// TestSalesPaneLinks checks each row carries its line's link, the folded ones
-// included, and its own store's icon and click.
+// TestSalesPaneLinks checks each Mana Pool row carries its line's link, the
+// folded one included, with its icon and click, and an approximate row none.
 func TestSalesPaneLinks(t *testing.T) {
 	tmpl, err := salesPaneTemplate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := salesvelocity.Line{Date: "2026-11-19", Source: "TCGplayer", Price: "1.00", Link: "https://example.com/p?a=1&b=2"}
-	pool := salesvelocity.Line{Date: "2026-11-18", Source: "Mana Pool", Price: "2.00", Link: "https://manapool.com/card"}
+	line := salesvelocity.Line{Date: "2026-11-19", Source: "TCGplayer", Price: "1.00"}
+	pool := salesvelocity.Line{Date: "2026-11-18", Source: "Mana Pool", Price: "2.00", Link: "https://manapool.com/card?a=1&b=2"}
 	groups := []salesvelocity.Group{{
 		Grade: "SP",
-		Shown: []salesvelocity.Line{line, line, pool}, More: []salesvelocity.Line{line},
+		Shown: []salesvelocity.Line{line, pool, pool}, More: []salesvelocity.Line{pool},
 	}}
 	var buf strings.Builder
 	err = tmpl.ExecuteTemplate(&buf, "sales-pane", groups)
@@ -251,11 +264,12 @@ func TestSalesPaneLinks(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		`<a class="sales-src" href="https://example.com/p?a=1&amp;b=2"`,
-		`data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`,
+		`<a class="sales-src" href="https://manapool.com/card?a=1&amp;b=2"`,
+		`data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"`,
+		"<a ",
 	} {
 		if got := strings.Count(out, want); got != 3 {
-			t.Errorf("%d rows have %q, want all 3:\n%s", got, want, out)
+			t.Errorf("%d rows have %q, want Mana Pool's 3:\n%s", got, want, out)
 		}
 	}
 	if got := strings.Count(out, "sales-row-more"); got != 1 {
@@ -264,9 +278,9 @@ func TestSalesPaneLinks(t *testing.T) {
 	// The folded rows follow the fold, and a phone hides the source's name
 	// only beside its icon.
 	for _, want := range []string{
-		`<a class="sales-src" href="https://manapool.com/card" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date">2026-11-18</span>`,
+		`<a class="sales-src" href="https://manapool.com/card?a=1&amp;b=2" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date">2026-11-18</span>`,
 		"1 more (show)</span><span class=\"sales-more-close\">Hide</span></summary></details>\n<div class=\"price-row sales-row sales-row-more\">",
-		`title="TCGplayer" width="14" height="14"><span class="sales-src-name">TCGplayer</span>`,
+		`<span class="sales-src"><img class="sales-src-icon" src="/img/misc/market.svg" alt="" title="5% approximate" width="14" height="14"><span class="sales-src-name">5% approximate</span></span>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pane lacks %q:\n%s", want, out)
@@ -298,8 +312,8 @@ func TestSalesPaneSealed(t *testing.T) {
 	}
 }
 
-// TestSalesLink covers the printing, condition and language a sales row's
-// link asks TCGplayer for.
+// TestSalesLink covers the printing, condition and language a Median
+// Sales row's link asks TCGplayer for.
 func TestSalesLink(t *testing.T) {
 	skipWithoutDatastore(t)
 	b := testSite.backend()

@@ -534,7 +534,7 @@ func TestGradedSaleTrackedBySource(t *testing.T) {
 }
 
 // eBay's and pokemonpricetracker's Fanatics lines draw as they did before
-// other houses were read, and TCGplayer's orders still count as a store's.
+// other houses were read, and Mana Pool's orders still count as a store's.
 func TestGradedSaleLinesUnchanged(t *testing.T) {
 	ebay := salesvelocity.Line{Date: "2026-11-26", Source: "eBay", Price: "515.00", Qty: "B.O.",
 		Note: "Best offer accepted: this is the asking price, the buyer paid less", Link: "https://www.ebay.com/itm/111?nordt=true"}
@@ -559,9 +559,9 @@ func TestGradedSaleLinesUnchanged(t *testing.T) {
 		t.Errorf("sponsored line not marked:\n%s", body)
 	}
 
-	tcg := salesvelocity.Line{Date: "2026-11-26", Source: "TCGplayer", Price: "5.00", Link: "https://tcgplayer.com/x"}
-	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Shown: []salesvelocity.Line{tcg}}})
-	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="TCGPlayer" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") || !strings.Contains(body, `<div class="sales-rows">`) {
-		t.Errorf("TCGplayer line tracked otherwise:\n%s", body)
+	pool := salesvelocity.Line{Date: "2026-11-26", Source: "Mana Pool", Price: "5.00", Link: "https://manapool.com/x"}
+	body = renderSalesPane(t, []salesvelocity.Group{{Grade: "Near Mint", Shown: []salesvelocity.Line{pool}}})
+	if !strings.Contains(body, `data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"`) || strings.Contains(body, "ui.graded.sale") || !strings.Contains(body, `<div class="sales-rows">`) {
+		t.Errorf("Mana Pool line tracked otherwise:\n%s", body)
 	}
 }

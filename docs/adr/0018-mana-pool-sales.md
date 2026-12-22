@@ -40,10 +40,11 @@ A Mana Pool sale differs from a TCGplayer order:
    20 of the two together per condition, under one average. A Mana Pool sale
    is dated the start of its day, so it follows the TCGplayer orders of that
    day.
-5. **Each row names its own store**, by icon and link: Mana Pool's logo, or
-   a plain shop for TCGplayer. A Mana Pool row opens the card's page there, in
-   that finish and condition, with our `ref`. In the third column, which has
-   room for the icon alone, its tooltip gives the name.
+5. **Each row has its own store's icon**: Mana Pool's logo, or a plain shop
+   labelled "5% approximate", with no link, for TCGplayer. A Mana Pool row
+   opens the card's page there, in that finish and condition, with our
+   `ref`. In the third column, which has room for the icon alone, its
+   tooltip gives the label.
 6. **A card with sales on either marketplace has a Sales column.** The gate
    is ADR-0009's `SearchSales`.
 7. **A sale Mana Pool takes out of its feed is left out**, from the next full
