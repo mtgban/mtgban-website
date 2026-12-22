@@ -25,6 +25,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/dailycap"
 	"github.com/mtgban/mtgban-website/ratelimit"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
@@ -603,23 +604,44 @@ func TestWriteV2Response(t *testing.T) {
 	}
 }
 
+// keylessSite is a site of one set, LOR, whose stores a request with no
+// signature reads, with nothing counted against any address.
+func keylessSite(t *testing.T) *site {
+	t.Helper()
+	withSigMode(t, false, true)
+	withConfigCopy(t)
+	Config().Stores.APIDemoStores = []string{"CT", "CK", "CTSealed"}
+	prevCards, prevSets := keylessCards, keylessSets
+	t.Cleanup(func() { keylessCards, keylessSets = prevCards, prevSets })
+	keylessCards = dailycap.New(keylessCardsPerDay, 0)
+	keylessSets = dailycap.New(keylessSetsPerDay, 0)
+
+	b := v2Backend()
+	b.Sets = map[string]*matcher.Set{"LOR": {Code: "LOR"}}
+	for _, co := range b.UUIDs {
+		co.SetCode = "LOR"
+	}
+	b.IndexSetUUIDs()
+	b.SetSealedUUIDs = map[string][]string{"LOR": {"box"}}
+	s := newSite()
+	s.ds.Store(&datastore{backend: b})
+	seedV2Scrapers(t, s)
+	return s
+}
+
 // TestPriceAPIDemoRefusesFullDumps pins that a request with no signature
 // gets no full dump, whatever the path adds to the endpoint's name, and
-// still gets the sealed dump and a single card.
+// nothing from all and singles, and still gets a set and a single card.
 func TestPriceAPIDemoRefusesFullDumps(t *testing.T) {
-	withSigMode(t, false, true)
-	prevDemo := Config().Stores.APIDemoStores
-	t.Cleanup(func() { Config().Stores.APIDemoStores = prevDemo })
-	Config().Stores.APIDemoStores = []string{"CT", "CK", "CTSealed"}
+	s := keylessSite(t)
 
-	s := newSite()
-	s.ds.Store(&datastore{backend: v2Backend()})
-	seedV2Scrapers(t, s)
-
+	requests := 0
 	for path, served := range map[string]bool{
 		"all": false, "retail": false, "buylist": false,
 		"allx": false, "retailz": false, "buylist_": false,
-		"sealed": true, "retail/lor-1": true,
+		"sealed": false, "singles": false, "graded": false,
+		"all/LOR": false, "all/lor-1": false, "singles/LOR": false, "singles/lor-1": false,
+		"retail/lor-1": true, "retail/LOR": true, "sealed/LOR": true,
 	} {
 		for _, tc := range []struct {
 			url     string
@@ -628,8 +650,12 @@ func TestPriceAPIDemoRefusesFullDumps(t *testing.T) {
 			{"/api/mtgban/" + path + ".json", s.PriceAPI},
 			{"/api/v2/" + path + ".json", s.PriceAPIv2},
 		} {
+			requests++
+			req := httptest.NewRequest(http.MethodGet, tc.url, nil)
+			// The daily limit is per address
+			req.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", requests)
 			rec := httptest.NewRecorder()
-			tc.handler(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
+			tc.handler(rec, req)
 			// v1 and v2 shape their prices differently: read only what is there
 			var out struct {
 				Error   string          `json:"error"`
@@ -647,6 +673,61 @@ func TestPriceAPIDemoRefusesFullDumps(t *testing.T) {
 				t.Errorf("%s with no signature: error %q, %d retail, %d buylist", tc.url, out.Error, len(out.Retail), len(out.Buylist))
 			}
 		}
+	}
+}
+
+// With no signature an address gets its cards and its sets of the day,
+// counted apart, over both versions and formats together. A request that is
+// not priced costs none, and neither do another address's.
+func TestPriceAPIKeylessDailyLimit(t *testing.T) {
+	s := keylessSite(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/mtgban/", s.PriceAPI)
+	mux.HandleFunc("/api/v2/", s.PriceAPIv2)
+	get := func(address, path string) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = address
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	const first, second = "198.51.100.1:1", "198.51.100.2:1"
+	cards := []string{"/api/v2/retail/lor-1.json", "/api/mtgban/buylist/lor-1.json", "/api/v2/retail/lor-3.csv"}
+	sets := []string{"/api/v2/retail/LOR.json", "/api/mtgban/buylist/lor.csv", "/api/v2/sealed/LOR.json"}
+
+	for _, path := range []string{"/api/v2/retail/none.json", "/api/v2/retail.json", "/api/v2/stores.json", "/api/v2/sets.json"} {
+		for range keylessCardsPerDay + 1 {
+			code := get(first, path)
+			if code == http.StatusTooManyRequests {
+				t.Fatalf("%s ran into the daily limit", path)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		paths []string
+		limit int
+	}{{cards, keylessCardsPerDay}, {sets, keylessSetsPerDay}} {
+		for i := range tc.limit {
+			path := tc.paths[i%len(tc.paths)]
+			code := get(first, path)
+			if code != http.StatusOK {
+				t.Fatalf("request %d of %d, %s: status %d, want 200", i+1, tc.limit, path, code)
+			}
+		}
+		for _, path := range tc.paths {
+			code := get(first, path)
+			if code != http.StatusTooManyRequests {
+				t.Errorf("%s past the limit: status %d, want 429", path, code)
+			}
+			code = get(second, path)
+			if code != http.StatusOK {
+				t.Errorf("%s from another address: status %d, want 200", path, code)
+			}
+		}
+	}
+	code := get(first, "/api/v2/stores.json")
+	if code != http.StatusOK {
+		t.Errorf("the stores list past the limit: status %d, want 200", code)
 	}
 }
 
@@ -868,7 +949,7 @@ func TestPriceAPIv2AllIsSingles(t *testing.T) {
 	signingEnabled(t, true)
 	for _, name := range []string{"singles", "all"} {
 		body := getBody(mux, 2, "/api/v2/"+name+".json")
-		if !strings.Contains(body, "missing signature") {
+		if !strings.Contains(body, "an API key is required") {
 			t.Errorf("%s: a full dump without a signature answers %s", name, body)
 		}
 	}

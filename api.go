@@ -684,6 +684,10 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 	if sig == "" {
 		sig = verifiedSignature(r)
 	}
+	if isAPI && sig == "" && (!DevMode || SigCheck) {
+		refuseKeyless(w, r, http.StatusForbidden, "an API key is required")
+		return
+	}
 
 	out := PriceAPIOutput{}
 	out.Meta.Date = time.Now()
@@ -843,20 +847,6 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		canRetail = canAccessMode(enabledModes, "graded")
 	}
 
-	// The demo (sig-less) JSON endpoint sees only the demo stores; per the
-	// storeEligible precedence an explicit store list is the entire policy,
-	// so it replaces the parsed store filters (blocklists included)
-	demoStores := sig == "" && isJSON
-	demoFilter := func(name string, forSeller bool) []FilterStoreElem {
-		stores := onlyGraded(p, Config().Stores.APIDemoStores, isGraded)
-		return []FilterStoreElem{{
-			Name:          name,
-			Values:        fixupStoreCodeNG(p, strings.Join(stores, ",")),
-			OnlyForSeller: forSeller,
-			OnlyForVendor: !forSeller,
-		}}
-	}
-
 	if keyScoped {
 		sellers, vendors := apiEnabledStores(p, storesOpt)
 		config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
@@ -885,28 +875,20 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 	var foundSellers, foundVendors map[string]map[mtgban.Condition][]SearchEntry
 	var retailV2, buylistV2 *v2Section
 	if isRetail && canRetail {
-		cfg := config
-		if demoStores {
-			cfg.StoreFilters = demoFilter("seller", true)
-		}
 		if isGraded {
-			retailV2 = gradedSearchV2(b, p, idOpt, lang, allKeys, cfg)
+			retailV2 = gradedSearchV2(b, p, idOpt, lang, allKeys, config)
 		} else if isV2JSON {
-			retailV2 = sellerSearchV2(b, p, idOpt, lang, allKeys, cfg, isSealed)
+			retailV2 = sellerSearchV2(b, p, idOpt, lang, allKeys, config, isSealed)
 		} else {
-			foundSellers = searchSellers(p, allKeys, cfg)
+			foundSellers = searchSellers(p, allKeys, config)
 			out.Retail = banPricesFromRows(b, p, allKeys, foundSellers, idOpt, lang, tagName, true, true, false)
 		}
 	}
 	if isBuylist && canBuylist {
-		cfg := config
-		if demoStores {
-			cfg.StoreFilters = demoFilter("vendor", false)
-		}
 		if isV2JSON {
-			buylistV2 = vendorSearchV2(b, p, idOpt, lang, allKeys, cfg, isSealed)
+			buylistV2 = vendorSearchV2(b, p, idOpt, lang, allKeys, config, isSealed)
 		} else {
-			foundVendors = searchVendors(p, allKeys, cfg)
+			foundVendors = searchVendors(p, allKeys, config)
 			out.Buylist = banPricesFromRows(b, p, allKeys, foundVendors, idOpt, lang, tagName, true, true, true)
 		}
 	}

@@ -846,10 +846,14 @@ func TestSearchAPIKeyScopeMeetsBlockListsAsPrices(t *testing.T) {
 		}
 	}
 
-	// The demo sees its own stores, block lists or not.
-	demo := string(get("/api/mtgban/search/retail/"+url.PathEscape(name)+".json", nil, ""))
-	if !strings.Contains(demo, "Star City Games") {
-		t.Errorf("the demo lost a demo store: %s", demo)
+	// A search prices as many cards as it finds, so it needs a key.
+	for _, target := range []string{"/api/mtgban/search/retail/", "/api/v2/search/retail/"} {
+		for _, format := range []string{".json", ".csv"} {
+			body := string(get(target+url.PathEscape(name)+format, nil, ""))
+			if !strings.Contains(body, "an API key is required") {
+				t.Errorf("%s%s with no key was answered: %.300s", target, format, body)
+			}
+		}
 	}
 
 	// The site's page and export keep the signature's block lists, or the

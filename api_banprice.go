@@ -20,6 +20,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/dailycap"
 	"github.com/mtgban/mtgban-website/observability"
 )
 
@@ -192,6 +193,24 @@ func (s *site) PriceAPIv2(w http.ResponseWriter, r *http.Request) {
 	s.priceAPI(w, r, "/api/v2/", APIVersionV2)
 }
 
+// keylessCardsPerDay and keylessSetsPerDay are the card and set requests one
+// client address gets in a UTC day without a key.
+const (
+	keylessCardsPerDay = 5
+	keylessSetsPerDay  = 3
+)
+
+var (
+	keylessCards = dailycap.New(keylessCardsPerDay, 0)
+	keylessSets  = dailycap.New(keylessSetsPerDay, 0)
+)
+
+// refuseKeyless answers a request that needs a key and carries none.
+func refuseKeyless(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	observeScoped(r, observability.APIFamily(r.URL.Path), "api.refuse", "no_key")
+	errorResponse(w, status, msg+", see "+absoluteURL(r, "/api-plans"))
+}
+
 func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version string) {
 	b := s.backend()
 	p := s.prices()
@@ -240,13 +259,13 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	if DevMode && !SigCheck && storesOpt == "" {
 		storesOpt = "DEV_ACCESS"
 	}
-	if sig == "" && storesOpt == "" {
+	isGraded := version == APIVersionV2 && kind == "graded"
+	keyless := sig == "" && storesOpt == ""
+	if keyless {
 		storesOpt = strings.Join(Config().Stores.APIDemoStores, ",")
 		// Disable a few endpoints for this specific mode
-		if isFullDump && (kind == "singles" || kind == "retail" || kind == "buylist") {
-			observeScoped(r, observability.APIFamily(r.URL.Path), "api.refuse", "no_key")
-			out.Error = "Invalid endpoint or missing signature"
-			json.NewEncoder(w).Encode(&out)
+		if kind == "singles" || isFullDump && (kind == "retail" || kind == "buylist" || kind == "sealed" || isGraded) {
+			refuseKeyless(w, r, http.StatusForbidden, "an API key is required")
 			return
 		}
 	}
@@ -272,7 +291,6 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	}
 	// Every price endpoint but graded leaves the sellers of slabs out, and
 	// graded is v2's alone
-	isGraded := version == APIVersionV2 && kind == "graded"
 	enabledSellers = onlyGraded(p, enabledSellers, isGraded)
 	enabledVendors = onlyGraded(p, enabledVendors, isGraded)
 
@@ -370,6 +388,17 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 		out.Error = "Invalid request"
 		json.NewEncoder(w).Encode(&out)
 		return
+	}
+
+	if keyless {
+		daily := keylessSets
+		if filterByHash != nil {
+			daily = keylessCards
+		}
+		if daily.For(time.Now()).Take(limitedAddress(r), "", 1) == 0 {
+			refuseKeyless(w, r, http.StatusTooManyRequests, fmt.Sprintf("the daily limit without an API key is %d cards and %d sets", keylessCardsPerDay, keylessSetsPerDay))
+			return
+		}
 	}
 
 	// Only export conditions when a single store or edition is enabled
