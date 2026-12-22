@@ -799,7 +799,6 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
-		Time:   at.Format("2006-01-02 15:04 UTC"),
 		Source: sale.Source.String(),
 		Price:  centsText(uint64(sale.Cents), d),
 	}

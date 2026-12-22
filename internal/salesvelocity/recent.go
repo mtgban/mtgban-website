@@ -506,10 +506,9 @@ func newestOrders(kept, added []Order) []Order {
 	return out[:len(out):len(out)]
 }
 
-// Line is one order as the Sales pane prints it: the date, and for its
-// tooltip the time as closely as its source tells it.
+// Line is one order as the Sales pane prints it.
 type Line struct {
-	Date, Time string
+	Date       string
 	Source     string
 	Price, Qty string
 	// Icon is a Lucide icon drawn in Qty's place.
@@ -572,12 +571,8 @@ func orderLine(o Order, d currency.Display) Line {
 	at := time.Unix(int64(o.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
-		Time:   at.Format("2006-01-02 15:04 UTC"),
 		Source: o.Market.String(),
 		Price:  centsText(uint64(o.Cents), d),
-	}
-	if o.Market == ManaPool {
-		line.Time = line.Date
 	}
 	if o.Qty > 1 {
 		line.Qty = fmt.Sprintf("×%d", o.Qty)

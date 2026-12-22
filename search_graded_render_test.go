@@ -536,16 +536,16 @@ func TestGradedSaleTrackedBySource(t *testing.T) {
 // eBay's and pokemonpricetracker's Fanatics lines draw as they did before
 // other houses were read, and TCGplayer's orders still count as a store's.
 func TestGradedSaleLinesUnchanged(t *testing.T) {
-	ebay := salesvelocity.Line{Date: "2026-11-26", Time: "2026-11-26 12:00 UTC", Source: "eBay", Price: "515.00", Qty: "B.O.",
+	ebay := salesvelocity.Line{Date: "2026-11-26", Source: "eBay", Price: "515.00", Qty: "B.O.",
 		Note: "Best offer accepted: this is the asking price, the buyer paid less", Link: "https://www.ebay.com/itm/111?nordt=true"}
-	fanatics := salesvelocity.Line{Date: "2026-11-25", Time: "2026-11-25 08:30 UTC", Source: "Fanatics", Price: "999.00",
+	fanatics := salesvelocity.Line{Date: "2026-11-25", Source: "Fanatics", Price: "999.00",
 		Link: "https://sales-history.fanaticscollect.com/items/WEEKLY5559473"}
 	body := renderSalesPane(t, []salesvelocity.Group{{Grade: "PSA 10", Slab: true, Symbol: "$", Shown: []salesvelocity.Line{ebay, fanatics}}})
 	for _, want := range []string{
 		// A slab's rows, which a phone keeps one to a line with their marks
 		`<div class="sales-rows sales-slab-rows">`,
-		`<div class="price-row sales-row"><a class="sales-src" href="https://www.ebay.com/itm/111?nordt=true" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="eBay"><span class="sales-src-name">eBay</span></a><span class="sales-date" title="2026-11-26 12:00 UTC">2026-11-26</span><span class="sales-price" title="Best offer accepted: this is the asking price, the buyer paid less"><span class="price"><span class="cur">$</span><span class="amt">515.00</span></span><span class="sales-qty">B.O.</span></span></div>`,
-		`<div class="price-row sales-row"><a class="sales-src" href="https://sales-history.fanaticscollect.com/items/WEEKLY5559473" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="Fanatics"><span class="sales-src-name">Fanatics</span></a><span class="sales-date" title="2026-11-25 08:30 UTC">2026-11-25</span><span class="sales-price"><span class="price"><span class="cur">$</span><span class="amt">999.00</span></span><span class="sales-qty"></span></span></div>`,
+		`<div class="price-row sales-row"><a class="sales-src" href="https://www.ebay.com/itm/111?nordt=true" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="eBay"><span class="sales-src-name">eBay</span></a><span class="sales-date">2026-11-26</span><span class="sales-price" title="Best offer accepted: this is the asking price, the buyer paid less"><span class="price"><span class="cur">$</span><span class="amt">515.00</span></span><span class="sales-qty">B.O.</span></span></div>`,
+		`<div class="price-row sales-row"><a class="sales-src" href="https://sales-history.fanaticscollect.com/items/WEEKLY5559473" target="_blank" rel="nofollow" data-track="ui.graded.sale" data-track-value="Fanatics"><span class="sales-src-name">Fanatics</span></a><span class="sales-date">2026-11-25</span><span class="sales-price"><span class="price"><span class="cur">$</span><span class="amt">999.00</span></span><span class="sales-qty"></span></span></div>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("line changed, want\n%s\nin\n%s", want, body)
