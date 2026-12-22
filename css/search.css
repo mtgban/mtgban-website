@@ -50,7 +50,7 @@ html {
     gap: 0;
     min-height: 0;
     margin-top: calc(-1 * var(--content-padding-slack));
-    max-width: var(--page-max-width);
+    max-width: var(--search-page-width);
     margin-left: auto;
     margin-right: auto;
     padding-left: var(--search-layout-padding);
@@ -64,8 +64,18 @@ html {
    arithmetic and they could drift apart silently. */
 body:has(.search-layout) {
     --search-layout-padding: 16px;
-    --search-sidebar-width: 340px;
-    --search-sidebar-left: calc(50% - min(40vw, 800px) + var(--search-layout-padding));
+    --search-sidebar-width: 322px;
+    /* The width the columns need and no more: 1288px gives the results 930px,
+       two offers columns and the 200px of sales (search-rows.css). The side
+       margins take the rest, and go first as the window narrows. */
+    --search-page-width: min(var(--search-page-cap, 1288px), 100% - 2 * var(--search-layout-padding));
+    --search-sidebar-left: calc(50% - var(--search-page-width) / 2);
+}
+
+/* The Graded page's Live Auctions make three full columns of offers, whose
+   rows close up at 1100px. */
+body:has(.with-auctions) {
+    --search-page-cap: 1462px;
 }
 
 @media (min-width: 901px) {
@@ -352,9 +362,10 @@ body:has(.search-layout) {
            the sides carry. This edge is the bottom of the window, so what
            sits above it is the last row of buttons and what sits below it
            is nothing - room spent here is room the Available In list is
-           scrolling for. The sides keep their 20px: those separate two
-           columns of content, which is a different job. */
-        padding-bottom: 8px;
+           scrolling for. The left is what .search-results keeps on its
+           right, so the page is centred; the right adds to what it keeps on
+           its left for the gap between the two. */
+        padding: 20px 4px 8px 18px;
         /* Below roughly a 550px-tall window even the image block alone is
            taller than this column, and there is nothing left to give that
            would not mean shrinking the card. Scroll rather than cut: the
@@ -365,6 +376,12 @@ body:has(.search-layout) {
         overflow-y: auto;
         scrollbar-width: thin;
         scrollbar-color: var(--surface-4, #323840) transparent;
+    }
+
+    /* Bleeds to the sidebar's own sides, set just above. */
+    .sidebar-search {
+        margin-inline: -18px -4px;
+        padding-inline: 18px 4px;
     }
 
     .sidebar-pinned {
@@ -1902,7 +1919,7 @@ body.modal-embed .cp-overlay {
 
 @media (max-width: 768px) {
     /* Symmetric padding on tablet/mobile */
-    .search-layout { padding-left: 0; padding-right: 0; }
+    body:has(.search-layout) { --search-layout-padding: 0px; }
 
     /* Sort pills: touch-friendly sizing */
     .search-sort-pill { padding: 8px 14px; font-size: var(--text-md); }

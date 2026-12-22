@@ -207,6 +207,48 @@ test('the sidebar column and the footer read one definition of where it sits', (
     ).toBe(true);
 });
 
+test('the page is wide enough for its rows and no wider', () => {
+    // The page's cap, less what is not results, clears the width the columns
+    // need by a little: more is only empty space inside a row.
+    const px = value => parseFloat(value);
+    const bodyRule = rules('body:has(.search-layout)')[0];
+    const width = bodyRule.match(/--search-page-width:\s*([^;]+);/)[1];
+    expect(width).toContain('100% - 2 * var(--search-layout-padding)');
+    const sidebar = px(bodyRule.match(/--search-sidebar-width:\s*([^;]+);/)[1]);
+    const side = px(declarations('.search-results', 'padding')[0].split(/\s+/)[1]);
+
+    const results = cap => cap - sidebar - 2 * side;
+
+    const rowsCSS = fs.readFileSync(path.join(__dirname, '../../css/search-rows.css'), 'utf8');
+    const at = re => px(rowsCSS.match(re)[1]);
+    const salesFrom = at(/@container search-results \(width >= (\d+)px\) \{\s*\.with-sales /);
+    const auctionsTo = at(/@container search-results \(800px <= width <= (\d+)px\) \{\s*\.with-auctions /);
+    const spare = [
+        results(px(width.match(/--search-page-cap, (\d+px)/)[1])) - salesFrom,
+        results(px(declaration('body:has(.with-auctions)', '--search-page-cap'))) - auctionsTo,
+    ];
+    for (const px of spare) {
+        expect(px).toBeGreaterThan(0);
+        expect(px).toBeLessThanOrEqual(100);
+    }
+
+    // Narrowing only ever takes from the rows: the sales are tucked away
+    // while the rows are whole, and nothing closes them up before that.
+    const bandTo = at(/@container search-results \(560px < width <= (\d+)px\) or/);
+    expect(bandTo).toBeLessThan(salesFrom);
+    expect(rowsCSS).toContain(`@container search-results (560px < width < ${salesFrom}px) {\n        .with-sales`);
+    expect(rowsCSS).not.toMatch(/\.with-sales \.rows-main/);
+
+    expect(declarations('.search-layout', 'max-width')).toContain('var(--search-page-width)');
+    expect(bodyRule).toMatch(/--search-sidebar-left:[^;]*--search-page-width/);
+});
+
+test('the page is centred on what it draws', () => {
+    const right = declarations('.search-results', 'padding')[0].split(/\s+/)[1];
+    const [, , , left] = declarations('.search-sidebar', 'padding').find(p => p.split(/\s+/).length === 4).split(/\s+/);
+    expect(left).toBe(right);
+});
+
 test('Available In has a floor wherever it is showing a list', () => {
     // It is the box that gives when the column runs short, but only down to
     // a point: with min-height:0 it kept shrinking past its own content to

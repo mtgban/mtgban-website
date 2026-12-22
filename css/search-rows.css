@@ -566,7 +566,7 @@
    `<`) so there's no sub-pixel gap where the fields flash back in. A list
    at phone width keeps them, stacked under the price (below): a touch
    screen has no hover to show the tooltip. */
-@container search-results (560px < width <= 720px) {
+@container search-results (560px < width <= 684px) {
     .price-right.has-buylist-extra { grid-template-columns: 7em; }
     .price-right.has-buylist-extra .buylist-extra,
     .price-right.has-buylist-extra .qty { display: none; }
@@ -580,6 +580,8 @@
         display: grid;
         grid-template-columns: 1fr auto auto auto;
     }
+    /* A seller's row has two figures; a third track would only add its gap. */
+    :where(.result-col:first-child) > .rows-main { grid-template-columns: 1fr auto auto; }
     .rows-index:empty { display: none; }
 
     .rows-main > .price-row,
@@ -598,7 +600,7 @@
         grid-template-columns: subgrid;
         grid-column: 2 / -1;
         align-items: center;
-        gap: 0 1.5em;
+        gap: 0 1em;
     }
 
     .price-right > .secondary { justify-self: end; }
@@ -623,7 +625,7 @@
    under it, so the price columns close up to one and the store names keep
    their room. After the subgrid rules, which it overrides, as it does the
    buyers' 7em track above. */
-@container search-results (560px < width <= 720px) or (width <= 480px) {
+@container search-results (560px < width <= 684px) or (width <= 480px) {
     .rows-main {
         grid-template-columns: 1fr auto;
     }
@@ -683,13 +685,14 @@
 @media (min-width: 901px) {
     /* Two columns: the sales take the Buyers column's place, the Sellers
        running beside both. */
-    @container search-results (560px < width < 800px) {
+    @container search-results (560px < width < 840px) {
         .with-sales:has(> [data-buyers-mode="sales"]) { grid-template-rows: auto 1fr; }
         .with-sales:has(> [data-buyers-mode="sales"]) > .result-col:first-child { grid-row: 1 / span 2; }
         .with-sales > .sales-col { grid-column: 2; }
     }
-    /* Three columns, each with its own header and no switch. */
-    @container search-results (width >= 800px) {
+    /* Three columns, each with its own header and no switch, while the offers
+       have room for whole rows. */
+    @container search-results (width >= 840px) {
         .with-sales { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 200px; }
         .with-sales > .sales-col { display: flex; }
         .with-sales > .sales-col > .result-col-header { display: block; }
@@ -709,48 +712,6 @@
         .sales-col .sales-cond-header,
         .sales-col .price-row.sales-row,
         .sales-col .sales-more > summary { padding-inline: 10px; }
-    }
-    @container search-results (width >= 1100px) {
-        .with-sales { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 230px; }
-    }
-    /* Three columns and little room: the rows close up by the tight band's
-       rules, a buyer's ratio under its price. */
-    @container search-results (800px <= width <= 960px) {
-        .with-sales .rows-main,
-        .with-sales .rows-index { grid-template-columns: 1fr auto; }
-        .with-sales .rows-main .price-right {
-            grid-column: 2;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            justify-content: center;
-            line-height: 1.1;
-        }
-        .with-sales .rows-main .price-right > .secondary,
-        .with-sales .rows-main .price-right > .buylist-extra,
-        .with-sales .rows-main .price-right > .qty {
-            font-size: 0.8em;
-            opacity: 0.7;
-        }
-        .with-sales .rows-main .price-right > .qty .qty-label { display: inline; }
-        .with-sales .rows-main .has-buylist-extra > .qty { display: none; }
-        .with-sales .price-row .store-cell .bundle-icon { display: block; }
-        .with-sales .price-right .bundle-icon { display: none; }
-        .with-sales .rows-index .price-row > .index-label-2,
-        .with-sales .rows-index .price-row > .index-label-3 { display: none; }
-        .with-sales .rows-index > .price-row { row-gap: 0; line-height: 1.1; }
-        .with-sales .rows-index .price-right.index-cols { display: contents; }
-        .with-sales .rows-index .price-row > .store-name { grid-row: 1; }
-        .with-sales .rows-index .index-cols > .price:first-child { grid-column: 2; grid-row: 1; }
-        .with-sales .rows-index .index-cols > .price:nth-child(2) { grid-column: 1; grid-row: 2; }
-        .with-sales .rows-index .index-cols > .price:nth-child(3) { grid-column: 2; grid-row: 2; }
-        .with-sales .rows-index .index-cols > .price:nth-child(n+2) {
-            grid-template-columns: auto auto auto;
-            font-size: 0.75em;
-            opacity: 0.75;
-        }
-        .with-sales .rows-index:has(.index-label) .index-cols > .price:nth-child(2)::before { content: "Sim"; }
-        .with-sales .rows-index:has(.index-label) .index-cols > .price:nth-child(3)::before { content: "±"; }
     }
 }
 

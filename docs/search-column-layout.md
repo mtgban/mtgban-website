@@ -42,6 +42,42 @@ into the drift instead, giving every header that much scroll to travel
 through before it catches. **Bring the sidebar up to the line, never the
 results column down to meet it.**
 
+## The page is as wide as its contents need
+
+`--search-page-width` is 1288px, or the window when that is narrower. In a
+wider window the side margins take the rest: past that width the results
+only gain empty space between a store's name and its price. In a narrowing
+window the margins go first, and only then does the results column narrow.
+
+1288px is the sidebar, the paddings and 930px of results: 200px of sales and
+two offers columns of 365px. A whole row needs about 380px for the longest
+store name beside two four-digit prices, and about 315px for a cheap card.
+
+From there the results change in one direction only, each step giving the
+rows less than the one before (`css/search-rows.css`):
+
+1. under 840px, two offers columns of 320px, the Sales column goes behind the
+   Buyers header's switch. A cheap card's rows still fit there; beside
+   four-digit prices the longest store names are cut short;
+2. under 684px what follows a price stacks under it;
+3. under 560px the columns stack.
+
+**Don't close the rows up while the Sales column is still there.** Tucking the
+sales away gives the offers their room back, so the rows would open again a
+little further down, and close again after that.
+
+A page with Live Auctions has three full columns of offers, which close up at
+1100px, so its cap is 1462px. Move a breakpoint or widen the sidebar and the
+cap has to follow.
+
+It is a percentage of whatever reads it, not `100vw`, which counts a
+classic scrollbar and would push the grid under it. The grid, the fixed
+sidebar, the footer and the offline banner all measure against the same width.
+
+The fixed sidebar sits exactly over its grid column. Its left padding is the
+right padding of `.search-results`, which is what centres the page: the card's
+left edge and the results' right edge are equally far from the window's.
+
 ## The site footer runs under the results, not across them
 
 The sidebar is `position: fixed` and reaches the viewport bottom, so a
