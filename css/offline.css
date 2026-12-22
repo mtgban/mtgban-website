@@ -14,7 +14,7 @@
 
 /* The online sidebar is fixed from the navbar down, which here is where the
    banner is; keep it in its column, under the banner, as it used to be. */
-@media (min-width: 901px) {
+@media (min-width: 801px) {
     .offline-shell .search-sidebar {
         position: sticky;
         left: auto;

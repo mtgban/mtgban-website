@@ -78,7 +78,7 @@ body:has(.with-auctions) {
     --search-page-cap: 1462px;
 }
 
-@media (min-width: 901px) {
+@media (min-width: 801px) {
     .search-results { grid-column: 2; }
 }
 
@@ -295,7 +295,7 @@ body:has(.with-auctions) {
     background: var(--search-surface-2);
 }
 
-@media (min-width: 901px) {
+@media (min-width: 801px) {
     /* The sidebar reaches the viewport bottom via position: fixed, which
        contributes no height to this grid - a short result list would
        otherwise let the document (and the footer after it) end well above
@@ -879,7 +879,7 @@ body:has(.with-auctions) {
     display: none;
 }
 /* Shown in the sidebar, so not again above the sales. */
-@media (min-width: 901px) {
+@media (min-width: 801px) {
     body:not(.mobile) .graded-velocity-col {
         display: none;
     }
@@ -1062,7 +1062,13 @@ body:has(.with-auctions) {
     /* Query container so the Sellers/Buyers body can collapse to a single
        column based on the real width available to the results (which depends
        on whether the sidebar is showing), not on the raw viewport width. */
-    container: search-results / inline-size;
+    container: search-results search-rows / inline-size;
+}
+/* One column, beside the card or under the sort bar, and wide enough for
+   whole rows, which need 380px: the row rules that close them up
+   (search-rows.css) are for two columns or a phone. */
+@media (min-width: 413px) and (max-width: 890px) {
+    .search-results { container-name: search-results; }
 }
 
 /* Affiliate/value-prop note shown to logged-out visitors above the results. */
@@ -1304,7 +1310,7 @@ body:has(.with-auctions) {
    (single-column) layout; see the container query further down. */
 .qi-toggle { display: none; }
 .qi-label { display: none; }
-/* The image button only appears once the sidebar preview is hidden (≤900px);
+/* The image button only appears once the sidebar preview is hidden (≤800px);
    it shares the favorite star's styling. */
 .qi-view-image { display: none; }
 .result-quick-icons .qi-view-image {
@@ -1766,7 +1772,7 @@ body.modal-embed .cp-overlay {
 
 
 /* ═══ Responsive ═══ */
-@media (max-width: 900px) {
+@media (max-width: 800px) {
     .search-layout { grid-template-columns: 1fr; }
     .search-sidebar {
         position: sticky;
@@ -1798,7 +1804,7 @@ body.modal-embed .cp-overlay {
 }
 
 /* When the results area itself gets narrow — typically while the sidebar is
-   still showing, before the 900px viewport break — the side-by-side
+   still showing, before the 800px viewport break — the side-by-side
    Sellers/Buyers columns squeeze the store names and card title down to a
    stub. Drop to a single column so each row gets the full width back. */
 @container search-results (width <= 560px) {
@@ -1855,7 +1861,7 @@ body.modal-embed .cp-overlay {
 
     /* While the sidebar preview shows, keep the image button out of the
        dropdown (the grid rule below would otherwise reveal it). */
-    @media (min-width: 901px) {
+    @media (min-width: 801px) {
         .qi-actions > .qi-view-image { display: none; }
     }
 

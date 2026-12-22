@@ -67,14 +67,14 @@ test('the page keeps the slack that margin takes back, phones included', () => {
     expect(pad).toContain('--content-padding-slack');
 });
 
-test('below 900px the bars bleed exactly to their column\'s padding', () => {
+test('below 800px the bars bleed exactly to their column\'s padding', () => {
     // A bleed wider than the padding it cancels runs past the screen and
     // makes a phone page that much wider than its viewport.
     const block = phoneBlock();
     const value = (selector, prop) => {
         const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const m = block.match(new RegExp(`(?:^|[};{]|\\*/)\\s*${esc}\\s*\\{[^}]*?(?:^|[;{\\s])${prop}\\s*:\\s*([^;]+);`));
-        expect(m, `expected ${selector} to set ${prop} below 900px`).toBeTruthy();
+        expect(m, `expected ${selector} to set ${prop} below 800px`).toBeTruthy();
         return m[1].trim().split(/\s+/);
     };
     const [sidebarTop, sidebarSide] = value('.search-sidebar', 'padding');
@@ -234,7 +234,7 @@ test('the page is wide enough for its rows and no wider', () => {
 
     // Narrowing only ever takes from the rows: the sales are tucked away
     // while the rows are whole, and nothing closes them up before that.
-    const bandTo = at(/@container search-results \(560px < width <= (\d+)px\) or/);
+    const bandTo = at(/@container search-rows \(560px < width <= (\d+)px\) or/);
     expect(bandTo).toBeLessThan(salesFrom);
     expect(rowsCSS).toContain(`@container search-results (560px < width < ${salesFrom}px) {\n        .with-sales`);
     expect(rowsCSS).not.toMatch(/\.with-sales \.rows-main/);
@@ -371,7 +371,7 @@ test('the image button is sized through the same token as the star', () => {
     // It is styled to share the star's look, and for a while that stopped at
     // the colours: nothing sized this icon, so it arrived at lucide's own 24
     // against a 0x0 placeholder and slid the right-aligned strip 24px. It is
-    // only visible below 900px, where .qi-actions has already taken the token
+    // only visible below 800px, where .qi-actions has already taken the token
     // to 20 - reading the same token is what keeps the two buttons the same
     // size there instead of 24 against 20.
     const img = css.slice(css.indexOf('.result-quick-icons .qi-view-image svg'));
@@ -440,24 +440,24 @@ test('the editions panel is placed by the script, since the stylesheet stopped p
     expect(sidebarSrc).toContain('filter.focus({ preventScroll: true })');
 });
 
-// The body of the first `@media (max-width: 900px)` block, braces matched.
+// The body of the first `@media (max-width: 800px)` block, braces matched.
 function phoneBlock() {
-    const start = css.indexOf('@media (max-width: 900px) {');
-    expect(start, 'expected a @media (max-width: 900px) block').toBeGreaterThan(0);
+    const start = css.indexOf('@media (max-width: 800px) {');
+    expect(start, 'expected a @media (max-width: 800px) block').toBeGreaterThan(0);
     let depth = 0;
     for (let i = css.indexOf('{', start); i < css.length; i++) {
         if (css[i] === '{') depth++;
         else if (css[i] === '}' && --depth === 0) return css.slice(start, i);
     }
-    throw new Error('unterminated @media (max-width: 900px) block');
+    throw new Error('unterminated @media (max-width: 800px) block');
 }
 
 test('result headers stack under the phone sort bar', () => {
-    // Headers pin inside the sticky sort bar's band below 900px, so the bar
+    // Headers pin inside the sticky sort bar's band below 800px, so the bar
     // has to outrank all of them, the one holding an open menu included.
     const z = selector => Number(declaration(selector, 'z-index'));
     const sidebar = phoneBlock().match(/\.search-sidebar\s*\{[^}]*z-index:\s*(\d+)/);
-    expect(sidebar, 'expected .search-sidebar to set a z-index below 900px').toBeTruthy();
+    expect(sidebar, 'expected .search-sidebar to set a z-index below 800px').toBeTruthy();
     expect(z('.result-header-cover')).toBeLessThan(z('.result-header'));
     expect(z('.result-header')).toBeLessThan(z('.result-header:has(.qi-open)'));
     expect(z('.result-header:has(.qi-open)')).toBeLessThan(Number(sidebar[1]));

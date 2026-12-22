@@ -60,7 +60,14 @@ rows less than the one before (`css/search-rows.css`):
    Buyers header's switch. A cheap card's rows still fit there; beside
    four-digit prices the longest store names are cut short;
 2. under 684px what follows a price stacks under it;
-3. under 560px the columns stack.
+3. under 560px the columns stack, and the rows, a column each, are whole
+   again;
+4. under an 800px window the sidebar goes, card and all.
+
+The rows close up by the `search-rows` container, which `.search-results`
+answers to except where it holds one column with room for whole rows
+(413-890px windows). A phone's list closes up at 480px, and beside the card
+the results get that narrow too.
 
 **Don't close the rows up while the Sales column is still there.** Tucking the
 sales away gives the offers their room back, so the rows would open again a
