@@ -154,7 +154,8 @@ func (mb *manaPoolBuilder) add(row manaPoolRow) {
 		mb.st.undated++
 		return
 	}
-	if key := [3]string{row.Product, row.Language, row.Finish}; key != mb.last {
+	key := [3]string{row.Product, row.Language, row.Finish}
+	if key != mb.last {
 		mb.last = key
 		mb.cardID, mb.foreign = mb.match(product, row)
 	}

@@ -102,7 +102,8 @@ func manaPoolSalesLink(b *matcher.Backend, cardID, page, grade string) string {
 		return ""
 	}
 	query := url.Values{}
-	if ref := Affiliates().Codes["MP"]; ref != "" {
+	ref := Affiliates().Codes["MP"]
+	if ref != "" {
 		query.Set("ref", ref)
 	}
 	if !co.Sealed {
