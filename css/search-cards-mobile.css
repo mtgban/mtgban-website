@@ -28,7 +28,7 @@ html:has(.m-landing) {
    with a buyer's ratio, credit and quantity stacked under the price; a
    row grows past the desktop's fixed height to hold them */
 .m-layout-cards .m-tab-panel {
-    container: search-results / inline-size;
+    container: search-results search-rows / inline-size;
 }
 
 .m-layout-cards .m-tab-panel .price-row {
