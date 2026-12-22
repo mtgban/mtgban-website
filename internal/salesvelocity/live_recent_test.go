@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// TestRecentSalesLive times a full load of the recent orders on the newspaper
-// and prints what it holds: rows, its heap with one and two snapshots, and how many
+// TestRecentSalesLive times a full load of each marketplace's recent orders on
+// the newspaper and prints what it holds: rows, its heap with one and two snapshots, and how many
 // card grades reach RecentShown and recentDepth orders. Read-only, and
 // skipped unless asked for:
 //
@@ -19,8 +19,23 @@ func TestRecentSalesLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	const game = "Magic: The Gathering"
+	t.Run("TCGplayer", func(t *testing.T) {
+		measureRecent(t, func(rb *recentBuilder) error {
+			rb.match = recentMatcher(b)
+			return scanRecent(ctx, db, "Magic: The Gathering", time.Time{}, rb)
+		})
+	})
+	t.Run("Mana Pool", func(t *testing.T) {
+		measureRecent(t, func(rb *recentBuilder) error {
+			return scanManaPool(ctx, db, b, time.Time{}, rb)
+		})
+	})
+	runtime.KeepAlive(b)
+}
 
+// measureRecent runs scan twice and prints what the first load holds and took.
+func measureRecent(t *testing.T, scan func(rb *recentBuilder) error) {
+	t.Helper()
 	heap := func() int64 {
 		runtime.GC()
 		var m runtime.MemStats
@@ -32,8 +47,8 @@ func TestRecentSalesLive(t *testing.T) {
 	// A full load streams the rows into a new snapshot while the old one
 	// still serves: the second load is that peak.
 	start := time.Now()
-	rb := newRecentBuilder(nil, recentMatcher(b))
-	err := scanRecent(ctx, db, game, time.Time{}, rb)
+	rb := newRecentBuilder(nil, nil)
+	err := scan(rb)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,8 +56,8 @@ func TestRecentSalesLive(t *testing.T) {
 	loadTook := time.Since(start)
 	rb = nil
 	one := heap()
-	again := newRecentBuilder(nil, recentMatcher(b))
-	err = scanRecent(ctx, db, game, time.Time{}, again)
+	again := newRecentBuilder(nil, nil)
+	err = scan(again)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +91,6 @@ func TestRecentSalesLive(t *testing.T) {
 	for i, grade := range Grades {
 		fmt.Printf("| %s | %d | %d | %d |\n", grade, groups[i], shown[i], full[i])
 	}
-	runtime.KeepAlive(b)
 	runtime.KeepAlive(second)
 	runtime.KeepAlive(rb)
 	runtime.KeepAlive(again)

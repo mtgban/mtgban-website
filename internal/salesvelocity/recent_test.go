@@ -12,6 +12,8 @@ import (
 
 var recentNow = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 
+func noLink(Market, string) string { return "" }
+
 func recentAt(days int, hour int) time.Time {
 	return recentNow.AddDate(0, 0, -days).Truncate(24 * time.Hour).Add(time.Duration(hour) * time.Hour)
 }
@@ -128,7 +130,7 @@ func TestBuildRecentGradesAndCuts(t *testing.T) {
 	if box == nil || len(box.Grades[5]) != 1 {
 		t.Fatalf("box orders = %+v, want one unopened", box)
 	}
-	groups := box.Groups(currency.Display{})
+	groups := box.Groups(currency.Display{}, noLink)
 	if len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Avg != "120.00" {
 		t.Errorf("box groups = %+v, want one Unopened averaging 120.00", groups)
 	}
@@ -234,7 +236,7 @@ func TestRecentGroups(t *testing.T) {
 	}
 	r.Grades[3] = []Order{{At: uint32(time.Date(2025, 12, 30, 0, 0, 0, 0, time.UTC).Unix()), Cents: 5, Qty: 3}}
 
-	groups := r.Groups(currency.Display{})
+	groups := r.Groups(currency.Display{}, noLink)
 	if len(groups) != 2 || groups[0].Grade != "NM" || groups[1].Grade != "HP" {
 		t.Fatalf("groups = %+v, want NM then HP", groups)
 	}
@@ -253,7 +255,7 @@ func TestRecentGroups(t *testing.T) {
 		t.Errorf("averages = %q, %q", groups[0].Avg, groups[1].Avg)
 	}
 	var none *Recent
-	if none.Groups(currency.Display{}) != nil {
+	if none.Groups(currency.Display{}, noLink) != nil {
 		t.Error("a card with no orders has groups")
 	}
 }

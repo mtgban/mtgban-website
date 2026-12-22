@@ -45,22 +45,26 @@ func recentFixture() *salesvelocity.RecentSnapshot {
 
 func TestFillRecentSales(t *testing.T) {
 	withSigMode(t, false, true)
-	keys := []string{"sold", "unsold"}
+	keys := []string{"sold", "unsold", "pool"}
+	markets := salesvelocity.Markets{
+		TCGplayer: recentFixture(),
+		ManaPool:  &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{"pool": {}}},
+	}
 
 	var v SearchVars
 	granted := testSig(map[string]string{"SearchSales": "true"})
-	fillRecentSales(&v, recentFixture(), httptest.NewRequest(http.MethodGet, "/search", nil), granted, keys)
+	fillRecentSales(&v, markets, httptest.NewRequest(http.MethodGet, "/search", nil), granted, keys)
 	if v.BuyersMode != "buylist" || !v.CanSales {
 		t.Errorf("mode %q, can %v; want the buylist, granted", v.BuyersMode, v.CanSales)
 	}
-	if !v.HasSales["sold"] || v.HasSales["unsold"] {
+	if !v.HasSales["sold"] || !v.HasSales["pool"] || v.HasSales["unsold"] {
 		t.Errorf("HasSales = %v, want only the card with orders", v.HasSales)
 	}
 
 	r := httptest.NewRequest(http.MethodGet, "/search", nil)
 	r.AddCookie(&http.Cookie{Name: "SearchBuyersMode", Value: "sales"})
 	v = SearchVars{}
-	fillRecentSales(&v, recentFixture(), r, granted, keys)
+	fillRecentSales(&v, markets, r, granted, keys)
 	if v.BuyersMode != "sales" {
 		t.Errorf("chose Sales: mode %q", v.BuyersMode)
 	}
@@ -70,7 +74,7 @@ func TestFillRecentSales(t *testing.T) {
 		"flag off":         testSig(map[string]string{"SearchSales": "false"}),
 	} {
 		v = SearchVars{}
-		fillRecentSales(&v, recentFixture(), r, sig, keys)
+		fillRecentSales(&v, markets, r, sig, keys)
 		if v.BuyersMode != "buylist" || v.CanSales || len(v.HasSales) != 0 {
 			t.Errorf("%s, chose Sales: mode %q, can %v, has %v", name, v.BuyersMode, v.CanSales, v.HasSales)
 		}
@@ -147,9 +151,15 @@ func TestSearchHidesSales(t *testing.T) {
 
 func TestSalesPaneAPI(t *testing.T) {
 	signingEnabled(t, true)
-	saved := recentSalesStore.Snapshot()
+	saved, savedPool := recentSalesStore.Snapshot(), manaPoolSalesStore.Snapshot()
 	recentSalesStore.Publish(recentFixture())
-	t.Cleanup(func() { recentSalesStore.Publish(saved) })
+	pool := &salesvelocity.Recent{Page: "https://manapool.com/card"}
+	pool.Grades[1] = []salesvelocity.Order{{At: 1766188800, Cents: 777, Qty: 1, Market: salesvelocity.ManaPool}}
+	manaPoolSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{"sold": pool, "pool": pool}})
+	t.Cleanup(func() {
+		recentSalesStore.Publish(saved)
+		manaPoolSalesStore.Publish(savedPool)
+	})
 
 	rec := httptest.NewRecorder()
 	testSite.SalesPaneAPI(rec, httptest.NewRequest(http.MethodGet, "/data/sales/sold", nil))
@@ -196,6 +206,10 @@ func TestSalesPaneAPI(t *testing.T) {
 	if strings.Contains(panes["sold"], "href") {
 		t.Errorf("a card with no product has a link:\n%s", panes["sold"])
 	}
+	// Mana Pool's sales join the card's, or are its only ones.
+	if pane := get("/data/sales/pool", "")["pool"]; !strings.Contains(panes["sold"], "7.77") || !strings.Contains(pane, "Condition: SP") || strings.Contains(pane, "TCGplayer") {
+		t.Errorf("sold pane:\n%s\npane of a card sold on Mana Pool alone:\n%s", panes["sold"], pane)
+	}
 	if !strings.Contains(panes["unsold"], "No sales on record") {
 		t.Errorf("unsold pane = %q", panes["unsold"])
 	}
@@ -214,17 +228,18 @@ func TestSalesPaneAPI(t *testing.T) {
 	}
 }
 
-// TestSalesPaneLinks checks a group's link reaches each of its rows, the
-// folded ones included.
+// TestSalesPaneLinks checks each row carries its line's link, the folded ones
+// included, and its own store's icon and click.
 func TestSalesPaneLinks(t *testing.T) {
 	tmpl, err := salesPaneTemplate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := salesvelocity.Line{Date: "2026-11-19", Source: "TCGplayer", Price: "1.00"}
+	line := salesvelocity.Line{Date: "2026-11-19", Source: "TCGplayer", Price: "1.00", Link: "https://example.com/p?a=1&b=2"}
+	pool := salesvelocity.Line{Date: "2026-11-18", Time: "2026-11-18", Source: "Mana Pool", Price: "2.00", Link: "https://manapool.com/card"}
 	groups := []salesvelocity.Group{{
-		Grade: "SP", Link: "https://example.com/p?a=1&b=2",
-		Shown: []salesvelocity.Line{line, line}, More: []salesvelocity.Line{line},
+		Grade: "SP",
+		Shown: []salesvelocity.Line{line, line, pool}, More: []salesvelocity.Line{line},
 	}}
 	var buf strings.Builder
 	err = tmpl.ExecuteTemplate(&buf, "sales-pane", groups)
@@ -246,8 +261,9 @@ func TestSalesPaneLinks(t *testing.T) {
 	// The folded rows follow the fold, and a phone hides the source's name
 	// only beside its icon.
 	for _, want := range []string{
+		`<a class="sales-src" href="https://manapool.com/card" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date" title="2026-11-18">2026-11-18</span>`,
 		"1 more (show)</span><span class=\"sales-more-close\">Hide</span></summary></details>\n<div class=\"price-row sales-row sales-row-more\">",
-		`height="14"><span class="sales-src-name">TCGplayer</span>`,
+		`title="TCGplayer" width="14" height="14"><span class="sales-src-name">TCGplayer</span>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pane lacks %q:\n%s", want, out)
@@ -309,6 +325,32 @@ func TestSalesLink(t *testing.T) {
 		}
 	}
 	if link := salesLink(b, testSite.prices(), "unknown", mtgban.NM); link != "" {
+		t.Errorf("an unknown card links to %q", link)
+	}
+}
+
+// TestManaPoolSalesLink covers the finish and condition a Mana Pool row's link
+// asks for, in Mana Pool's own names.
+func TestManaPoolSalesLink(t *testing.T) {
+	skipWithoutDatastore(t)
+	b := testSite.backend()
+	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	const page = "https://manapool.com/card/m10/146/lightning-bolt"
+	for id, finish := range map[string]string{bolt: "nonfoil", bolt + "_f": "foil"} {
+		u, err := url.Parse(manaPoolSalesLink(b, id, page, "SP"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := u.Query()
+		if query.Get("conditions") != "LP" || query.Get("finish") != finish {
+			t.Errorf("%s: asks for %v, want LP and %s", id, query, finish)
+		}
+		u.RawQuery = ""
+		if u.String() != page {
+			t.Errorf("%s: links to %s, want %s", id, u, page)
+		}
+	}
+	if link := manaPoolSalesLink(b, "unknown", page, "NM"); link != "" {
 		t.Errorf("an unknown card links to %q", link)
 	}
 }

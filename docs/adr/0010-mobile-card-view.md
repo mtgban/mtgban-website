@@ -69,7 +69,7 @@ What the phone page already has, and this decision builds on:
    Swiping right brings the card's sellers in from the left, swiping left
    brings its buyers in from the right, as the desktop table puts sellers
    before buyers; swiping back returns to the picture. A card with
-   TCGplayer orders on record has its recent sales one swipe past the
+   orders on record has its recent sales one swipe past the
    buyers, the desktop's Sales table (ADR-0009), or one swipe before them
    where the reader's Buyers column opens on Sales, as it does by default
    on Pokemon; the sales are fetched the first time any card is swiped

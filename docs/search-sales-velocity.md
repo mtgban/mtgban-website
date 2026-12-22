@@ -330,7 +330,9 @@ column, load beside the velocity from the newspaper's
 and reads only the orders stamped since its last load, and every order of
 the game once a day. The pull writes them once a day, over a few hours, so most
 runs find nothing new.
-ADR-0009 has the design, and `TestRecentSalesLive` measures the load and its
+ADR-0009 has the design. Mana Pool's sales load the same way, from
+`manapoolrecentsalemodel` in the `Mana Pool sales` job, and the column merges
+the two (ADR-0018). `TestRecentSalesLive` measures both loads and their
 heap, the same way the velocity's live test does:
 
     NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> go test ./internal/salesvelocity -run TestRecentSalesLive -v

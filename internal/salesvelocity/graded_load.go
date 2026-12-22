@@ -247,9 +247,9 @@ func auctionsUnavailable(err error) string {
 // gradedFailure is a load's result and problem for err: a note for the table
 // missing or unreadable, a problem for any other error.
 func gradedFailure(err error) (result, problem string) {
-	note := recentUnavailable(err)
+	note := recentUnavailable("graded sales", err)
 	if note != "" {
-		return strings.Replace(note, "recent sales", "graded sales", 1), ""
+		return note, ""
 	}
 	log.Println("graded sales:", err)
 	return "", "cannot read graded sales: " + err.Error()

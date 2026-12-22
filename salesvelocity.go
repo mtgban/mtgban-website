@@ -78,6 +78,36 @@ func (s *site) loadRecentSales() {
 	}
 }
 
+// manaPoolSalesStore holds Mana Pool's recent sales per card.
+var manaPoolSalesStore = &salesvelocity.RecentStore{}
+
+// recentMarkets is the last load of each marketplace's orders.
+func recentMarkets() salesvelocity.Markets {
+	return salesvelocity.Markets{TCGplayer: recentSalesStore.Snapshot(), ManaPool: manaPoolSalesStore.Snapshot()}
+}
+
+// readsManaPoolSales says whether this site shows Mana Pool's sales: it sells
+// Magic alone.
+func readsManaPoolSales() bool {
+	return Config().Game == matcher.GameMagic && !SkipNewspaper && NewNewspaperDB != nil
+}
+
+// loadManaPoolSales is loadRecentSales for Mana Pool.
+func (s *site) loadManaPoolSales() {
+	b := s.backend()
+	if !readsManaPoolSales() || len(b.GetUUIDs()) == 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	result, problem := manaPoolSalesStore.LoadManaPool(ctx, NewNewspaperDB, b, time.Now())
+	if result != "" || problem != "" {
+		backgroundJobs.Report(jobManaPoolSales, result, problem)
+	}
+}
+
 // liveSetting is an infrastructure key that switches auction houses on by
 // game, checked against the site's games, and the note of what the last load
 // of the file dropped from it as this build does not know it.
@@ -211,7 +241,7 @@ func canSeeSales(sig string) bool {
 // from. The search draws no sales: the page fetches the panes (third column,
 // or the Buyers column's switch where there is no room) from /data/sales/
 // once one is on show, so no mode costs a search.
-func fillRecentSales(v *SearchVars, recent *salesvelocity.RecentSnapshot, r *http.Request, sig string, keys []string) {
+func fillRecentSales(v *SearchVars, recent salesvelocity.Markets, r *http.Request, sig string, keys []string) {
 	v.CanSales = canSeeSales(sig)
 	v.BuyersMode = buyersBuylist
 	if !v.CanSales {
@@ -220,8 +250,7 @@ func fillRecentSales(v *SearchVars, recent *salesvelocity.RecentSnapshot, r *htt
 	v.BuyersMode = buyersMode(readCookie(r, "SearchBuyersMode"), Config().SearchBuyersDefault)
 	v.HasSales = map[string]bool{}
 	for _, cardID := range keys {
-		_, found := recent.For(cardID)
-		if found {
+		if recent.Has(cardID) {
 			v.HasSales[cardID] = true
 		}
 	}

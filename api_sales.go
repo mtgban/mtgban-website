@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
 // salesPaneMaxIDs is the most cards one /data/sales/ request draws: a
@@ -39,7 +42,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.backend()
 	p := s.prices()
-	recent := recentSalesStore.Snapshot()
+	recent := recentMarkets()
 	d := s.displayCurrency(r)
 	panes := map[string]string{}
 	for _, cardID := range strings.Split(idsParam, ",") {
@@ -51,11 +54,13 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 		if len(panes) == salesPaneMaxIDs {
 			break
 		}
-		orders, _ := recent.For(cardID)
-		groups := orders.Groups(d)
-		for i := range groups {
-			groups[i].Link = salesLink(b, p, cardID, mtgban.Condition(groups[i].Grade))
-		}
+		orders := recent.For(cardID)
+		groups := orders.Groups(d, func(market salesvelocity.Market, grade string) string {
+			if market == salesvelocity.ManaPool {
+				return manaPoolSalesLink(b, cardID, orders.Page, grade)
+			}
+			return salesLink(b, p, cardID, mtgban.Condition(grade))
+		})
 		var buf bytes.Buffer
 		err := t.ExecuteTemplate(&buf, "sales-pane", groups)
 		if err != nil {
@@ -86,6 +91,31 @@ func salesLink(b *matcher.Backend, p *prices, cardID string, condition mtgban.Co
 		condition = ""
 	}
 	return tcgplayer.GenerateProductURL(productID, salesPrinting(co), Affiliates().Codes["TCG"], condition, "English", false)
+}
+
+// manaPoolSalesLink is page, the card's on Mana Pool, narrowed to its finish
+// and grade and carrying our ref, "" with no page or for a card the datastore
+// does not hold.
+func manaPoolSalesLink(b *matcher.Backend, cardID, page, grade string) string {
+	co, err := b.GetUUID(cardID)
+	if err != nil || page == "" {
+		return ""
+	}
+	query := url.Values{}
+	if ref := Affiliates().Codes["MP"]; ref != "" {
+		query.Set("ref", ref)
+	}
+	if !co.Sealed {
+		query.Set("conditions", salesvelocity.ManaPoolCondition(grade))
+		finish := "nonfoil"
+		if co.Etched {
+			finish = "etched"
+		} else if co.Foil {
+			finish = "foil"
+		}
+		query.Set("finish", finish)
+	}
+	return withQuery(page, query)
 }
 
 // salesPrinting is the printing TCGplayer lists a card under, "" for a sealed

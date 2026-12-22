@@ -690,7 +690,14 @@
         .with-sales .buyers-switch { display: none; }
         .with-sales > .buyers-col > .rows-main { display: grid; }
         .with-sales > .buyers-col > .no-offers { display: block; }
-        .sales-col .sales-src-name,
+        /* Out of sight and still read out, as the icon alone names the store. */
+        .sales-col .sales-src-name {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
         .sales-col .sales-qty { display: none; }
         .sales-col .sales-src { flex: none; }
         .sales-col .sales-cond-header,
