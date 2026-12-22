@@ -782,7 +782,7 @@ window.__BAN_GUIDE = {
                     { value: 'arb_price', short: 'Retail results filtered by buylist price' },
                     { value: 'rev_price', short: 'Buylist results filtered by retail price' },
                     { value: 'ratio', short: 'Buylist desirability ratio (0–64)' },
-                    { value: 'v, velocity', short: 'Copies sold a day, Newspaper tiers only' }
+                    { value: 'v, velocity', short: 'Copies sold per day, Newspaper tiers only' }
                 ],
                 examples: [
                     { query: 'price<10', desc: 'Cards selling under $10 retail' },
@@ -932,7 +932,7 @@ window.__BAN_GUIDE = {
                     { value: 'number', short: 'By collector number' },
                     { value: 'retail', short: 'By TCGplayer price' },
                     { value: 'buylist', short: 'By Card Kingdom buylist price' },
-                    { value: 'velocity', short: 'By copies sold a day, Newspaper tiers only' }
+                    { value: 'velocity', short: 'By copies sold per day, Newspaper tiers only' }
                 ],
                 examples: [
                     { query: 'sort:retail', desc: 'Highest TCG price first' },
@@ -1122,8 +1122,8 @@ window.__BAN_GUIDE = {
                     { value: 'Long Time No Reprint',    short: 'No reprint in 2+ years (excludes bulk / RL / non-tournament)' },
                     { value: 'Market Mismatch',         short: 'Buylist > market, or priced below TCG Low' },
                     { value: 'Hotlist',                 short: 'Most buylist growth over past 3 months' },
-                    { value: 'Sales Velocity',          short: 'Copies sold a day' },
-                    { value: 'Rising Sales',            short: 'Selling at least twice as fast this week as in the weeks before' },
+                    { value: 'Sales Velocity',          short: 'Copies sold per day over the last 30 days' },
+                    { value: 'Rising Sales',            short: 'Selling at least twice as fast in the last 7 days as in the 23 before' },
                     { value: 'Ocean Gap',               short: 'Head-to-head seller comparison' },
                     { value: 'Ocean Gap presets',       short: 'TCG Low vs MKM Low / MKM Trend; MKM Trend vs Card Kingdom / Star City Games / Mana Pool' },
                     { value: 'Custom comparison',       short: 'Pick any reference seller and target seller (tier-gated)' },
