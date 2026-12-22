@@ -27,7 +27,7 @@ window.__BAN_GUIDE = {
             keywords: ['palette', 'modes', 'shortcuts', 'overview', 'pages', 'help', 'saved', 'recent', 'sealed', 'upload', 'tiles'],
             content: {
                 table: [
-                    { value: '>',  short: 'Pages - navigate to a page or a specific sub-view (Newspaper Archive, Sleepers Hotlist, Arbitrage sorted by spread, etc.)' },
+                    { value: '>',  short: 'Pages - navigate to a page or a specific sub-view (Newspaper Archive, Sleepers Hotlist, Global sorted by spread, etc.)' },
                     { value: '?',  short: 'Help & syntax - look up a syntax prefix; Enter copies the snippet, Shift+Enter opens the guide section' },
                     { value: '*',  short: 'Saved - browse and run your saved searches; Shift+Enter restores chips for editing' },
                     { value: '<',  short: 'Recent - recall your recent searches' },
@@ -37,7 +37,7 @@ window.__BAN_GUIDE = {
                 examples: [
                     { query: 'Lightning Bolt', desc: 'Just type a card name - Enter to search' },
                     { query: 'Birds of Paradise + Tab + s: + Tab', desc: 'Lock the card as a chip; the set dropdown narrows to its printings', palette: true },
-                    { query: '>arbit + Tab + "Spread" + Enter', desc: 'Open Arbitrage sorted by spread, with your filters', palette: true },
+                    { query: '>global + Tab + "Spread" + Enter', desc: 'Open Global sorted by spread, with your filters', palette: true },
                     { query: '? rarity', desc: 'Inline syntax help - Enter copies the snippet', palette: true },
                     { query: '$Modern Horizons 3 Bundle + Shift+Enter', desc: 'Jump straight to the contents of a sealed product', palette: true },
                     { query: '+https://docs.google.com/spreadsheets/d/...', desc: 'Submit a Google Sheets collection to the Uploader', palette: true }
@@ -161,18 +161,18 @@ window.__BAN_GUIDE = {
             title: 'Multi-Stage Navigation',
             icon: 'list-tree',
             summary: 'Navigate directly to specific page views without touching the mouse',
-            snippets: ['>newspaper', '>arbit', '>sleepers'],
-            keywords: ['navigate', 'sub-view', 'multi-stage', 'newspaper view', 'sleepers mode', 'arbit filter'],
+            snippets: ['>newspaper', '>global', '>sleepers'],
+            keywords: ['navigate', 'sub-view', 'multi-stage', 'newspaper view', 'sleepers mode', 'global sort'],
             content: {
                 table: [
                     { value: '>newspaper + Tab', short: 'Shows all Newspaper views' },
                     { value: '>sleepers + Tab', short: 'Shows the 5 analysis modes' },
-                    { value: '>arbit + Tab', short: 'Shows sort options' },
+                    { value: '>global + Tab', short: 'Shows sort options' },
                     { value: 'Enter on parent chip only', short: 'Navigates to base URL' }
                 ],
                 examples: [
                     { query: '>newspaper + Tab + "Archive"', desc: 'Goes to /newspaper?page=old' },
-                    { query: '>arbit + Tab + "Spread" + Enter', desc: '/arbit?sort=spread' }
+                    { query: '>global + Tab + "Spread" + Enter', desc: '/global?sort=spread' }
                 ]
             }
         },
@@ -1116,7 +1116,7 @@ window.__BAN_GUIDE = {
             icon: 'moon',
             summary: 'Find cards the market hasn\'t caught up on - no-reprint plays, mismatches, and seller gaps.',
             snippets: [],
-            keywords: ['sleepers', 'reprint', 'mismatch', 'gap', 'hotlist', 'velocity', 'analysis', 'tier', 'rank', 'S', 'F', 'undervalued', 'opportunity', 'arbitrage', 'ocean gap', 'custom comparison', 'saved comparison', 'seller', 'reference', 'target', 'TCGLow', 'MKMLow', 'MKMTrend', 'Manapool'],
+            keywords: ['sleepers', 'reprint', 'mismatch', 'gap', 'hotlist', 'velocity', 'analysis', 'tier', 'rank', 'S', 'F', 'undervalued', 'opportunity', 'ocean gap', 'custom comparison', 'saved comparison', 'seller', 'reference', 'target', 'TCGLow', 'MKMLow', 'MKMTrend', 'Manapool'],
             content: {
                 table: [
                     { value: 'Long Time No Reprint',    short: 'No reprint in 2+ years (excludes bulk / RL / non-tournament)' },
@@ -1166,9 +1166,9 @@ window.__BAN_GUIDE = {
             requiresNav: 'Global',
             title: 'Global',
             icon: 'globe',
-            summary: 'Cross-store arbitrage - pick the store to buy from and see what it sells below the market.',
+            summary: 'One store against the market - pick the store to buy from and see what it sells below the market.',
             snippets: [],
-            keywords: ['global', 'arbitrage', 'index', 'reference', 'card kingdom', 'star city games', 'tcg market', 'CT zero', 'TCG direct', 'TCG low', 'EV', 'sealed', 'spread', 'profit', 'difference', 'yield', 'bucks', 'SYP', 'stocks', 'legit', 'cross-store', 'stable', 'decklist', 'median', 'median sales', 'sales'],
+            keywords: ['global', 'flip', 'index', 'reference', 'card kingdom', 'star city games', 'tcg market', 'CT zero', 'TCG direct', 'TCG low', 'EV', 'sealed', 'spread', 'profit', 'difference', 'yield', 'bucks', 'SYP', 'stocks', 'legit', 'cross-store', 'stable', 'decklist', 'median', 'median sales', 'sales'],
             content: {
                 table: [
                     { value: 'Condition, Finish, Rarity', short: 'Untick what to hide' },
@@ -1183,40 +1183,6 @@ window.__BAN_GUIDE = {
                 examples: [
                     { query: '>global + Tab + "Card Kingdom"', desc: 'Open Global buying from Card Kingdom', palette: true },
                     { query: '>global + Tab + "Spread" + Enter', desc: 'Open Global sorted by spread, with your filters', palette: true }
-                ]
-            }
-        },
-
-        {
-            id: 'feature-arbitrage',
-            category: 'Tools',
-            requiresNav: 'Arbitrage',
-            title: 'Arbitrage',
-            icon: 'trending-up',
-            summary: 'Per-vendor retail-to-buylist gaps; flip opportunities filtered by condition, finish, and rarity.',
-            snippets: [],
-            keywords: ['arbitrage', 'arb', 'gap', 'price difference', 'retail', 'buylist', 'profit', 'flip', 'condition', 'foil', 'rarity', 'filter', 'admin', 'median', 'median sales', 'sales'],
-            content: {
-                table: [],
-                examples: [
-                    { query: '>arbit + Tab + "Profitability" + Enter', desc: 'Open Arbitrage sorted by profitability', palette: true }
-                ]
-            }
-        },
-
-        {
-            id: 'feature-reverse',
-            category: 'Tools',
-            requiresNav: 'Reverse',
-            title: 'Reverse',
-            icon: 'trending-down',
-            summary: 'Buylists paying more than retail - reverse arbitrage signals across the vendor list.',
-            snippets: [],
-            keywords: ['reverse', 'arbitrage', 'arb', 'buylist', 'retail', 'inverted', 'flip', 'admin', 'difference', 'profit'],
-            content: {
-                table: [],
-                examples: [
-                    { query: '>reverse + Tab + "Spread" + Enter', desc: 'Reverse arbitrage sorted by spread', palette: true }
                 ]
             }
         },

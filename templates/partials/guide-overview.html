@@ -5,7 +5,7 @@
 <ul>
     <li><strong>Search</strong> - find prices for a card or sealed product, filter by set, rarity, finish, condition, store, region, or price thresholds. Results split into retail and buylist, with condition breakdowns and index references from aggregators like TCGplayer.</li>
     <li><strong>The Command Palette</strong> - <kbd>Ctrl+K</kbd> / <kbd>Cmd+K</kbd> from any page (or <kbd>/</kbd> when no input is focused) opens a single surface for searching cards, composing filter queries with guided chips, jumping to pages, recalling saved commands, browsing sealed products, and uploading collections.</li>
-    <li><strong>Tools</strong> - Newspaper for daily market movement, Sleepers for undervalued cards, Arbitrage for retail/buylist gaps, and Upload &amp; Optimize for splitting a collection across buylists.</li>
+    <li><strong>Tools</strong> - Newspaper for daily market movement, Sleepers for undervalued cards, Global for one store's prices against the market, and Upload &amp; Optimize for splitting a collection across buylists.</li>
 </ul>
 <p>The rest of this guide is organized by tab:</p>
 <ul>
@@ -82,7 +82,7 @@
 <p><strong>Four analysis modes</strong> (each is its own page; palette: <code>&gt;sleepers + Tab + &lt;mode&gt;</code>):</p>
 <ul>
     <li><strong>Long Time No Reprint</strong> - no reprint in 2+ years; excludes bulk, Reserved List, and non-tournament cards</li>
-    <li><strong>Market Mismatch</strong> - buylist exceeds market price, or card is priced below TCG Low; direct arbitrage signal</li>
+    <li><strong>Market Mismatch</strong> - buylist exceeds market price, or card is priced below TCG Low; a direct sign of a card to flip</li>
     <li><strong>Hotlist</strong> - most buylist growth over the past 3 months; emerging trends before they fully break</li>
     <li><strong>Sales Velocity</strong> - copies sold a day on TCGplayer over the last 30 days, fastest first</li>
 </ul>
@@ -109,26 +109,15 @@
 </template>
 
 <template data-section="feature-global">
-<p>Global is a cross-store arbitrage tool: pick the store you buy from, and each section lists what it sells for less than another market prices it. Unlike per-card Search, every result is a comparison between the chosen store and one reference.</p>
+<p>Global compares one store with the rest of the market: pick the store you buy from, and each section lists what it sells for less than another market prices it. Unlike per-card Search, every result is a comparison between the chosen store and one reference.</p>
 <p><strong>Pick a store to buy from:</strong></p>
 <ul>
     <li><strong>Singles</strong> - Card Kingdom, Star City Games, TCG Market, and more; the sections are markets such as TCG Market and Cardmarket Trend</li>
     <li><strong>Sealed</strong> - the sealed stores; the sections are the EV indexes (CT Zero EV, TCG Direct (net) EV, TCG Low EV: the expected value of the pack contents) and the other sealed stores</li>
 </ul>
 <p>The results page shows each card with the store's price, the reference price, the dollar profit, the dollar difference, and a spread percentage. The store's price is a link to buy there. Settings hides sections: on sealed, those are references, the EV indexes among them.</p>
-<p><strong>Median Sales:</strong> on tiers with sales, one more section compares the store's price with the median of recent sales in the same condition, as on Arbitrage. On singles a median is harder to beat than one listing, so the section starts below the page's spread floor: from 50%, or from 25% where the page starts from 50%. On sealed it starts from 25%, since a narrower spread is mostly eaten by selling fees; set a lower minimum spread to see more.</p>
-<p><strong>Filters</strong> - the <strong>Filters</strong> button above the results opens the bar that sets them: untick conditions, finishes or rarities to hide them, type limits for either price, the spread, the difference and the profit, and turn on the options in its last row. What you apply is remembered in this browser, and across your devices when you are signed in, for Arbitrage and Reverse together and for Global on its own, until <strong>Restore defaults</strong> clears it; a link someone shares shows their filters without changing yours. <strong>Save as preset</strong> keeps the filters on screen under a name, which the <strong>Preset</strong> menu at the top then applies in one pick; its built-in <strong>Default</strong> brings back the page's own defaults. With a preset picked, <strong>Restore defaults</strong> goes back to that preset's filters. Each is listed here:</p>
-</template>
-
-<template data-section="feature-arbitrage">
-<p>Arbitrage identifies cards where a meaningful gap exists between a vendor's retail price and another vendor's buylist offer - i.e. potential flip opportunities. The same filter bar as Global narrows the results, and the <code>&gt;arbit + Tab</code> palette menu opens the page in any sort order.</p>
-<p><strong>Median Sales:</strong> on tiers with sales, a section compares each store's price with the median of the card's recent sales in the same condition: from 5 to 20 orders in the last 90 days, before fees and shipping. No store buys at that price; it is what copies have recently sold for.</p>
-<p>See also the <strong>Reverse</strong> page (buylists paying more than retail) and the <strong>Global</strong> page (one store's prices against the market's), which are part of the same toolkit.</p>
-</template>
-
-<template data-section="feature-reverse">
-<p>Reverse is the inverted complement to <strong>Arbitrage</strong>: it surfaces cards where a buylist is paying <em>more</em> than another vendor is selling for retail. These are the most direct flip signals on the site - if a buylist is over retail elsewhere and the source has stock, the gap is real.</p>
-<p>The same filter bar applies, and the palette's <code>&gt;reverse + Tab</code> menu opens the page in any sort order.</p>
+<p><strong>Median Sales:</strong> on tiers with sales, one more section compares the store's price with the median of recent sales in the same condition: from 5 to 20 orders in the last 90 days, before fees and shipping. No store buys at that price; it is what copies have recently sold for. On singles a median is harder to beat than one listing, so the section starts below the page's spread floor: from 50%, or from 25% where the page starts from 50%. On sealed it starts from 25%, since a narrower spread is mostly eaten by selling fees; set a lower minimum spread to see more.</p>
+<p><strong>Filters</strong> - the <strong>Filters</strong> button above the results opens the bar that sets them: untick conditions, finishes or rarities to hide them, type limits for either price, the spread, the difference and the profit, and turn on the options in its last row. What you apply is remembered in this browser, and across your devices when you are signed in, until <strong>Restore defaults</strong> clears it; a link someone shares shows their filters without changing yours. <strong>Save as preset</strong> keeps the filters on screen under a name, which the <strong>Preset</strong> menu at the top then applies in one pick; its built-in <strong>Default</strong> brings back the page's own defaults. With a preset picked, <strong>Restore defaults</strong> goes back to that preset's filters. Each is listed here:</p>
 </template>
 
 <template data-section="tips-reading-prices">
