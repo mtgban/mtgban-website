@@ -4690,7 +4690,7 @@ func TestUploadResolvesTCGSKUFromThePublishedSnapshot(t *testing.T) {
 		t.Errorf("the parser's condition comes from an index of its own: %q", got)
 	}
 
-	entries, err := loadCsv(parser, strings.NewReader("Name,TCGplayer Id\nNot Its Name,7001\n"), ',', uploadRowLimit)
+	entries, err := loadCsv(parser, strings.NewReader("Set,TCGplayer Id\nFixture TCGplayer,7001\n"), ',', uploadRowLimit)
 	if err != nil {
 		t.Fatalf("loadCsv: %v", err)
 	}
