@@ -221,3 +221,66 @@ func TestAdminEditorsWithoutAFile(t *testing.T) {
 		t.Errorf("unreadable files: %q, %q; want nothing", pv.CheckpointsText, pv.KeyOverridesText)
 	}
 }
+
+// A row names a card's legality changes newest first whatever its price did,
+// and its latest reprint only where the price fell, the printing is older than
+// the reprint and the card is not a basic land.
+func TestCardEvents(t *testing.T) {
+	withConfigCopy(t)
+	Config().Game = DefaultGame
+	day := func(month time.Month, d int) time.Time { return time.Date(2026, month, d, 0, 0, 0, 0, time.UTC) }
+
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{}, Sets: map[string]*matcher.Set{}, Hashes: map[string][]string{}}
+	var editions []EditionEntry
+	for _, set := range []struct {
+		code string
+		date time.Time
+	}{{"OLD", day(1, 5)}, {"NEW", day(12, 5)}} {
+		b.Sets[set.code] = &matcher.Set{Code: set.code, ReleaseDateTime: set.date}
+		editions = append(editions, EditionEntry{Name: "Set " + set.code, Code: set.code, Date: set.date})
+	}
+	add := func(id, name, code string, supertypes ...string) {
+		b.UUIDs[id] = &matcher.CardObject{Card: matcher.Card{
+			UUID: id, Name: name, SetCode: code, Printings: []string{"OLD", "NEW"}, Supertypes: supertypes,
+		}}
+		key := matcher.Normalize(name)
+		b.Hashes[key] = append(b.Hashes[key], id)
+	}
+	add("banned-old", "Fixture Banned", "OLD")
+	add("banned-new", "Fixture Banned", "NEW")
+	add("plain-old", "Fixture Plain", "OLD")
+	add("basic-old", "Fixture Basic", "OLD", "Basic")
+	ds := &datastore{backend: b, editions: &editionsSnapshot{SealedEditionsList: map[string][]EditionEntry{"Expansions": editions}}}
+
+	index := map[string][]ChartCheckpoint{matcher.Normalize("Fixture Banned"): {
+		{Type: "ban", Date: "2026-11-03", Detail: "Banned in Modern"},
+		{Type: "legal", Date: "2026-12-14", Detail: "Legal in Commander"},
+		{Type: "ban", Date: "2026-12-14", Detail: "Banned in Legacy"},
+	}}
+	saved := banlistIndex.Load()
+	banlistIndex.Store(&index)
+	t.Cleanup(func() { banlistIndex.Store(saved) })
+
+	legality := []string{"Banned in Legacy, Dec 14", "Legal in Commander, Dec 14"}
+	reprint := "Reprinted in NEW, Dec 5"
+	for _, tt := range []struct {
+		name, id string
+		since    time.Time
+		fell     bool
+		want     []string
+	}{
+		{"a rise names no reprint", "banned-old", day(12, 1), false, legality},
+		{"a fall names it last", "banned-old", day(12, 1), true, append(slices.Clone(legality), reprint)},
+		{"the window reaches further", "banned-old", day(11, 1), false, append(slices.Clone(legality), "Banned in Modern, Nov 3")},
+		{"the reprint's own row", "banned-new", day(12, 1), true, legality},
+		{"only a reprint", "plain-old", day(12, 1), true, []string{reprint}},
+		{"a reprint before the window", "plain-old", day(12, 10), true, nil},
+		{"a basic land", "basic-old", day(12, 1), true, nil},
+		{"an unknown card", "nothing", day(12, 1), true, nil},
+	} {
+		got := cardEvents(ds, tt.id, tt.since, tt.fell)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

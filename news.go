@@ -1579,7 +1579,7 @@ func (s *site) Newspaper(w http.ResponseWriter, r *http.Request) {
 		observeFacts(r, nil, newsFacts(readNewsRun(report, pageVars, query)))
 	}
 
-	fillNewsCards(&pageVars, b, p, query, preferFlavor)
+	fillNewsCards(&pageVars, ds, p, query, preferFlavor)
 
 	noteNewspaperStaleness(&pageVars)
 	render(w, "news.html", pageVars)
@@ -1617,11 +1617,18 @@ func fillNewsFilters(pageVars *PageVars, query newsQuery) {
 	pageVars.Rarities = NewspaperAllRarities
 }
 
+// newsEventDays is how far back a report's rows name what happened to a card,
+// the longest span its columns compare.
+const newsEventDays = 30
+
 // fillNewsCards fills the cards of the page's rows, or says why there are
 // none: a report with no rows at all, or none the filters keep.
-func fillNewsCards(pageVars *PageVars, b *matcher.Backend, p *prices, query newsQuery, preferFlavor bool) {
+func fillNewsCards(pageVars *PageVars, ds *datastore, p *prices, query newsQuery, preferFlavor bool) {
+	since := time.Now().AddDate(0, 0, -newsEventDays)
+	fell := pageVars.Page == "greatest_decrease_buylist"
 	for _, result := range pageVars.Table {
-		c := uuid2card(b, p, result.UUID, preferFlavor, nil)
+		c := uuid2card(ds.backend, p, result.UUID, preferFlavor, nil)
+		c.Events = cardEvents(ds, result.UUID, since, fell)
 		pageVars.Cards = append(pageVars.Cards, c)
 		pageVars.CardHashes = append(pageVars.CardHashes, result.UUID)
 	}

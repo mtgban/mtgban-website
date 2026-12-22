@@ -204,10 +204,13 @@
                                 <div class="news-cc">
                                     {{template "set-symbol" dict "Keyrune" $card.Keyrune "Edition" $card.Edition "Code" $card.SetCode "Rarity" $card.Rarity "Color" $card.RarityColor "Foil" $card.Foil "Symbol" $card.SetSymbol "Size" 20 "Class" "set-icon"}}
                                     <div class="card-detail">
-                                        <div class="screener-name-row">
-                                            <a class="card-name" href="{{$card.SearchURL}}" lang="{{$card.LangTag}}" data-track="ui.screener.card">{{$card.Name}}</a>
-                                            {{if $card.Reserved}}<span class="rl-badge" title="Reserved List">RL</span>{{end}}
-                                            {{if $card.FinishTag}}<span class="result-badge {{$card.FinishClass}}">{{$card.FinishTag}}</span>{{end}}
+                                        <div class="name-events">
+                                            <div class="screener-name-row">
+                                                <a class="card-name" href="{{$card.SearchURL}}" lang="{{$card.LangTag}}" data-track="ui.screener.card">{{$card.Name}}</a>
+                                                {{if $card.Reserved}}<span class="rl-badge" title="Reserved List">RL</span>{{end}}
+                                                {{if $card.FinishTag}}<span class="result-badge {{$card.FinishClass}}">{{$card.FinishTag}}</span>{{end}}
+                                            </div>
+                                            {{range $card.Events}}<span class="event-tag">{{.}}</span>{{end}}
                                         </div>
                                         <span class="set-sub">{{$card.Edition}} &bull; #{{$card.Number}}</span>
                                     </div>

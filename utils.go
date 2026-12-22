@@ -563,6 +563,10 @@ type GenericCard struct {
 	ImageURL string
 	// FullImageURL is its full-size image, which the search page shows.
 	FullImageURL string
+
+	// Events is what happened to the card lately, filled by the pages that
+	// list price moves (cardEvents, checkpoints.go).
+	Events []string
 }
 
 // altFoilChipLabels overrides the default title-cased chip label for

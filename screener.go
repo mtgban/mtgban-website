@@ -488,7 +488,8 @@ func atoiDefault(s string, def int) int {
 }
 
 func (s *site) Screener(w http.ResponseWriter, r *http.Request) {
-	b := s.backend()
+	ds := s.datastore()
+	b := ds.backend
 	p := s.prices()
 	sig := verifiedSignature(r)
 
@@ -614,6 +615,7 @@ func (s *site) Screener(w http.ResponseWriter, r *http.Request) {
 		observeFacts(r, p, screenerFacts(readScreenerRun(r, filter, len(selEditions), size, pageVars.Pagination.CurrentIndex, sorting, dir)))
 	}
 
+	since := time.Now().AddDate(0, 0, -window)
 	for _, res := range paged {
 		// DB uuid is finish-agnostic; resolve the priced foil/etched variant.
 		cardID, err := b.MatchID(res.UUID, res.IsFoil, res.IsEtched)
@@ -621,6 +623,7 @@ func (s *site) Screener(w http.ResponseWriter, r *http.Request) {
 			cardID = res.UUID
 		}
 		c := uuid2card(b, p, cardID, preferFlavor, nil)
+		c.Events = cardEvents(ds, cardID, since, res.PctChange < 0)
 		pageVars.Cards = append(pageVars.Cards, c)
 		pageVars.CardHashes = append(pageVars.CardHashes, cardID)
 	}
