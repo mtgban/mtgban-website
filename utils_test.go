@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -1460,5 +1461,28 @@ func TestPrintingChips(t *testing.T) {
 			!slices.Equal(got.promoTypes, tc.promoTypes) || !maps.Equal(got.labels, tc.labels) {
 			t.Errorf("%s: %+v, want %q %q %v %v %v", tc.name, got, tc.tag, tc.class, tc.treatments, tc.promoTypes, tc.labels)
 		}
+	}
+}
+
+// The offline page draws the flags the site does.
+func TestOfflineFlagsMatchTheSite(t *testing.T) {
+	js, err := os.ReadFile("js/offline/offline-render-shared.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(js), "var FLAGS = {")
+	table, _, _ := strings.Cut(rest, "};")
+	for country, flag := range Country2flag {
+		var escaped strings.Builder
+		for _, r := range flag {
+			fmt.Fprintf(&escaped, `\u{%X}`, r)
+		}
+		want := country + ": '" + escaped.String() + "'"
+		if !strings.Contains(table, want) {
+			t.Errorf("FLAGS in js/offline/offline-render-shared.js lacks %s", want)
+		}
+	}
+	if got := strings.Count(table, ": '"); got != len(Country2flag) {
+		t.Errorf("FLAGS has %d flags, Country2flag %d", got, len(Country2flag))
 	}
 }
