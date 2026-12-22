@@ -20,8 +20,8 @@
 </template>
 
 <template data-section="nav-sub-views">
-<p>The <code>&gt;</code> navigation mode supports page sub-views. After typing <code>&gt;</code> and a page name, press <kbd>Tab</kbd> to lock that page as a chip - the dropdown then shows that page's specific views (Newspaper: Spike Score, Buylist Levels, Archive; Sleepers: Reprint, Mismatch, Gap, Hotlist, Velocity; Arbitrage: filter presets and sort orders).</p>
-<p>For Arbitrage pages, you can lock multiple filter chips in sequence - each Tab adds another filter to the composed URL. Press Enter on a sub-view to navigate, or Enter with only a parent chip to go to the page's base URL.</p>
+<p>The <code>&gt;</code> navigation mode supports page sub-views. After typing <code>&gt;</code> and a page name, press <kbd>Tab</kbd> to lock that page as a chip - the dropdown then shows that page's specific views (Newspaper: Spike Score, Buylist Levels, Archive; Sleepers: Reprint, Mismatch, Gap, Hotlist, Velocity; Global: sort orders).</p>
+<p>Press Enter on a sub-view to navigate, or Enter with only a parent chip to go to the page's base URL.</p>
 </template>
 
 <template data-section="saved-commands">
@@ -68,13 +68,13 @@
     </ol>
 </div>
 <div class="guide-walkthrough">
-    <h4>2. Jump to Arbitrage in a sort order</h4>
+    <h4>2. Jump to Global in a sort order</h4>
     <ol>
         <li><kbd>Ctrl+K</kbd>.</li>
-        <li>Type <code>&gt;arb</code>. Arbitrage appears.</li>
-        <li><kbd>Tab</kbd> - Arbitrage chip locks; the dropdown now shows the sort options.</li>
+        <li>Type <code>&gt;glo</code>. Global appears.</li>
+        <li><kbd>Tab</kbd> - Global chip locks; the dropdown now shows the sort options.</li>
         <li>Type <code>spread</code> to narrow to "Spread %".</li>
-        <li><kbd>Enter</kbd> - navigates to <code>/arbit?sort=spread</code>. The page's own filter bar sets the filters.</li>
+        <li><kbd>Enter</kbd> - navigates to <code>/global?sort=spread</code>. The page's own filter bar sets the filters.</li>
     </ol>
 </div>
 <div class="guide-walkthrough">
