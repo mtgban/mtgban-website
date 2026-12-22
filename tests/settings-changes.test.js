@@ -216,6 +216,14 @@ test('a listing priority the reader picked is counted', () => {
     expect(calls).toEqual([['ui.settings.change', 'credit', 'SearchListingPriority'], ['ui.settings.save', 'mobile_drawer', undefined]]);
 });
 
+test('the velocity marketplace is saved where the drawer offers it, and left alone elsewhere', () => {
+    const { BAN, calls } = fakeBAN();
+    const cookies = runDrawer({ BAN, opened: { 'm-set-velocity-market': 'default' }, controls: { 'm-set-velocity-market': 'manapool' } });
+    expect(cookies.get('SalesVelocityMarket')).toBe('manapool');
+    expect(calls).toEqual([['ui.settings.change', 'manapool', 'SalesVelocityMarket'], ['ui.settings.save', 'mobile_drawer', undefined]]);
+    expect(runDrawer({ jar: { SalesVelocityMarket: 'manapool' } }).get('SalesVelocityMarket')).toBe('manapool');
+});
+
 test('opening the drawer records its controls after it loads them from the cookies', () => {
     expect(read('js/mobile-search.js')).toMatch(/function openSettings\(\) \{\s+loadSettings\(\);\s+markDrawerOpened\(\);/);
 });

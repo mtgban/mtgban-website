@@ -160,7 +160,7 @@ func trackPage() PageVars {
 			PromoLabels:  map[string]string{"galaxyfoil": "Galaxy Foil", "showcase": "Showcase"},
 			SourceSealed: []string{"box"}, TCGId: "1",
 			DeckboxURL: "https://example.test/d", CKRestockURL: "https://example.test/r", ScryfallURL: "https://example.test/s",
-			Velocity: "1.2",
+			VelocityRow: VelocityRow{Velocity: "1.2"},
 		}},
 		SearchVars: SearchVars{
 			SearchRan: true, SearchQuery: "a card", AllKeys: []string{id},

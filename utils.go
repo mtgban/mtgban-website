@@ -59,8 +59,9 @@ func cookiePath(r *http.Request, cookieName string) string {
 	// route. A root cookie is also one SettingsValues never hands back to a script,
 	// which is what keeps these HttpOnly cookies out of it. The custom
 	// buylist is set up on /upload and priced into /search; the display
-	// currency applies to every page.
-	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") || strings.HasPrefix(cookieName, "Display") {
+	// currency applies to every page, and the marketplace of the sales
+	// velocity to every page that shows one.
+	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") || strings.HasPrefix(cookieName, "Display") || cookieName == velocityMarketCookie {
 		return "/"
 	}
 	if r == nil || r.URL == nil {
@@ -550,12 +551,6 @@ type GenericCard struct {
 	CKPause           string // "Paused 12d" on a card CK is not buying
 	CKPauseWait       bool
 	CKPauseTip        string
-	Velocity          string // copies sold a day, see salesvelocity.go
-	VelocityDetail    string
-	VelocityNotable   bool // the rate is worth showing on a table of cards
-	VelocityPace      salesvelocity.Pace
-	VelocityNote      string // what the pace was judged against, the rate's tooltip
-	VelocityRising    bool
 	Newspaper         bool
 	HasContentWarning bool
 	CropURL           string
@@ -567,6 +562,11 @@ type GenericCard struct {
 	// Events is what happened to the card lately, filled by the pages that
 	// list price moves (cardEvents, checkpoints.go).
 	Events []string
+
+	// How fast it sells on the marketplace the reader puts first, and, on
+	// search, on the other.
+	VelocityRow
+	OtherVelocity VelocityRow
 }
 
 // altFoilChipLabels overrides the default title-cased chip label for
@@ -1193,12 +1193,49 @@ func cardPrintings(b *matcher.Backend, cardID string, d currency.Display) string
 	return genCardPrintings(b, co)
 }
 
-// fillSales reads the card's rate and details from sales, none when it is nil.
-func (c *GenericCard) fillSales(sales *salesvelocity.Snapshot, d currency.Display) {
-	c.Velocity, c.VelocityDetail, c.VelocityNotable = sales.View(c.UUID, d)
-	c.VelocityPace = sales.Pace(c.UUID)
-	c.VelocityNote = sales.PaceNote(c.UUID)
-	c.VelocityRising = sales.Rising(c.UUID)
+// VelocityRow is how fast a card sells on one marketplace, empty without data.
+type VelocityRow struct {
+	Velocity        string // copies sold a day, see salesvelocity.go
+	VelocityDetail  string
+	VelocityNotable bool // the rate is worth showing on a table of cards
+	VelocityPace    salesvelocity.Pace
+	VelocityNote    string // what the pace was judged against, the rate's tooltip
+	VelocityRising  bool
+	VelocityMarket  salesvelocity.Market
+	VelocityDays    int // the days the rate is taken over
+}
+
+// VelocityLabel names the row.
+func (v VelocityRow) VelocityLabel() string {
+	return velocityLabel(v.VelocityMarket)
+}
+
+// VelocityRows is the card's rows with data, the reader's marketplace first.
+func (c GenericCard) VelocityRows() []VelocityRow {
+	var rows []VelocityRow
+	for _, row := range []VelocityRow{c.VelocityRow, c.OtherVelocity} {
+		if row.Velocity != "" {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// velocityRow is a card's row from sales, empty when it is nil.
+func velocityRow(sales *salesvelocity.Snapshot, cardID string, d currency.Display) VelocityRow {
+	v, found := sales.For(cardID)
+	if !found {
+		return VelocityRow{}
+	}
+	row := VelocityRow{
+		VelocityPace:   v.Pace,
+		VelocityNote:   sales.PaceNote(cardID),
+		VelocityRising: sales.Rising(cardID),
+		VelocityMarket: sales.Market,
+		VelocityDays:   v.Over(sales.Window),
+	}
+	row.Velocity, row.VelocityDetail, row.VelocityNotable = sales.View(cardID, d)
+	return row
 }
 
 // cardMetadata is what a page shows of each card it lists, keyed by card id.
@@ -1207,7 +1244,7 @@ type cardMetadata map[string]GenericCard
 // fillSales reads every card's rate and details from sales.
 func (m cardMetadata) fillSales(sales *salesvelocity.Snapshot, d currency.Display) {
 	for cardID, card := range m {
-		card.fillSales(sales, d)
+		card.VelocityRow = velocityRow(sales, cardID, d)
 		m[cardID] = card
 	}
 }

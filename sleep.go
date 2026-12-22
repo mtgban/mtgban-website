@@ -114,7 +114,7 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	cyoa, _ := strconv.ParseBool(GetParamFromSig(sig, "SleepersCYOA"))
 	pageVars.CanShowAll = cyoa || (DevMode && !SigCheck)
 
-	sales := salesVelocityStore.Snapshot()
+	sales, _ := velocityFor(r)
 	pageVars.HasVelocity = sales != nil
 
 	var tiers map[string]int
@@ -158,7 +158,7 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 
 		tiers = getHotlist(b, p, skipEditions)
 	case "velocity":
-		pageVars.Subtitle = "Sales Velocity"
+		pageVars.Subtitle = velocityLabel(sales.Market)
 
 		tiers = getVelocity(b, sales, skipEditions)
 	case "rising":
@@ -287,10 +287,15 @@ func getHotlist(b *matcher.Backend, p *prices, skipEditions []string) map[string
 	return tiers
 }
 
-// velocityTierCap is the copies a day that reach the S tier's top. Past it a
-// single outlier would stretch the scale and leave S to itself. With the log in
-// getVelocity it makes the tiers start at about 25, 13, 6, 3 and 1 a day.
-const velocityTierCap = 50
+// velocityTierCap is the copies a day that reach the S tier's top on each
+// marketplace. Past it a single outlier would stretch the scale and leave S to
+// itself. With the log in getVelocity the default marketplace's makes the tiers
+// start at about 25, 13, 6, 3 and 1 a day, and Mana Pool's, which sells slower,
+// at about 5, 3, 2, 1 and 0.4, for tiers of about as many cards.
+var velocityTierCap = map[salesvelocity.Market]float64{
+	salesvelocity.TCGplayer: 50,
+	salesvelocity.ManaPool:  8,
+}
 
 // getVelocity scores the cards by copies sold a day in snap, on a log scale
 // since a few sell hundreds of times what most do.
@@ -305,7 +310,7 @@ func getVelocity(b *matcher.Backend, snap *salesvelocity.Snapshot, skipEditions 
 		if err != nil || co.Sealed || slices.Contains(skipEditions, co.SetCode) {
 			continue
 		}
-		tiers[cardID] = int(100 * math.Log10(1+min(sales.PerDay(snap.Window), velocityTierCap)))
+		tiers[cardID] = int(100 * math.Log10(1+min(sales.PerDay(snap.Window), velocityTierCap[snap.Market])))
 	}
 	return tiers
 }

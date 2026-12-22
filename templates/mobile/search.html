@@ -345,7 +345,7 @@
 
             {{$hasSellers := (index $.FoundSellers $cardId)}}
             {{$hasBuyers := (index $.FoundVendors $cardId)}}
-            {{$salesRow := and $card.Velocity (or $.CanVelocity $.ShowUpsell)}}
+            {{$salesRow := and $card.VelocityRows (or $.CanVelocity $.ShowUpsell)}}
             {{/* The recent sales, for a card with orders on record: a list after
                  the buyers, or before them where the reader's Buyers column
                  opens on Sales (docs/adr/0009-recent-sales.md) */}}
@@ -531,6 +531,16 @@
                     {{end}}
                 </div>
             </div>
+
+            {{- if and .CanVelocity mana_pool_velocity}}
+            <div class="m-settings-section">
+                <div class="m-settings-label">Sales Velocity</div>
+                <div class="m-settings-pills" id="m-set-velocity-market">
+                    <button type="button" class="m-settings-pill active" data-val="default">Default</button>
+                    <button type="button" class="m-settings-pill" data-val="manapool">Mana Pool</button>
+                </div>
+            </div>
+            {{end}}
 
             {{/* Sealed Contents - which reading a product's link opens, where the
                  product holds a fixed list and a variable one */}}

@@ -161,8 +161,9 @@ Boot sequence (`main()`):
    reported as a request's is (§2.2), the job runs again at its next time
    rather than taking the process down, and its runs and schedule go to
    the admin dashboard's Background Jobs ("Background jobs" in §5.9).
-   `s.refreshNewspaper()` is scheduled directly and tracks its halves
-   as the `Newspaper cache` and `Sales velocity` jobs; the CK cron tracks
+   `s.refreshNewspaper()` is scheduled directly and tracks its parts
+   as the `Newspaper cache`, `Sales velocity` and, on Magic's site,
+   `Mana Pool velocity` jobs; the CK cron tracks
    itself once the site has CK; `s.offline.RequestRefresh()` and
    `checkJobHealth()` run under `recovered()` and are not jobs. Each
    job's schedule is where `scheduleCrons()` registers it:
@@ -174,7 +175,9 @@ Boot sequence (`main()`):
      last complete sale day, and each card's last sale in the year before, for
      search's sales velocity row, once the newspaper adds a sale day or a
      datastore reload brings new card ids;
-     retries, after a wait, a day whose load failed
+     retries, after a wait, a day whose load failed. On Magic's site
+     `s.loadManaPoolVelocity()` then does the same for Mana Pool's, once the
+     newspaper finishes a pull, and reports one that has stopped
    - `s.refreshCKSignals()` (ckbuylist.go): reloads CK's
      stock history once the newspaper has a new day, rereads the odds its
      tooltips quote (`ck-odds-v2.json.xz` beside the datastore, ckodds.go)
@@ -383,7 +386,7 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   infrastructure file as written and as in effect, published as one value
   (`infrastructureMu`/`infrastructurePtr`), the access table and grants
   (`internal/access`), the currency rates (`site.rates`), TCGplayer's
-  listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`,
+  listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`, `manaPoolVelocityStore`,
   `recentSalesStore`, `manaPoolSalesStore`, `gradedSalesStore`), the eBay listings
   (`ebayListingsStore`), the dropped stores (`droppedStoresPtr`) and CK's
   history, signals and odds (`ckHistoryPtr`, `ckSignalsPtr`, `ckOddsPtr`).
@@ -1020,7 +1023,10 @@ build, 403 otherwise.
   a collapsible row atop each result's Buyers with the copies sold
   a day over its window, from the newspaper's daily totals:
   `0/day` for a card that sold in the year but not the window, nothing for one with
-  no sale in the year. Shown only to the Newspaper tiers (`newspaperTier`,
+  no sale in the year. On Magic a second row has Mana Pool's, `0/day` for any
+  card that sold none, and the `SalesVelocityMarket` cookie picks the one that
+  comes first, which filters, sorts and the other pages go by
+  (`velocityFor()`). Shown only to the Newspaper tiers (`newspaperTier`,
   news.go, through `SearchVars.CanVelocity`); other readers get an upsell
   line in its place unless `noUpsell` is set. Never in the oEmbed preview.
   The rate is coloured by the share of like-priced cards it outsells
@@ -2352,7 +2358,7 @@ Upload:
 
 Prices from the newspaper and the catalog:
 
-- `salesvelocity`: the copies sold a day per card, the recent orders per
+- `salesvelocity`: the copies sold a day per card and the recent orders per
   grade, Mana Pool's among them, the last loads, the median sale Arbitrage compares with,
   and the check on the pull behind them; and the slabs' sales on eBay and
   auction houses for the Graded page, from the newspaper's pokemonpricetracker

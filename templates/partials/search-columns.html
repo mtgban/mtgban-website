@@ -240,28 +240,29 @@
 </div>
 {{end}}{{end}}
 
-{{/* The Sales Velocity row atop a card's Buyers or Last Sold: how fast it
-     sells, opening to what the rate counts (docs/search-sales-velocity.md).
-     Fixed draws it always open, for the Graded page's sidebar */}}
-{{define "sales-velocity"}}{{$card := .Card}}
+{{/* A velocity row atop a card's Buyers or Last Sold: how fast it sells on
+     a marketplace, opening to what the rate counts
+     (docs/search-sales-velocity.md). Fixed draws it always open, for the
+     Graded page's sidebar */}}
+{{define "sales-velocity"}}{{$row := .Row}}
 {{if .Fixed}}
 <div class="sales-velocity sales-velocity-fixed">
-    <div class="price-row">{{template "sales-velocity-rate" $card}}</div>
-    <div class="sales-velocity-detail">{{tip_html $card.VelocityDetail}}</div>
+    <div class="price-row">{{template "sales-velocity-rate" $row}}</div>
+    <div class="sales-velocity-detail">{{tip_html $row.VelocityDetail}}</div>
 </div>
 {{else}}
 <details class="sales-velocity"{{if .Open}} open{{end}}>
     <summary class="price-row">
-        {{template "sales-velocity-rate" $card}}
+        {{template "sales-velocity-rate" $row}}
         <i class="sales-velocity-chevron" data-lucide="chevron-down"></i>
     </summary>
-    <div class="sales-velocity-detail">{{tip_html $card.VelocityDetail}}</div>
+    <div class="sales-velocity-detail">{{tip_html $row.VelocityDetail}}</div>
 </details>
 {{end}}
 {{end}}
 
 {{define "sales-velocity-rate"}}
-<span class="store-name dim">Sales Velocity</span>
+<span class="store-name dim">{{.VelocityLabel}}</span>
 <span class="price"><span class="amt{{with .VelocityPace}} velocity-{{.}}{{end}}"{{with .VelocityNote}} title="{{.}}"{{end}}>{{if .VelocityRising}}<span class="velocity-rising" title="Selling at least twice as fast this week">&#8593;</span>{{end}}{{.Velocity}}</span></span>
 {{end}}
 
@@ -275,7 +276,7 @@
 <div class="result-col">
     <div class="result-col-header">Last Sold</div>
     {{if $page.CanSales}}
-        {{if $card.Velocity}}<div class="graded-velocity-col">{{template "sales-velocity" dict "Card" $card "Open" $page.VelocityOpen}}</div>{{end}}
+        {{if $card.Velocity}}<div class="graded-velocity-col">{{template "sales-velocity" dict "Row" $card.VelocityRow "Open" $page.VelocityOpen}}</div>{{end}}
         <div class="sales-pane">{{template "sales-pane" (index $page.GradedSales $cardId)}}</div>
     {{else if and $page.ShowUpsell (or $card.Velocity (index $page.GradedSales $cardId))}}
         <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="sales_upsell">Increase your tier to unlock graded sales</a>
@@ -290,9 +291,9 @@
      in a pane of their own instead */}}
 <div class="result-col{{if .Switch}} buyers-col{{end}}"{{if .Switch}} data-buyers-mode="{{$page.BuyersMode}}"{{end}}>
     <div class="result-col-header">Buyers{{if .Switch}}{{template "buyers-switch" $page.BuyersMode}}{{end}}</div>
-    {{if $card.Velocity}}
+    {{with $rows := $card.VelocityRows}}
         {{if $page.CanVelocity}}
-            {{template "sales-velocity" dict "Card" $card "Open" $page.VelocityOpen}}
+            {{range $rows}}{{template "sales-velocity" dict "Row" . "Open" $page.VelocityOpen}}{{end}}
         {{else if $page.ShowUpsell}}
             <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="velocity_upsell">Increase your tier to unlock sales velocity</a>
         {{end}}

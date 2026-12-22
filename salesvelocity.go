@@ -22,6 +22,35 @@ import (
 // and hands it to the row, filters and sort.
 var salesVelocityStore = &salesvelocity.Store{}
 
+// manaPoolVelocityStore is salesVelocityStore for Mana Pool's sales.
+var manaPoolVelocityStore = &salesvelocity.Store{}
+
+// velocityMarketCookie names the marketplace whose rates a reader puts first,
+// velocityManaPool; anything else is the default one.
+const (
+	velocityMarketCookie = "SalesVelocityMarket"
+	velocityManaPool     = "manapool"
+)
+
+// velocityLabel names a rate by its marketplace, the default one left out.
+func velocityLabel(market salesvelocity.Market) string {
+	if market == salesvelocity.ManaPool {
+		return "Mana Pool Velocity"
+	}
+	return "Sales Velocity"
+}
+
+// velocityFor is the loaded sales of the marketplace the reader puts first,
+// which filters, sorts and every page but search go by, and of the other. The
+// default comes first where Mana Pool's are not loaded.
+func velocityFor(r *http.Request) (first, other *salesvelocity.Snapshot) {
+	defaults, manaPool := salesVelocityStore.Snapshot(), manaPoolVelocityStore.Snapshot()
+	if manaPool != nil && readCookie(r, velocityMarketCookie) == velocityManaPool {
+		return manaPool, defaults
+	}
+	return defaults, manaPool
+}
+
 // refreshNewspaper reloads what the site reads from the newspaper: its pages,
 // then the sales, which load only when the newspaper has a new sale day. Each
 // is a job of its own, so the dashboard times them apart and neither panic
@@ -29,6 +58,9 @@ var salesVelocityStore = &salesvelocity.Store{}
 func (s *site) refreshNewspaper() {
 	tracked(jobNewspaper, s.cacheNewspaper)()
 	tracked(jobSalesVelocity, s.loadSalesVelocity)()
+	if readsManaPoolSales() {
+		tracked(jobManaPoolRates, s.loadManaPoolVelocity)()
+	}
 }
 
 // loadSalesVelocity loads the newspaper's last complete sale day once it is new.
@@ -49,6 +81,22 @@ func (s *site) loadSalesVelocity() {
 	result, problem := salesVelocityStore.Load(ctx, NewNewspaperDB, b, game)
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobSalesVelocity, result, problem)
+	}
+}
+
+// loadManaPoolVelocity loads the newspaper's newest pull of Mana Pool once it is new.
+func (s *site) loadManaPoolVelocity() {
+	b := s.backend()
+	if !readsManaPoolSales() || len(b.GetUUIDs()) == 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	result, problem := manaPoolVelocityStore.LoadManaPool(ctx, NewNewspaperDB, b, time.Now())
+	if result != "" || problem != "" {
+		backgroundJobs.Report(jobManaPoolRates, result, problem)
 	}
 }
 

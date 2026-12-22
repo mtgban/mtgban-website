@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -125,25 +126,7 @@ func TestSalesVelocityLive(t *testing.T) {
 	fmt.Print("| entries | with a price | zero | unmatched pairs | this game's pairs unmatched |\n|---:|---:|---:|---:|---:|\n")
 	fmt.Printf("| %d | %d | %d | %d | %d of %d |\n\n", len(cards), pricedCount(cards), zero, unmatched, gameUnmatched, gamePairs)
 
-	// Each band's cards with a sale in the window, and the slowest rate of each pace.
-	counts := make([]int, len(bands))
-	from := make([][PaceFastest + 1]float64, len(bands))
-	for _, v := range cards {
-		if v.Copies == 0 {
-			continue
-		}
-		counts[v.Band]++
-		rate := v.PerDay(Window)
-		low := &from[v.Band][v.Pace]
-		if *low == 0 || rate < *low {
-			*low = rate
-		}
-	}
-	fmt.Print("| band | cards | fastest from | fast from | steady from |\n|---|---:|---:|---:|---:|\n")
-	for i, band := range bands {
-		fmt.Printf("| %s | %d | %.2f | %.2f | %.2f |\n", cmp.Or(band.String(), "all"), counts[i],
-			from[i][PaceFastest], from[i][PaceFast], from[i][PaceSteady])
-	}
+	printBands(cards, bands)
 
 	// The cards rising, against those chance alone would flag were each card's
 	// orders spread evenly over the window. Cards first sold in the window
@@ -163,6 +146,99 @@ func TestSalesVelocityLive(t *testing.T) {
 	fmt.Print("\n| cards with enough orders | rising | by chance |\n|---:|---:|---:|\n")
 	fmt.Printf("| %d | %d (%.1f%%) | %.0f (%.1f%%) |\n", eligible, rising, 100*float64(rising)/float64(eligible),
 		chance, 100*chance/float64(eligible))
+}
+
+// TestManaPoolVelocityLive is TestSalesVelocityLive for Mana Pool's sales,
+// with the heap a load holds.
+func TestManaPoolVelocityLive(t *testing.T) {
+	b, db := liveNewspaper(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	var day, finished time.Time
+	err := db.QueryRowContext(ctx, ManaPoolRunQuery).Scan(&day, &finished)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day = asUTC(day)
+	t.Logf("the window ends on %s", day.Format(time.DateOnly))
+
+	start := time.Now()
+	catalog, err := readManaPoolCatalog(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogTook := time.Since(start)
+	start = time.Now()
+	sold, err := readManaPoolSold(ctx, db, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soldTook := time.Since(start)
+
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	m := newManaPoolMatcher(b)
+	before := heap()
+	start = time.Now()
+	cards, unmatched := buildManaPoolSales(catalog, sold, day, m)
+	bands := grade(cards)
+	buildTook := time.Since(start)
+	held := heap() - before
+	runtime.KeepAlive(sold)
+	runtime.KeepAlive(b)
+
+	zero, short := 0, 0
+	for _, v := range cards {
+		if v.Copies == 0 {
+			zero++
+		}
+		if v.Span > 0 {
+			short++
+		}
+	}
+	unrated := 0
+	for _, listing := range catalog {
+		if !listing.rated(day) {
+			unrated++
+		}
+	}
+
+	fmt.Print("| query | ms | rows |\n|---|---:|---:|\n")
+	fmt.Printf("| products | %d | %d |\n", catalogTook.Milliseconds(), len(catalog))
+	fmt.Printf("| sales over %d days | %d | %d |\n", lookback, soldTook.Milliseconds(), len(sold))
+	fmt.Printf("| match and build (cards) | %d | %d |\n\n", buildTook.Milliseconds(), len(cards))
+	fmt.Print("| entries | zero | on fewer days | unmatched pairs | products with too few days | heap |\n|---:|---:|---:|---:|---:|---:|\n")
+	fmt.Printf("| %d | %d | %d | %d | %d | %.1f MB |\n\n", len(cards), zero, short, unmatched, unrated, float64(held)/1e6)
+	printBands(cards, bands)
+	runtime.KeepAlive(cards)
+}
+
+// printBands prints each band's cards with a sale in the window, and the
+// slowest rate of each pace.
+func printBands(cards map[string]*Sales, bands []Band) {
+	counts := make([]int, len(bands))
+	from := make([][PaceFastest + 1]float64, len(bands))
+	for _, v := range cards {
+		if v.Copies == 0 {
+			continue
+		}
+		counts[v.Band]++
+		rate := v.PerDay(Window)
+		low := &from[v.Band][v.Pace]
+		if *low == 0 || rate < *low {
+			*low = rate
+		}
+	}
+	fmt.Print("| band | cards | fastest from | fast from | steady from |\n|---|---:|---:|---:|---:|\n")
+	for i, band := range bands {
+		fmt.Printf("| %s | %d | %.2f | %.2f | %.2f |\n", cmp.Or(band.String(), "all"), counts[i],
+			from[i][PaceFastest], from[i][PaceFast], from[i][PaceSteady])
+	}
 }
 
 // risingByChance is the odds a card with orders spread evenly over the window

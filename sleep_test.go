@@ -207,6 +207,18 @@ func TestVelocityTiers(t *testing.T) {
 		}
 	}
 
+	// Mana Pool sells slower: 5.5 copies a day reach S there, and C on the default
+	pool := &salesvelocity.Snapshot{Market: salesvelocity.ManaPool, Window: salesvelocity.Window, Cards: map[string]*salesvelocity.Sales{
+		cards[0]: {Copies: 900}, cards[1]: {Copies: 165}, cards[2]: {Copies: 2},
+	}}
+	got, err = sleepersLayout(b, currentPrices(), getVelocity(b, pool, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got["S"], cards[1]) {
+		t.Errorf("Mana Pool, 165 copies: got %v, want the S tier", got)
+	}
+
 	co, err := b.GetUUID(cards[0])
 	if err != nil {
 		t.Fatal(err)

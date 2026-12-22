@@ -267,8 +267,8 @@ func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []s
 		if !found {
 			continue
 		}
+		card.VelocityRow, card.OtherVelocity = VelocityRow{}, VelocityRow{}
 		card.Velocity, card.VelocityDetail = snap.For(cardID).Velocity(day, name, d)
-		card.VelocityPace, card.VelocityNote, card.VelocityRising = salesvelocity.PaceNone, "", false
 		m[cardID] = card
 	}
 }

@@ -167,6 +167,12 @@ function loadSettings() {
         p.classList.toggle('active', p.getAttribute('data-val') === cur);
     });
 
+    // Sales Velocity, absent for a reader who sees no rates
+    var market = getCookie('SalesVelocityMarket') || 'default';
+    document.querySelectorAll('#m-set-velocity-market .m-settings-pill').forEach(function(p) {
+        p.classList.toggle('active', p.getAttribute('data-val') === market);
+    });
+
     // Preferred Stores
     var sp = getCookie('SearchSellersPriority');
     if (sp) document.getElementById('m-set-sellers-priority').value = sp;
@@ -209,6 +215,10 @@ function writeDrawer(set) {
 
     var curPill = document.querySelector('#m-set-currency .m-settings-pill.active');
     set('DisplayCurrency', curPill ? curPill.getAttribute('data-val') : 'USD');
+
+    // Sales Velocity, absent for a reader who sees no rates
+    var marketPill = document.querySelector('#m-set-velocity-market .m-settings-pill.active');
+    if (marketPill) set('SalesVelocityMarket', marketPill.getAttribute('data-val'));
 
     // Preferred Stores
     set('SearchSellersPriority', document.getElementById('m-set-sellers-priority').value);

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log"
 	"net/http"
@@ -48,6 +49,168 @@ func setSalesVelocityStore(t *testing.T, store *salesvelocity.Store) {
 	prev := salesVelocityStore
 	t.Cleanup(func() { salesVelocityStore = prev })
 	salesVelocityStore = store
+}
+
+// setManaPoolVelocityStore makes store Mana Pool's loaded sales until the test ends.
+func setManaPoolVelocityStore(t *testing.T, store *salesvelocity.Store) {
+	t.Helper()
+	prev := manaPoolVelocityStore
+	t.Cleanup(func() { manaPoolVelocityStore = prev })
+	manaPoolVelocityStore = store
+}
+
+// setTestVelocities files a card's rate a day on each marketplace, no snapshot for a nil one.
+func setTestVelocities(t *testing.T, defaults, manaPool map[string]*salesvelocity.Sales) {
+	t.Helper()
+	setTestSalesVelocity(t, defaults)
+	store := &salesvelocity.Store{}
+	if manaPool != nil {
+		store.Publish(&salesvelocity.Snapshot{Market: salesvelocity.ManaPool, Cards: manaPool, Window: salesvelocity.Window})
+	}
+	setManaPoolVelocityStore(t, store)
+}
+
+// TestVelocityFor puts the marketplace of the reader's setting first, and the
+// default one while Mana Pool's sales are not loaded.
+func TestVelocityFor(t *testing.T) {
+	sold := map[string]*salesvelocity.Sales{"card": {Copies: 30}}
+	for _, tc := range []struct {
+		cookie       string
+		pool         map[string]*salesvelocity.Sales
+		first, other string
+	}{
+		{"", sold, "Sales Velocity", "Mana Pool Velocity"},
+		{"default", sold, "Sales Velocity", "Mana Pool Velocity"},
+		{"else", sold, "Sales Velocity", "Mana Pool Velocity"},
+		{"manapool", sold, "Mana Pool Velocity", "Sales Velocity"},
+		{"manapool", nil, "Sales Velocity", ""},
+	} {
+		setTestVelocities(t, sold, tc.pool)
+		r := httptest.NewRequest(http.MethodGet, "/search", nil)
+		r.AddCookie(&http.Cookie{Name: "SalesVelocityMarket", Value: tc.cookie})
+		first, other := velocityFor(r)
+		got := velocityLabel(first.Market)
+		if got != tc.first || (other != nil) != (tc.other != "") || other != nil && velocityLabel(other.Market) != tc.other {
+			t.Errorf("cookie %q: got %q first and %+v other, want %q and %q", tc.cookie, got, other, tc.first, tc.other)
+		}
+	}
+}
+
+// TestVelocityRows draws a row for each marketplace with data, the first
+// marketplace's first, and names the days where fewer than the window are known.
+func TestVelocityRows(t *testing.T) {
+	setTestVelocities(t,
+		map[string]*salesvelocity.Sales{"velocity-card": {Copies: 69}},
+		map[string]*salesvelocity.Sales{"velocity-card": {Copies: 24, Orders: 20, Days: 9, Span: 12}})
+	vars := velocityPageVars(true, false)
+	card := vars.Metadata["velocity-card"]
+	card.OtherVelocity = velocityRow(manaPoolVelocityStore.Snapshot(), "velocity-card", currency.Display{})
+	vars.Metadata["velocity-card"] = card
+	for layout, got := range velocityPages(t, vars) {
+		first, pool := strings.Index(got, ">Sales Velocity</span>"), strings.Index(got, ">Mana Pool Velocity</span>")
+		if first < 0 || pool < first {
+			t.Errorf("%s: rows at %d and %d, want the default first", layout, first, pool)
+			continue
+		}
+		for _, want := range []string{"2.0/day", "9/12", "only 12 days of sales on record"} {
+			if !strings.Contains(got[pool:], want) {
+				t.Errorf("%s: Mana Pool's row lacks %q", layout, want)
+			}
+		}
+	}
+
+	card.VelocityRow = VelocityRow{}
+	if rows := card.VelocityRows(); len(rows) != 1 || rows[0].VelocityLabel() != "Mana Pool Velocity" {
+		t.Errorf("no data on the first marketplace: got %+v, want Mana Pool's row alone", rows)
+	}
+}
+
+// TestVelocityTooltipNamesItsMarket heads the other pages' tooltip with the
+// marketplace and the days its rate is over.
+func TestVelocityTooltipNamesItsMarket(t *testing.T) {
+	setTestVelocities(t, nil, map[string]*salesvelocity.Sales{"card": {Copies: 24, Span: 12}})
+	rate, ok := funcMap["velocity_rate"].(func(GenericCard) template.HTML)
+	if !ok {
+		t.Fatal("velocity_rate does not take a card")
+	}
+	got := string(rate(GenericCard{VelocityRow: velocityRow(manaPoolVelocityStore.Snapshot(), "card", currency.Display{})}))
+	if !strings.Contains(got, "Sold on Mana Pool in the last 12 days") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestLoadManaPoolVelocity publishes the newest pull under Mana Pool's cards,
+// says so on the job's row, and then reads only the pull until a newer one.
+func TestLoadManaPoolVelocity(t *testing.T) {
+	skipWithoutDatastore(t)
+	cardID, _ := counterspellProduct(t, backend())
+	co, err := backend().GetUUID(cardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	finished := time.Now().UTC()
+	f := &fakeNewspaper{answer: func(query string) (*fakeRows, error) {
+		switch query {
+		case salesvelocity.ManaPoolRunQuery:
+			return &fakeRows{cols: []string{"through", "finished"}, vals: [][]driver.Value{{day, finished}}}, nil
+		case salesvelocity.ManaPoolCatalogQuery:
+			return &fakeRows{cols: []string{"key", "kind", "tcg", "langs", "from", "through"}, vals: [][]driver.Value{
+				{co.UUID, "single", int64(0), "{EN}", day.AddDate(0, 0, -11), day},
+			}}, nil
+		}
+		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent"}, vals: [][]driver.Value{
+			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13)},
+		}}, nil
+	}}
+	s := withFakeNewspaper(t, f)
+	s.ds.Store(testSite.datastore())
+
+	s.loadManaPoolVelocity()
+	got, found := manaPoolVelocityStore.Snapshot().For(cardID)
+	want := salesvelocity.Sales{
+		Copies: 24, Orders: 20, Days: 9, Span: 12, RecentOrders: 13, FirstSale: day.AddDate(0, 0, -12), LastSale: day,
+		LastPrice: 1.23, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow,
+	}
+	if !found || got != want {
+		t.Errorf("got %+v, %v; want %+v", got, found, want)
+	}
+	queries := f.seen()
+	if len(queries) != 3 || !queries[1].inTx || !queries[2].inTx || f.open {
+		t.Errorf("got %d queries, transaction open %v; want the pull, then the catalog and the sales in one", len(queries), f.open)
+	}
+	if salesVelocityStore.Snapshot() != nil {
+		t.Error("Mana Pool's load filled the default's store")
+	}
+	if row := jobRow(t, jobManaPoolRates); row.Problem != "" {
+		t.Errorf("problem: got %q, want none", row.Problem)
+	}
+
+	finished = finished.Add(-40 * time.Hour)
+	s.loadManaPoolVelocity()
+	if n := len(f.seen()); n != 4 {
+		t.Errorf("second run on the same pull: got %d queries, want one more", n)
+	}
+	if row := jobRow(t, jobManaPoolRates); !strings.HasPrefix(row.Problem, "has had no finished pull since ") {
+		t.Errorf("a pull 40 hours old: got problem %q", row.Problem)
+	}
+}
+
+// TestVelocitySettingShown offers the marketplace choice to a reader who sees
+// the rates, once Mana Pool's are loaded.
+func TestVelocitySettingShown(t *testing.T) {
+	sold := map[string]*salesvelocity.Sales{"velocity-card": {Copies: 3}}
+	for _, tc := range []struct {
+		can  bool
+		pool map[string]*salesvelocity.Sales
+		want bool
+	}{{true, sold, true}, {false, sold, false}, {true, nil, false}} {
+		setTestVelocities(t, sold, tc.pool)
+		got := strings.Contains(renderMobileSearch(t, velocityPageVars(tc.can, false)), `id="m-set-velocity-market"`)
+		if got != tc.want {
+			t.Errorf("phone, can see rates %v, loaded %v: got %v", tc.can, tc.pool != nil, got)
+		}
+	}
 }
 
 // TestLoadSalesVelocityWaitsForADatastore keeps the loader off the newspaper
@@ -228,6 +391,7 @@ func withFakeNewspaper(t *testing.T, f *fakeNewspaper) *site {
 	NewNewspaperDB, SkipNewspaper = db, false
 	Config().Game = DefaultGame
 	setSalesVelocityStore(t, &salesvelocity.Store{})
+	setManaPoolVelocityStore(t, &salesvelocity.Store{})
 
 	s := newSite()
 	s.ds.Store(&datastore{backend: &matcher.Backend{AllUUIDs: []string{"a-card"}}})
@@ -430,8 +594,8 @@ func TestLoadSalesVelocityClearsAPastProblem(t *testing.T) {
 	}
 }
 
-// TestRefreshNewspaperLoadsSalesVelocity checks for a new sale day when the
-// pages refresh, and the sales job shares their schedule on the dashboard.
+// TestRefreshNewspaperLoadsSalesVelocity checks for new sales on each
+// marketplace when the pages refresh, on their schedule on the dashboard.
 func TestRefreshNewspaperLoadsSalesVelocity(t *testing.T) {
 	f := &fakeNewspaper{answer: func(string) (*fakeRows, error) {
 		return &fakeRows{cols: []string{"sale_date"}}, nil
@@ -439,8 +603,8 @@ func TestRefreshNewspaperLoadsSalesVelocity(t *testing.T) {
 	s := withFakeNewspaper(t, f)
 	s.refreshNewspaper()
 	queries := f.seen()
-	if len(queries) == 0 || queries[len(queries)-1].sql != salesvelocity.DayQuery {
-		t.Errorf("the refresh ended without the day query: %d queries", len(queries))
+	if n := len(queries); n < 2 || queries[n-2].sql != salesvelocity.DayQuery || queries[n-1].sql != salesvelocity.ManaPoolRunQuery {
+		t.Errorf("the refresh ended without the default's day and Mana Pool's pull: %d queries", n)
 	}
 
 	setTestJobs(t)
@@ -449,8 +613,8 @@ func TestRefreshNewspaperLoadsSalesVelocity(t *testing.T) {
 	for _, row := range backgroundJobs.Rows() {
 		next[row.Name] = true
 	}
-	if !next[jobSalesVelocity] || !next[jobNewspaper] {
-		t.Errorf("want both jobs on the dashboard: %v", next)
+	if !next[jobSalesVelocity] || !next[jobManaPoolRates] || !next[jobNewspaper] {
+		t.Errorf("want the three jobs on the dashboard: %v", next)
 	}
 }
 
@@ -581,7 +745,7 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 	if wantRate == "" {
 		t.Fatal("the snapshot has no rate for the card")
 	}
-	metadata, _ := searchMetadata(ds, currentPrices(), sales, currency.Display{}, []string{cardID}, false)
+	metadata, _ := searchMetadata(ds, currentPrices(), sales, nil, currency.Display{}, []string{cardID}, false)
 	card := metadata[cardID]
 	if card.Velocity != wantRate || card.VelocityDetail != wantDetail {
 		t.Errorf("got %q, %q; want %q, %q", card.Velocity, card.VelocityDetail, wantRate, wantDetail)
@@ -590,7 +754,7 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 		t.Errorf("pace: got %v, want %v", card.VelocityPace, v.Pace)
 	}
 
-	metadata, _ = searchMetadata(ds, currentPrices(), nil, currency.Display{}, []string{cardID}, false)
+	metadata, _ = searchMetadata(ds, currentPrices(), nil, nil, currency.Display{}, []string{cardID}, false)
 	card = metadata[cardID]
 	if card.Velocity != "" || card.VelocityDetail != "" {
 		t.Errorf("no data: got %q, %q", card.Velocity, card.VelocityDetail)
@@ -600,8 +764,7 @@ func TestSearchMetadataCarriesSalesVelocity(t *testing.T) {
 // velocityPageVars is one card on a results page, its velocity read from the snapshot.
 func velocityPageVars(canVelocity, showUpsell bool) PageVars {
 	const cardID = "velocity-card"
-	sales := salesVelocityStore.Snapshot()
-	rate, detail, _ := sales.View(cardID, currency.Display{})
+	row := velocityRow(salesVelocityStore.Snapshot(), cardID, currency.Display{})
 	return PageVars{
 		ShowUpsell: showUpsell,
 		SearchVars: SearchVars{
@@ -611,7 +774,7 @@ func velocityPageVars(canVelocity, showUpsell bool) PageVars {
 			FoundVendors: map[string]map[mtgban.Condition][]SearchEntry{},
 			CanVelocity:  canVelocity,
 		},
-		Metadata: map[string]GenericCard{cardID: {Name: "Some Card", Edition: "Some Set", Velocity: rate, VelocityDetail: detail, VelocityPace: sales.Pace(cardID), VelocityNote: sales.PaceNote(cardID), VelocityRising: sales.Rising(cardID)}},
+		Metadata: map[string]GenericCard{cardID: {Name: "Some Card", Edition: "Some Set", VelocityRow: row}},
 	}
 }
 
@@ -1144,7 +1307,7 @@ func TestSearchKeepsItsSalesSnapshot(t *testing.T) {
 	if !slices.Equal(keys, []string{fast, slow}) {
 		t.Fatalf("filtered and sorted %v, want %v", keys, []string{fast, slow})
 	}
-	metadata, _ := searchMetadata(ds, p, config.Sales, currency.Display{}, keys, false)
+	metadata, _ := searchMetadata(ds, p, config.Sales, nil, currency.Display{}, keys, false)
 	got := metadata[fast].Velocity
 	if got != "3.0/day" {
 		t.Errorf("shows %q, want the rate it started with", got)

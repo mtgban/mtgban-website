@@ -21,6 +21,7 @@ const (
 	jobSalesVelocity   = "Sales velocity"
 	jobRecentSales     = "Recent sales"
 	jobManaPoolSales   = "Mana Pool sales"
+	jobManaPoolRates   = "Mana Pool velocity"
 	jobGradedSales     = "Graded sales"
 	jobAuctionLots     = "Auction lots"
 	jobEbayListings    = "eBay listings"
@@ -111,6 +112,9 @@ func (s *site) scheduleCrons() *cron.Cron {
 	}
 	backgroundJobs.Schedule(jobNewspaper, newspaperSchedule.Next)
 	backgroundJobs.Schedule(jobSalesVelocity, newspaperSchedule.Next)
+	if readsManaPoolSales() {
+		backgroundJobs.Schedule(jobManaPoolRates, newspaperSchedule.Next)
+	}
 	c.Schedule(newspaperSchedule, cron.FuncJob(s.refreshNewspaper))
 
 	// Rebuild CK's buylist signals, reloading its stock history once the

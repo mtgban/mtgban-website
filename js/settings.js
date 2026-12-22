@@ -37,6 +37,7 @@
             'settings-search-buylist-secondary': 'SearchBuylistSecondary',
             // general
             'settings-general-currency': 'DisplayCurrency',
+            'settings-velocity-market': 'SalesVelocityMarket',
         },
         selects: [
             // search
@@ -59,6 +60,7 @@
         pillDefaults: {
             'settings-search-contents': 'contents',
             'settings-general-currency': 'USD',
+            'settings-velocity-market': 'default',
         },
         miscDefaults: {
             // upload

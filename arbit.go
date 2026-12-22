@@ -970,7 +970,8 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 			pageVars.Metadata.add(b, p, arbit[i].CardID, preferFlavor)
 		}
 	}
-	pageVars.Metadata.fillSales(salesVelocityStore.Snapshot(), pageVars.Currency)
+	sales, _ := velocityFor(r)
+	pageVars.Metadata.fillSales(sales, pageVars.Currency)
 	gradedLast(pageVars.Arb, pageVars.GradedStores)
 
 	if len(pageVars.Arb) == 0 {

@@ -1,5 +1,5 @@
-// Package salesvelocity reads the copies sold a day per card from the
-// newspaper's sales table, holds the last load, and watches the pull behind it.
+// Package salesvelocity reads the copies a marketplace sells a day per card from
+// the newspaper's sales tables, holds the last load, and watches the pull behind it.
 package salesvelocity
 
 import (
@@ -34,6 +34,8 @@ const (
 // Sales is one card's sales over the window and its last sale.
 type Sales struct {
 	Copies, Orders, Days int32
+	// The days of the window whose sales are known, 0 for all of them.
+	Span int32
 	// The orders in the window's last TrendDays.
 	RecentOrders int32
 	// The first and last sale over the lookback.
@@ -81,9 +83,17 @@ func (p Pace) String() string {
 	return ""
 }
 
-// PerDay is the copies sold a day over window days.
+// Over is the days of a window the sales are counted over.
+func (v Sales) Over(window int) int {
+	if v.Span > 0 {
+		return int(v.Span)
+	}
+	return window
+}
+
+// PerDay is the copies sold a day over window days, or those of them known.
 func (v Sales) PerDay(window int) float64 {
-	return float64(v.Copies) / float64(window)
+	return float64(v.Copies) / float64(v.Over(window))
 }
 
 const (
@@ -101,10 +111,11 @@ const (
 // Rising is how many times faster the last TrendDays sold than the days before
 // them in the window starting on start, in orders, or 0 when that is under
 // trendFactor or there are too few orders to tell from noise. A card first
-// sold in the window is new rather than rising, having no pace before it.
+// sold in the window is new rather than rising, having no pace before it, and
+// one whose sales are not known over the whole window has no trend.
 func (v Sales) Rising(window int, start time.Time) float64 {
 	before := v.Orders - v.RecentOrders
-	if v.Orders < trendMinOrders || before <= 0 || window <= TrendDays || !v.FirstSale.Before(start) {
+	if v.Span > 0 || v.Orders < trendMinOrders || before <= 0 || window <= TrendDays || !v.FirstSale.Before(start) {
 		return 0
 	}
 	ratio := float64(v.RecentOrders) / TrendDays / (float64(before) / float64(window-TrendDays))
@@ -116,6 +127,7 @@ func (v Sales) Rising(window int, start time.Time) float64 {
 
 // Snapshot is one load of the sales, keyed by card uuid.
 type Snapshot struct {
+	Market Market
 	// The last complete sale day, which the window ends on.
 	Day    time.Time
 	Cards  map[string]*Sales
@@ -262,7 +274,14 @@ func (s *Store) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game s
 		log.Println("sales velocity:", err)
 		return "", "cannot read the newspaper: " + err.Error()
 	}
-	day := lastCompleteSaleDay(newest)
+	return s.loadDay(b, lastCompleteSaleDay(newest), "sales velocity", func(day time.Time) (*Snapshot, int, error) {
+		return query(ctx, db, b, game, day)
+	})
+}
+
+// loadDay publishes what read makes of day for b's cards, once it is new. The
+// log names the load by what.
+func (s *Store) loadDay(b *matcher.Backend, day time.Time, what string, read func(day time.Time) (*Snapshot, int, error)) (result, problem string) {
 	current := s.current.Load()
 	// A datastore reload brings new card ids, so the day is read again for them
 	if current != nil && current.Backend != weak.Make(b) {
@@ -275,15 +294,15 @@ func (s *Store) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game s
 		return "", ""
 	}
 
-	snap, unmatched, err := query(ctx, db, b, game, day)
+	snap, unmatched, err := read(day)
 	if err != nil {
-		log.Println("sales velocity:", err)
+		log.Println(what+":", err)
 		s.failed.Store(&failure{Day: day, At: time.Now()})
 		return "", "failed to load " + day.Format(time.DateOnly) + ": " + err.Error()
 	}
 	s.current.Store(snap)
 	result = report(snap, unmatched)
-	log.Println("sales velocity:", result)
+	log.Println(what+":", result)
 	return result, ""
 }
 
@@ -685,14 +704,14 @@ func grade(cards map[string]*Sales) []Band {
 	bands := make([]Band, len(groups))
 	for i, g := range groups {
 		bands[i] = g.band
-		copies := make([]int, len(g.cards))
+		rates := make([]float64, len(g.cards))
 		for j, v := range g.cards {
-			copies[j] = int(v.Copies)
+			rates[j] = v.PerDay(Window)
 		}
-		sort.Ints(copies)
-		n := len(copies)
+		slices.Sort(rates)
+		n := len(rates)
 		for _, v := range g.cards {
-			slower := sort.SearchInts(copies, int(v.Copies))
+			slower, _ := slices.BinarySearch(rates, v.PerDay(Window))
 			v.Band = int8(i)
 			// In whole counts, so a share on a cut-off is never a hair under it.
 			switch {
@@ -781,21 +800,28 @@ func trendText(rising float64) string {
 	return fmt.Sprintf("%.1f×", rising)
 }
 
-// Heading names the details, for a tooltip showing them away from the sales row.
-func Heading() string {
-	return fmt.Sprintf("**Sold in the last %d days**", Window)
+// Heading names the details of a rate at market over days, for a tooltip
+// showing them away from the sales row. The default marketplace goes unnamed.
+func Heading(market Market, days int) string {
+	where := ""
+	if market == ManaPool {
+		where = " on Mana Pool"
+	}
+	return fmt.Sprintf("**Sold%s in the last %d days**", where, days)
 }
 
 // text is a card's rate and its details (tip_html format) over the window of
 // days to day: the counts two pairs a row, the trend ending the second, then
-// after a blank line, which rules it off, the last sale.
+// after a blank line, which rules it off, the last sale. Days cut short by
+// what is known say so.
 func text(v Sales, window int, day time.Time, trend string, d currency.Display) (rate, detail string) {
 	last := ""
 	if !v.LastSale.IsZero() {
 		last = "|last sale|" + lastSaleText(v, day, d)
 	}
+	over := v.Over(window)
 	if v.Copies == 0 {
-		detail = fmt.Sprintf("no sale in %d days", window)
+		detail = fmt.Sprintf("no sale in %d days", over)
 		if last != "" {
 			detail += "\n" + last
 		}
@@ -809,8 +835,11 @@ func text(v Sales, window int, day time.Time, trend string, d currency.Display) 
 	}
 
 	lines := []string{
-		fmt.Sprintf("|copies|%d|days|%d/%d", v.Copies, v.Days, window),
+		fmt.Sprintf("|copies|%d|days|%d/%d", v.Copies, v.Days, over),
 		"|orders|" + strconv.Itoa(int(v.Orders)) + trend,
+	}
+	if over < window {
+		lines = append(lines, fmt.Sprintf("only %d days of sales on record", over))
 	}
 	if last != "" {
 		lines = append(lines, "", last)

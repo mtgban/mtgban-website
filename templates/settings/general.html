@@ -13,6 +13,21 @@
         </div>
     </div>
 </section>
+{{if and .CanVelocity mana_pool_velocity}}
+<section class="settings-section expanded">
+    <div class="settings-section-header" data-role="section-toggle">
+        <h3>Sales Velocity</h3>
+        <i class="settings-section-chevron" data-lucide="chevron-right"></i>
+    </div>
+    <div class="settings-section-body">
+        <p class="section-desc">Which marketplace&rsquo;s sales a day come first in search. The velocity filter and sort, Sleepers, Arbitrage and Upload use that one alone.</p>
+        <div class="settings-pills" id="settings-velocity-market" data-cookie="SalesVelocityMarket">
+            <button class="settings-pill" data-val="default">Default</button>
+            <button class="settings-pill" data-val="manapool">Mana Pool</button>
+        </div>
+    </div>
+</section>
+{{end}}
 <section class="settings-section expanded">
     <div class="settings-section-header" data-role="section-toggle">
         <h3>Custom Buylist Rules</h3>
