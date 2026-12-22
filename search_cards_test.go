@@ -11,6 +11,7 @@ func TestEdgeOffer(t *testing.T) {
 	want := SearchEntry{ScraperName: "Want", Price: 0, Quantity: 4, PriceUnit: PriceUnitCount}
 	nm := SearchEntry{ScraperName: "NM store", Price: 5}
 	sp := SearchEntry{ScraperName: "SP store", Price: 4}
+	last := SearchEntry{ScraperName: "Last known", Shorthand: "CKBLLast", Price: 7}
 	index := SearchEntry{ScraperName: "Market", Price: 3}
 
 	tests := []struct {
@@ -23,6 +24,7 @@ func TestEdgeOffer(t *testing.T) {
 		{"the best grade wins over a cheaper worse one", map[mtgban.Condition][]SearchEntry{"INDEX": {index}, mtgban.NM: {nm}, mtgban.SP: {sp}}, "NM store"},
 		{"locked and unpriced rows are skipped", map[mtgban.Condition][]SearchEntry{mtgban.NM: {locked, want, nm}}, "NM store"},
 		{"a grade with no priced row passes to the next", map[mtgban.Condition][]SearchEntry{mtgban.NM: {locked}, mtgban.SP: {sp}}, "SP store"},
+		{"a last known price is not on offer", map[mtgban.Condition][]SearchEntry{mtgban.NM: {last}, mtgban.SP: {sp}}, "SP store"},
 		{"only locked rows", map[mtgban.Condition][]SearchEntry{mtgban.NM: {locked}}, ""},
 	}
 	for _, tc := range tests {
