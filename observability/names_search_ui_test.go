@@ -171,8 +171,7 @@ func TestSearchUIPages(t *testing.T) {
 			t.Errorf("%s: denom %q, want %q", n.Name, n.Denom, denoms[n.Name])
 		}
 	}
-	// 53 from this phase and ui.search.key, the palette stage's results page shortcuts.
-	if seen != 54 {
-		t.Errorf("%d names under this phase's prefixes, want 54", seen)
+	if seen != 55 {
+		t.Errorf("%d names under this phase's prefixes, want 55", seen)
 	}
 }

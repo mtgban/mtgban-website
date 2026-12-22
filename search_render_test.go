@@ -265,6 +265,41 @@ func TestSealedAndRosterIconsTrack(t *testing.T) {
 	}
 }
 
+// The grid carries a tile per result and opens as the cookie says; one card
+// or a charted page has rows only.
+func TestImageGrid(t *testing.T) {
+	page := func(view string) PageVars {
+		v := trackPage()
+		v.AllKeys = []string{"card", "card"}
+		v.ResultsView = view
+		v.FoundSellers["card"] = map[mtgban.Condition][]SearchEntry{"NM": {{Shorthand: "TCGLow", Price: 12.5, URL: "https://example.test/s"}}}
+		return v
+	}
+	for _, view := range []string{"rows", "grid"} {
+		out := renderPage(t, "search.html", false, page(view))
+		wantTracks(t, view, out, map[string]int{
+			track("ui.result.link", "tile", ""):              2,
+			track("ui.search.grid", "", ""):                  1,
+			`<div class="search-results" data-view="` + view: 1,
+			`<span>Retail</span> $ 12.50`:                    2,
+			`<span>Buylist</span>`:                           0,
+			`/js/search-grid.js`:                             1,
+		})
+		for _, p := range trackSetProblems(out, []string{"TCGLow"}) {
+			t.Errorf("%s: %s", view, p)
+		}
+	}
+
+	one, chart, modal := page("grid"), page("grid"), page("grid")
+	one.AllKeys = one.AllKeys[:1]
+	chart.ChartID = "card"
+	modal.ModalMode = true
+	for name, v := range map[string]PageVars{"one card": one, "chart": chart, "modal": modal} {
+		out := renderPage(t, "search.html", false, v)
+		wantTracks(t, name, out, map[string]int{`class="result-tile"`: 0, `data-view=`: 0, `gridToggle`: 0, `search-grid.js`: 0})
+	}
+}
+
 func TestSortBarTracks(t *testing.T) {
 	for _, mobile := range []bool{false, true} {
 		v := trackPage()

@@ -106,6 +106,9 @@
             {{if and .HasVelocity (not .IsGraded)}}{{if .CanVelocity}}<a class="search-sort-pill{{if eq .SearchSort "velocity"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=velocity{{if and (eq .SearchSort "velocity") (not .ReverseMode)}}&reverse=true{{end}}" title="Sales Velocity" data-track="ui.search.sort" data-track-value="velocity" {{if eq .SearchSort "velocity"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="gauge"></i>{{if eq .SearchSort "velocity"}}<i class="search-sort-dir {{if .ReverseMode}}desc{{else}}asc{{end}}" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{else}}<span class="search-sort-pill sort-pill-locked" title="Increase your tier to sort by sales velocity" data-track="ui.search.sort_locked" data-track-value="velocity"><i data-lucide="gauge"></i></span>{{end}}{{end}}
         {{end}}
         <span class="search-sort-actions search-sort-extras">
+            {{- if .CanGrid}}
+            <button type="button" class="search-sort-settings{{if eq .ResultsView "grid"}} active{{end}}" id="gridToggle" aria-pressed="{{if eq .ResultsView "grid"}}true{{else}}false{{end}}" title="Image grid" data-track="ui.search.grid"><i data-lucide="layout-grid"></i></button>
+            {{- end}}
             {{if and (not .DisableChart) (gt (len .AllKeys) 1) (not .ChartID) (not .ModalMode)}}
             <a class="search-sort-settings" href="/search?chart={{first_csv .AllKeys .MaxChartCards}}" title="Chart the top {{.MaxChartCards}} results" data-track="ui.search.chart_top"><i data-lucide="chart-line"></i></a>
             {{end}}
@@ -175,6 +178,26 @@
             </div>
         </div>
 
+{{end}}
+
+{{/* The results as card images, in the rows' order: search-sidebar.js finds
+     a tile's header by its place. */}}
+{{define "result-grid"}}
+<div class="result-grid">
+    {{range .AllKeys}}
+        {{$card := index $.Metadata .}}
+        {{$ask := edge_offer $.CondKeys (index $.FoundSellers .)}}
+        {{$offer := edge_offer $.CondKeys (index $.FoundVendors .)}}
+        {{$qty := index $.CardQuantities .}}
+        <a class="result-tile" href="{{if $.IsGraded}}{{$card.GradedURL}}{{else}}{{$card.SearchURL}}{{end}}" data-track="ui.result.link" data-track-value="tile">
+            <span class="result-tile-art"><span class="foil-wrap{{if $card.HasContentWarning}} content-warning{{end}}" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}"{{if $card.Sealed}} data-sealed{{end}}><img class="card-art" loading="lazy" src="{{$card.FullImageURL}}" alt=""></span></span>
+            <span class="result-tile-name" lang="{{$card.LangTag}}">{{if gt $qty 1}}{{$qty}}x {{end}}{{$card.Name}}</span>
+            <span class="result-tile-set">{{$card.SetCode}}{{if $card.Number}} #{{$card.Number}}{{end}}{{if $card.FinishTag}} <span class="result-badge {{$card.FinishClass}}">{{$card.FinishTag}}</span>{{end}}</span>
+            {{with $ask}}<span class="result-tile-price"><span>Retail</span> {{.PriceLabel $.Currency}}</span>{{end}}
+            {{with $offer}}<span class="result-tile-price"><span>{{if $.IsGraded}}Last sold{{else}}Buylist{{end}}</span> {{.PriceLabel $.Currency}}</span>{{end}}
+        </a>
+    {{end}}
+</div>
 {{end}}
 
 {{define "search-results"}}
@@ -297,7 +320,7 @@
                     </div>
                 </div>
 
-                <div class="search-results">
+                <div class="search-results"{{if .CanGrid}} data-view="{{.ResultsView}}"{{end}}>
                     {{if and .PatreonLogin .AllKeys (not .ChartID)}}
                         <p class="search-results-blurb">Compare prices and availability for {{game_title}} singles and sealed products across markets below.<span class="search-results-blurb-sidebar"> On the left sidebar you can refine your search or expand it looking for products containing your search results.</span> You may tweak sorting as needed.</p>
                     {{end}}
@@ -394,6 +417,7 @@
                         </div>
                     {{end}}
 
+                    {{- if .CanGrid}}{{template "result-grid" .}}{{end}}
                     {{range $i, $row := .Printings.Rows}}<template id="printings-row-{{$i}}">{{trusted_html $row}}</template>{{end}}
                     {{range $i, $cardId := .AllKeys}}
                         {{$card := (index $.Metadata $cardId)}}
@@ -553,6 +577,8 @@
 {{define "extra-scripts"}}
 {{if .CanAlerts}}<script type="text/javascript" src="/js/alerts-bells.js?hash={{.Hash}}" defer></script>{{end}}
 <script type="text/javascript" src="/js/search-quick-icons.js?hash={{.Hash}}" defer></script>
+{{- if .CanGrid}}
+<script type="text/javascript" src="/js/search-grid.js?hash={{.Hash}}" defer></script>{{end}}
 <script type="text/javascript" src="/js/search-track.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-velocity.js?hash={{.Hash}}" defer></script>
 {{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if or .FoundAuctions .FoundEbay}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}

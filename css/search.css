@@ -241,6 +241,12 @@ body:has(.with-auctions) {
     color: var(--search-text-dim);
     padding: 4px;
 }
+button.search-sort-settings {
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+.search-sort-settings.active { color: var(--search-link); }
 .search-sort-settings:hover {
     color: var(--normal);
 }
@@ -1070,6 +1076,58 @@ body:has(.with-auctions) {
 @media (min-width: 413px) and (max-width: 890px) {
     .search-results { container-name: search-results; }
 }
+
+/* ═══ Image grid ═══ */
+/* The page carries the rows and the grid, and shows one (search-grid.js). */
+.search-results:not([data-view="grid"]) > .result-grid,
+.search-results[data-view="grid"] > :is(.result-header-cover, .result-header, .result-card-extra, .result-body) {
+    display: none;
+}
+.result-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 20px 14px;
+}
+.result-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    color: var(--normal);
+    text-decoration: none;
+    font-size: var(--text-sm);
+}
+/* A card's shape, so the page keeps its height as the images load, and a
+   product photo of any shape sits inside it. */
+.result-tile-art {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 63 / 88;
+    margin-bottom: 4px;
+    container-type: size;
+}
+.result-tile-art img {
+    max-width: 100cqw;
+    max-height: 100cqh;
+    border-radius: var(--card-radius, var(--radius-lg));
+}
+.result-tile-art .foil-wrap::after { border-radius: var(--card-radius, var(--radius-lg)); }
+.result-tile:hover .result-tile-name { color: var(--search-link); }
+.result-tile-name {
+    font-weight: 600;
+    line-height: 1.3;
+}
+.result-tile-set {
+    line-height: 1.4;
+    color: var(--search-text-dim);
+}
+.result-tile-price {
+    display: flex;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+}
+.result-tile-price > span { color: var(--search-text-dim); }
 
 /* Affiliate/value-prop note shown to logged-out visitors above the results. */
 .search-results-blurb {

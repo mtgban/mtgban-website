@@ -1036,6 +1036,11 @@ build, 403 otherwise.
   (`buylist` or `sales`), and marks which results have orders. The search
   draws no sales: `js/search-buyers.js` fetches the panes from
   `/data/sales/` (§5.7).
+- The desktop results also come as a grid of images (`result-grid` in
+  `search.html`): the page holds both views, the `SearchResultsView` cookie
+  picks the one it opens on and `js/search-grid.js` switches them. A tile
+  carries the phone Cards' edge prices (`edgeOffer`). One card, or a page
+  with a chart, has rows only.
 - An auction house's seller (`ScraperInfo.AuctionMode`, also `GradedMode`)
   holds bids, not asks. Every place that compares or serves store prices
   walks `prices.storeSellers()` (or `storeSeller`, `storeSellerFold`,

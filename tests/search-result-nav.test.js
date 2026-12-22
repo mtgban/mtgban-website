@@ -10,6 +10,7 @@ function makeHeader(top) {
     return {
         _top: top,
         getBoundingClientRect() { return { top: this._top }; },
+        getClientRects() { return this.hidden ? [] : [{}]; },
     };
 }
 
@@ -153,4 +154,15 @@ test('a held PageDown or PageUp pages on every repeat but counts once', () => {
     expect(tracked).toEqual([['ui.search.key', 'result_page_down'], ['ui.search.key', 'result_page_up']]);
     // The repeats still paged: down to h2, then back up to h0.
     expect(showHoverCalls.map((c) => c[0])).toEqual([h1, h2, h1, h0]);
+});
+
+test('with the image grid showing, PageDown is the browser\'s and a scroll picks no header', () => {
+    const headers = [makeHeader(0), makeHeader(0)];
+    headers.forEach(h => { h.hidden = true; });
+    const page = load(headers);
+    let prevented = false;
+    page.listeners.document.keydown({ key: 'PageDown', target: { tagName: 'BODY' }, preventDefault: () => { prevented = true; } });
+    page.listeners.window.scroll();
+    expect(prevented).toBe(false);
+    expect(page.showHoverCalls).toEqual([]);
 });

@@ -412,13 +412,13 @@ function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasW
     }
 }
 
-// The sort row's chart and random links that do not fit wrap onto a line
-// search.css clips away. Make those inert as well, so a clipped link also
-// leaves the tab order and the accessibility tree.
+// The sort row's grid button and its chart and random links that do not fit
+// wrap onto a line search.css clips away. Make those inert as well, so a
+// clipped one also leaves the tab order and the accessibility tree.
 function markClippedSortExtras(extras) {
     const line = extras.getBoundingClientRect();
-    extras.querySelectorAll('a').forEach(function(a) {
-        a.inert = a.getBoundingClientRect().top >= line.bottom;
+    extras.querySelectorAll('a, button').forEach(function(el) {
+        el.inert = el.getBoundingClientRect().top >= line.bottom;
     });
 }
 document.addEventListener('DOMContentLoaded', function() {
@@ -430,7 +430,13 @@ document.addEventListener('DOMContentLoaded', function() {
 // data-hover holds eight scalars; the printings/products HTML lives in
 // the header's <template class="result-hover"> child instead. Header,
 // template and body are siblings, so walk back from inside the body.
+// An image grid tile's header is the one at its place among the rows.
 function headerFor(el) {
+    var tile = el.closest && el.closest('.result-tile');
+    if (tile) {
+        var at = Array.prototype.indexOf.call(tile.parentElement.children, tile);
+        return document.querySelectorAll('.search-results .result-header')[at] || null;
+    }
     var node = el;
     while (node && node.nodeType === 1) {
         if (node.classList.contains('result-header')) return node;
