@@ -121,9 +121,8 @@ func readManaPoolProducts(ctx context.Context, q salesQuerier, since time.Time) 
 // manaPoolBuilder files Mana Pool's rows in a recentBuilder.
 type manaPoolBuilder struct {
 	*recentBuilder
-	b        *matcher.Backend
+	cards    manaPoolMatcher
 	products map[string]manaPoolProduct
-	sealed   map[int][]string
 
 	// What the last row resolved to: a product's rows come together.
 	last    [3]string
@@ -134,9 +133,8 @@ type manaPoolBuilder struct {
 func newManaPoolBuilder(rb *recentBuilder, b *matcher.Backend, products map[string]manaPoolProduct) *manaPoolBuilder {
 	return &manaPoolBuilder{
 		recentBuilder: rb,
-		b:             b,
+		cards:         newManaPoolMatcher(b),
 		products:      products,
-		sealed:        b.BuildSealedProductMap("tcgplayerProductId"),
 	}
 }
 
@@ -157,7 +155,7 @@ func (mb *manaPoolBuilder) add(row manaPoolRow) {
 	key := [3]string{row.Product, row.Language, row.Finish}
 	if key != mb.last {
 		mb.last = key
-		mb.cardID, mb.foreign = mb.match(product, row)
+		mb.cardID, mb.foreign = mb.cards.match(product, row.Product, row.Language, row.Finish)
 	}
 	if mb.foreign {
 		mb.st.foreign++
@@ -170,27 +168,38 @@ func (mb *manaPoolBuilder) add(row manaPoolRow) {
 	mb.file(mb.cardID, grade, order).Page = product.URL
 }
 
-// match is the card id of what row sold, "" for none. foreign says that the
-// datastore has the card, but not in the sale's language.
-func (mb *manaPoolBuilder) match(product manaPoolProduct, row manaPoolRow) (cardID string, foreign bool) {
+// manaPoolMatcher finds Mana Pool's products among a datastore's cards.
+type manaPoolMatcher struct {
+	b      *matcher.Backend
+	sealed map[int][]string
+}
+
+func newManaPoolMatcher(b *matcher.Backend) manaPoolMatcher {
+	return manaPoolMatcher{b: b, sealed: b.BuildSealedProductMap("tcgplayerProductId")}
+}
+
+// match is the card id of a product, by its key, in a language and finish as
+// Mana Pool codes them, "" for none. foreign says that the datastore has the
+// card, but not in that language.
+func (m manaPoolMatcher) match(product manaPoolProduct, key, language, finish string) (cardID string, foreign bool) {
 	if product.Sealed {
-		uuids := mb.sealed[product.TCGplayerID]
+		uuids := m.sealed[product.TCGplayerID]
 		if product.TCGplayerID == 0 || len(uuids) != 1 {
 			return "", false
 		}
 		return uuids[0], false
 	}
 
-	foil, etched := row.Finish == "FO", row.Finish == "EF"
-	cardID, err := mb.b.MatchID(row.Product, foil, etched)
+	foil, etched := finish == "FO", finish == "EF"
+	cardID, err := m.b.MatchID(key, foil, etched)
 	if err != nil && product.TCGplayerID != 0 {
 		// A two-sided token is a product of Mana Pool's own.
-		cardID, err = mb.b.MatchID(strconv.Itoa(product.TCGplayerID), foil, etched)
+		cardID, err = m.b.MatchID(strconv.Itoa(product.TCGplayerID), foil, etched)
 	}
 	if err != nil {
 		return "", false
 	}
-	co, err := mb.b.GetUUID(cardID)
+	co, err := m.b.GetUUID(cardID)
 	if err != nil || co.Foil != foil || co.Etched != etched {
 		return "", false
 	}
@@ -200,18 +209,18 @@ func (mb *manaPoolBuilder) match(product manaPoolProduct, row manaPoolRow) (card
 	}
 	// The table names English by the empty tag, and Portuguese without the
 	// "(Brazil)" the datastore adds, so the printing's language holds it.
-	language, found := matcher.LanguageCode2LanguageTag[strings.ToLower(row.Language)]
+	tag, found := matcher.LanguageCode2LanguageTag[strings.ToLower(language)]
 	if !found {
 		return "", true
 	}
-	if strings.Contains(co.Language, cmp.Or(language, "English")) {
+	if strings.Contains(co.Language, cmp.Or(tag, "English")) {
 		return cardID, false
 	}
-	copyID, err := mb.b.MatchIDLanguage(cardID, language)
+	copyID, err := m.b.MatchIDLanguage(cardID, tag)
 	if err != nil {
 		return "", true
 	}
-	copied, err := mb.b.GetUUID(copyID)
+	copied, err := m.b.GetUUID(copyID)
 	if err != nil || copied.Foil != foil || copied.Etched != etched {
 		return "", true
 	}

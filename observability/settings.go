@@ -45,6 +45,7 @@ var settings = []Setting{
 	{Name: "SearchMiscOpts.skipEmpty", Storage: "cookie", Path: "root", Kind: "flag", Default: "off", Class: "preference", Area: "search", Fact: "search.misc", FactValue: "skipEmpty"},
 	{Name: "SearchMiscOpts.noUpsell", Storage: "cookie", Path: "root", Kind: "flag", Default: "off", Class: "preference", Area: "search", Fact: "search.misc", FactValue: "noUpsell"},
 	{Name: "SearchVelocityOpen", Storage: "cookie", Path: "root", Kind: "enum", Enum: []string{"open", "closed"}, Default: "closed", Class: "preference", Area: "search"},
+	{Name: "SalesVelocityMarket", Storage: "cookie", Path: "root", Kind: "enum", Enum: []string{"default", "manapool"}, Default: "default", Class: "preference", Area: "search"},
 	{Name: "SearchBuyersMode", Storage: "cookie", Path: "root", Kind: "enum", Enum: []string{"buylist", "sales"}, Default: "buylist", Class: "preference", Area: "search"},
 	{Name: "SearchResultsView", Storage: "cookie", Path: "root", Kind: "enum", Enum: []string{"rows", "grid"}, Default: "rows", Class: "preference", Area: "search"},
 	{Name: "SearchStoreFactors", Storage: "both", Mirror: "mtgban_store_factors", Path: "root", Kind: "blob", Class: "preference", Area: "search", Fact: "search.store_factors"},

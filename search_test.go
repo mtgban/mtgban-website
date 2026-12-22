@@ -178,7 +178,7 @@ func TestSearchMetadataSharesPrintingRows(t *testing.T) {
 	}
 	keys := []string{bolts[0], bolts[1], counterspells[0]}
 
-	_, printings := searchMetadata(currentDatastore(), currentPrices(), nil, currency.Display{}, keys, false)
+	_, printings := searchMetadata(currentDatastore(), currentPrices(), nil, nil, currency.Display{}, keys, false)
 	if len(printings.Rows) != 2 {
 		t.Fatalf("%d rows for two cards, want 2", len(printings.Rows))
 	}

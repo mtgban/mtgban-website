@@ -274,6 +274,9 @@ func TestRising(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", tc.desc, got, tc.want)
 		}
 	}
+	if got := (Sales{Orders: 37, RecentOrders: 14, FirstSale: before, Span: 12}).Rising(30, start); got != 0 {
+		t.Errorf("known for fewer days than the window: got %v, want 0", got)
+	}
 	// snapshotOf's window starts on start.
 	s := snapshotOf(map[string]*Sales{
 		"up":    {Copies: 40, Orders: 37, RecentOrders: 14, Days: 20, FirstSale: before},

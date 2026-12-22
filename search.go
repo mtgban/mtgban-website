@@ -931,7 +931,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	pageVars.ScopeOverridden = len(overridden) > 0
 	pageVars.ScopeAllOverridden = pageVars.ScopeOverridden && len(overridden) == len(pinned) && !scopeNarrowsOffers(pinnedConfig)
-	gateSearchConfig(&pageVars, &config, sig)
+	otherSales := gateSearchConfig(&pageVars, &config, r, sig)
 	packs := resolveBackpacks(r.Context(), sig, b, &config)
 
 	// Only a reader whose signature was checked gets the custom buylist
@@ -984,7 +984,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	result.sellers, result.vendors = collectOffers(b, p, r, config, shown.keys)
 	applyStoreFactors(result, readStoreFactors(r))
 
-	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, pageVars.Currency, shown.keys, preferFlavor)
+	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, otherSales, pageVars.Currency, shown.keys, preferFlavor)
 	// The recent sales are of raw copies
 	if !pageVars.IsGraded {
 		fillRecentSales(&pageVars.SearchVars, recentMarkets(), r, sig, shown.keys)
@@ -1073,9 +1073,11 @@ func fillSearchAccess(pageVars *PageVars, r *http.Request, sig string) {
 
 // gateSearchConfig sets what the search reads by the reader's tier and the
 // page: sales velocity, the sealed mode, the slabs' sales, and a notice for
-// each filter left locked.
-func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
-	config.Sales = salesVelocityStore.Snapshot()
+// each filter left locked. It returns the sales of the marketplace the reader
+// puts second, which only the rows show.
+func gateSearchConfig(pageVars *PageVars, config *SearchConfig, r *http.Request, sig string) *salesvelocity.Snapshot {
+	sales, otherSales := velocityFor(r)
+	config.Sales = sales
 	pageVars.HasVelocity = config.Sales != nil
 	if pageVars.CanVelocity {
 		unlockVelocity(config.CardFilters, config.Sales)
@@ -1097,6 +1099,7 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, sig string) {
 		}
 		pageVars.Notices = append(pageVars.Notices, notice)
 	}
+	return otherSales
 }
 
 // fillResultLinks fills what leads on from a result: the cards handed to
@@ -1179,7 +1182,7 @@ type printingRows struct {
 // searchMetadata reads what the page shows of each card on it: its details,
 // its sales, and its printings row for the sidebar. It does not use
 // cardMetadata.add, because ChartID is set before the card is stored.
-func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d currency.Display, keys []string, preferFlavor bool) (cardMetadata, printingRows) {
+func searchMetadata(ds *datastore, p *prices, sales, otherSales *salesvelocity.Snapshot, d currency.Display, keys []string, preferFlavor bool) (cardMetadata, printingRows) {
 	b := ds.backend
 	metadata := cardMetadata{}
 	printings := printingRows{Of: map[string]int{}}
@@ -1198,7 +1201,8 @@ func searchMetadata(ds *datastore, p *prices, sales *salesvelocity.Snapshot, d c
 		// ban:<id> here rather than inside uuid2card, which also feeds pages
 		// that never chart.
 		card.ChartID = chartIDForCard(b, cardID)
-		card.fillSales(sales, d)
+		card.VelocityRow = velocityRow(sales, cardID, d)
+		card.OtherVelocity = velocityRow(otherSales, cardID, d)
 		metadata[cardID] = card
 		row := cardPrintings(b, cardID, d)
 		i, found := rowIndex[row]

@@ -3,7 +3,8 @@
 Search shows, in a row at the top of each result's Buyers, how many copies
 of the card sell a day. The number comes from the newspaper's scrape of one
 marketplace's sales, "the marketplace" below, and is shown to the tiers that
-have the Newspaper page; the others get a line offering it. Issue #220.
+have the Newspaper page; the others get a line offering it. Issue #220. On
+Magic, a second row shows the same for Mana Pool ([below](#mana-pools-rate)).
 
 The row is labelled Sales Velocity, naming no marketplace: the Graded page
 shows the same row in its sidebar, or atop its Last Sold column where the
@@ -153,6 +154,56 @@ row's place, linking to Patreon, on the cards that have data and so would
 show a row. The `noUpsell` search setting hides it, as it does the other
 upsell lines.
 
+## Mana Pool's rate
+
+On Magic, a second row, Mana Pool Velocity, shows how many copies sell there a
+day, over the same window and in the same format. The two are never added up:
+they sell at different paces, and a reader who sells on one wants that one's.
+
+It comes from `manapoolsalemodel` (ADR-0018 has what a sale holds). The
+newspaper reads it every night and writes a row in `manapoolrunmodel` when done;
+the window ends on that pull's `through_date`, the last whole day.
+
+**None sold and not known are told apart.** Every card the pull reads has an
+entry, so one that sold nothing reads `0/day` and fails `v>1`; the
+marketplace's table cannot tell the two, as it holds sales alone.
+
+**A rate is over the days known.** Mana Pool's API gives a card's newest 200
+sales, so the first pull reached back less than 30 days for the fastest
+sellers. The newspaper's `complete_from` is the first day from which it has
+every sale. Where that is inside the window, or the product was last read a day
+or two before the pull ended, the copies are divided by the days known, the
+details say `only 12 days of sales on record`, and there is no trend. Under
+`minSpan` days, or more than `maxBehind` days behind, the card has no data.
+
+Its cards are coloured among themselves, by the same shares. The rate each pace
+starts from, from `TestManaPoolVelocityLive`:
+
+| band | cards | fastest from | fast from | steady from |
+|---|---:|---:|---:|---:|
+| under $1 | 72997 | 1.37 | 0.28 | 0.10 |
+| at $1–3 | 13610 | 1.87 | 0.34 | 0.07 |
+| at $3–10 | 13640 | 1.38 | 0.30 | 0.07 |
+| at $10–30 | 6773 | 0.87 | 0.19 | 0.04 |
+| at $30–100 | 2876 | 0.60 | 0.17 | 0.07 |
+| at $100–300 | 601 | 0.37 | 0.10 | 0.07 |
+| at $300+ | 201 | 0.27 | 0.10 | 0.07 |
+
+Mana Pool lists some tokens once under each face. Those products are one card
+here, so their sales are added up. If their sales are known over different days,
+the card has no data: a sum over the one would be divided by the other.
+
+A sale has a day and no time, so the last sale shown is the best graded of its
+day, the cheapest of those.
+
+**The Sales Velocity setting** (cookie `SalesVelocityMarket`, `default` or
+`manapool`) picks the marketplace that comes first. Search shows its row on top,
+and everything else goes by it alone: the filter, the sort, Sleepers, and the
+rate on Arbitrage, Reverse, Global and upload's optimizer (`velocityFor`). A
+card with no data there is not given the other's rate, since a list mixing the
+two would be in no order. The setting is offered to a reader who sees the rates,
+once Mana Pool's are loaded; until then everyone gets the default.
+
 ## On the other pages
 
 Arbitrage, Reverse and Global show the rate as text beside the card's name, and
@@ -174,8 +225,8 @@ has to give it the Newspaper too, or that tier reads the rates without it.
 
 `?page=velocity` ranks cards by the same rate: the S tier holds the fastest,
 the E tier the rest, and the F tier the slowest the page ranks. A single
-copy in the window is left out. The log and the cap (`velocityTierCap`) set
-those bands; without the cap one card far ahead of the rest would have S to
+copy in the window is left out. The log and the cap (`velocityTierCap`, one for
+each marketplace, for tiers of about as many cards) set those bands; without the cap one card far ahead of the rest would have S to
 itself. Like every Sleepers tier, each shows its `MaxSleepers`
 priciest cards, so a tier is the most valuable of what sells that fast.
 
@@ -305,6 +356,22 @@ it shows the semi-join kept to the game.
 
 The last-orders row of the first table and the count of priced cards appear
 once the test is rerun against a filled table.
+
+Mana Pool's load (`LoadManaPool`) reads the newest finished pull and stops if
+its day is loaded. It then reads the products and one query's sales in one
+transaction. A pull that finished over `manaPoolStaleAfter` ago is a problem on
+the `Mana Pool velocity` job's row. From `TestManaPoolVelocityLive`, run the
+same way:
+
+| query | ms | rows |
+|---|---:|---:|
+| products | 4623 | 112010 |
+| sales over 365 days | 21488 | 155517 |
+| match and build (cards) | 420 | 167343 |
+
+| entries | zero | on fewer days | unmatched pairs | products with too few days | heap |
+|---:|---:|---:|---:|---:|---:|
+| 167343 | 56645 | 807 | 5534 | 0 | 25.4 MB |
 
 ## Watching the pull
 

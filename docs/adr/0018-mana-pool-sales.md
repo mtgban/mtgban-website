@@ -72,6 +72,6 @@ A Mana Pool sale differs from one of ADR-0009's orders:
   Magic. `TestRecentSalesLive` measures both. A full load holds the old
   snapshot and the new: the two jobs run an hour apart so that their daily
   ones do not overlap, but a new datastore starts both at once.
-- **History starts at Mana Pool's cap.** Its API answers the newest 100 sales
+- **History starts at Mana Pool's cap.** Its API answers the newest 200 sales
   of a product across every condition, so a busy card's rarer conditions fill
   in slowly.

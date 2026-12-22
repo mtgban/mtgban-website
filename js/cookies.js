@@ -1,5 +1,6 @@
 // Search preferences are shared by /search and /sealed, and the custom
-// buylist is set up on /upload but priced into /search too. Other browser
+// buylist is set up on /upload but priced into /search too; the display
+// currency and the sales velocity's marketplace apply everywhere. Other browser
 // preferences belong to owner, the path of the page that reads them, or
 // the current page's first path segment when no owner is named.
 function routePath() {
@@ -8,7 +9,7 @@ function routePath() {
 }
 
 function cookiePath(cname, owner) {
-    if (cname.startsWith('Search') || cname.startsWith('MobileSearch') || cname.startsWith('UploadCustom') || cname.startsWith('Display')) {
+    if (cname.startsWith('Search') || cname.startsWith('MobileSearch') || cname.startsWith('UploadCustom') || cname.startsWith('Display') || cname === 'SalesVelocityMarket') {
         return '/';
     }
     return owner || routePath();

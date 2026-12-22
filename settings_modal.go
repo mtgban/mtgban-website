@@ -218,6 +218,8 @@ type settingsModalVars struct {
 	SealedStores  map[string]bool
 	GradedStores  []string
 	ListingLocked bool
+	// The reader sees how fast cards sell
+	CanVelocity bool
 
 	// upload
 	UploadAltKeys          []string
@@ -283,6 +285,7 @@ func settingsModalData(s *site, r *http.Request) settingsModalVars {
 		TabNames:           settingsTabNames,
 		TabPaths:           settingsTabPaths(nav),
 		ListingLocked:      sig == "" && SigCheck,
+		CanVelocity:        newspaperTier(sig),
 		OfflineModeAllowed: offlineAllowed,
 		EditionsCategories: ds.editions.AllEditionsCategoriesSorted,
 		EditionsByCategory: ds.editions.AllEditionsByCategory,
