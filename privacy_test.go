@@ -29,6 +29,7 @@ func TestPrivacyPolicyDescribesWhatIsRecorded(t *testing.T) {
 		page := renderPrivacy(t, mobile)
 		for _, want := range []string{
 			"Each page you visit is also recorded with your device type and, when you are signed in, your membership tier and a hashed form of your email",
+			"Standard server logs (IP address, browser type, pages requested, and the text of a search)",
 			"with the time and your account email when you are signed in, or your IP address when you are not",
 			"A copy of each entry is posted to a private staff channel on Discord.",
 			"and with Discord, which hosts the private staff channel our usage logs are posted to",
