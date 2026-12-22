@@ -1,7 +1,7 @@
 // Package docparse turns uploaded inventory lists (CSV/XLS rows, decklist
 // lines) into matched card entries. It recognizes the column layouts of the
 // mtgban export format and the common deckbuilding/store tools, and resolves
-// each row through matcher by uuid, TCGplayer SKU, or name.
+// each row through matcher by uuid, TCGplayer SKU or product id, or name.
 package docparse
 
 import (
@@ -258,6 +258,80 @@ func isCardmarketIDHeader(field string) bool {
 	return false
 }
 
+// resolveTCGplayer answers the card a row's TCGplayer ids name, and the SKU
+// that named it where one did. "TCGplayer Id" heads a SKU in TCGplayer's own
+// export and a product id in other lists, and one number can be both, so
+// outside that export an id counts only where the row's name agrees with it.
+// A SKU is preferred, naming the finish and condition too, wherever the
+// columns sit; one in a column of its own yields to a product id or uuid
+// naming another printing, since any store's SKU can be there.
+func (p *Parser) resolveTCGplayer(indexMap map[string]int, record []string) (uuid, sku string) {
+	b := p.backend()
+	name := column(indexMap, record, "cardName")
+	id := column(indexMap, record, "tcgSku")
+
+	if id != "" && p.TCGSkuToUUID != nil {
+		uuid = p.TCGSkuToUUID(id)
+		_, isExport := indexMap["tcgExport"]
+		if uuid != "" && (isExport || name == "" || namesCard(b, name, uuid)) {
+			return uuid, id
+		}
+	}
+
+	product := b.ConvertID(matcher.IDSpaceTCGplayer, id)
+	if name != "" && !namesCard(b, name, product) {
+		product = ""
+	}
+
+	sku = column(indexMap, record, "sku")
+	if sku == "" || p.TCGSkuToUUID == nil {
+		return product, ""
+	}
+	uuid = p.TCGSkuToUUID(sku)
+	if !namesCard(b, name, uuid) {
+		return product, ""
+	}
+	other := product
+	if other == "" {
+		other = column(indexMap, record, "id")
+	}
+	co, err := b.GetUUID(uuid)
+	if err != nil {
+		return product, ""
+	}
+	sibling, err := b.MatchID(other, co.Foil, co.Etched)
+	if err == nil && sibling != uuid {
+		return product, ""
+	}
+	return uuid, sku
+}
+
+// column answers a row's field under key, "" where the row has none.
+func column(indexMap map[string]int, record []string, key string) string {
+	idx, found := indexMap[key]
+	if !found || idx >= len(record) {
+		return ""
+	}
+	return record[idx]
+}
+
+// namesCard reports whether a listing's name holds the name of the card, or
+// of one of its faces, whatever else the listing says around it.
+func namesCard(b *matcher.Backend, name, uuid string) bool {
+	co, err := b.GetUUID(uuid)
+	if err != nil {
+		return false
+	}
+	for _, face := range append(strings.Split(co.Name, " // "), co.FlavorName) {
+		// TCGplayer files "Token" elsewhere in the name
+		face = strings.ReplaceAll(face, " Token", "")
+		if face != "" && matcher.Contains(name, face) {
+			return true
+		}
+	}
+	return false
+}
+
 // ParseHeader maps recognized column names to their index in the header row.
 func (p *Parser) ParseHeader(first []string) (map[string]int, error) {
 	if len(first) < 1 {
@@ -292,6 +366,9 @@ func (p *Parser) ParseHeader(first []string) (map[string]int, error) {
 			if !found {
 				indexMap["tcgSku"] = i
 			}
+		// Only TCGplayer's own export has this column, and its ids are SKUs
+		case field == "product line":
+			indexMap["tcgExport"] = i
 		// A Cardmarket id is matched by its whole name: "original id" and
 		// "instance id" are the mtgban export's own, and "mkm" and "id" both
 		// turn up in headers that are something else, as "MKM Price Guide".
@@ -550,14 +627,14 @@ func (p *Parser) ParseRow(indexMap map[string]int, record []string) (Entry, erro
 		res.Card.ID = record[idx]
 	}
 
-	// Try looking up using the TCGSkuId if we found an id and it's not among
-	// the supported ones - this needs to happen before the normal Match
-	// or name matching might interfere with actual results
-	var tcgSkuID string
-	idx, found = indexMap["tcgSku"]
-	if found && idx < len(record) && p.TCGSkuToUUID != nil {
-		tcgSkuID = record[idx]
-		res.Card.ID = p.TCGSkuToUUID(tcgSkuID)
+	// A TCGplayer id is looked up before the normal Match, or name matching
+	// might interfere with actual results
+	tcgUUID, tcgSkuID := p.resolveTCGplayer(indexMap, record)
+	if tcgUUID != "" {
+		res.Card.ID = tcgUUID
+	} else if res.Card.ID != "" {
+		// An id column may hold a TCGplayer product id too
+		tcgUUID = p.backend().ConvertID(matcher.IDSpaceTCGplayer, res.Card.ID)
 	}
 
 	// A Cardmarket id resolves the same way, but only fills an id nothing
@@ -612,11 +689,14 @@ func (p *Parser) ParseRow(indexMap map[string]int, record []string) (Entry, erro
 		}
 	}
 
-	// A SKU names its finish, which a "Foil" column cannot tell from etched
-	if tcgSkuID != "" && res.Card.ID != "" {
-		co, err := p.backend().GetUUID(res.Card.ID)
+	// A SKU names its finish, and an etched product is sold in no other,
+	// neither of which a "Foil" column can tell
+	if tcgUUID != "" {
+		co, err := p.backend().GetUUID(tcgUUID)
 		if err == nil {
-			res.Card.Foil = co.Foil || co.Etched
+			if tcgSkuID != "" || co.Etched {
+				res.Card.Foil = co.Foil || co.Etched
+			}
 			if co.Etched {
 				res.Card.Finish = matcher.FinishEtched
 			}

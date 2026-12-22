@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
@@ -196,20 +197,20 @@ func TestParseRowInfersConditionFromSKU(t *testing.T) {
 	}{
 		{
 			"inferred from SKU when no condition column",
-			map[string]int{"cardName": 0, "tcgSku": 1},
-			[]string{"Some Card", "SKU-SP"},
+			map[string]int{"quantity": 0, "tcgSku": 1},
+			[]string{"1", "SKU-SP"},
 			"SP",
 		},
 		{
 			"explicit condition column wins over the SKU",
-			map[string]int{"cardName": 0, "tcgSku": 1, "conditions": 2},
-			[]string{"Some Card", "SKU-SP", "Heavily Played"},
+			map[string]int{"quantity": 0, "tcgSku": 1, "conditions": 2},
+			[]string{"1", "SKU-SP", "Heavily Played"},
 			"HP",
 		},
 		{
 			"unknown SKU leaves the condition blank",
-			map[string]int{"cardName": 0, "tcgSku": 1},
-			[]string{"Some Card", "SKU-UNKNOWN"},
+			map[string]int{"quantity": 0, "tcgSku": 1},
+			[]string{"1", "SKU-UNKNOWN"},
 			"",
 		},
 	}
@@ -222,6 +223,70 @@ func TestParseRowInfersConditionFromSKU(t *testing.T) {
 				t.Errorf("OriginalCondition = %q, want %q", res.OriginalCondition, tt.want)
 			}
 		})
+	}
+}
+
+// One number can be a TCGplayer SKU of one card and the product id of
+// another: the row's name says which, wherever the columns sit.
+func TestResolveTCGplayer(t *testing.T) {
+	card := func(uuid, name string) *matcher.CardObject {
+		return &matcher.CardObject{Card: matcher.Card{UUID: uuid, Name: name}}
+	}
+	etched := card("ritual-etched", "Dark Ritual")
+	etched.Etched = true
+	b := &matcher.Backend{
+		UUIDs: map[string]*matcher.CardObject{
+			"glasses-2ed":   card("glasses-2ed", "Glasses of Urza"),
+			"glasses-3ed":   card("glasses-3ed", "Glasses of Urza"),
+			"gate-mrd":      card("gate-mrd", "Gate to the Aether"),
+			"ape-token":     card("ape-token", "Shapeshifter Token // Ape"),
+			"ritual-etched": etched,
+		},
+		ExternalIdentifiers: map[matcher.IDSpace]map[string]string{
+			matcher.IDSpaceTCGplayer: {"9073": "glasses-2ed", "235": "ritual-etched"},
+		},
+	}
+	skus := map[string]string{"9073": "gate-mrd", "501": "glasses-2ed", "502": "glasses-3ed", "503": "ape-token"}
+	p := &Parser{Backend: b, TCGSkuToUUID: func(sku string) string { return skus[sku] }}
+
+	for _, tc := range []struct {
+		desc, header, row string
+		uuid, sku         string
+	}{
+		{"a product id that is another card's SKU", "Card,TCGplayer ID", "Glasses of Urza,9073", "glasses-2ed", ""},
+		{"the same number as a SKU", "Card,TCGplayer ID", "Gate to the Aether,9073", "gate-mrd", "9073"},
+		{"neither card is the row's", "Card,TCGplayer ID", "Fraying Sanity,9073", "", ""},
+		{"no name to check", "Set,TCGplayer ID", "Unlimited Edition,9073", "gate-mrd", "9073"},
+		{"TCGplayer's export is all SKUs", "TCGplayer Id,Product Line,Product Name", "9073,Magic,Renamed", "gate-mrd", "9073"},
+		{"a listing's wording around the name", "Card,TCGplayer ID", "Shapeshifter // Ape Double-Sided Token,503", "ape-token", "503"},
+		{"a SKU over the product id", "Card,TCGplayer ID,SKU ID", "Glasses of Urza,9073,501", "glasses-2ed", "501"},
+		{"a SKU before the product id", "SKU ID,TCGplayer ID,Card", "501,9073,Glasses of Urza", "glasses-2ed", "501"},
+		{"a SKU of another card", "Card,TCGplayer ID,SKU ID", "Dark Ritual,235,501", "ritual-etched", ""},
+		{"a SKU of another printing", "Card,TCGplayer ID,SKU ID", "Glasses of Urza,9073,502", "glasses-2ed", ""},
+		{"a SKU of another printing than the uuid", "Card,UUID,SKU", "Glasses of Urza,glasses-2ed,502", "", ""},
+		{"a SKU alone", "Card,SKU", "Glasses of Urza,502", "glasses-3ed", "502"},
+	} {
+		indexMap, err := p.ParseHeader(strings.Split(tc.header, ","))
+		if err != nil {
+			t.Fatalf("%s: ParseHeader: %v", tc.desc, err)
+		}
+		uuid, sku := p.resolveTCGplayer(indexMap, strings.Split(tc.row, ","))
+		if uuid != tc.uuid || sku != tc.sku {
+			t.Errorf("%s: got %q by SKU %q, want %q by SKU %q", tc.desc, uuid, sku, tc.uuid, tc.sku)
+		}
+	}
+
+	// An etched product is etched under either header, whatever "Foil" says
+	for _, header := range []string{"TCGplayer ID", "TCGplayer Product ID"} {
+		indexMap, err := p.ParseHeader([]string{"Card", header, "Finish"})
+		if err != nil {
+			t.Fatalf("%s: ParseHeader: %v", header, err)
+		}
+		// Match needs a game's rules, which this backend has none of
+		entry, _ := p.ParseRow(indexMap, []string{"Dark Ritual (Foil Etched)", "235", "Foil"})
+		if entry.Card.Finish != matcher.FinishEtched {
+			t.Errorf("%s: finish %q, want etched", header, entry.Card.Finish)
+		}
 	}
 }
 
