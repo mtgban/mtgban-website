@@ -1976,7 +1976,10 @@ bounds.
   tier, format and refusal.
 - **HTTP.** `statusWrapper` (metrics_http.go) wraps the mux and counts
   `http.status` and `http.duration` (`durationBucket`) under a bounded
-  route label (`routeLabel`).
+  route label (`routeLabel`). `logVisit` also prints each request but
+  `/healthz` to the app log (client, method, path, search text, status,
+  time and browser), unless it came from loopback: there nginx handed it
+  on, and its access log has it.
 - **Browser.** Pages get `window.BAN_METRICS` from `MetricsVars`.
   `js/metrics.js` posts to `POST /api/metrics` (`MetricsAPI`,
   `noSigning`): same-site only, limited per address (`metricsLimiter`,
