@@ -198,7 +198,7 @@ Boot sequence (`main()`):
      TCGplayer orders the newspaper wrote since the last load, or all of
      them on a new day or datastore, for search's recent sales and
      the Median Sales of Arbitrage and Global
-     (`docs/adr/0009-recent-tcgplayer-sales.md`)
+     (`docs/adr/0009-recent-sales.md`)
    - `s.loadManaPoolSales()` (salesvelocity.go), on Magic's site alone: the
      same for Mana Pool's sales, an hour after, for search's recent sales
      alone (`docs/adr/0018-mana-pool-sales.md`)

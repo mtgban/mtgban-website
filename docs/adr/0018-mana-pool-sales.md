@@ -1,4 +1,4 @@
-# ADR-0018: Mana Pool's sales beside TCGplayer's
+# ADR-0018: Mana Pool's sales in search
 
 **Status:** Accepted
 **Date:** 2026-12-22
@@ -6,13 +6,13 @@
 
 ## Context
 
-Search's Sales column shows each card's newest TCGplayer orders per
-condition (ADR-0009). Mana Pool lets us show its sales too, and its API
-answers each product's newest ones. The newspaper reads them every night
-into tables of their own; `manapoolrecentsalemodel` keeps the newest 20 per
-product, language, finish and condition.
+Search's Sales column shows each card's newest orders per condition, from
+the one marketplace ADR-0009 reads. Mana Pool lets us show its sales too,
+and its API answers each product's newest ones. The newspaper reads them
+every night into tables of their own; `manapoolrecentsalemodel` keeps the
+newest 20 per product, language, finish and condition.
 
-A Mana Pool sale differs from a TCGplayer order:
+A Mana Pool sale differs from one of ADR-0009's orders:
 
 - It has a day and no time, and no id. Two equal sales of a day are two
   sales, which the newspaper tells apart by an ordinal.
@@ -26,22 +26,22 @@ A Mana Pool sale differs from a TCGplayer order:
 1. **Each marketplace has its own store.** `manaPoolSalesStore` is a second
    `RecentStore` with its own job, `Mana Pool sales`, on Magic's site alone.
    It loads as ADR-0009's does: everything once a day and on a new
-   datastore, otherwise what the newspaper stamped since. TCGplayer's store
+   datastore, otherwise what the newspaper stamped since. ADR-0009's store
    holds what it held, so Median Sales, which reads it, does not move.
 2. **The ordinal is part of an order's `ID`**, so equal sales all show and
    one read twice shows once.
 3. **A sale is filed under the card in its language.** The uuid gives the
    card, `MatchIDLanguage` its copy, and a sale in a language the datastore
    has no copy in is dropped and counted in the job's report: the English
-   card does not show it. A token is found by its TCGplayer id, less a foil
-   made in two treatments, which the sale does not tell apart. A sealed
-   product is found as TCGplayer's is.
+   card does not show it. A token is found by its product id on ADR-0009's
+   marketplace, less a foil made in two treatments, which the sale does not
+   tell apart. A sealed product is found as ADR-0009's is.
 4. **The pane merges the two when it is drawn** (`Markets.For`): the newest
    20 of the two together per condition, under one average. A Mana Pool sale
-   is dated the start of its day, so it follows the TCGplayer orders of that
+   is dated the start of its day, so it follows ADR-0009's orders of that
    day.
 5. **Each row has its own store's icon**: Mana Pool's logo, or a plain shop
-   labelled "5% approximate", with no link, for TCGplayer. A Mana Pool row
+   labelled "5% approximate", with no link, for ADR-0009's. A Mana Pool row
    opens the card's page there, in that finish and condition, with our
    `ref`. In the third column, which has room for the icon alone, its
    tooltip gives the label.
@@ -54,7 +54,7 @@ A Mana Pool sale differs from a TCGplayer order:
 
 ## Options considered
 
-- **One store for both**: rejected. Median Sales reads the TCGplayer store
+- **One store for both**: rejected. Median Sales reads ADR-0009's store
   and would start counting Mana Pool's sales, and one marketplace's failed
   load would hold back the other's.
 - **Merge when the second store loads**: rejected. It keeps a third set of
@@ -68,7 +68,7 @@ A Mana Pool sale differs from a TCGplayer order:
 
 - **Two markets in one average.** Where one sells a card cheaper, the average
   leans to whichever sold it last.
-- **Memory.** The Mana Pool store adds about as much again as TCGplayer's for
+- **Memory.** The Mana Pool store adds about as much again as ADR-0009's for
   Magic. `TestRecentSalesLive` measures both. A full load holds the old
   snapshot and the new: the two jobs run an hour apart so that their daily
   ones do not overlap, but a new datastore starts both at once.
