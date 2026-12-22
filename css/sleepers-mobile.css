@@ -350,3 +350,11 @@
 .m-sleep-card .foil-wrap[data-etched="true"]::after {
     border-radius: 8px;
 }
+/* The tier colours stay light in both themes, so the note stays dark. */
+.m-sleep-card-note {
+    display: block;
+    padding-top: 2px;
+    font-size: 0.7rem;
+    text-align: center;
+    color: #1f2937;
+}

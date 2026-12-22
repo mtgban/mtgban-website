@@ -427,7 +427,7 @@ var pageClickLabels = []string{
 	"newspaper/index", "newspaper/syp", "newspaper/combined_spike_score", "newspaper/spike_score",
 	"newspaper/greatest_increase_listings", "newspaper/greatest_decrease_listings",
 	"newspaper/greatest_increase_buylist", "newspaper/greatest_decrease_buylist",
-	"sleepers/reprint", "sleepers/mismatch", "sleepers/gap", "sleepers/hotlist", "sleepers/velocity",
+	"sleepers/reprint", "sleepers/mismatch", "sleepers/gap", "sleepers/hotlist", "sleepers/velocity", "sleepers/rising",
 	"sleepers/index", "api-plans", "guide", "changelog",
 }
 

@@ -166,7 +166,7 @@ window.__BAN_GUIDE = {
             content: {
                 table: [
                     { value: '>newspaper + Tab', short: 'Shows all Newspaper views' },
-                    { value: '>sleepers + Tab', short: 'Shows the 5 analysis modes' },
+                    { value: '>sleepers + Tab', short: 'Shows the 6 analysis modes' },
                     { value: '>global + Tab', short: 'Shows sort options' },
                     { value: 'Enter on parent chip only', short: 'Navigates to base URL' }
                 ],
@@ -1116,13 +1116,14 @@ window.__BAN_GUIDE = {
             icon: 'moon',
             summary: 'Find cards the market hasn\'t caught up on - no-reprint plays, mismatches, and seller gaps.',
             snippets: [],
-            keywords: ['sleepers', 'reprint', 'mismatch', 'gap', 'hotlist', 'velocity', 'analysis', 'tier', 'rank', 'S', 'F', 'undervalued', 'opportunity', 'ocean gap', 'custom comparison', 'saved comparison', 'seller', 'reference', 'target', 'TCGLow', 'MKMLow', 'MKMTrend', 'Manapool'],
+            keywords: ['sleepers', 'reprint', 'mismatch', 'gap', 'hotlist', 'velocity', 'rising', 'trend', 'analysis', 'tier', 'rank', 'S', 'F', 'undervalued', 'opportunity', 'ocean gap', 'custom comparison', 'saved comparison', 'seller', 'reference', 'target', 'TCGLow', 'MKMLow', 'MKMTrend', 'Manapool'],
             content: {
                 table: [
                     { value: 'Long Time No Reprint',    short: 'No reprint in 2+ years (excludes bulk / RL / non-tournament)' },
                     { value: 'Market Mismatch',         short: 'Buylist > market, or priced below TCG Low' },
                     { value: 'Hotlist',                 short: 'Most buylist growth over past 3 months' },
                     { value: 'Sales Velocity',          short: 'Copies sold a day' },
+                    { value: 'Rising Sales',            short: 'Selling at least twice as fast this week as in the weeks before' },
                     { value: 'Ocean Gap',               short: 'Head-to-head seller comparison' },
                     { value: 'Ocean Gap presets',       short: 'TCG Low vs MKM Low / MKM Trend; MKM Trend vs Card Kingdom / Star City Games / Mana Pool' },
                     { value: 'Custom comparison',       short: 'Pick any reference seller and target seller (tier-gated)' },

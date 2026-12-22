@@ -26,14 +26,14 @@ test.each([
 
 test.each([
     ['desktop', 'class="card sleepers-tool"'], ['mobile', 'class="m-sleep-tool"'],
-])('%s: four tool cards, each counting the tool its href names', (file, marker) => {
+])('%s: five tool cards, each counting the tool its href names', (file, marker) => {
     const found = tagsWith(files[file], marker);
-    expect(found.length).toBe(4);
+    expect(found.length).toBe(5);
     for (const tag of found) {
         const page = tag.match(/href="\?page=(\w+)"/)[1];
         expectTrack(tag, 'ui.sleepers.tool', page, undefined);
     }
-    expect(found.map((t) => t.match(/data-track-value="(\w+)"/)[1])).toEqual(['reprint', 'mismatch', 'hotlist', 'velocity']);
+    expect(found.map((t) => t.match(/data-track-value="(\w+)"/)[1])).toEqual(['reprint', 'mismatch', 'hotlist', 'velocity', 'rising']);
 });
 
 test.each([

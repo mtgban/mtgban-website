@@ -1330,10 +1330,11 @@ product).
   (`YearsBeforeReprint`/`MinimumReprintPrice`), which builds the snapshot
   `getReprints()` reads via `GetReprints()`, see §5.5), CK hotlist growth
   (`getHotlist()`), market-gap (`getGap()`), copies sold a day
-  (`getVelocity()`, on a log scale). Scores are normalized onto S–F
+  (`getVelocity()`, on a log scale), sales speeding up this week
+  (`risingSleepers()`, on fixed steps). Scores are normalized onto S–F
   tiers (`SleeperLetters`), `MaxSleepers` cards per tier. A seller of
   slabs (`GradedMode`) is left out. Its pages are `reprint`, `mismatch`,
-  `gap` (with `ref` and `target` stores), `hotlist` and `velocity` beside
+  `gap` (with `ref` and `target` stores), `hotlist`, `velocity` and `rising` beside
   the index. Hidden stores come from `SleepersSellersList`/
   `SleepersVendorsList`, skipped sets from the synced
   `SleepersEditionList`, and the tiers are cached per pair of stores on the

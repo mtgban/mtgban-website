@@ -32,7 +32,7 @@ var pageSubviews = map[string]map[string]bool{
 	},
 	"sleepers": {
 		"reprint": true, "mismatch": true, "gap": true,
-		"hotlist": true, "velocity": true, "options": true,
+		"hotlist": true, "velocity": true, "rising": true, "options": true,
 	},
 }
 

@@ -179,8 +179,15 @@ those bands; without the cap one card far ahead of the rest would have S to
 itself. Like every Sleepers tier, each shows its `MaxSleepers`
 priciest cards, so a tier is the most valuable of what sells that fast.
 
-Every tier with Sleepers also has the Newspaper, so the page checks no tier. With no
-sales loaded, its card is not on the index.
+`?page=rising` ranks the cards the arrow marks by how many times faster they
+sell, each with that figure and its rate under it. `RisingTiers` sets fixed
+steps, even on a log scale from `trendFactor` in F to `trendCap` in S, rather
+than stretching them over the cards found: a small game has two or three
+rising cards in a week, and they may share a tier. Those that chance alone
+would mark sit mostly in the low tiers.
+
+Every tier with Sleepers also has the Newspaper, so the pages check no tier. With no
+sales loaded, their cards are not on the index.
 
 ## Searching by it
 

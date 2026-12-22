@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -295,6 +296,33 @@ func TestRising(t *testing.T) {
 	_, detail, _ = s.View("spike", currency.Display{})
 	if !s.Rising("spike") || !strings.Contains(detail, "|7-day trend|over 5×") {
 		t.Errorf("spike: got %q", detail)
+	}
+
+	for cardID, want := range map[string]string{"up": "2.0× · 1.3/day", "spike": "over 5× · 1.0/day", "flat": "", "missing": ""} {
+		if got := s.TrendText(cardID); got != want {
+			t.Errorf("%s: TrendText is %q, want %q", cardID, got, want)
+		}
+	}
+}
+
+// TestRisingTiers ranks a card at twice its pace lowest and one at trendCap or
+// past it highest, and leaves out the cards not rising.
+func TestRisingTiers(t *testing.T) {
+	before := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	// 230 orders in the 23 days before is 10 a day, so 70 a week keeps pace.
+	at := func(recent int32) *Sales {
+		return &Sales{Orders: 230 + recent, RecentOrders: recent, FirstSale: before}
+	}
+	s := snapshotOf(map[string]*Sales{
+		"flat": at(70), "twice": at(140), "thrice": at(210), "five": at(350), "ten": at(700),
+	})
+	got := s.RisingTiers(7)
+	want := map[string]int{"twice": 1, "thrice": 4, "five": 7, "ten": 7}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if (*Snapshot)(nil).RisingTiers(7) != nil {
+		t.Error("no sales loaded still ranked cards")
 	}
 }
 

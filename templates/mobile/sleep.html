@@ -61,6 +61,14 @@
             </div>
             <span class="m-sleep-tool-arrow">&rsaquo;</span>
         </a>
+        <a class="m-sleep-tool" href="?page=rising" data-track="ui.sleepers.tool" data-track-value="rising">
+            <span class="m-sleep-tool-icon" style="color:var(--tier-s, #ff7f7f);">&#128640;</span>
+            <div class="m-sleep-tool-text">
+                <span class="m-sleep-tool-title">Rising Sales <span class="m-sleep-tool-beta">Beta</span></span>
+                <span class="m-sleep-tool-desc">Selling at least twice as fast this week.</span>
+            </div>
+            <span class="m-sleep-tool-arrow">&rsaquo;</span>
+        </a>
         {{end}}
     </div>
 
@@ -160,6 +168,7 @@
                         <div class="foil-wrap" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}">
                             <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width="110" height="154" alt="{{$card.Name}}" title="{{$card.Name}}">
                         </div>
+                        {{with index $.SleepersNotes $card.UUID}}<span class="m-sleep-card-note">{{.}}</span>{{end}}
                     </a>
                 {{end}}
             </div>
