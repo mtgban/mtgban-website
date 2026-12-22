@@ -762,7 +762,7 @@ func newspaperCalcDateFilter(table, rowFilter string) string {
 var newspaperPagesInitial = []NewspaperPage{
 	{
 		Title:  "Top Singles by Combined Spike Score",
-		Desc:   "Best cards to buy, combining TCGplayer sales data and Card Kingdom pricing changes",
+		Desc:   "Best cards to buy, combining sales data and Card Kingdom pricing changes",
 		Offset: 3,
 		Option: "combined_spike_score",
 		Query: `SELECT calc_date, tcgplayer_id,
@@ -846,7 +846,7 @@ var newspaperPagesInitial = []NewspaperPage{
 	},
 	{
 		Title:  "Top Singles by Spike Score",
-		Desc:   "Best cards to buy, using TCGplayer sales data",
+		Desc:   "Best cards to buy, using sales data",
 		Offset: 3,
 		Option: "spike_score",
 		Query: `SELECT calc_date, product_id,

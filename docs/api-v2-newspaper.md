@@ -123,7 +123,7 @@ the price API's 503 for that is its own handler's, not
     {
       "key": "spike_score",
       "title": "Top Singles by Spike Score",
-      "description": "Best cards to buy, using TCGplayer sales data",
+      "description": "Best cards to buy, using sales data",
       "columns": [
         {"field": "ranking", "title": "Ranking", "kind": "number", "sortable": true},
         {"field": "bucket_name", "title": "Bucket", "kind": "text", "sortable": true},
