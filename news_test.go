@@ -595,13 +595,15 @@ func TestFillNewsTimes(t *testing.T) {
 		now, last, seen time.Time
 		published       time.Time
 		next            string
+		threeDay        bool
 	}{
-		{"host on UTC", "2026-12-21", "UTC", at(22, 16, 11), at(22, 15, 33), time.Time{}, at(21, 21, 33), "5 hours, 22 minutes"},
-		{"host behind UTC", "2026-12-21", "America/New_York", at(22, 15, 11), at(22, 14, 33), time.Time{}, at(21, 20, 33), "5 hours, 22 minutes"},
-		{"seen going up", "2026-12-21", "UTC", at(22, 16, 11), at(22, 15, 33), at(21, 18, 33), at(21, 18, 33), "5 hours, 22 minutes"},
-		{"loaded ahead of the refresh", "2026-12-21", "UTC", at(21, 20, 33), at(21, 20, 0), time.Time{}, at(21, 20, 0), "25 hours"},
-		{"late", "2026-12-21", "UTC", at(22, 21, 33), at(22, 18, 33), time.Time{}, at(21, 21, 33), ""},
-		{"nothing loaded", "", "UTC", at(22, 16, 11), time.Time{}, time.Time{}, time.Time{}, ""},
+		{"host on UTC", "2026-12-21", "UTC", at(22, 16, 11), at(22, 15, 33), time.Time{}, at(21, 21, 33), "5 hours, 22 minutes", false},
+		{"host behind UTC", "2026-12-21", "America/New_York", at(22, 15, 11), at(22, 14, 33), time.Time{}, at(21, 20, 33), "5 hours, 22 minutes", false},
+		{"seen going up", "2026-12-21", "UTC", at(22, 16, 11), at(22, 15, 33), at(21, 18, 33), at(21, 18, 33), "5 hours, 22 minutes", false},
+		{"loaded ahead of the refresh", "2026-12-21", "UTC", at(21, 20, 33), at(21, 20, 0), time.Time{}, at(21, 20, 0), "25 hours", false},
+		{"late", "2026-12-21", "UTC", at(22, 21, 33), at(22, 18, 33), time.Time{}, at(21, 21, 33), "", false},
+		{"the 3-day edition", "2026-12-21", "UTC", at(22, 16, 11), at(22, 15, 33), at(21, 18, 33), at(18, 21, 33), "5 hours, 22 minutes", true},
+		{"nothing loaded", "", "UTC", at(22, 16, 11), time.Time{}, time.Time{}, time.Time{}, "", false},
 	} {
 		schedule, err := cron.Parse("TZ=" + tc.zone + " " + newsCron)
 		if err != nil {
@@ -617,10 +619,10 @@ func TestFillNewsTimes(t *testing.T) {
 			// Reports land on different days: the newest dates the edition
 			pages = []NewspaperPage{
 				{Results: []NewspaperResult{{Date: "2026-12-20T00:00:00Z"}}},
-				{Results: []NewspaperResult{{Date: tc.day + "T00:00:00Z"}}},
+				{Results: []NewspaperResult{{Date: tc.day + "T00:00:00Z"}}, Results3Day: []NewspaperResult{{Date: "2026-12-18T00:00:00Z"}}},
 			}
 		}
-		pageVars := PageVars{LastUpdate: tc.last}
+		pageVars := PageVars{LastUpdate: tc.last, NewsVars: NewsVars{IsOneDay: !tc.threeDay}}
 		fillNewsTimes(&pageVars, pages, tc.now)
 		if !pageVars.NewsPublished.Equal(tc.published) || pageVars.NextNews != tc.next {
 			t.Errorf("%s: published %s, next in %q, want %s and %q", tc.desc, pageVars.NewsPublished, pageVars.NextNews, tc.published, tc.next)

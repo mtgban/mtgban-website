@@ -707,11 +707,18 @@ func newsRemaining(d time.Duration) string {
 }
 
 // fillNewsTimes sets when the edition on show went up and the time left to the
-// next one.
+// next one. The 3-day edition moves on with the live one, so both share that.
 func fillNewsTimes(pageVars *PageVars, pages []NewspaperPage, now time.Time) {
 	published, next := newsTimes(newsLatest(pages))
 	seen := loadTime(newsPublishedPtr.Load())
-	if !seen.IsZero() {
+	if !pageVars.IsOneDay {
+		var day string
+		for _, page := range pages {
+			page.Results = page.Results3Day
+			day = max(day, newsDate(page))
+		}
+		published, _ = newsTimes(day)
+	} else if !seen.IsZero() {
 		published = seen
 	} else if published.After(pageVars.LastUpdate) {
 		// Loaded at startup, ahead of the scheduled refresh
