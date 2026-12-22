@@ -5,9 +5,10 @@
 databases nothing can rebuild, `userstate` and `apiaccess`, checks that each
 dump reads back, keeps recent ones in `/var/backups/postgres` (the
 `find -mtime` at its end prunes the rest), and uploads each one to B2 as
-`<B2_DEST>/<db>/<db>-<UTC stamp>.dump`. A failed step posts to Discord
-through the webhook in `/etc/disk-alert.env`. `card_prices` is too big for
-a nightly dump and is not covered.
+`<B2_DEST>/<db>/<db>-<UTC stamp>.dump`. One database failing does not stop
+the other, and the failures go to Discord in one post through the webhook in
+`/etc/disk-alert.env`. `card_prices` is too big for a nightly dump and is
+not covered.
 
 ## Install
 
