@@ -703,7 +703,7 @@ value after each reconnect.
 | `noSigning` | Home, Changelog, Account (`/user`), Guide, Privacy, Offline page, the Patreon login callback (`/auth`), `/healthz`, the redirects (`/go/`, `/card/`, `/sealed/`, `/http:/`, `/https:/`, the `/random*` ones, `/discord`, `/monroecards`) and the view toggle (`/toggle-mobile`), the shared favorites page (`/search/shared`), a shared upload list's public page (`/upload/shared`, where a refused `GET /upload?share=` is sent with a 303), the invite page (`/invite/<code>`), suggest/userstate/opensearch/palette APIs, `/api/load/datastore`, the upload handoff (`/upload/handoff`), `/search/oembed`, the settings modal (`/api/settings/modal`, `<page>/settings-values`), `/api/upload/share`, `/api/popular/vote`, `/api/metrics`, `/api/alerts/`, the mail links and webhooks whose token or signature is the credential (`/alerts/confirm`, `/alerts/unsubscribe`, `/alerts/mail-events`, `/webhook/patreon`), `/api-plans/stores.json`, `/api/offline/` | No access check; a `?sig=` that `signatureIsValid` accepts is kept as the cookie; the body is capped at `MaxUploadBodySize` |
 | `enforceSigning` | All feature pages, and the downloads and raw record a search links to (`/search/decklist/`, `/search/export/`, `/search/raw/`) | Validates signature, expiry, per-page flag; rate-limited per user email, or per invite signature once checked; requests with no checked signature share one bucket, and `/admin` is never throttled; POST only when `NavElem.CanPOST` |
 | `enforceDataSigning` | `/data/*`, what the site's own scripts fetch (`/data/chart/`, `/data/prices/`, `/data/sales/`) | The same checks as `enforceSigning`; a refusal is a JSON error with 429 or 401 the script can test, not the error page |
-| `enforceAPISigning` | `/api/mtgban/*`, `/api/v2/*`, `/api/load/*` (except `/api/load/datastore`) | JSON content-type; a request with no `sig` passes unchecked, except under `/api/load/`, and the handler then reads a checked cookie or serves `api_demo_stores`; rate-limited per IP, with a `RateLimit-Limit` header on every answer (`ratelimit` token-bucket per IP via `x/time/rate`), keyed on the peer nginx appended last to X-Forwarded-For (read only when the socket peer is loopback or private), on App Platform on the client in the header `$BAN_CLIENT_IP_HEADER` names (`DO-Connecting-IP`), or for a request the API gateway signed, on the client it put first; an IPv6 address counts as its /64; HMAC-SHA1 validation via `apisig.Verify`, per-user secret from `Config.APIUserSecrets` falling back to `BAN_SECRET`; refusals are JSON errors with 401 or 429; a price request behind it, and the stores list, answer 503 the same way until the stores load, while the sets and finishes lists come from the datastore and are served regardless |
+| `enforceAPISigning` | `/api/mtgban/*`, `/api/v2/*`, `/api/load/*` (except `/api/load/datastore`) | JSON content-type; a request with no `sig` passes unchecked, except under `/api/load/`, and the handler then reads a checked cookie, serves `api_demo_stores` within a daily limit, or refuses; rate-limited per IP, with a `RateLimit-Limit` header on every answer (`ratelimit` token-bucket per IP via `x/time/rate`), keyed on the peer nginx appended last to X-Forwarded-For (read only when the socket peer is loopback or private), on App Platform on the client in the header `$BAN_CLIENT_IP_HEADER` names (`DO-Connecting-IP`), or for a request the API gateway signed, on the client it put first; an IPv6 address counts as its /64; HMAC-SHA1 validation via `apisig.Verify`, per-user secret from `Config.APIUserSecrets` falling back to `BAN_SECRET`; refusals are JSON errors with 401 or 429; a price request behind it, and the stores list, answer 503 the same way until the stores load, while the sets and finishes lists come from the datastore and are served regardless |
 
 Static assets (`/css/`, `/js/`, `/img/`, `/openapi/`) go through none of these —
 they're registered directly on `ServeFile` with no wrapper. So are
@@ -1504,10 +1504,11 @@ and the live vendors minus the buylist one — or `BASE_ACCESS`, the main
 region's singles stores with the indexes as metadata only, or
 `DEV_ACCESS`) and
 `APImode`; a request with neither `sig` nor `API` falls back to
-`Config.Stores.APIDemoStores` and is refused the full dumps (v1's `all`,
-v2's `singles`, and `retail` and `buylist` on either); it keeps the sealed and
-graded dumps and per-set or per-card
-requests. An unknown dump name answers "Not found". A search answers
+`Config.Stores.APIDemoStores`, and a client address gets a few card and a few
+set requests a UTC day (`keylessCardsPerDay`, `keylessSetsPerDay`, counted in
+memory by `internal/dailycap`), then 429. It is refused, with 403, every full
+dump, and `all` and `singles` whatever they name; the sets, stores and
+finishes lists are not counted. An unknown dump name answers "Not found". A search answers
 sealed products, on any path, only to the `sealed` mode, as the sealed dump
 does.
 A `.csv` answers only a retail, buylist or sealed request narrowed to a
@@ -1526,8 +1527,9 @@ recent
 orders in memory, for a signature carrying `SearchSales`, ADR-0009),
 `/api/palette/*` (public metadata for the command palette), and
 `/api/mtgban/search/` (`SearchAPI`, which shares `searchPrices` with the
-site's `/search/export/`, `SearchExport`). A sig-less JSON search answers
-from `APIDemoStores`; CSV needs `SearchDownloadCSV`; results stop at
+site's `/search/export/`, `SearchExport`). An API search with no signature,
+in the URL or the cookie, is refused with 403; CSV needs `SearchDownloadCSV`;
+results stop at
 `MaxAPISearchResults`, and a cut CSV says so in `X-MTGBAN-Cut`.
 `openapi/v1.yaml` and `openapi/v2.yaml` describe the versions and are
 served under `/openapi/`; `docs/api-v2-performance.md` has the v2
