@@ -44,6 +44,67 @@ window.__BAN_GUIDE = {
                 ]
             }
         },
+        // Tutorials
+        {
+            id: 'tutorial-sell',
+            category: 'Tutorials',
+            title: 'Sell a Collection',
+            icon: 'package-check',
+            summary: 'From a list of cards to one order per store, each card at its best offer',
+            snippets: [],
+            keywords: ['tutorial', 'how to', 'beginner', 'sell', 'collection', 'buylist', 'upload', 'optimizer', 'best offer', 'cash'],
+            content: {
+                table: [],
+                examples: []
+            }
+        },
+
+        {
+            id: 'tutorial-flip',
+            category: 'Tutorials',
+            title: 'Find Cards to Flip',
+            icon: 'repeat',
+            summary: 'Cards to buy at one store and sell for more at another',
+            snippets: [],
+            keywords: ['tutorial', 'how to', 'beginner', 'flip', 'global', 'sleepers', 'mismatch', 'profit', 'spread', 'resell'],
+            content: {
+                table: [],
+                examples: [
+                    { query: 'rev_price>=TCGMarket vendor:CK', desc: 'Cards Card Kingdom buys for TCG Market or more' }
+                ]
+            }
+        },
+
+        {
+            id: 'tutorial-spikes',
+            category: 'Tutorials',
+            title: 'Spot Price Spikes',
+            icon: 'activity',
+            summary: 'Notice a card moving early, and tell a real move from noise',
+            snippets: [],
+            keywords: ['tutorial', 'how to', 'beginner', 'spike', 'trend', 'movers', 'newspaper', 'screener', 'velocity', 'chart'],
+            content: {
+                table: [],
+                examples: [
+                    { query: 'on:newspaper price>5', desc: 'Cards over $5 in the spike reports' }
+                ]
+            }
+        },
+
+        {
+            id: 'tutorial-pay',
+            category: 'Tutorials',
+            title: 'Decide What to Pay',
+            icon: 'hand-coins',
+            summary: 'The lowest and highest price that make sense for a card',
+            snippets: [],
+            keywords: ['tutorial', 'how to', 'beginner', 'pay', 'buy price', 'offer', 'appraise', 'value', 'worth', 'trade'],
+            content: {
+                table: [],
+                examples: []
+            }
+        },
+
         // Command Palette
         {
             id: 'palette',

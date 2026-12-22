@@ -73,9 +73,9 @@ test('the home blurb links sit behind the page gate', () => {
     }
 });
 
-test('the five guide tabs each count their own tab', () => {
+test('the guide tabs each count their own tab', () => {
     const found = tagsWith(guide, 'class="guide-tab"');
-    expect(found.length).toBe(5);
+    expect(found.length).toBe(6);
     for (const tag of found) {
         const tab = tag.match(/data-tab="(\w+)"/)[1];
         expectTrack(tag, 'ui.guide.tab', tab, undefined);

@@ -10,6 +10,7 @@
 
     var TAB_BY_CATEGORY = {
         'Overview':        'overview',
+        'Tutorials':       'tutorials',
         'Command Palette': 'palette',
         'Search Syntax':   'syntax',
         'API':             'api',
@@ -17,7 +18,7 @@
         'Tips & Tricks':   'overview'
     };
     var DEFAULT_TAB = 'overview';
-    var VALID_TABS = ['overview', 'palette', 'syntax', 'api', 'faq'];
+    var VALID_TABS = ['overview', 'tutorials', 'palette', 'syntax', 'api', 'faq'];
 
     // Build nav permission lookup from palette data
     var navNames = {};

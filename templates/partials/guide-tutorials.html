@@ -1,0 +1,59 @@
+{{define "guide-tutorials-content"}}
+<template data-section="tutorial-sell">
+<p>You have cards to sell and want to know which stores to send them to.</p>
+<ol>
+    <li><strong>Get your list ready.</strong> Export it from your collection tracker as a CSV, copy the link to a public Google Sheet, or type one card per line. Include the condition and set if you can: without a set, the most recent printing is used.</li>
+    <li><strong>Open <a href="/upload">Upload</a></strong> and switch it to <em>Buylist</em>. Tick the stores you would be willing to ship to.</li>
+    <li><strong>Load the list and press <em>Upload</em>.</strong> <em>Results</em> shows what each store pays for each card. Fix a wrong condition or number of copies by clicking it, then press <em>Reload</em>.</li>
+    <li><strong>Open the <em>Optimizer</em> tab.</strong> It gives each card to the store paying the most for it, one list per store.</li>
+    <li><strong>Drop the stores that aren't worth a package.</strong> The <strong>&times;</strong> on a store's summary prices the list again without it, and its cards go to the next best offer. <em>Move to</em> does the same for a single card.</li>
+    <li><strong>Check what is left over</strong> at the bottom of the tab: <em>Filtered out</em> has offers your filters dropped, and <em>Not bought</em> has cards no store on the page wants.</li>
+    <li><strong>Send each list to its store.</strong> Use <em>Load at</em> where the store has it, or download the store's CSV. Confirm the prices in the store's cart before you ship, since they may have changed.</li>
+</ol>
+<p>The offers are in cash. If you plan to spend the money at the same store, compare the trade credit too.</p>
+</template>
+
+<template data-section="tutorial-flip">
+<p>You want cards you can buy at one store and sell for more somewhere else.</p>
+<ol>
+    <li><strong>Pick where to look.</strong> What you can open depends on your tier.
+        <ul>
+            <li><a href="/global">Global</a>: you will sell on a marketplace yourself, and want cards a store has below the market. Choose the store to buy from; each section compares it with one market.</li>
+            <li><a href="/sleepers">Sleepers</a>, under <em>Market Mismatch</em>: cards a buylist pays more for than the market price, or that are priced below TCG Low.</li>
+            <li>Search, with the example below: cards one store's buylist takes for the market price or more.</li>
+        </ul>
+    </li>
+    <li><strong>Narrow the list.</strong> On Global, open <em>Filters</em>: a minimum difference drops cards that earn too little to be worth handling, and a minimum spread drops thin margins. In search, add a set, a rarity or a price.</li>
+    <li><strong>Be suspicious of the biggest gaps.</strong> They are often a wrong printing or a price about to be corrected. Open both prices and check the set, finish and condition match.</li>
+    <li><strong>Check the quantities.</strong> The store may have a single copy, or the buylist may want only a few.</li>
+    <li><strong>Take off your costs:</strong> shipping both ways, and marketplace fees if you sell the cards yourself. The gap doesn't include them.</li>
+    <li><strong>Buy, and sell on quickly.</strong> A buylist can drop its offer while your order is in the mail.</li>
+</ol>
+</template>
+
+<template data-section="tutorial-spikes">
+<p>You want to notice a card moving early, and tell a real move from noise.</p>
+<ol>
+    <li><strong>Start with the <a href="/newspaper">Newspaper</a>.</strong> <em>Top Singles by Combined Spike Score</em> is the strongest list, because TCGplayer sales and Card Kingdom's prices agree. The front page says when it was published and when the next update is due.</li>
+    <li><strong>Look for shrinking supply.</strong> A card that is also in the <em>Greatest Decrease</em> of vendor listings is being bought faster than it is relisted.</li>
+    <li><strong>Ask your own question in the <a href="/screener">Screener</a>.</strong> Choose a price, a window and <em>Up</em>, then set a minimum percentage. Set <em>Now $</em> as well, or cheap cards that moved a few cents fill the list.</li>
+    <li><strong>Open the card's chart.</strong> A move that several stores follow is more believable than one store's price jumping alone.</li>
+    <li><strong>Check that it is selling.</strong> In search, <em>Sales Velocity</em> shows copies sold a day, and an <strong>&uarr;</strong> marks a card selling much faster this week. A higher price with no sales behind it may just be one seller asking more.</li>
+    <li><strong>Look for the reason.</strong> A ban, an unban or a new deck can hold a price up; the chart marks bans and reprints. With no reason you can find, expect more risk of it falling back.</li>
+    <li><strong>Set a price alert</strong> with the bell if you would rather wait for a price than chase it.</li>
+</ol>
+</template>
+
+<template data-section="tutorial-pay">
+<p>Someone offers you a card, and you need a number.</p>
+<ol>
+    <li><strong>Search the card</strong> and pick the exact printing, finish and condition. Most pricing mistakes start here.</li>
+    <li><strong>Find your floor.</strong> The best buylist offer is what you could sell it for right away. Paying less than that, after shipping, is the safe buy. Offers are for Near Mint, so go lower for a played card.</li>
+    <li><strong>Find your ceiling.</strong> TCG Low and TCG Market show what buyers pay. Take off selling fees, shipping and the profit you want: what remains is the most you should pay to resell it yourself.</li>
+    <li><strong>See how fast it sells.</strong> With a high <em>Sales Velocity</em> you can pay closer to the ceiling. If it sells rarely, stay near the floor, since your money is tied up until it goes.</li>
+    <li><strong>Check the chart.</strong> For a card on the way down, use the price you expect when you sell, not today's.</li>
+    <li><strong>Settle between the two.</strong> If the floor is above the ceiling, sell it to the buylist.</li>
+</ol>
+<p>For a whole collection, load the list in <a href="/upload">Upload</a> with <em>Buylist</em> on: the store totals in the <em>Optimizer</em> are your floor for the lot. If you always pay a share of one store's price, set it once in Settings &rarr; General &rarr; <em>Custom Buylist Rules</em>, where your tier includes it.</p>
+</template>
+{{end}}
