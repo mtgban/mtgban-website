@@ -2,6 +2,8 @@ package main
 
 import (
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -140,10 +142,11 @@ func durationBucket(d time.Duration) string {
 }
 
 // statusWrapper counts every request's status class and duration under its
-// route label, with the dimensions the handler left in the request's holder.
+// route label, with the dimensions the handler left in the request's holder,
+// and hands the request to logVisit.
 func statusWrapper(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if FeatureCounter == nil {
+		if FeatureCounter == nil && !shouldLogVisit(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -165,10 +168,38 @@ func statusWrapper(mux *http.ServeMux, next http.Handler) http.Handler {
 			}
 			observeScoped(r, scope, "http.status", strconv.Itoa(status/100)+"xx")
 			observeScoped(r, scope, "http.duration", durationBucket(elapsed))
+			logVisit(r, status, elapsed)
 		}()
 		next.ServeHTTP(sw, r)
 		returned = true
 	})
+}
+
+// shouldLogVisit reports whether r goes to the app log: not a health check, nor a
+// request from this machine, where nginx hands on what its access log has.
+func shouldLogVisit(r *http.Request) bool {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return r.URL.Path != "/healthz" && !net.ParseIP(host).IsLoopback()
+}
+
+// logVisit prints a request to the app log. Of the query it keeps the search
+// text alone, as the rest may hold a signature or a token, and of an invite
+// link not the code, which is its credential.
+func logVisit(r *http.Request, status int, took time.Duration) {
+	if !shouldLogVisit(r) {
+		return
+	}
+	client := "unknown"
+	ip, err := clientAddress(r)
+	if err == nil {
+		client = ip.String()
+	}
+	path := r.URL.Path
+	if strings.Contains(path, "/invite/") {
+		path = "/invite/"
+	}
+	log.Printf("visit: %s %.10s %.200q q=%.200q %d %v %.200q", client, r.Method, path,
+		r.URL.Query().Get("q"), status, took.Round(time.Millisecond), r.UserAgent())
 }
 
 // statusWriter keeps the first final status a response was given.

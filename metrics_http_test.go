@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -90,6 +91,10 @@ func TestStatusRowsCarryTheRoutesDims(t *testing.T) {
 
 func TestStatusWrapperCountsStatusAndDuration(t *testing.T) {
 	rows := withFeatureCounter(t)
+	var logged strings.Builder
+	prev := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(prev) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -122,6 +127,9 @@ func TestStatusWrapperCountsStatusAndDuration(t *testing.T) {
 	}
 	if rejected := find(got, "metrics.rejected"); len(rejected) != 0 {
 		t.Errorf("metrics.rejected rows = %+v, want none", rejected)
+	}
+	if visits := strings.Count(logged.String(), "visit: "); visits != 1 {
+		t.Errorf("logged %d visits, want the home page's alone:\n%s", visits, logged.String())
 	}
 }
 
@@ -253,7 +261,7 @@ func TestStatusWrapperCountsAPanic(t *testing.T) {
 	}
 }
 
-// With no counter the handler gets the server's own writer.
+// With no counter and no visit to log the handler gets the server's own writer.
 func TestStatusWrapperWithNoCounterPassesThrough(t *testing.T) {
 	prev := FeatureCounter
 	t.Cleanup(func() { FeatureCounter = prev })
@@ -263,9 +271,48 @@ func TestStatusWrapperWithNoCounterPassesThrough(t *testing.T) {
 	var got http.ResponseWriter
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { got = w })
-	statusWrapper(mux, mux).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "127.0.0.1:4000"
+	statusWrapper(mux, mux).ServeHTTP(rec, req)
 	if got != http.ResponseWriter(rec) {
 		t.Errorf("the handler got %T, want the original recorder", got)
+	}
+}
+
+// A refused visit is printed with its client, unless nginx on this machine
+// handed it on, and no line holds a signature, an invite code or a health check.
+func TestLogVisit(t *testing.T) {
+	t.Setenv("BAN_CLIENT_IP_HEADER", "DO-Connecting-IP")
+	const proxy = "100.127.0.1:4000"
+	for _, tc := range []struct {
+		name, peer, target, agent, want string
+	}{
+		{"a refused search", proxy, "/search?q=Zaku+II&sig=secret", "curl/8", `visit: 203.0.113.7 GET "/search" q="Zaku II" 403 12ms "curl/8"`},
+		{"an invite", proxy, "/invite/secret", "", `visit: 203.0.113.7 GET "/invite/" q="" 403 12ms ""`},
+		{"an uncleaned invite", proxy, "//invite/secret", "", `visit: 203.0.113.7 GET "/invite/" q="" 403 12ms ""`},
+		{"a line break in the agent", proxy, "/", "a\nvisit: b", `visit: 203.0.113.7 GET "/" q="" 403 12ms "a\nvisit: b"`},
+		{"a long agent", proxy, "/", strings.Repeat("a", 5000), `visit: 203.0.113.7 GET "/" q="" 403 12ms "` + strings.Repeat("a", 200) + `"`},
+		{"a health check", proxy, "/healthz", "", ""},
+		{"from nginx", "127.0.0.1:4000", "/search?q=Zaku", "curl/8", ""},
+		{"from nginx over IPv6", "[::1]:4000", "/search?q=Zaku", "curl/8", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logged strings.Builder
+			prev, flags := log.Writer(), log.Flags()
+			log.SetOutput(&logged)
+			log.SetFlags(0)
+			t.Cleanup(func() { log.SetOutput(prev); log.SetFlags(flags) })
+
+			req := httptest.NewRequest(http.MethodGet, "http://x"+tc.target, nil)
+			req.RemoteAddr = tc.peer
+			req.Header.Set("DO-Connecting-IP", "203.0.113.7")
+			req.Header.Set("User-Agent", tc.agent)
+			logVisit(req, http.StatusForbidden, 12*time.Millisecond)
+			got := strings.TrimSuffix(logged.String(), "\n")
+			if got != tc.want {
+				t.Errorf("logged %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
