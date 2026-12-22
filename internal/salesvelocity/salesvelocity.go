@@ -1,4 +1,4 @@
-// Package salesvelocity reads TCGplayer's copies sold a day per card from the
+// Package salesvelocity reads the copies sold a day per card from the
 // newspaper's sales table, holds the last load, and watches the pull behind it.
 package salesvelocity
 
@@ -571,7 +571,7 @@ func startOfDay(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// shortCondition is TCGplayer's grade abbreviated, "" for a sealed product's
+// shortCondition is the feed's grade abbreviated, "" for a sealed product's
 // Unopened, anything else as sent.
 func shortCondition(condition string) string {
 	switch condition {

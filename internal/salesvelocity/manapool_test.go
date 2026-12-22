@@ -169,7 +169,7 @@ func TestMarkets(t *testing.T) {
 		t.Error("nothing loaded has orders")
 	}
 
-	// Newest first over both, Mana Pool's below TCGplayer's of the same day.
+	// Newest first over both, Mana Pool's below the other's of the same day.
 	both := m.For("opt")
 	sold := tcg.Cards["opt"].Grades[0]
 	if got := cents(both.Grades[0]); !slices.Equal(got, []uint32{sold[0].Cents, 100, 200, sold[1].Cents}) || !nearPaid(sold[0], 500) || !nearPaid(sold[1], 700) {

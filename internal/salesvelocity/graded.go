@@ -711,7 +711,7 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 	return snap
 }
 
-// Velocity is the card's Sales Velocity row as the TCGplayer one reads, for
+// Velocity is the card's Sales Velocity row as search's reads, for
 // day: its rate and the details its drawer opens to, with the last sale under
 // name's spelling of its slab, marked in words where it is a hammer price, a
 // best offer or of unknown basis. Both are empty for nil.

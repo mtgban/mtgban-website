@@ -1,32 +1,33 @@
 # Sales velocity on search
 
 Search shows, in a row at the top of each result's Buyers, how many copies
-of the card sell on TCGplayer a day. The number comes from the newspaper's
-TCGplayer sales scrape and is shown to the tiers that have the Newspaper
-page; the others get a line offering it. Issue #220.
+of the card sell a day. The number comes from the newspaper's scrape of one
+marketplace's sales, "the marketplace" below, and is shown to the tiers that
+have the Newspaper page; the others get a line offering it. Issue #220.
 
 The row is labelled Sales Velocity, naming no marketplace: the Graded page
 shows the same row in its sidebar, or atop its Last Sold column where the
 sidebar is hidden, counted from the slabs' eBay and Fanatics Collect sales
 (`docs/adr/0012-graded-sales.md`). There it is
 shown for a signature carrying `SearchSales`, like the Sales pane, and has
-no colour or rising arrow, which compare against TCGplayer's price bands.
+no colour or rising arrow, which compare against the marketplace's price bands.
 
 ## The data
 
-`tcgplayersalesdata` in the newspaper database holds one row per
-TCGplayer product, day and printing (`variant`: `Normal`, `Foil`, and for
+The daily totals table in the newspaper database holds one row per
+marketplace product, day and printing (`variant`: `Normal`, `Foil`, and for
 other games `1st Edition`, `Holofoil`, `Reverse Holofoil` and the like)
 with `sales_count`, the copies sold, and `num_orders`, the orders they
 came in. A row exists only for a day with a sale. There is no game
-column: TCGplayer's product ids are global.
+column: the marketplace's product ids are global. The queries in
+`internal/salesvelocity` name each table.
 
-The newspaper pulls TCGplayer's `latestsales` for each product with a
-signed-in cookie. Signed out, TCGplayer returns only the newest five sales, and
-the table's oldest rows were pulled that way, so they hold at most five
-orders a day; the window is past them.
+The newspaper pulls the marketplace's `latestsales` for each product with a
+signed-in cookie. Signed out, it returns only the newest five sales, and the
+table's oldest rows were pulled that way, so they hold at most five orders a
+day; the window is past them.
 
-`tcgplayerlastsalemodel` holds one row per product and printing: the newest
+The last-sale table holds one row per product and printing: the newest
 order through the end of the day before the pull, with its time, condition,
 per-copy item price, shipping and quantity. The same pull writes it, from
 pages it already fetches. Issue #1405.
@@ -68,7 +69,7 @@ name says what the details count, so they have no heading; the other pages'
 tooltip adds `Sold in the last 30 days` (`salesvelocity.Heading`).
 
 The price is the item's, per copy, without shipping. Conditions print as NM,
-LP, MP, HP and DMG, any other as TCGplayer sends it, and a sealed product's
+LP, MP, HP and DMG, any other as the marketplace sends it, and a sealed product's
 Unopened not at all. With no order on record the lines show the date alone.
 
 The row is a `<details>` on both layouts, showing the rate and opening on a
@@ -220,7 +221,7 @@ Queries then run in one read-only transaction, their date bounds computed in
 Go from that day:
 the window grouped by product and printing, and the last sale per pair
 over the year. Another, `LastOrderQuery`, runs after the transaction ends:
-`tcgplayerlastsalemodel` is overwritten in place, and a failed statement
+the last-sale table is overwritten in place, and a failed statement
 would abort the transaction. It reads the newest order per pair, whatever
 its date. A missing table or a denied read loads the rates and dates
 without prices and says so on the job's dashboard row; that row also counts
@@ -229,7 +230,7 @@ the row keeps them on the loads that find the day already loaded.
 
 With no game column, the game's day query and the window and lookback keep
 to this deployment's game through the listings loader's semi-join on
-`tcgplayerproductinfomodel`'s `game_name`. That keeps each deployment to
+the product info table's `game_name`. That keeps each deployment to
 its own game and makes the unmatched count mean something. A product with
 sales but no info row is left out. The other day query reads every game's
 sales, since the day being written is the same for all of them.
@@ -242,7 +243,7 @@ seconds rather than a walk of the whole index; such a game loads nothing and
 keeps its last load.
 
 Each pair resolves to a card through `b.Match` with the product id and
-the printing, as TCGplayer's own prices are filed. Two pairs on one card
+the printing, as the marketplace's own prices are filed. Two pairs on one card
 add their copies and orders; their days with a sale keep the larger
 count rather than the sum, since the window rows cannot say which days
 overlap. A pair no card matches is counted and dropped: a finish the
@@ -287,7 +288,7 @@ and build in Go:
 
 Entries are the cards with a sale in the year, and zero counts the cards with no sale in the window. Unmatched pairs
 count the product and printing pairs no card matches. The last column
-derives this game's pairs again from `tcgplayerproductinfomodel`, apart
+derives this game's pairs again from the product info table, apart
 from the queries, and counts those unmatched; matching the column before
 it shows the semi-join kept to the game.
 
@@ -300,7 +301,7 @@ once the test is rerun against a filled table.
 
 ## Watching the pull
 
-The rates are only as good as the newspaper's TCGplayer logins. `CheckPull`
+The rates are only as good as the newspaper's marketplace logins. `CheckPull`
 checks on its cron, on the Magic site alone since every site reads the same
 table,
 and reports on the `Newspaper sales` job's row, so the admin dashboard shows it
@@ -324,16 +325,15 @@ neither check catches.
 
 ## Recent orders
 
-Each card's newest TCGplayer orders per grade, for search's Sales
-column, load beside the velocity from the newspaper's
-`tcgplayerrecentsalemodel`. The `Recent sales` job runs on its cron
-and reads only the orders stamped since its last load, and every order of
-the game once a day. The pull writes them once a day, over a few hours, so most
-runs find nothing new.
-ADR-0009 has the design. Mana Pool's sales load the same way, from
-`manapoolrecentsalemodel` in the `Mana Pool sales` job, and the column merges
-the two (ADR-0018). `TestRecentSalesLive` measures both loads and their
-heap, the same way the velocity's live test does:
+Each card's newest orders on the marketplace per grade, for search's Sales
+column, load beside the velocity from the newspaper's recent-sales table.
+The `Recent sales` job runs on its cron and reads only the orders stamped
+since its last load, and every order of the game once a day. The pull writes
+them once a day, over a few hours, so most runs find nothing new. ADR-0009
+has the design. Mana Pool's sales load the same way, from
+`manapoolrecentsalemodel` in the `Mana Pool sales` job, and the column
+merges the two (ADR-0018). `TestRecentSalesLive` measures both loads and
+their heap, the same way the velocity's live test does:
 
     NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> go test ./internal/salesvelocity -run TestRecentSalesLive -v
 
@@ -365,7 +365,7 @@ card without its newest order and checking the rows against that order:
 - **The median** over the average, which one stray sale moves though the two
   do about as well. A lower percentile lists fewer cards and loses less, and a
   higher one lists far more: at the 90th the rows lose money as a whole.
-- **No ceiling at the cheapest TCGplayer listing.** Holding the price to it
+- **No ceiling at the marketplace's cheapest listing.** Holding the price to it
   lists half as many cards and loses much less often, mostly by leaving out
   cards whose price has dropped since the sales. A row here can be one of
   those, so its newest sales are worth a look.

@@ -550,7 +550,7 @@ type GenericCard struct {
 	CKPause           string // "Paused 12d" on a card CK is not buying
 	CKPauseWait       bool
 	CKPauseTip        string
-	Velocity          string // TCGplayer copies sold a day, see salesvelocity.go
+	Velocity          string // copies sold a day, see salesvelocity.go
 	VelocityDetail    string
 	VelocityNotable   bool // the rate is worth showing on a table of cards
 	VelocityPace      salesvelocity.Pace

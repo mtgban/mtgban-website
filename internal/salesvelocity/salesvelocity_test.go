@@ -153,7 +153,7 @@ func TestBuildOrdersUnmatched(t *testing.T) {
 	}
 }
 
-// TestShortCondition abbreviates TCGplayer's grades, drops a sealed product's
+// TestShortCondition abbreviates the feed's grades, drops a sealed product's
 // and leaves the rest as sent.
 func TestShortCondition(t *testing.T) {
 	for in, want := range map[string]string{

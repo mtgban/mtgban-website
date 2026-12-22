@@ -52,7 +52,7 @@ func (s *site) loadSalesVelocity() {
 	}
 }
 
-// recentSalesStore holds TCGplayer's recent orders per card. A request reads
+// recentSalesStore holds ADR-0009's recent orders per card. A request reads
 // its snapshot once, like the velocity's.
 var recentSalesStore = &salesvelocity.RecentStore{}
 
