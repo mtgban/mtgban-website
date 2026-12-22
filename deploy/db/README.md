@@ -36,15 +36,17 @@ Run `/usr/local/bin/pg-backup.sh` once by hand; it prints `pg-backup: ok
 ```bash
 set -a; . /etc/pg-backup.env; set +a
 rclone lsl b2:mtgban-backup/userstate
-rclone copyto b2:mtgban-backup/userstate/<file> /tmp/userstate.dump
-chmod 644 /tmp/userstate.dump
-pg_restore -l /tmp/userstate.dump          # what it holds
+rclone copyto b2:mtgban-backup/userstate/<file> /var/backups/postgres/restore.dump
+pg_restore -l /var/backups/postgres/restore.dump          # what it holds
 ```
 
-Restore into a scratch database and copy the rows needed back, rather than
-over the live one, as the `postgres` user the dump was taken as:
+A dump holds readers' Patreon refresh tokens, so it stays in that directory,
+which only root can open. Restore into a scratch database and copy the rows
+needed back, rather than over the live one, as the `postgres` user the dump
+was taken as, which root's shell hands the file:
 
 ```bash
 runuser -u postgres -- createdb userstate_restore
-runuser -u postgres -- pg_restore -d userstate_restore --no-owner /tmp/userstate.dump
+runuser -u postgres -- pg_restore -d userstate_restore --no-owner < /var/backups/postgres/restore.dump
+rm /var/backups/postgres/restore.dump
 ```

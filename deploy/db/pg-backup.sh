@@ -23,7 +23,7 @@ stamp=$(date -u +%Y%m%dT%H%MZ)
 for db in $DBS; do
     f="$DIR/$db-$stamp.dump"
     runuser -u postgres -- pg_dump -Fc "$db" > "$f.tmp" || fail "pg_dump $db"
-    pg_restore -l "$f.tmp" > /dev/null || fail "$db dump does not read back"
+    pg_restore -f /dev/null "$f.tmp" || fail "$db dump does not read back"
     mv "$f.tmp" "$f"
     rclone copyto "$f" "b2:$B2_DEST/$db/$db-$stamp.dump" || fail "upload $db"
 done
