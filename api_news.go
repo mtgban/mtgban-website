@@ -156,6 +156,15 @@ func newsDate(page NewspaperPage) string {
 	return d
 }
 
+// newsLatest is the newest day among the pages' live editions, "" with none loaded.
+func newsLatest(pages []NewspaperPage) string {
+	var latest string
+	for _, page := range pages {
+		latest = max(latest, newsDate(page))
+	}
+	return latest
+}
+
 // newsRefreshed formats the cache's update time for meta and headers, "" when never refreshed.
 func newsRefreshed(t time.Time) string {
 	if t.IsZero() {
@@ -279,11 +288,8 @@ func newsReportsJSON(reports []NewspaperPage, refreshed time.Time, stale bool) (
 	out := struct {
 		Meta    newsListMeta `json:"meta"`
 		Reports []newsReport `json:"reports"`
-	}{Meta: newsListMeta{Refreshed: newsRefreshed(refreshed), Stale: stale}}
+	}{Meta: newsListMeta{Latest: newsLatest(reports), Refreshed: newsRefreshed(refreshed), Stale: stale}}
 	for _, page := range reports {
-		if d := newsDate(page); d > out.Meta.Latest {
-			out.Meta.Latest = d
-		}
 		report := newsReport{
 			Key: page.Option, Title: page.Title, Description: page.Desc,
 			Columns: newsColumns(page), Filters: newsFilters(page),
