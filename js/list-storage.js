@@ -27,11 +27,15 @@ var ListStorage = (function() {
         return tombs;
     }
 
-    // Keeps the first max live entries; a full or missing store drops the write.
+    // Keeps max live entries in their order, the pinned ones before any
+    // other, then the first; a full or missing store drops the write.
     function save(key, list, max, tombCap) {
         try {
             var live = list.filter(isLive);
-            if (live.length > max) live = live.slice(0, max);
+            if (live.length > max) {
+                var kept = pinnedFirst(live).slice(0, max);
+                live = live.filter(function(x) { return kept.indexOf(x) >= 0; });
+            }
             localStorage.setItem(key, JSON.stringify(live.concat(tombstones(list, tombCap))));
         } catch (e) {}
     }
