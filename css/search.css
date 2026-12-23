@@ -37,7 +37,6 @@ html {
 
 /* ═══ Layout: sidebar + main ═══ */
 .page-content:has(.search-layout) {
-    min-height: 0;
     /* The base padding again, for phones too: main.css drops the slack at
        768px, and .search-layout's margin below would then start the grid a
        slack above the navbar, under the sticky sort bar's pinned position. */

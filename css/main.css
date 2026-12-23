@@ -584,6 +584,24 @@ a.selected:hover{
     min-height: 100vh;
 }
 
+/* On a page with the site footer, the two fill the window together: a short
+   page ends with the footer at the window's bottom edge, and only content
+   taller than the window scrolls. */
+body:has(> .site-footer) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+body:has(> .site-footer) > .page-content {
+    flex: 1 0 auto;
+    min-height: 0;
+}
+/* The footer's margin is the gap under the page. The pages' own bottom
+   padding is for the phone, which has no footer. */
+body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changelog-page, .user-page, .alerts-page, .guide-container, .sealed-main) {
+    padding-bottom: 0;
+}
+
 .page-header {
     display: flex;
     align-items: flex-start;

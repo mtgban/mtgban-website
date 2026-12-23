@@ -8,17 +8,7 @@
     margin: 0.5rem auto 0 auto;
 }
 
-/* The footer ends at the window's bottom edge when the panes leave room,
-   rather than a full window below the nav. */
-body:has(.search-landing) {
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
-}
-body:has(.search-landing) > .page-content {
-    flex: 1 0 auto;
-    min-height: 0;
-}
+/* The gap under the panes is the landing's own, so the footer adds none. */
 body:has(.search-landing) > .site-footer {
     margin-top: 0;
 }
