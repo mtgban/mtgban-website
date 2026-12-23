@@ -21,14 +21,13 @@ const metricsClickMaxDays = 400
 
 // metricsClicks is what the Stores view is asked for past the shared pickers.
 type metricsClicks struct {
-	AllSites bool
 	From, To time.Time // the dates typed, zero for none
 	metricsreport.ClickFilter
 }
 
 // readMetricsClicks validates the Stores view's own parameters.
 func readMetricsClicks(get func(string) string) metricsClicks {
-	c := metricsClicks{AllSites: get("sites") == "all"}
+	var c metricsClicks
 	// a date that does not parse is the zero time, as one not given
 	c.From, _ = time.Parse(time.DateOnly, get("from"))
 	c.To, _ = time.Parse(time.DateOnly, get("to"))
@@ -47,9 +46,6 @@ func readMetricsClicks(get func(string) string) metricsClicks {
 // keep is the pairs a link carries to stay on the same clicks.
 func (c metricsClicks) keep() []string {
 	var out []string
-	if c.AllSites {
-		out = append(out, "sites", "all")
-	}
 	if !c.From.IsZero() {
 		out = append(out, "from", metricsDate(c.From))
 	}
@@ -86,7 +82,6 @@ type MetricsStores struct {
 	Hidden    []MetricsField
 	SideLinks []MetricsLink // which clicks are counted, by side and by kind
 	KindLinks []MetricsLink
-	AllSites  bool
 	Counted   bool // at least one site's counts were read on a complete day
 	Read      MetricsRead
 	LineID    string // the by-day chart, "" with no click
@@ -95,7 +90,7 @@ type MetricsStores struct {
 // stores builds the Stores view over the sites in v's picker, or the one picked.
 func (l *metricsLoader) stores(v *MetricsView, names map[string]string, p metricsParams, day time.Time, folded bool) *MetricsStores {
 	c := p.Clicks
-	out := &MetricsStores{AllSites: c.AllSites, Read: metricsRead(v.FoldedKnown)}
+	out := &MetricsStores{Read: metricsRead(v.FoldedKnown)}
 	form := p
 	form.Clicks.From, form.Clicks.To = time.Time{}, time.Time{}
 	out.Hidden = metricsFields("stores", form.rest(form.keep()...))
@@ -115,7 +110,7 @@ func (l *metricsLoader) stores(v *MetricsView, names map[string]string, p metric
 	to, days := c.span(day, p.Days)
 	out.From, out.To, out.Newest = metricsDate(to.AddDate(0, 0, 1-days)), metricsDate(to), metricsDate(day)
 	sites := []string{p.Instance}
-	if c.AllSites {
+	if v.AllSites() {
 		sites = l.instances()
 	}
 	var rows []metricsreport.ClickRows

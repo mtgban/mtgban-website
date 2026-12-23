@@ -603,3 +603,48 @@ func TestHourTotals(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+// AllInstances adds every site up, a day several of them have counting once, and leaves shared rows out.
+func TestAllInstancesAddsTheSitesUp(t *testing.T) {
+	c := testClient(t)
+	name := "test." + t.Name()
+	a, b := "test-"+t.Name()+"-a", "test-"+t.Name()+"-b"
+	t.Cleanup(func() {
+		_, _ = c.db.Exec("DELETE FROM feature_days WHERE name = $1", name)
+		_, _ = c.db.Exec("DELETE FROM feature_errors WHERE instance = ANY($1)", pq.Array([]string{a, b}))
+	})
+	day := utc(2001, 9, 30, 0, 0)
+	for inst, n := range map[string]int64{a: 2, b: 5, SharedInstance: 100, "": 100} {
+		replaceDay(t, c, day, inst, []string{name}, Row{Dims: Dims{Instance: inst, Device: "job"}, Name: name, N: n})
+	}
+	got := dayTotals(t, c, DayQuery{Instance: AllInstances, To: day, Days: 30, Names: []string{name}})
+	if len(got) != 1 || got[0].N != 7 || got[0].Days != 1 {
+		t.Errorf("totals %+v, want 7 on one day", got)
+	}
+	ctx := context.Background()
+	if _, err := c.HourTotals(ctx, DayQuery{Instance: AllInstances, Names: []string{name}}, day); err != nil {
+		t.Error(err)
+	}
+	if _, err := c.PageVisits(ctx, AllInstances, day, day.AddDate(0, 0, 1)); err != nil {
+		t.Error(err)
+	}
+	for inst, lines := range map[string]int{a: 1, b: 3} {
+		for line := range lines {
+			if _, err := c.db.Exec(`INSERT INTO feature_errors (day, instance, device, build, script, line, class, n) VALUES ($1::date, $2, 'desktop', 'b', 's.js', $3, 'Error', 1)`, sqlDate(day), inst, line+1); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n, err := c.CountErrorRows(ctx, AllInstances, day); err != nil || n != 3 {
+		t.Errorf("error rows %d (%v), want the 3 of the site with the most", n, err)
+	}
+	if rows, err := c.TopErrors(ctx, AllInstances, "b", 10); err != nil || len(rows) != 3 || rows[0].N != 2 {
+		t.Errorf("errors %+v (%v), want line 1 twice over three lines", rows, err)
+	}
+	if _, err := c.ErrorFirstSeen(ctx, AllInstances, 10); err != nil {
+		t.Error(err)
+	}
+	if _, err := c.NewestErrorBuild(ctx, AllInstances); err != nil {
+		t.Error(err)
+	}
+}

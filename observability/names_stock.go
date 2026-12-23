@@ -5,6 +5,15 @@ import "slices"
 // SharedInstance is the instance stored-state counts are written under.
 const SharedInstance = "shared"
 
+// AllInstances asks the reports for every site's rows together, SharedInstance's left out.
+// Review marks take it as an instance of their own.
+const AllInstances = "all"
+
+// instanceIs is the SQL condition on the instance the parameter arg names, or on every site's for AllInstances.
+func instanceIs(arg string) string {
+	return "(instance = " + arg + " OR (" + arg + " = '" + AllInstances + "' AND instance NOT IN ('" + SharedInstance + "', '')))"
+}
+
 // StockGames are the games a game-scoped stock name is written under; a copy, so no caller widens the registry.
 func StockGames() []string { return slices.Clone(stockGames) }
 

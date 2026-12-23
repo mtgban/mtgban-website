@@ -4,7 +4,7 @@
 
 <div class="admin-section">
     <div class="admin-section-header">
-        <h2>Problems for {{$.Metrics.Instance}}</h2>
+        <h2>Problems for {{if $.Metrics.AllSites}}all sites{{else}}{{$.Metrics.Site}}{{end}}</h2>
         <span class="count">{{if .Problems}}{{len .Problems}} found{{else if .Checked}}none found{{else}}not fully checked{{end}}</span>
     </div>
     {{if .Problems}}
@@ -144,9 +144,9 @@
     {{if .Unstamped}}<p>Script errors are not collected here: this build has no version stamp, so an error could not be tied to its code.</p>{{end}}
     {{if .Build}}
     {{if .Full}}
-    <div class="admin-msg admin-msg-error">{{.RowsToday}} of {{.Cap}} rows used today: errors in new places are not recorded until midnight UTC. Counts by script and type are still kept.</div>
+    <div class="admin-msg admin-msg-error">{{.RowsToday}} of {{.Cap}} rows used today{{if $.Metrics.AllSites}} on the site with the most{{end}}: errors in new places are not recorded until midnight UTC. Counts by script and type are still kept.</div>
     {{else}}
-    <p class="admin-metrics-dim">{{.RowsToday}} of {{.Cap}} rows used today</p>
+    <p class="admin-metrics-dim">{{.RowsToday}} of {{.Cap}} rows used today{{if $.Metrics.AllSites}} on the site with the most{{end}}</p>
     {{end}}
     {{if .Rows}}
     <div class="admin-table-wrap">

@@ -672,7 +672,7 @@ func TestMetricsViewPickers(t *testing.T) {
 	store := newFakeMetrics()
 	store.instances = []string{"lorcana"} // this site has no rows yet
 	v := loadTestView(t, store, testCache(store), metricsTestRegistry(), metricsParams{View: "remove", Instance: "lorcana", Days: 30})
-	if len(v.Instances) != 2 || v.Instances[0].Label != "magic" || v.Instances[0].URL != "?page=metrics&view=remove&days=30" || !v.Instances[1].Active {
+	if len(v.Instances) != 3 || v.Instances[0].Label != "All sites" || v.Instances[1].Label != "magic" || v.Instances[1].URL != "?page=metrics&view=remove&days=30" || !v.Instances[2].Active {
 		t.Errorf("instances = %+v", v.Instances)
 	}
 	if len(v.Windows) != 3 || !v.Windows[0].Active || v.Windows[1].URL != "?page=metrics&view=remove&instance=lorcana" {
@@ -1027,7 +1027,7 @@ func TestAFailedQueryIsShownNotCached(t *testing.T) {
 		if !v.Failed || (v.Overview == nil && v.Remove == nil && v.Invest == nil) {
 			t.Errorf("%s: failed %v", view, v.Failed)
 		}
-		if len(v.Instances) != 1 || v.Instances[0].Label != "magic" {
+		if len(v.Instances) != 2 || v.Instances[1].Label != "magic" {
 			t.Errorf("%s: instances %+v", view, v.Instances)
 		}
 	}
@@ -1995,7 +1995,7 @@ func TestPickersKeepTheFeatureName(t *testing.T) {
 		t.Errorf("anon %+v", v.AnonLink)
 	}
 	v = loadTestView(t, store, testCache(store), featureTestRegistry(), metricsParams{View: "explore", Instance: "magic", Days: 90, Name: "auth.refuse", Hourly: true})
-	if len(v.Instances) == 0 || v.Instances[0].URL != "?page=metrics&view=explore&hourly=1&instance=lorcana&name=auth.refuse" {
+	if len(v.Instances) < 2 || v.Instances[1].URL != "?page=metrics&view=explore&hourly=1&instance=lorcana&name=auth.refuse" {
 		t.Errorf("instances %+v", v.Instances)
 	}
 }
@@ -3690,5 +3690,48 @@ func TestOverviewPassesNewErrorLabels(t *testing.T) {
 	v := loadTestView(t, store, testCache(store), errorsRegistry(t), metricsParams{View: "overview", Instance: "magic", Days: 90})
 	if v.Overview.DigestReady || !v.Failed {
 		t.Errorf("a failed error read: ready %v, failed %v", v.Overview.DigestReady, v.Failed)
+	}
+}
+
+// On all sites every view reads the counts of every site at once, and names no single site as the one viewed.
+func TestAllSitesOnEveryView(t *testing.T) {
+	withMetricsInstance(t, "magic")
+	for _, e := range metricsViewList {
+		store := newFakeMetrics()
+		store.health = []observability.InstanceHealth{
+			{Instance: "magic", LastFlush: loaderTestNow, Rejected: 2},
+			{Instance: "lorcana", LastFlush: loaderTestNow.Add(-2 * time.Hour), Rejected: 3},
+		}
+		p := readMetricsParams(url.Values{"view": {e.key}, "instance": {"all"}, "name": {"auth.refuse"}}.Get, store.instances)
+		v := loadTestView(t, store, testCache(store), observability.All(), p)
+		if !v.AllSites() || v.Site() != "All sites" || !v.Instances[0].Active {
+			t.Errorf("%s: site %q, picker %+v", e.key, v.Site(), v.Instances)
+		}
+		read := 0
+		for _, q := range store.queries {
+			switch {
+			case q.Instance == observability.SharedInstance:
+			case e.key == "stores":
+				read++
+			case q.Instance != observability.AllInstances:
+				t.Errorf("%s: read %q alone", e.key, q.Instance)
+			default:
+				read++
+			}
+		}
+		if read == 0 {
+			t.Errorf("%s: read nothing", e.key)
+		}
+		if ov := v.Overview; ov != nil && (ov.Live || ov.Behind != "lorcana") {
+			t.Errorf("overview: live %v, behind %q; want the site that stopped", ov.Live, ov.Behind)
+		}
+		if h := v.Health; h != nil {
+			if h.Rejected != 5 || len(h.Counters) != 2 || h.Counters[0].Current || h.Counters[1].Current {
+				t.Errorf("health: rejected %d, counters %+v", h.Rejected, h.Counters)
+			}
+			if !slices.ContainsFunc(h.Problems, func(s string) bool { return strings.HasPrefix(s, "Counters on lorcana: last saved") }) {
+				t.Errorf("health: problems %q", h.Problems)
+			}
+		}
 	}
 }

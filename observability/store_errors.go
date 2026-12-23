@@ -77,11 +77,11 @@ DO UPDATE SET n = feature_errors.n + EXCLUDED.n`
 
 // TopErrors sums a build's errors by script, line and class over every day and device, largest first.
 func (c *Client) TopErrors(ctx context.Context, instance, build string, limit int) ([]ErrorTop, error) {
-	const q = `SELECT script, line, class, sum(n)::bigint,
+	q := `SELECT script, line, class, sum(n)::bigint,
     coalesce(sum(n) FILTER (WHERE device = 'desktop'), 0)::bigint,
     coalesce(sum(n) FILTER (WHERE device = 'mobile'), 0)::bigint,
     min(day), max(day)
-FROM feature_errors WHERE instance = $1 AND build = $2
+FROM feature_errors WHERE ` + instanceIs("$1") + ` AND build = $2
 GROUP BY script, line, class
 ORDER BY sum(n) DESC, script, line, class
 LIMIT $3`
@@ -107,11 +107,11 @@ LIMIT $3`
 
 // ErrorFirstSeen sums errors by script and class, newest first sighting first; Line is 0.
 func (c *Client) ErrorFirstSeen(ctx context.Context, instance string, limit int) ([]ErrorTop, error) {
-	const q = `SELECT script, class, sum(n)::bigint,
+	q := `SELECT script, class, sum(n)::bigint,
     coalesce(sum(n) FILTER (WHERE device = 'desktop'), 0)::bigint,
     coalesce(sum(n) FILTER (WHERE device = 'mobile'), 0)::bigint,
     min(day), max(day)
-FROM feature_errors WHERE instance = $1
+FROM feature_errors WHERE ` + instanceIs("$1") + `
 GROUP BY script, class
 ORDER BY min(day) DESC, script, class
 LIMIT $2`
@@ -137,8 +137,8 @@ LIMIT $2`
 
 // NewestErrorBuild is the build ranked by count on the instance's newest day with errors; "" when none.
 func (c *Client) NewestErrorBuild(ctx context.Context, instance string) (string, error) {
-	const q = `SELECT build FROM feature_errors
-WHERE instance = $1 AND day = (SELECT max(day) FROM feature_errors WHERE instance = $1)
+	q := `SELECT build FROM feature_errors
+WHERE ` + instanceIs("$1") + ` AND day = (SELECT max(day) FROM feature_errors WHERE ` + instanceIs("$1") + `)
 GROUP BY build ORDER BY sum(n) DESC, build LIMIT 1`
 	var build string
 	switch err := c.db.QueryRowContext(ctx, q, instance).Scan(&build); err {
@@ -151,10 +151,11 @@ GROUP BY build ORDER BY sum(n) DESC, build LIMIT 1`
 	}
 }
 
-// CountErrorRows counts the instance's error rows for a UTC day.
+// CountErrorRows counts the instance's error rows for a UTC day; for AllInstances, the site with the most, as the cap is each site's.
 func (c *Client) CountErrorRows(ctx context.Context, instance string, day time.Time) (int, error) {
 	var n int
-	if err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM feature_errors WHERE day = $1::date AND instance = $2`, wholeDay(day), instance).Scan(&n); err != nil {
+	if err := c.db.QueryRowContext(ctx, `SELECT coalesce(max(n), 0) FROM (
+SELECT count(*) AS n FROM feature_errors WHERE day = $1::date AND `+instanceIs("$2")+` GROUP BY instance) c`, wholeDay(day), instance).Scan(&n); err != nil {
 		return 0, fmt.Errorf("observability: count error rows: %w", err)
 	}
 	return n, nil

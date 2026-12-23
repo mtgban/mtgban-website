@@ -13,7 +13,7 @@ import (
 // DayQuery asks feature_days for sums over periods of whole days.
 // When Step does not divide Days the oldest period is shorter than Step.
 type DayQuery struct {
-	Instance string    // required; observability.SharedInstance for stock rows
+	Instance string    // required; SharedInstance for stock rows, AllInstances for every site together
 	To       time.Time // newest day included, read as a UTC date
 	Days     int       // days back from To, To included: 1 to 400
 	Step     int       // days a period; 0 means Days, one period
@@ -77,7 +77,7 @@ func dayTotalsSQL(q DayQuery) (string, []any) {
 	query := `SELECT ($2::date - day) / $4 AS period, name, scope, value, ` + tier + `, ` + device + `,
        sum(n)::bigint, count(DISTINCT day), min(day), max(day)
 FROM feature_days
-WHERE instance = $1
+WHERE ` + instanceIs("$1") + `
   AND day <= $2::date AND day > $2::date - $3::int
   AND (NOT $5 OR signed OR device IN ('job', 'discord'))
   AND (NOT $6 OR NOT is_bot)
@@ -181,14 +181,14 @@ type PageVisit struct {
 
 // PageVisits sums the instance's signed-in human page hits in [from, until), with each reader's distinct UTC days.
 func (c *Client) PageVisits(ctx context.Context, instance string, from, until time.Time) ([]PageVisit, error) {
-	const q = `SELECT path, sum(hits)::bigint, sum(mobile_hits)::bigint, count(*),
+	q := `SELECT path, sum(hits)::bigint, sum(mobile_hits)::bigint, count(*),
        count(*) FILTER (WHERE days = 1), count(*) FILTER (WHERE days >= 5)
 FROM (
     SELECT path, visitor, count(*) AS hits,
            count(*) FILTER (WHERE device = 'mobile') AS mobile_hits,
            count(DISTINCT (ts AT TIME ZONE 'UTC')::date) AS days
     FROM events
-    WHERE ts >= $1 AND ts < $2 AND instance = $3 AND visitor IS NOT NULL AND NOT is_bot
+    WHERE ts >= $1 AND ts < $2 AND ` + instanceIs("$3") + ` AND visitor IS NOT NULL AND NOT is_bot
     GROUP BY path, visitor
 ) v
 GROUP BY path ORDER BY path`
@@ -297,9 +297,9 @@ func (c *Client) HourTotals(ctx context.Context, q DayQuery, since time.Time) ([
 	if len(q.Names) != 1 {
 		return nil, fmt.Errorf("observability: hour totals takes one name, not %d", len(q.Names))
 	}
-	const query = `SELECT date_trunc('hour', ts AT TIME ZONE 'UTC'), scope, value, sum(n)::bigint
+	query := `SELECT date_trunc('hour', ts AT TIME ZONE 'UTC'), scope, value, sum(n)::bigint
 FROM feature_events
-WHERE instance = $1 AND name = $2 AND ts >= $3
+WHERE ` + instanceIs("$1") + ` AND name = $2 AND ts >= $3
   AND (NOT $4 OR signed OR device IN ('job', 'discord'))
   AND (NOT $5 OR NOT is_bot)
 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`
