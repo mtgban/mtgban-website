@@ -192,6 +192,7 @@ func stubCartStores(t *testing.T) {
 		mtgban.NewSellerFromInventory(mintStock, mtgban.ScraperInfo{Shorthand: "MMC"}),
 		mtgban.NewSellerFromInventory(mlStock, mtgban.ScraperInfo{Shorthand: "ML"}),
 		mtgban.NewSellerFromInventory(mpStock, mtgban.ScraperInfo{Shorthand: "MP"}),
+		mtgban.NewSellerFromInventory(mpStock, mtgban.ScraperInfo{Shorthand: "MPGraded", GradedMode: true}),
 		mtgban.NewSellerFromInventory(ctStock, mtgban.ScraperInfo{Shorthand: "CT"}),
 		mtgban.NewSellerFromInventory(ctZero, mtgban.ScraperInfo{Shorthand: "CT0"}),
 		mtgban.NewSellerFromInventory(ct1DR, mtgban.ScraperInfo{Shorthand: "CT1DR"}),
@@ -246,6 +247,8 @@ func TestCartRows(t *testing.T) {
 		{"ML", true, "7090:4"},
 		{"ML", false, "7090-NM:3,7090-SP:1"},
 		{"MP", false, "001229ab-da01-4346-91f9-23c145cd23c5:3,088072ea-66c7-4ef2-86a2-fd90055698a8:1"},
+		// A slab has a product id too, which the optimizer does not take
+		{"MPGraded", false, ""},
 		// The properties go base64url, whatever their values, and a row with
 		// no price as Card Trader quotes it stays out
 		{"CT", false, "16310-NM-1450EUR-m-" + ctEnglish + ":3,16310-SP-1111EUR-m-" + ctChineseFoil + ":1"},
