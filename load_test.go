@@ -1284,6 +1284,7 @@ const (
 var sellerReads = map[string]sellerRead{
 	"admin.go|adminScraperTable":                          {1, "the admin dashboard lists every seller and its last sighting; an auction row is never marked stale"},
 	"admin_metrics.go|metricsStores":                      {1, bookkeeping},
+	"admin_metrics_stores.go|metricsStoreNames":           {1, "a display name by shorthand, an auction house's too, no price"},
 	"api.go|writeSearchCSV":                               {2, searchResultsField},
 	"api_banprice.go|SimplePrice2CSV":                     {1, "marks the columns of index stores among keys already priced"},
 	"arbit_cache.go|prices.publishes":                     {1, "which store a snapshot serves, no price"},

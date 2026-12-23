@@ -2007,7 +2007,8 @@ bounds.
   alerts store's; `rollUpOldEvents` rolls old `events` into
   `events_days`.
 - **Admin.** `?page=metrics` (`admin_metrics.go`) renders Overview,
-  Remove, Invest, Feature, Health and Explore from
+  Remove, Invest, Feature, Health, Explore and Stores (the clicks that
+  left for a store, `admin_metrics_stores.go`) from
   `internal/metricsreport`; `feature_reviews` keeps a verdict per feature.
 
 ### 5.12 User state (`api_userstate.go`, `userstate/`)

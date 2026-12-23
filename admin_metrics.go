@@ -163,6 +163,7 @@ var metricsViewList = []struct{ key, label string }{
 	{"feature", "Feature"},
 	{"health", "Health"},
 	{"explore", "Explore"},
+	{"stores", "Stores"},
 }
 
 // metricsNotPages are labels that only redirect or are opened from mail, never a page to remove.
@@ -195,13 +196,14 @@ var metricsInvestSections = []struct{ key, title, note string }{
 
 // metricsParams is a request's validated view, instance, window and toggles.
 type metricsParams struct {
-	View        string // overview, remove, invest, feature, health, explore
+	View        string // overview, remove, invest, feature, health, explore, stores
 	Instance    string
 	Days        int
 	Anon, Bots  bool   // include anonymous rows, include bot rows
 	Name, Area  string // a registered name, an area some name has
 	UnknownName bool   // a name was asked for that the registry does not have; Name is then ""
 	Hourly      bool
+	Clicks      metricsClicks // the Stores view's own; zero on any other
 	// Saved and Cleared are a review redirect's confirmation; no link the page builds carries them
 	Saved, Cleared bool
 }
@@ -215,7 +217,11 @@ func readMetricsParams(get func(string) string, instances []string) metricsParam
 	if v := get("instance"); v != "" && v != observability.SharedInstance && slices.Contains(instances, v) {
 		p.Instance = v
 	}
-	if n, err := strconv.Atoi(get("days")); err == nil && slices.Contains(metricsWindows, n) {
+	windows := metricsWindows
+	if p.View == "stores" {
+		windows, p.Clicks = metricsClickWindows, readMetricsClicks(get)
+	}
+	if n, err := strconv.Atoi(get("days")); err == nil && slices.Contains(windows, n) {
 		p.Days = n
 	}
 	p.Anon, p.Bots, p.Hourly = get("anon") == "1", get("bots") == "1", get("hourly") == "1"
@@ -270,6 +276,8 @@ func (p metricsParams) keep() []string {
 		if p.Hourly {
 			out = append(out, "hourly", "1")
 		}
+	case "stores":
+		out = p.Clicks.keep()
 	}
 	return out
 }
@@ -331,7 +339,7 @@ func pageHasMobile(label string) bool {
 
 // metricsLists are the open-ended value sets Expand makes lists of, for this site and snapshot.
 func metricsLists(s *site, p *prices) metricsreport.Lists {
-	return metricsreport.Lists{Pages: metricsPages(s), Routes: metricsRoutes(), Stores: metricsStores(p)}
+	return metricsreport.Lists{Pages: metricsPages(s), Routes: metricsRoutes(), Stores: metricsStores(p), StoreNames: metricsStoreNames(p)}
 }
 
 // metricsListsFor is metricsLists for instance; another site's pages are not filtered by this site's hiding.
@@ -339,7 +347,7 @@ func metricsListsFor(s *site, p *prices, instance string) metricsreport.Lists {
 	if instance == observabilityInstance {
 		return metricsLists(s, p)
 	}
-	return metricsreport.Lists{Pages: metricsPagesWith(func(*NavElem) bool { return false }), Routes: metricsRoutes(), Stores: metricsStores(p)}
+	return metricsreport.Lists{Pages: metricsPagesWith(func(*NavElem) bool { return false }), Routes: metricsRoutes(), Stores: metricsStores(p), StoreNames: metricsStoreNames(p)}
 }
 
 // metricsPages are the page labels a page candidate may be on this site.
@@ -458,6 +466,7 @@ type MetricsView struct {
 	Feature     *MetricsFeature
 	Health      *MetricsHealth
 	Explore     *MetricsExplore
+	Stores      *MetricsStores
 }
 
 // MetricsLink is one picker or tab entry.
@@ -801,7 +810,7 @@ func loadMetricsView(ctx context.Context, store metricsStore, cache *metricsrepo
 func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsreport.Cache, names []observability.Name, lists metricsreport.Lists, params metricsParams, now time.Time) *MetricsView {
 	l := &metricsLoader{ctx: ctx, store: store, cache: cache, now: now}
 	v := newMetricsView(params, l.instances())
-	if params.Instance == "" {
+	if params.Instance == "" && !params.Clicks.AllSites {
 		// this site counts nothing, so there is nothing of its own to load
 		v.NoInstance = metricsNoInstanceText
 		return v
@@ -862,6 +871,8 @@ func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsr
 		v.Health = l.healthView(names, params, day, folded, known)
 	case "explore":
 		v.Explore = l.explore(v, names, params, day, folded)
+	case "stores":
+		v.Stores = l.stores(v, lists.StoreNames, params, day, folded)
 	default:
 		v.Overview = l.overview(v, names, lists, params, day, folded)
 	}
@@ -883,15 +894,23 @@ func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsr
 func newMetricsView(p metricsParams, instances []string) *MetricsView {
 	v := &MetricsView{View: p.View, Instance: p.Instance, Days: p.Days, Anon: p.Anon, Bots: p.Bots}
 	keep := p.keep()
+	windows := metricsWindows
+	if p.View == "stores" {
+		windows = metricsClickWindows
+		q := p
+		q.Clicks.AllSites = true
+		v.Instances = append(v.Instances, MetricsLink{Label: "All sites", URL: q.link(p.View, q.keep()...), Active: p.Clicks.AllSites})
+	}
 	for _, inst := range instances {
 		q := p
-		q.Instance = inst
-		v.Instances = append(v.Instances, MetricsLink{Label: inst, URL: q.link(p.View, keep...), Active: inst == p.Instance})
+		q.Instance, q.Clicks.AllSites = inst, false
+		v.Instances = append(v.Instances, MetricsLink{Label: inst, URL: q.link(p.View, q.keep()...), Active: inst == p.Instance && !p.Clicks.AllSites})
 	}
-	for _, days := range metricsWindows {
+	for _, days := range windows {
 		q := p
-		q.Days = days
-		v.Windows = append(v.Windows, MetricsLink{Label: fmt.Sprintf("%d days", days), URL: q.link(p.View, keep...), Active: days == p.Days})
+		q.Days, q.Clicks.From, q.Clicks.To = days, time.Time{}, time.Time{}
+		dated := !p.Clicks.From.IsZero() || !p.Clicks.To.IsZero()
+		v.Windows = append(v.Windows, MetricsLink{Label: fmt.Sprintf("%d days", days), URL: q.link(p.View, q.keep()...), Active: days == p.Days && !dated})
 	}
 	for _, e := range metricsViewList {
 		v.Views = append(v.Views, MetricsLink{Label: e.label, URL: p.link(e.key), Active: e.key == p.View})
@@ -2434,16 +2453,11 @@ func metricsNameGroups(names []observability.Name, p metricsParams) []MetricsNam
 
 // metricsHidden is the name form's parameters besides name, in link's order.
 func metricsHidden(p metricsParams) []MetricsField {
-	out := []MetricsField{{"page", "metrics"}, {"view", "explore"}}
 	var extra []string
 	if p.Hourly {
 		extra = []string{"hourly", "1"}
 	}
-	rest := p.rest(extra...)
-	for _, k := range slices.Sorted(maps.Keys(rest)) {
-		out = append(out, MetricsField{Key: k, Value: rest.Get(k)})
-	}
-	return out
+	return metricsFields("explore", p.rest(extra...))
 }
 
 // metricsExploreRows is counts by scope and value, largest first, as shares of their total.

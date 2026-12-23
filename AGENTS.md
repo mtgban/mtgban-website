@@ -252,7 +252,7 @@ output, not a claim written here.
 | `metrics.go`, `metrics_http.go`, `api_metrics.go` | Anonymous feature counts: a request's dimensions and `count`, the one door to the counter; route labels and the status and duration wrapper, which also prints each visit nginx did not hand on (`logVisit`); the `js/metrics.js` beacon (`POST /api/metrics`) and the settings list its snapshot reads (`docs/feature-metrics.md`) |
 | `*_metrics.go` (`search_`, `upload_`, `arbit_`, `news_`, `sleep_`, `screener_`, `endpoint_`, `api_call_`) | Each page's or endpoint's own facts, built beside it and counted through `metrics.go` |
 | `metrics_jobs.go`, `metrics_stock.go` | The metrics jobs: the fold of feature minutes into days, the stored-state counts, the `events` roll-up, each behind `metrics_jobs` and an advisory lock |
-| `admin_metrics.go` | The admin Metrics section (`?page=metrics`): Overview, Remove, Invest, Feature, Health and Explore, its rules in `internal/metricsreport` |
+| `admin_metrics.go`, `admin_metrics_stores.go`, `store_clicks.go` | The admin Metrics section (`?page=metrics`): Overview, Remove, Invest, Feature, Health, Explore and Stores, its rules in `internal/metricsreport`; and the price each store click is filed with |
 | `upload_handoff.go` | The page other sites hand a card list to |
 | `honeypot.go`, `internal/honeypot` | The link hidden on every base page, which robots.txt disallows: a client with no signature that follows it has its address flagged for a while, and open pages refuse that address to anyone unsigned |
 | `api_plans.go`, `api_handoff.go` | The public API pricing page and configurator (`/api-plans`, renders `apiproductlist`), and the Patreon handoff redirects to the gateway (`/api-trial`, `/api-login`) |

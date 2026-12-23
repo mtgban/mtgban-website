@@ -703,6 +703,7 @@
 }
 
 .m-admin .admin-metrics-picker select,
+.m-admin .admin-metrics-picker input[type="date"],
 .m-admin .admin-metrics-review select,
 .m-admin .admin-metrics-review input[type="text"] {
     width: 100%;

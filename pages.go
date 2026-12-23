@@ -809,6 +809,7 @@ func renderTemplateFiles(tmpl string, isMobile bool) (baseName string, files []s
 			"templates/partials/admin-metrics-feature.html",
 			"templates/partials/admin-metrics-health.html",
 			"templates/partials/admin-metrics-explore.html",
+			"templates/partials/admin-metrics-stores.html",
 		)
 	}
 

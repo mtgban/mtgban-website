@@ -411,6 +411,7 @@ td.admin-stale-date { color: var(--adanger); font-weight: 600; }
 .admin-metrics-names-list a[aria-current] { font-weight: 600; }
 .admin-metrics-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin: 0 0 1.2em; }
 .admin-metrics-picker select,
+.admin-metrics-picker input[type="date"],
 .admin-metrics-picker button {
     padding: 0.5em 0.8em;
     border-radius: var(--radius-sm);

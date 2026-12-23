@@ -1528,6 +1528,7 @@ func mobileMetricsViews(t *testing.T) map[string]*MetricsView {
 		"feature name":  renderView(t, nameFixture(), renderViewRegistry(), metricsParams{View: "feature", Name: "search.sort"}),
 		"health":        renderView(t, health, beaconTestRegistry(), metricsParams{View: "health"}),
 		"explore":       renderView(t, explore, renderViewRegistry(), metricsParams{View: "explore", Name: "auth.refuse"}),
+		"stores":        renderView(t, clicksFixture(), renderViewRegistry(), metricsParams{View: "stores", Days: 30}),
 	}
 }
 
@@ -1621,7 +1622,7 @@ func TestMobileCardLabelsAreFixedHeaderWords(t *testing.T) {
 			t.Errorf("%s: a stacked table without labels, or labels without a stacked table", name)
 		}
 	}
-	for _, name := range []string{"remove", "invest", "health"} {
+	for _, name := range []string{"remove", "invest", "health", "stores"} {
 		if !stacked[name] {
 			t.Errorf("%s: no stacked table on mobile", name)
 		}
