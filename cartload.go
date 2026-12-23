@@ -58,9 +58,9 @@ var cartStores = []cartStore{
 	{"401", "401 Games", "https://buylist.401games.ca/checkout", "https://store.401games.ca/cart"},
 }
 
-// cartRetailIDs name a store row the way a store's cart takes it, for a store
-// whose cart is not keyed by the entry's InstanceID, by the splits it was
-// measured on.
+// cartRetailIDs name a store row the way a store's cart takes it, by the
+// splits it was measured on, for a store whose cart is not keyed by the entry's
+// InstanceID or does not take every split that has one.
 var cartRetailIDs = map[string]func(mtgban.InventoryEntry) string{
 	"CK":    ckCartID,
 	"CSI":   csiCartID,
@@ -68,6 +68,7 @@ var cartRetailIDs = map[string]func(mtgban.InventoryEntry) string{
 	"CT0":   ctCartID,
 	"CT1DR": ctCartID,
 	"ML":    mlCartID,
+	"MP":    mpCartID,
 	// The prefix, which no split goes by, marks TCGplayer's as named here
 	"TCG":       tcgCartID,
 	"TCGPlayer": tcgCartID,
@@ -173,6 +174,12 @@ func mlCartID(entry mtgban.InventoryEntry) string {
 		return ""
 	}
 	return entry.InstanceID + "-" + string(entry.Conditions)
+}
+
+// mpCartID names a Mana Pool store row by its product id, which the store's
+// optimizer takes for a single and finds no listing for on a graded slab.
+func mpCartID(entry mtgban.InventoryEntry) string {
+	return entry.InstanceID
 }
 
 // f2fGrades are Face to Face Games' names for the variants a product sells

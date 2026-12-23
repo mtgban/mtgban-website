@@ -234,6 +234,9 @@ POST https://manapool.com/api/v1/buyer/optimizer
   condition, finish and language, which go-mtgban's `manapool` scraper
   stores as `InstanceID` on each singles row. Sealed and the index split
   carry none: the optimizer needs to be told a product's type.
+- A graded slab is one seller's copy, with a `product_id` of its own that the
+  optimizer answers 409 `no_candidates` for (measured 2026-12-23), so the
+  `MPGraded` split gets no button.
 - It answers a guest too, with `{"cart": [{"inventory_id", "quantity_selected"}]}`,
   the cheapest listings that fill each line, in 0.34 s for two lines.
   A filled answer is `application/x-ndjson`: one better solution per line
