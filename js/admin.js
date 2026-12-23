@@ -39,6 +39,13 @@
 
 window.__jsonEditors = window.__jsonEditors || {};
 
+// openedTab puts a tab drawn without a page load in the address, and in the
+// cookie a bare /admin goes back to.
+function openedTab(name) {
+    history.replaceState(null, '', '?page=' + name);
+    setCookie('AdminTab', name, 1000);
+}
+
 function switchTab(btn, panelId) {
     document.querySelectorAll('.admin-tab').forEach(function(t) { t.classList.remove('active'); });
     document.querySelectorAll('.admin-panel').forEach(function(p) { p.classList.remove('active'); });
@@ -48,7 +55,7 @@ function switchTab(btn, panelId) {
         showFile(document.querySelector('.admin-file-link.active').dataset.file);
         return;
     }
-    history.replaceState(null, '', '?page=' + panelId);
+    openedTab(panelId);
 }
 
 function showFile(name) {
@@ -58,7 +65,7 @@ function showFile(name) {
     document.querySelectorAll('.admin-file-link').forEach(function(l) {
         l.classList.toggle('active', l.dataset.file === name);
     });
-    history.replaceState(null, '', '?page=' + name);
+    openedTab(name);
     var editor = window.__jsonEditors[name];
     if (editor) {
         setTimeout(function() { editor.refresh(); }, 0);

@@ -1159,3 +1159,32 @@ func TestSubViewsOf(t *testing.T) {
 		}
 	}
 }
+
+// A bare /admin opens the tab last open, a bare Metrics tab its last view; an address that names more is kept.
+func TestAdminResume(t *testing.T) {
+	const view = "view=stores&days=30&instance=all"
+	for _, c := range []struct{ name, method, query, tab, view, want string }{
+		{"first visit", http.MethodGet, "", "", "", ""},
+		{"last tab", http.MethodGet, "", "usage", view, "/admin?page=usage"},
+		{"last tab was Metrics", http.MethodGet, "", "metrics", view, "/admin?days=30&instance=all&page=metrics&view=stores"},
+		{"Metrics never opened on a view", http.MethodGet, "", "metrics", "", "/admin?page=metrics"},
+		{"the Metrics tab", http.MethodGet, "page=metrics", "usage", view, "/admin?days=30&instance=all&page=metrics&view=stores"},
+		{"a named view", http.MethodGet, "page=metrics&view=overview", "metrics", view, ""},
+		{"a named tab", http.MethodGet, "page=dashboard", "metrics", view, ""},
+		{"a message", http.MethodGet, "msg=done", "metrics", view, ""},
+		{"a form", http.MethodPost, "", "metrics", view, ""},
+	} {
+		r := httptest.NewRequest(c.method, "/admin?"+c.query, nil)
+		if c.tab != "" {
+			r.AddCookie(&http.Cookie{Name: "AdminTab", Value: c.tab})
+		}
+		if c.view != "" {
+			r.AddCookie(&http.Cookie{Name: "AdminMetricsView", Value: c.view})
+		}
+		rec := httptest.NewRecorder()
+		done := adminResume(rec, r)
+		if got := rec.Header().Get("Location"); got != c.want || done != (c.want != "") {
+			t.Errorf("%s: sent to %q (done %v), want %q", c.name, got, done, c.want)
+		}
+	}
+}

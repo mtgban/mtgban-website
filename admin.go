@@ -120,6 +120,27 @@ type AdminVars struct {
 	DemoKeyBundled  string
 }
 
+// adminResume sends a bare /admin back to the tab last open, and a bare
+// Metrics tab to its last view; done means it answered.
+func adminResume(w http.ResponseWriter, r *http.Request) (done bool) {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	to := ""
+	if tab := readCookie(r, "AdminTab"); r.URL.RawQuery == "" && tab != "" {
+		to = "page=" + tab
+	}
+	if last := readCookie(r, "AdminMetricsView"); (to == "page=metrics" || r.URL.RawQuery == "page=metrics") && last != "" {
+		to = "page=metrics&" + last
+	}
+	values, err := url.ParseQuery(to)
+	if to == "" || err != nil {
+		return false
+	}
+	http.Redirect(w, r, "/admin?"+values.Encode(), http.StatusSeeOther)
+	return true
+}
+
 func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 	p := s.prices()
 	// The dashboard asks for the workflow status once it has rendered, so a
@@ -138,11 +159,18 @@ func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if adminResume(w, r) {
+		return
+	}
+
 	ds := s.datastore()
 	b := ds.backend
 	sig := verifiedSignature(r)
 
 	page := r.FormValue("page")
+	if r.Method == http.MethodGet && page != "" {
+		setForeverCookie(w, r, "AdminTab", url.QueryEscape(page))
+	}
 	pageVars := genPageNav(s, r, "Admin", sig)
 
 	pageVars.LastUpdate = ds.loadedAt
@@ -258,6 +286,10 @@ func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 			defer cancel()
 			cache := metricsCache(store)
 			params := readMetricsParams(r.FormValue, metricsInstances(ctx, store, cache, now))
+			if r.Method == http.MethodGet && r.FormValue("view") != "" {
+				_, view, _ := strings.Cut(params.link(params.View, params.keep()...), "&")
+				setForeverCookie(w, r, "AdminMetricsView", view)
+			}
 			lists := metricsListsFor(s, p, params.Instance)
 			warned := pageVars.WarningMessage
 			if adminMetricsReview(ctx, w, r, store, lists, params, &pageVars) {
