@@ -61,7 +61,7 @@ func cookiePath(r *http.Request, cookieName string) string {
 	// buylist is set up on /upload and priced into /search; the display
 	// currency applies to every page, and the marketplace of the sales
 	// velocity to every page that shows one.
-	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") || strings.HasPrefix(cookieName, "Display") || cookieName == velocityMarketCookie {
+	if cookieName == signatureCookie || cookieName == sessionCookie || strings.HasPrefix(cookieName, "Search") || strings.HasPrefix(cookieName, "UploadCustom") || strings.HasPrefix(cookieName, "Display") || strings.HasPrefix(cookieName, "Admin") || cookieName == velocityMarketCookie {
 		return "/"
 	}
 	if r == nil || r.URL == nil {
