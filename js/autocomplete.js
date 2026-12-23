@@ -481,6 +481,11 @@ function autocomplete(form, inp, sealed) {
 
         /* For each item in the array... */
         var query = __acQuery(val);
+        /* A comma no name has there is a slip, "Vraska, the Unseen" for
+         * "Vraska the Unseen": match without it. */
+        if (query.commas && !arr.some(function (name, n) { return __acMatchSpan(name, folded[n], query, squashed[n]); })) {
+            query.commas = "";
+        }
         var shown = 0;
         for (i = 0; i < arr.length && shown < maxRows; i++) {
             /* Check whether the item is found by what was typed, at its front

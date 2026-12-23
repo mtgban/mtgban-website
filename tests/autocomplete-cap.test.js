@@ -53,3 +53,11 @@ test('a narrower prefix still draws every match under the cap', async () => {
     const rows = await suggest(goblins, 'goblin 11');
     expect(rows).toEqual(goblins.slice(110, 120));
 });
+
+test('a typed comma narrows the list until no name has one there', async () => {
+    const names = ['Vraska the Unseen', 'Vraska, the Silencer', 'Vraska, Golgari Queen'];
+    expect(await suggest(names, 'vraska, the')).toEqual(['Vraska, the Silencer']);
+    expect(await suggest(names, 'vraska, the u')).toEqual(['Vraska the Unseen']);
+    expect(await suggest(names, 'vraska, the unseen')).toEqual(['Vraska the Unseen']);
+    expect(await suggest(names, 'vraska, the x')).toEqual([]);
+});
