@@ -1,7 +1,6 @@
 /* ── Collapse page-content padding when it contains sealed layout ── */
 .page-content:has(.sealed-layout) {
     padding-top: 0;
-    min-height: 0;
 }
 
 /* ── Layout ── */

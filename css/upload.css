@@ -3,11 +3,10 @@
     display: grid;
     grid-template-columns: 1fr 440px;
     gap: 0;
-    min-height: calc(100vh - 75px);
 }
 
 .upload-form-panel {
-    padding: 36px 28px 64px 40px;
+    padding: 36px 28px 0 40px;
 }
 
 .upload-form-panel h1 {
@@ -591,7 +590,11 @@
     padding: 36px 24px 64px;
     position: sticky;
     top: 75px;
-    height: calc(100vh - 75px);
+    /* As tall as the form beside it, up to what the window shows: the
+       panel scrolls, so its own length adds none to the page */
+    box-sizing: border-box;
+    height: 0;
+    min-height: min(100%, 100vh - 75px);
     overflow-y: auto;
     border-radius: var(--radius-lg) 0 0 var(--radius-lg);
 }
@@ -729,6 +732,7 @@
     .upload-help-panel {
         position: static;
         height: auto;
+        min-height: 0;
         border-left: none;
         border-top: 1px solid var(--border-subtle);
     }
