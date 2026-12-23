@@ -19,8 +19,9 @@ func saleOrders(now time.Time, cents ...uint32) []Order {
 	return orders
 }
 
-// The median sale is the middle of the recent orders' prices, with a minimum
-// of orders, none of them old, each counted once.
+// The median sale is the middle of the recent orders' prices over both
+// marketplaces, with a minimum of orders, none of them old, each counted once,
+// and none under the floor.
 func TestMedianSales(t *testing.T) {
 	now := recentNow
 	bulk := saleOrders(now, 1000, 900, 800, 700, 600)
@@ -34,30 +35,45 @@ func TestMedianSales(t *testing.T) {
 		twenty[i] = uint32(2000 - 100*i)
 	}
 
+	// An order at 5.00 an hour after each of the twenty
+	newer := saleOrders(now.Add(time.Hour), slices.Repeat([]uint32{500}, recentDepth)...)
+
 	tests := []struct {
 		name   string
 		orders []Order
 		want   float64
+		added  []Order
 	}{
-		{"none", nil, 0},
-		{"too few", saleOrders(now, 1000, 900, 800, 700), 0},
-		{"the middle order", saleOrders(now, 800, 600, 1000, 700, 900), 8},
-		{"between the middle two", saleOrders(now, 100, 600, 300, 500, 200, 400), 3.50},
-		{"all the orders kept", saleOrders(now, twenty...), 10.50},
-		{"a stray sale does not move it", saleOrders(now, 90000, 600, 800, 700, 900), 8},
-		{"a bulk order counts once", bulk, 8},
-		{"rounded to the cent", saleOrders(now, 100, 100, 101, 102, 200, 200), 1.02},
-		{"as old as it goes", aged, 8},
-		{"too old to count", old, 0},
-		{"at no price", saleOrders(now, 0, 0, 0, 0, 0), 0},
+		{"none", nil, 0, nil},
+		{"too few", saleOrders(now, 1000, 900, 800, 700), 0, nil},
+		{"the middle order", saleOrders(now, 800, 600, 1000, 700, 900), 8, nil},
+		{"between the middle two", saleOrders(now, 100, 600, 300, 500, 200, 400), 3.50, nil},
+		{"all the orders kept", saleOrders(now, twenty...), 10.50, nil},
+		{"a stray sale does not move it", saleOrders(now, 90000, 600, 800, 700, 900), 8, nil},
+		{"a bulk order counts once", bulk, 8, nil},
+		{"rounded to the cent", saleOrders(now, 300, 300, 301, 302, 400, 400), 3.02, nil},
+		{"as old as it goes", aged, 8, nil},
+		{"too old to count", old, 0, nil},
+		{"at no price", saleOrders(now, 0, 0, 0, 0, 0), 0, nil},
+		{"at the floor", saleOrders(now, 300, 300, 300, 300, 300), 3, nil},
+		{"under the floor", saleOrders(now, 299, 299, 299, 299, 299), 0, nil},
+		{"enough between two marketplaces", saleOrders(now, 1000, 600), 8, saleOrders(now, 900, 800, 700)},
+		{"on the other marketplace alone", nil, 8, saleOrders(now, 1000, 900, 800, 700, 600)},
+		{"the other's too old to count", saleOrders(now, 1000, 900), 0, old[2:]},
+		// The newest ten of each
+		{"the newest of both", saleOrders(now, twenty...), 8, newer},
 	}
 	for _, tt := range tests {
-		kept := slices.Clone(tt.orders)
-		got := medianSales(tt.orders, now)
+		kept, keptAdded := slices.Clone(tt.orders), slices.Clone(tt.added)
+		got := medianSales(tt.orders, tt.added, now)
 		if got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
-		if !slices.Equal(tt.orders, kept) {
+		swapped := medianSales(tt.added, tt.orders, now)
+		if swapped != tt.want {
+			t.Errorf("%s, swapped: %v, want %v", tt.name, swapped, tt.want)
+		}
+		if !slices.Equal(tt.orders, kept) || !slices.Equal(tt.added, keptAdded) {
 			t.Errorf("%s: the snapshot's orders were changed", tt.name)
 		}
 	}
@@ -76,8 +92,12 @@ func TestMedianSalesVendor(t *testing.T) {
 	played.Grades[1] = saleOrders(now, 500, 500, 500, 500, 500)
 	box := &Recent{}
 	box.Grades[5] = saleOrders(now, 12000, 12000, 12000, 12000, 12000)
+	half, otherHalf := &Recent{}, &Recent{}
+	half.Grades[0] = saleOrders(now, 1000, 900)
+	otherHalf.Grades[0] = saleOrders(now, 800, 700, 600)
+	pool := &RecentSnapshot{Cards: map[string]*Recent{"both": otherHalf, "pool": played}}
 	snap := &RecentSnapshot{Cards: map[string]*Recent{
-		"graded": graded, "played": played, "box": box, "unlisted": graded,
+		"both": half, "graded": graded, "played": played, "box": box, "unlisted": graded,
 		"graded NM": graded, "graded MP": graded, "played NM": played,
 	}}
 
@@ -90,6 +110,8 @@ func TestMedianSalesVendor(t *testing.T) {
 		"graded MP": {bl("NM", 0), bl("MP", 3.34)},
 		"played":    {bl("NM", 0), bl("SP", 5)},
 		"box":       {bl("NM", 120)},
+		"both":      {bl("NM", 8)},
+		"pool":      {bl("NM", 0), bl("SP", 5)},
 	}
 
 	listed := func(grades ...mtgban.Condition) []mtgban.InventoryEntry {
@@ -106,9 +128,11 @@ func TestMedianSalesVendor(t *testing.T) {
 		"played":    listed("SP"),
 		"played NM": listed("NM"),
 		"box":       listed("NM"),
+		"both":      listed("NM"),
+		"pool":      listed("SP"),
 		"unsold":    listed("NM"),
 	}
-	vendor := snap.MedianSalesVendor(mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{SealedMode: true}), now)
+	vendor := Markets{TCGplayer: snap, ManaPool: pool}.MedianSalesVendor(mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{SealedMode: true}), now)
 	if vendor == nil {
 		t.Fatal("no vendor")
 	}
@@ -129,12 +153,11 @@ func TestMedianSalesVendor(t *testing.T) {
 	}
 
 	unsold := mtgban.InventoryRecord{"unsold": stock["unsold"]}
-	none := snap.MedianSalesVendor(mtgban.NewSellerFromInventory(unsold, mtgban.ScraperInfo{}), now)
+	none := Markets{TCGplayer: snap}.MedianSalesVendor(mtgban.NewSellerFromInventory(unsold, mtgban.ScraperInfo{}), now)
 	if none != nil {
 		t.Errorf("a vendor with nothing sold: %v", none.Buylist())
 	}
-	var empty *RecentSnapshot
-	none = empty.MedianSalesVendor(mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{}), now)
+	none = Markets{}.MedianSalesVendor(mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{}), now)
 	if none != nil {
 		t.Errorf("a vendor before the first load: %v", none.Buylist())
 	}
@@ -169,8 +192,9 @@ func TestMedianSalesArbitRows(t *testing.T) {
 	}
 
 	seller := mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{})
-	got := medianSalesRows(b, snap.MedianSalesVendor(seller, now), seller)
-	want := medianSalesRows(b, snap.MedianSalesVendor(mtgban.NewSellerFromInventory(everyGrade, mtgban.ScraperInfo{}), now), seller)
+	sales := Markets{TCGplayer: snap}
+	got := medianSalesRows(b, sales.MedianSalesVendor(seller, now), seller)
+	want := medianSalesRows(b, sales.MedianSalesVendor(mtgban.NewSellerFromInventory(everyGrade, mtgban.ScraperInfo{}), now), seller)
 	// Each of the 5 grades is both sold and listed on a quarter of the cards
 	if len(want) != 5*1024/4 {
 		t.Fatalf("%d rows, want %d", len(want), 5*1024/4)

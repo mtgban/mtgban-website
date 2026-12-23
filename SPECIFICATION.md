@@ -203,8 +203,7 @@ Boot sequence (`main()`):
      the Median Sales of Arbitrage and Global
      (`docs/adr/0009-recent-sales.md`)
    - `s.loadManaPoolSales()` (salesvelocity.go), on Magic's site alone: the
-     same for Mana Pool's sales, an hour after, for search's recent sales
-     alone (`docs/adr/0018-mana-pool-sales.md`)
+     same for Mana Pool's sales, an hour after, for the same two (`docs/adr/0018-mana-pool-sales.md`)
    - `s.loadGradedSales()` (salesvelocity.go): reads the
      slabs' sales the newspaper pulls, filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
@@ -1332,10 +1331,9 @@ product).
   set).
   Sort orders (`arbitLess()`: available, sell price, buy price,
   profitability, diff, spread, edition, alpha).
-  Arbit and Global, not Reverse, also compare against the median TCGplayer
-  sale, of recent orders' prices, as one more vendor
-  (`RecentSnapshot.MedianSalesVendor`), for a signature carrying
-  `SearchSales`.
+  Arbit and Global, not Reverse, also compare against the median sale, of
+  recent orders' prices on both marketplaces, as one more vendor
+  (`Markets.MedianSalesVendor`), for a signature carrying `SearchSales`.
 - **Sleepers** scores cards by how often they appear as opportunities across
   all seller×vendor pairs (`getTiers()`), plus variants: long-unreprinted
   (`getReprints()` — the age and price floors are not in sleep.go: they live in

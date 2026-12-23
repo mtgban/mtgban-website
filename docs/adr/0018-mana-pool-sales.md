@@ -27,7 +27,7 @@ A Mana Pool sale differs from one of ADR-0009's orders:
    `RecentStore` with its own job, `Mana Pool sales`, on Magic's site alone.
    It loads as ADR-0009's does: everything once a day and on a new
    datastore, otherwise what the newspaper stamped since. ADR-0009's store
-   holds what it held, so Median Sales, which reads it, does not move.
+   holds what it held.
 2. **The ordinal is part of an order's `ID`**, so equal sales all show and
    one read twice shows once.
 3. **A sale is filed under the card in its language.** The uuid gives the
@@ -54,9 +54,12 @@ A Mana Pool sale differs from one of ADR-0009's orders:
 
 ## Options considered
 
-- **One store for both**: rejected. Median Sales reads ADR-0009's store
-  and would start counting Mana Pool's sales, and one marketplace's failed
-  load would hold back the other's.
+- **One store for both**: rejected. One marketplace's failed load would hold
+  back the other's.
+- **A Median Sales section of Mana Pool's own**: rejected. From $3 up the two
+  sell at the same level, and Mana Pool alone prices about half the cards the
+  two do together. Median Sales reads both
+  (`docs/search-sales-velocity.md`).
 - **Merge when the second store loads**: rejected. It keeps a third set of
   orders in memory to save a sort of at most 40 orders per condition shown.
 - **Show foreign sales on the English card**: rejected. A Japanese copy sells
