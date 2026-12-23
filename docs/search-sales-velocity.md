@@ -449,6 +449,20 @@ card without its newest order and checking the rows against that order:
   these; a price from the newest five alone did worse.
 - **Each order once**, so one bulk order does not set the price.
 
+On Magic the median is over the newest 20 orders of both marketplaces
+together (ADR-0018). Predicting each English single's newest sale from the
+earlier ones, on 2026-12-23:
+
+- **One median over both**, not one each. From $3 up Mana Pool's median is
+  within 2% of the other's, and the merged one predicts either marketplace's
+  next sale as well as its own does or nearly so, while 9% more cards and
+  grades have one. Against the stores' prices at a 50% spread it lists 5%
+  fewer rows, and more of them cover a 15% fee: 90% against 89% at the
+  default marketplace's newest sale, 84% against 80% at Mana Pool's.
+- **None under `medianSalesFloor`**, in every game. Under $3 merging
+  predicts the next sale a little worse, and under $1 much worse, as the two
+  marketplaces' prices part.
+
 ## Why not the most-searched cards first
 
 The ticket suggested filling in the most-searched cards first. One pass

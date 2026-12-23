@@ -442,9 +442,9 @@ func arbit(s *site, w http.ResponseWriter, r *http.Request, reverse bool) {
 	}
 
 	// So is the median sale, for a reader the recent sales show to
-	var recent *salesvelocity.RecentSnapshot
+	var recent salesvelocity.Markets
 	if !reverse && canSeeSales(sig) {
-		recent = recentSalesStore.Snapshot()
+		recent = recentMarkets()
 	}
 
 	if r.FormValue("page") == "options" {
@@ -547,9 +547,9 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 
 	// The median sale is one more section, for a reader the recent sales
 	// show to
-	var recent *salesvelocity.RecentSnapshot
+	var recent salesvelocity.Markets
 	if canSeeSales(sig) {
-		recent = recentSalesStore.Snapshot()
+		recent = recentMarkets()
 	}
 
 	start := time.Now()
@@ -580,8 +580,8 @@ type scraperCompareOpts struct {
 	// none without a rule
 	CustomBuylist []customBuylistRule
 
-	// The sales whose median is compared against as a vendor, nil for none
-	RecentSales *salesvelocity.RecentSnapshot
+	// The sales whose median is compared against as a vendor, zero for none
+	RecentSales salesvelocity.Markets
 
 	// Stores the reader's hidden-stores cookie names, for the count
 	ExcludedVendors int
@@ -1127,7 +1127,7 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 			scrapers = append(scrapers, seller)
 		}
 
-		if mode.Global && cmp.RecentSales != nil {
+		if mode.Global {
 			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
 			if medianSales != nil {
 				scrapers = append(scrapers, medianSales)
@@ -1149,11 +1149,9 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 			}
 		}
 
-		if cmp.RecentSales != nil {
-			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
-			if medianSales != nil {
-				scrapers = append(scrapers, medianSales)
-			}
+		medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
+		if medianSales != nil {
+			scrapers = append(scrapers, medianSales)
 		}
 	}
 	return scrapers
