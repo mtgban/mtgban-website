@@ -4,8 +4,23 @@
 /* === Search landing panes === */
 
 .search-landing {
-    max-width: var(--page-max-width);
+    max-width: var(--search-page-width);
     margin: 0.5rem auto 0 auto;
+}
+
+/* The footer ends at the window's bottom edge when the panes leave room,
+   rather than a full window below the nav. */
+body:has(.search-landing) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+body:has(.search-landing) > .page-content {
+    flex: 1 0 auto;
+    min-height: 0;
+}
+body:has(.search-landing) > .site-footer {
+    margin-top: 0;
 }
 
 .search-landing-grid {
@@ -152,20 +167,24 @@
     padding: 2em 1em;
 }
 
-/* Recents pane: scrolls instead of paginating on desktop */
-.landing-pane-recent .landing-pane-body {
-    /* ~8 rows tall before the body starts to scroll */
-    max-height: 41em;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--surface-4, #323840) transparent;
+/* Desktop recents: as many whole rows as fit beside the favorites. The list
+   lends the pane no height, and rows past the last that fits wrap into a
+   second column, which is clipped. */
+.search-landing .landing-pane-recent .landing-pane-body {
+    flex: 1 1 0;
+    min-height: 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: clip;
 }
-.landing-pane-recent .landing-pane-body::-webkit-scrollbar {
-    width: 4px;
+.search-landing .landing-pane-recent .landing-item {
+    flex: none;
+    width: 100%;
 }
-.landing-pane-recent .landing-pane-body::-webkit-scrollbar-thumb {
-    background: var(--surface-4, #323840);
-    border-radius: 2px;
+/* Beside few favorites a long list takes what the window has free, up to
+   all 15 rows; 190px is the page around the panes, less the nav. */
+.search-landing-grid:not(:has(.landing-item-fav:nth-child(7))) .landing-pane-recent:has(.landing-item:nth-child(8)) {
+    min-height: max(50vh, min(48.5em, 100vh - var(--nav-height) - 190px));
 }
 
 /* Recents pane */

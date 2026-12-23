@@ -106,8 +106,9 @@ disclosure sooner. **If the footer ever goes full-bleed again, the sidebar's
 height has to give the strip back.**
 
 `--search-sidebar-left` / `--search-sidebar-width` are declared once on
-`body:has(.search-layout)`, which the grid, the fixed sidebar and the footer
-all inherit from. Separate copies of the same centring arithmetic could drift
+`body:has(.search-layout, .search-landing)`, which the grid, the fixed
+sidebar and the footer all inherit from; the landing's panes take their
+`--search-page-width` there too. Separate copies of the same centring arithmetic could drift
 apart silently.
 
 ## The sidebar is a stack that degrades in a stated order
