@@ -881,15 +881,12 @@
         document.querySelectorAll(".pack-grades").forEach(function (list) {
             var id = list.getAttribute("data-card-id");
             var rows = list.querySelectorAll(".pack-grade");
-            // NM down to the lowest grade held, or to where the arrow got
-            var last = parseInt(list.getAttribute("data-shown"), 10) || 0;
-            Array.prototype.forEach.call(rows, function (row, i) {
-                if (held[id + "|" + row.getAttribute("data-cond")]) last = Math.max(last, i);
-            });
+            var open = list.getAttribute("data-open") !== null, folded = false;
             Array.prototype.forEach.call(rows, function (row, i) {
                 var cond = row.getAttribute("data-cond");
                 var qty = held[id + "|" + cond];
-                row.hidden = i > last;
+                row.hidden = i > 0 && !open && !qty && row.getAttribute("data-kept") === null;
+                folded = folded || row.hidden;
                 row.classList.toggle("held", !!qty);
                 var less = row.children[0], n = row.children[1].children[0], more = row.children[2];
                 less.hidden = !qty;
@@ -898,19 +895,16 @@
                 n.textContent = qty ? String(qty) : "";
                 n.hidden = !qty;
             });
-            list.setAttribute("data-last", String(last));
-            var next = list.querySelector(".pack-grade-next");
-            if (!next) return;
-            next.hidden = last >= rows.length - 1;
-            if (!next.hidden) describe(next, "Show " + rows[last + 1].getAttribute("data-cond"));
+            var all = list.querySelector(".pack-grade-all");
+            if (all) all.hidden = !folded;
         });
     }
 
     // gradeList builds the list under a result row's backpack button the
     // first time the pointer reaches it: a minus, the grade with its copies
     // in the active backpack, and a plus, for each grade; a sealed product
-    // has the one. markRows shows NM down to the lowest grade held, and the
-    // arrow under them one more a click, until the pointer leaves.
+    // has the one. markRows shows NM and the grades held, and Show more under
+    // them the rest, until the pointer leaves.
     function gradeList(wrap) {
         var btn = wrap.querySelector(".pack-btn");
         if (!btn || wrap.querySelector(".pack-grades")) return;
@@ -931,7 +925,7 @@
                 if (!e) return;
                 if (window.BAN && window.BAN.track) window.BAN.track("ui.result.icon", "pack_grade_take", "header");
                 // A grade emptied stays listed while the pointer is here
-                list.setAttribute("data-shown", list.getAttribute("data-last"));
+                row.setAttribute("data-kept", "");
                 setQty(k, e.qty - 1);
                 render();
             });
@@ -945,21 +939,22 @@
             list.appendChild(row);
         });
         if (conds.length > 1) {
-            var next = text("button", "pack-grade-next");
-            next.setAttribute("type", "button");
-            icon(next, "chevron-down");
-            next.addEventListener("click", function () {
+            var all = text("button", "pack-grade-all", "Show more");
+            all.setAttribute("type", "button");
+            all.addEventListener("click", function () {
                 if (window.BAN && window.BAN.track) window.BAN.track("ui.result.icon", "pack_grade_show", "header");
-                list.setAttribute("data-shown", String(parseInt(list.getAttribute("data-last"), 10) + 1));
+                list.setAttribute("data-open", "");
                 markRows();
             });
-            list.appendChild(next);
+            list.appendChild(all);
         }
         wrap.appendChild(list);
         wrap.addEventListener("mouseleave", function () {
-            // Nothing to fold back unless the arrow or a minus held a grade open
-            if (list.getAttribute("data-shown") == null) return;
-            list.removeAttribute("data-shown");
+            // Nothing to fold back unless Show more or a minus held a grade open
+            var kept = Array.prototype.filter.call(list.querySelectorAll(".pack-grade"), function (row) { return row.getAttribute("data-kept") !== null; });
+            if (!kept.length && list.getAttribute("data-open") === null) return;
+            list.removeAttribute("data-open");
+            kept.forEach(function (row) { row.removeAttribute("data-kept"); });
             markRows();
         });
         markRows();
