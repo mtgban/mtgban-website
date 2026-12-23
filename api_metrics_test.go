@@ -379,9 +379,9 @@ func TestMetricsAPIBehindNoSigning(t *testing.T) {
 }
 
 // A store a client names is checked against the stores this instance loaded.
-func TestBeaconValidatorsReadTheLoadedStores(t *testing.T) {
+func TestMetricValidatorsReadTheLoadedStores(t *testing.T) {
 	setTestVendors(t, buylistOf("CK", 1, time.Now()))
-	v := beaconValidators(testSite)
+	v := metricValidators(testSite.prices())
 	if !v.Store("CK") {
 		t.Error("a loaded vendor's shorthand is refused")
 	}
@@ -450,6 +450,32 @@ func TestMetricsAPICountsAKeyOncePerPost(t *testing.T) {
 		}
 		wantRow(t, rows.rows(), "search", "ui.load", "", 4)
 	})
+}
+
+// A store link's click files its price under the store and the place clicked;
+// a price on anything else, or out of range, files nothing and costs no count.
+func TestMetricsAPIFilesClickPrices(t *testing.T) {
+	withOpenBeaconLimiter(t)
+	setTestVendors(t, buylistOf("CK", 1, time.Now()))
+	rows := withFeatureCounter(t)
+	postBeacon(t, beacon(`[{"n":"ui.row.store","s":"seller","v":"CK","c":2,"p":1250},`+
+		`{"n":"ui.row.store","s":"seller","v":"CK","c":9,"p":100},`+
+		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1},`+
+		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1,"p":-5},`+
+		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1,"p":10000001},`+
+		`{"n":"ui.graded.ebay","c":1,"p":5000},`+
+		`{"n":"ui.arbit.send","s":"CK","v":"csv","c":1,"p":700},`+
+		`{"n":"ui.load","s":"search","c":8,"p":700},{"n":"ui.load","s":"search","c":8,"p":701}]`))
+	got := rows.rows()
+	wantRow(t, got, "seller", "ui.row.store", "CK", 11) // each price is a key of its own
+	wantRow(t, got, "CK", "click.priced", "search_retail", 11)
+	wantRow(t, got, "CK", "click.cents", "search_retail", 2*1250+9*100)
+	wantRow(t, got, "buyer", "ui.row.store", "CK", 3)
+	wantRow(t, got, "search", "ui.load", "", metricsMaxCount)
+	wantRow(t, got, "", "ui.graded.ebay", "", 1)
+	if n := len(find(got, "click.cents")); n != 1 {
+		t.Errorf("click.cents rows = %d, want 1", n)
+	}
 }
 
 // One address adds at most metricsDailyCap to a name a UTC day; other names, addresses and the next day are untouched.

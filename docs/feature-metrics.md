@@ -112,6 +112,14 @@ test's allowlist with a reason it is bounded. `TestEveryTrackedNameIsRegistered`
 and `TestEveryClientNameIsTracked` check both directions, and bun tests can
 read the registry through `tests/track-registry.js`.
 
+A link to a store can carry its offer's price in US cents, as
+`data-track-price` or `BAN.track`'s fourth argument. The server adds it to
+`click.cents`, and the click to `click.priced`, under the store and the place
+clicked (`store_clicks.go`); it is never kept by card. Which counts open a
+store, and which of those take a price, is the table in
+`internal/metricsreport/clicks.go`, and a new link to a store goes there.
+eBay listings take none (`docs/adr/0016-ebay-listings-own-block.md`).
+
 **A setting.** A new cookie, localStorage key or synced preference goes in
 `observability/settings.go`, or in `notSettings` when it holds data rather
 than a choice. `TestEveryServerCookieIsARegisteredSetting`,

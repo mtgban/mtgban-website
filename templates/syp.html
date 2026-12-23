@@ -71,7 +71,7 @@
                             <td class="pc-act">
                                 <div class="arb-quick-links">
                                     {{if ne .InventoryEntry.URL ""}}
-                                        <a class="arb-qlink buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" data-track="ui.news.syp" data-track-value="buy_link">Buy</a>
+                                        <a class="arb-qlink buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" data-track-price="{{cents .InventoryEntry.Price}}" data-track="ui.news.syp" data-track-value="buy_link">Buy</a>
                                     {{end}}
                                 </div>
                             </td>

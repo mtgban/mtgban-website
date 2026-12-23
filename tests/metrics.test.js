@@ -46,6 +46,15 @@ test('nested tracked elements count the innermost, once, with its value and scop
     expect(p.beacons[0].body).toEqual([LOAD, { n: 'ui.row.store', s: 'seller', v: 'CK', c: 1 }]);
 });
 
+test('a price in whole cents goes with the click, each price its own entry', () => {
+    const p = load(NO_LOAD);
+    const store = (price) => el({ 'data-track': 'ui.row.store', 'data-track-value': 'CK', 'data-track-scope': 'seller', 'data-track-price': price }, null, 'a');
+    for (const price of ['1250', '1250', '99', '0', '1.5', 'x', '-3']) dispatch(p, 'click', store(price));
+    p.hide();
+    const entry = { n: 'ui.row.store', s: 'seller', v: 'CK' };
+    expect(p.sent()).toEqual([{ ...entry, c: 2, p: 1250 }, { ...entry, c: 1, p: 99 }, { ...entry, c: 4 }]);
+});
+
 test('the attributes are read before the control\'s own handler changes them', () => {
     const p = load();
     const attrs = { 'data-track': 'ui.pill', 'data-track-value': 'off' };

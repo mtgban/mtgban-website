@@ -92,6 +92,13 @@ type Validators struct {
 	Origin       func(string) bool
 }
 
+// clickPricePlaces are where on the site a click on a priced offer is made,
+// the places internal/metricsreport reads the prices back by.
+var clickPricePlaces = []string{
+	"search_retail", "search_buylist", "arbit_retail", "arbit_buylist",
+	"link_retail", "link_buylist", "graded_lot", "syp",
+}
+
 var names = []Name{
 	{Name: "metrics.flush", Report: ReportInternal, Help: "Counter flushes written to the database."},
 	{Name: "metrics.dropped", Report: ReportInternal, Help: "Counts dropped because the counter was full."},
@@ -234,6 +241,8 @@ var names = []Name{
 	{Name: "invite.accept", Area: "invites", Page: "invite", Values: ValueEnum, Enum: []string{"first", "repeat"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "An invite was accepted: first spent a use, repeat answered a press its form had already made."},
 	{Name: "invite.closed", Area: "invites", Page: "invite", Report: ReportSignal, Help: "An invite link was opened or pressed that could not be accepted: unknown, used up, expired, revoked, or its tier gone."},
 	{Name: "patreon.webhook", Area: "account", Values: ValueEnum, Enum: []string{"pledge_create", "pledge_update", "pledge_delete", "member_create", "member_update", "member_delete", "other", "bad_signature", "no_email"}, Report: ReportContext, Help: "A call to the Patreon member webhook: its event once handled, or why it was not."},
+	{Name: "click.priced", Values: ValueEnum, Enum: clickPricePlaces, Scope: ScopeStore, Report: ReportInternal, Help: "Clicks that left for a store on an offer with a price, by where it was clicked."},
+	{Name: "click.cents", Values: ValueEnum, Enum: clickPricePlaces, Scope: ScopeStore, Report: ReportInternal, Help: "The prices of those offers added up, in US cents."},
 	{Name: "go.click", Area: "site", Page: "*", Values: ValueEnum, Enum: []string{"r", "b", "i"}, Scope: ScopeStore, Report: ReportContext, Help: "A /go/ link sent a reader to a store, by the kind of link."},
 	{Name: "redirect.random", Area: "search", Page: "home,search,sealed,graded", Values: ValueEnum, Enum: []string{"card", "sealed", "chart_modal", "graded"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A random card, product or slab was asked for."},
 	{Name: "redirect.card", Area: "site", Report: ReportContext, Help: "A /card/ link was followed."},

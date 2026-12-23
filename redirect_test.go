@@ -455,8 +455,8 @@ func TestViewToggleIsCounted(t *testing.T) {
 func goClickSite(t *testing.T) *site {
 	t.Helper()
 	info := mtgban.ScraperInfo{Name: "Test Store", Shorthand: "TEST"}
-	inv := mtgban.InventoryRecord{"FIXTUREA-1": {{Conditions: "NM", Price: 1, Quantity: 1, URL: "https://store.example/sell"}}}
-	bl := mtgban.BuylistRecord{"FIXTUREA-1": {{Conditions: "NM", BuyPrice: 1, Quantity: 1, URL: "https://store.example/buy"}}}
+	inv := mtgban.InventoryRecord{"FIXTUREA-1": {{Conditions: "NM", Price: 1.25, Quantity: 1, URL: "https://store.example/sell"}}}
+	bl := mtgban.BuylistRecord{"FIXTUREA-1": {{Conditions: "NM", BuyPrice: 0.8, Quantity: 1, URL: "https://store.example/buy"}}}
 	sellers := []mtgban.Seller{mtgban.NewSellerFromInventory(inv, info)}
 	vendors := []mtgban.Vendor{mtgban.NewVendorFromBuylist(bl, info)}
 	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01",
@@ -488,6 +488,10 @@ func TestGoClickIsCounted(t *testing.T) {
 	wantRow(t, got, "TEST", "go.click", "r", 2)
 	wantRow(t, got, "TEST", "go.click", "i", 1)
 	wantRow(t, got, "TEST", "go.click", "b", 1)
+	wantRow(t, got, "TEST", "click.priced", "link_retail", 3)
+	wantRow(t, got, "TEST", "click.cents", "link_retail", 375)
+	wantRow(t, got, "TEST", "click.priced", "link_buylist", 1)
+	wantRow(t, got, "TEST", "click.cents", "link_buylist", 80)
 	if n := len(find(got, "go.click")); n != 3 {
 		t.Errorf("go.click rows = %d, want 3", n)
 	}
