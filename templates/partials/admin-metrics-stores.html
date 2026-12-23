@@ -43,7 +43,7 @@
 {{template "admin-metrics-clicks" (dict "Title" "Retail and buylist" "Part" "Side" "Rows" .Sides "Total" .Total "Mobile" $.IsMobile)}}
 {{template "admin-metrics-clicks" (dict "Title" "By store" "Part" "Store" "Rows" .Stores "Total" .Total "Mobile" $.IsMobile)}}
 {{template "admin-metrics-clicks" (dict "Title" "By where it was clicked" "Part" "Where" "Rows" .Places "Total" .Total "Mobile" $.IsMobile)}}
-{{if .AllSites}}{{template "admin-metrics-clicks" (dict "Title" "By site" "Part" "Site" "Rows" .Sites "Total" .Total "Mobile" $.IsMobile)}}{{end}}
+{{if $.Metrics.AllSites}}{{template "admin-metrics-clicks" (dict "Title" "By site" "Part" "Site" "Rows" .Sites "Total" .Total "Mobile" $.IsMobile)}}{{end}}
 {{template "admin-metrics-clicks" (dict "Title" "By reader tier" "Part" "Tier" "Rows" .Tiers "Total" .Total "Mobile" $.IsMobile)}}
 {{template "admin-metrics-clicks" (dict "Title" "By device" "Part" "Device" "Rows" .Devices "Total" .Total "Mobile" $.IsMobile)}}
 {{end}}

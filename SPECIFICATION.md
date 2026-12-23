@@ -2010,6 +2010,10 @@ bounds.
   Remove, Invest, Feature, Health, Explore and Stores (the clicks that
   left for a store, `admin_metrics_stores.go`) from
   `internal/metricsreport`; `feature_reviews` keeps a verdict per feature.
+  Every view takes one site or `instance=all` (`observability.AllInstances`),
+  every site's rows added up in the query; review marks made there are its
+  own. A bare `/admin` reopens the last tab, and a bare Metrics tab its last
+  view, from the `AdminTab` and `AdminMetricsView` cookies (`adminResume`).
 
 ### 5.12 User state (`api_userstate.go`, `userstate/`)
 

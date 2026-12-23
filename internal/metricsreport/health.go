@@ -136,6 +136,7 @@ func Silent(names []observability.Name, allReaders []observability.DayTotal) (br
 type HealthInput struct {
 	Now      time.Time
 	Instance string                         // the instance the counter lines are about
+	Sites    []string                       // the sites they are about when Instance is observability.AllInstances
 	Counters []observability.InstanceHealth // CounterHealth from the start of yesterday
 	Jobs     []observability.JobRun         // JobRuns, every instance
 	JobNames []string                       // the scopes job.run is registered with
@@ -153,23 +154,12 @@ func healthTime(t time.Time) string {
 // older than a day and a half is reported even with no fail row.
 func Problems(in HealthInput) []string {
 	var out []string
-	i := slices.IndexFunc(in.Counters, func(h observability.InstanceHealth) bool { return h.Instance == in.Instance })
-	if i < 0 {
-		out = append(out, fmt.Sprintf("Counters: nothing written by %s since yesterday", in.Instance))
+	if in.Instance == observability.AllInstances {
+		for _, site := range in.Sites {
+			out = append(out, counterProblems(in, site, "Counters on "+site)...)
+		}
 	} else {
-		h := in.Counters[i]
-		switch {
-		case h.LastFlush.IsZero():
-			out = append(out, "Counters: nothing saved since yesterday")
-		case FlushStale(in.Now, h.LastFlush):
-			out = append(out, "Counters: last saved "+healthTime(h.LastFlush))
-		}
-		if h.Dropped > 0 {
-			out = append(out, fmt.Sprintf("Counters: %d events dropped since yesterday", h.Dropped))
-		}
-		if h.FlushFailed > 0 {
-			out = append(out, fmt.Sprintf("Counters: %d saves failed since yesterday", h.FlushFailed))
-		}
+		out = counterProblems(in, in.Instance, "Counters")
 	}
 	for _, job := range in.JobNames {
 		if line := JobStateOf(job, in.Jobs, in.Now).Problem(); line != "" {
@@ -181,6 +171,29 @@ func Problems(in HealthInput) []string {
 		out = append(out, "1 count missing for 30 days although its pages were used")
 	case n > 1:
 		out = append(out, fmt.Sprintf("%d counts missing for 30 days although their pages were used", n))
+	}
+	return out
+}
+
+// counterProblems is Problems' counter lines for one site, each opening with who.
+func counterProblems(in HealthInput, site, who string) []string {
+	i := slices.IndexFunc(in.Counters, func(h observability.InstanceHealth) bool { return h.Instance == site })
+	if i < 0 {
+		return []string{fmt.Sprintf("Counters: nothing written by %s since yesterday", site)}
+	}
+	var out []string
+	h := in.Counters[i]
+	switch {
+	case h.LastFlush.IsZero():
+		out = append(out, who+": nothing saved since yesterday")
+	case FlushStale(in.Now, h.LastFlush):
+		out = append(out, who+": last saved "+healthTime(h.LastFlush))
+	}
+	if h.Dropped > 0 {
+		out = append(out, fmt.Sprintf("%s: %d events dropped since yesterday", who, h.Dropped))
+	}
+	if h.FlushFailed > 0 {
+		out = append(out, fmt.Sprintf("%s: %d saves failed since yesterday", who, h.FlushFailed))
 	}
 	return out
 }

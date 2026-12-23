@@ -125,6 +125,17 @@ func TestProblems(t *testing.T) {
 	}
 }
 
+// On all sites each site's counter is judged, and named.
+func TestProblemsOnAllSites(t *testing.T) {
+	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
+	got := Problems(HealthInput{Now: now, Instance: observability.AllInstances, Sites: []string{"lorcana", "magic", "pokemon"},
+		Counters: []observability.InstanceHealth{{Instance: "lorcana", LastFlush: now}, {Instance: "magic", LastFlush: now, Dropped: 3}}})
+	want := []string{"Counters on magic: 3 events dropped since yesterday", "Counters: nothing written by pokemon since yesterday"}
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
+	}
+}
+
 func TestProblemsThresholds(t *testing.T) {
 	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
 	in := func(flush, ok time.Duration) HealthInput {

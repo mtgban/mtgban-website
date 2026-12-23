@@ -175,6 +175,9 @@ var metricsKindOrder = []string{"setting", "control", "option", "operator", "pag
 // metricsForeignPagesNote says why another site's unviewed pages are left out.
 const metricsForeignPagesNote = "Pages with no views are not listed for another site: a hidden page and an unused page look the same from here."
 
+// metricsAllPagesNote is metricsForeignPagesNote for all sites together.
+const metricsAllPagesNote = "Pages with no views are not listed for all sites together: a site may hide them. Review marks made here are kept apart from each site's own."
+
 // metricsPageHitDays is the page hits the sections read, the last complete days whatever the window.
 const metricsPageHitDays = 30
 
@@ -214,7 +217,7 @@ func readMetricsParams(get func(string) string, instances []string) metricsParam
 	if v := get("view"); slices.ContainsFunc(metricsViewList, func(e struct{ key, label string }) bool { return e.key == v }) {
 		p.View = v
 	}
-	if v := get("instance"); v != "" && v != observability.SharedInstance && slices.Contains(instances, v) {
+	if v := get("instance"); v == observability.AllInstances || (v != "" && v != observability.SharedInstance && slices.Contains(instances, v)) {
 		p.Instance = v
 	}
 	windows := metricsWindows
@@ -244,7 +247,7 @@ func (p metricsParams) window() metricsreport.Window {
 	return metricsreport.Window{Days: p.Days, Signed: !p.Anon, Humans: !p.Bots}
 }
 
-// foreign reports whether the view is about another site's instance, whose hidden pages this site does not know.
+// foreign reports whether the view is about another site's instance or every site's, whose hidden pages this site does not know.
 func (p metricsParams) foreign() bool {
 	return p.Instance != observabilityInstance
 }
@@ -524,6 +527,7 @@ type MetricsOverview struct {
 	LiveKnown      bool                  // the health read answered; false shows only the failure
 	ReviewsFailed  bool                  // the reviews read failed: reviewed rows may show as candidates
 	LastFlush      time.Time             // the instance's newest flush since yesterday; zero when none
+	Behind         string                // the instance LastFlush is of: the one furthest behind on all sites
 	DaysData       int                   // days of the window with server rows
 	DigestReady    bool                  // every digest load answered; false shows no digest
 	Changes        metricsreport.Digest  // last 7 folded days against the 7 before, signed-in, no bots
@@ -810,7 +814,7 @@ func loadMetricsView(ctx context.Context, store metricsStore, cache *metricsrepo
 func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsreport.Cache, names []observability.Name, lists metricsreport.Lists, params metricsParams, now time.Time) *MetricsView {
 	l := &metricsLoader{ctx: ctx, store: store, cache: cache, now: now}
 	v := newMetricsView(params, l.instances())
-	if params.Instance == "" && !params.Clicks.AllSites {
+	if params.Instance == "" {
 		// this site counts nothing, so there is nothing of its own to load
 		v.NoInstance = metricsNoInstanceText
 		return v
@@ -822,6 +826,9 @@ func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsr
 	}
 	if params.foreign() && (params.View == "remove" || params.View == metricsDefaultView) {
 		v.PagesNote = metricsForeignPagesNote
+		if v.AllSites() {
+			v.PagesNote = metricsAllPagesNote
+		}
 	}
 	switch params.View {
 	case "remove":
@@ -890,6 +897,24 @@ func loadMetricsViewFor(ctx context.Context, store metricsStore, cache *metricsr
 	return v
 }
 
+// metricsSiteLabel names an instance on the page.
+func metricsSiteLabel(inst string) string {
+	if inst == observability.AllInstances {
+		return "All sites"
+	}
+	return inst
+}
+
+// AllSites reports whether the view adds every site up.
+func (v *MetricsView) AllSites() bool {
+	return v.Instance == observability.AllInstances
+}
+
+// Site names the site the view is about.
+func (v *MetricsView) Site() string {
+	return metricsSiteLabel(v.Instance)
+}
+
 // newMetricsView is the shell: the pickers and tabs for params.
 func newMetricsView(p metricsParams, instances []string) *MetricsView {
 	v := &MetricsView{View: p.View, Instance: p.Instance, Days: p.Days, Anon: p.Anon, Bots: p.Bots}
@@ -897,14 +922,11 @@ func newMetricsView(p metricsParams, instances []string) *MetricsView {
 	windows := metricsWindows
 	if p.View == "stores" {
 		windows = metricsClickWindows
-		q := p
-		q.Clicks.AllSites = true
-		v.Instances = append(v.Instances, MetricsLink{Label: "All sites", URL: q.link(p.View, q.keep()...), Active: p.Clicks.AllSites})
 	}
-	for _, inst := range instances {
+	for _, inst := range append([]string{observability.AllInstances}, instances...) {
 		q := p
-		q.Instance, q.Clicks.AllSites = inst, false
-		v.Instances = append(v.Instances, MetricsLink{Label: inst, URL: q.link(p.View, q.keep()...), Active: inst == p.Instance && !p.Clicks.AllSites})
+		q.Instance = inst
+		v.Instances = append(v.Instances, MetricsLink{Label: metricsSiteLabel(inst), URL: q.link(p.View, q.keep()...), Active: inst == p.Instance})
 	}
 	for _, days := range windows {
 		q := p
@@ -927,10 +949,11 @@ func (l *metricsLoader) overview(v *MetricsView, names []observability.Name, lis
 	ov := &MetricsOverview{NothingChanged: metricsreport.NothingChanged, PhonesNote: metricsPhonesNote}
 	health, healthOK := l.health()
 	ov.LiveKnown = healthOK
-	if i := slices.IndexFunc(health.Counters, func(h observability.InstanceHealth) bool { return h.Instance == params.Instance }); i >= 0 {
-		ov.LastFlush = health.Counters[i].LastFlush
-		ov.Live = !metricsreport.FlushStale(l.now, ov.LastFlush)
+	ov.Behind, ov.LastFlush = params.Instance, metricsLastFlush(health.Counters, params.Instance)
+	if v.AllSites() {
+		ov.Behind, ov.LastFlush = l.furthestBehind(health.Counters)
 	}
+	ov.Live = !ov.LastFlush.IsZero() && !metricsreport.FlushStale(l.now, ov.LastFlush)
 	stock, stockLoaded := l.stock(names)
 	ov.StockDay, ov.Stock = metricsStockGroups(names, stock)
 	hasStock := slices.ContainsFunc(names, func(n observability.Name) bool { return n.Family == observability.FamilyStock })
@@ -985,6 +1008,26 @@ func (l *metricsLoader) overview(v *MetricsView, names []observability.Name, lis
 	return ov
 }
 
+// metricsLastFlush is an instance's newest flush since yesterday, zero when none.
+func metricsLastFlush(counters []observability.InstanceHealth, inst string) time.Time {
+	i := slices.IndexFunc(counters, func(h observability.InstanceHealth) bool { return h.Instance == inst })
+	if i < 0 {
+		return time.Time{}
+	}
+	return counters[i].LastFlush
+}
+
+// furthestBehind is the site whose newest flush is the oldest, none counting as the oldest.
+func (l *metricsLoader) furthestBehind(counters []observability.InstanceHealth) (site string, last time.Time) {
+	for i, inst := range l.instances() {
+		flush := metricsLastFlush(counters, inst)
+		if i == 0 || flush.Before(last) {
+			site, last = inst, flush
+		}
+	}
+	return site, last
+}
+
 // digest is what changed, at its fixed windows whatever the picker says; ready is false when a load failed.
 func (l *metricsLoader) digest(names []observability.Name, lists metricsreport.Lists, reviews []observability.Review, inst string, day time.Time, health metricsHealth, healthOK bool) (metricsreport.Digest, bool) {
 	loads := metricsreport.DigestQueries(inst, day)
@@ -999,7 +1042,7 @@ func (l *metricsLoader) digest(names []observability.Name, lists metricsreport.L
 	}
 	broken, _ := metricsreport.Silent(names, allReaders)
 	problems := metricsreport.Problems(metricsreport.HealthInput{
-		Now: l.now, Instance: inst, Counters: health.Counters, Jobs: health.Jobs, JobNames: metricsJobNames(names), Broken: broken,
+		Now: l.now, Instance: inst, Sites: l.instances(), Counters: health.Counters, Jobs: health.Jobs, JobNames: metricsJobNames(names), Broken: broken,
 	})
 	now, prev := metricsreport.DigestSnapshots(metricsreport.DigestInput{
 		Names: names, Lists: lists, Settings: observability.Settings(),
@@ -1552,7 +1595,8 @@ const metricsScriptErrorsLabel = "Script errors"
 
 // errorBuild picks the build whose rows a view shows for an instance.
 func errorBuild(instance, newest string) string {
-	if instance == observabilityInstance {
+	// every site runs one build, so this one's stands for all of them
+	if instance == observabilityInstance || instance == observability.AllInstances {
 		if b, ok := observability.NormalizeBuild(BuildCommit); ok {
 			return b
 		}
@@ -2257,16 +2301,20 @@ func (l *metricsLoader) healthView(names []observability.Name, p metricsParams, 
 		}
 	}
 	if ok {
-		h.Counters = metricsCounterRows(health.Counters, p.Instance, l.now, FeatureCounter != nil)
+		sites := []string{p.Instance}
+		if p.Instance == observability.AllInstances {
+			sites = l.instances()
+		}
+		h.Counters = metricsCounterRows(health.Counters, sites, l.now, FeatureCounter != nil)
 		for _, c := range h.Counters {
-			if c.Current {
-				h.Rejected = c.Rejected
+			if c.Current || p.Instance == observability.AllInstances {
+				h.Rejected += c.Rejected
 			}
 		}
 		jobs := metricsJobNames(names)
 		h.Jobs = metricsJobRows(jobs, health.Jobs, l.now)
 		h.Problems = metricsreport.Problems(metricsreport.HealthInput{
-			Now: l.now, Instance: p.Instance, Counters: health.Counters, Jobs: health.Jobs, JobNames: jobs, Broken: broken,
+			Now: l.now, Instance: p.Instance, Sites: l.instances(), Counters: health.Counters, Jobs: health.Jobs, JobNames: jobs, Broken: broken,
 		})
 	}
 	if _, measured := metricsName(names, metricsErrorName); measured {
@@ -2312,22 +2360,23 @@ const (
 )
 
 // metricsCounterRows are every instance's counters but shared and blank, as read, then a
-// NoRows row for the viewed instance and this site's own when they wrote nothing; counterOn
-// says whether this site's counter runs.
-func metricsCounterRows(counters []observability.InstanceHealth, inst string, now time.Time, counterOn bool) []MetricsCounterRow {
+// NoRows row for the viewed sites and this site's own when they wrote nothing; one viewed
+// alone is Current. counterOn says whether this site's counter runs.
+func metricsCounterRows(counters []observability.InstanceHealth, viewed []string, now time.Time, counterOn bool) []MetricsCounterRow {
 	var out []MetricsCounterRow
+	current := func(inst string) bool { return len(viewed) == 1 && viewed[0] == inst }
 	for _, c := range counters {
 		if c.Instance == "" || c.Instance == observability.SharedInstance {
 			continue
 		}
 		out = append(out, MetricsCounterRow{
-			Instance: c.Instance, Current: c.Instance == inst, LastFlush: c.LastFlush,
+			Instance: c.Instance, Current: current(c.Instance), LastFlush: c.LastFlush,
 			Live: !metricsreport.FlushStale(now, c.LastFlush),
 			Rows: c.Rows, Dropped: c.Dropped, FlushFailed: c.FlushFailed, Rejected: c.Rejected,
 			RowsNote: metricsRowsNote(c),
 		})
 	}
-	for _, want := range []string{inst, observabilityInstance} {
+	for _, want := range append(slices.Clone(viewed), observabilityInstance) {
 		if want == "" || slices.ContainsFunc(out, func(r MetricsCounterRow) bool { return r.Instance == want }) {
 			continue
 		}
@@ -2335,7 +2384,7 @@ func metricsCounterRows(counters []observability.InstanceHealth, inst string, no
 		if want == observabilityInstance && !counterOn {
 			reason = metricsCounterOffText
 		}
-		out = append(out, MetricsCounterRow{Instance: want, Current: want == inst, NoRows: true, Reason: reason})
+		out = append(out, MetricsCounterRow{Instance: want, Current: current(want), NoRows: true, Reason: reason})
 	}
 	return out
 }

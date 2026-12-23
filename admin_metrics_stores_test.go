@@ -66,7 +66,7 @@ func TestStoresViewQueries(t *testing.T) {
 	}{
 		{"view=stores&from=2026-11-01&to=2026-11-05", []string{"magic", "magic"}},
 		{"view=stores&from=2026-11-01&to=2026-11-05&instance=lorcana", []string{"lorcana", "lorcana"}},
-		{"view=stores&from=2026-11-01&to=2026-11-05&sites=all", []string{"lorcana", "lorcana", "magic", "magic"}},
+		{"view=stores&from=2026-11-01&to=2026-11-05&instance=all", []string{"lorcana", "lorcana", "magic", "magic"}},
 	} {
 		store := clicksFixture()
 		values, err := url.ParseQuery(c.query)
@@ -95,7 +95,7 @@ func TestStoresViewQueries(t *testing.T) {
 func TestStoresViewLinks(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	store := clicksFixture()
-	p := readMetricsParams(url.Values{"view": {"stores"}, "days": {"7"}, "sites": {"all"}, "from": {"2026-11-01"}, "side": {"buylist"}, "kind": {"nope"}}.Get, store.instances)
+	p := readMetricsParams(url.Values{"view": {"stores"}, "days": {"7"}, "instance": {"all"}, "from": {"2026-11-01"}, "side": {"buylist"}, "kind": {"nope"}}.Get, store.instances)
 	v := loadTestView(t, store, testCache(store), observability.All(), p)
 	link := func(links []MetricsLink, label string) MetricsLink {
 		t.Helper()
@@ -109,13 +109,13 @@ func TestStoresViewLinks(t *testing.T) {
 		got  MetricsLink
 		want MetricsLink
 	}{
-		{link(v.Windows, "365 days"), MetricsLink{"365 days", "?page=metrics&view=stores&days=365&side=buylist&sites=all", false}},
-		{link(v.Windows, "7 days"), MetricsLink{"7 days", "?page=metrics&view=stores&days=7&side=buylist&sites=all", false}},
-		{link(v.Instances, "All sites"), MetricsLink{"All sites", "?page=metrics&view=stores&days=7&from=2026-11-01&side=buylist&sites=all", true}},
+		{link(v.Windows, "365 days"), MetricsLink{"365 days", "?page=metrics&view=stores&days=365&instance=all&side=buylist", false}},
+		{link(v.Windows, "7 days"), MetricsLink{"7 days", "?page=metrics&view=stores&days=7&instance=all&side=buylist", false}},
+		{link(v.Instances, "All sites"), MetricsLink{"All sites", "?page=metrics&view=stores&days=7&from=2026-11-01&instance=all&side=buylist", true}},
 		{link(v.Instances, "magic"), MetricsLink{"magic", "?page=metrics&view=stores&days=7&from=2026-11-01&side=buylist", false}},
-		{link(v.Stores.KindLinks, "Sealed"), MetricsLink{"Sealed", "?page=metrics&view=stores&days=7&from=2026-11-01&kind=sealed&side=buylist&sites=all", false}},
-		{link(v.Stores.KindLinks, "Every kind"), MetricsLink{"Every kind", "?page=metrics&view=stores&days=7&from=2026-11-01&side=buylist&sites=all", true}},
-		{link(v.Views, "Explore"), MetricsLink{"Explore", "?page=metrics&view=explore&days=7", false}},
+		{link(v.Stores.KindLinks, "Sealed"), MetricsLink{"Sealed", "?page=metrics&view=stores&days=7&from=2026-11-01&instance=all&kind=sealed&side=buylist", false}},
+		{link(v.Stores.KindLinks, "Every kind"), MetricsLink{"Every kind", "?page=metrics&view=stores&days=7&from=2026-11-01&instance=all&side=buylist", true}},
+		{link(v.Views, "Explore"), MetricsLink{"Explore", "?page=metrics&view=explore&days=7&instance=all", false}},
 	} {
 		if c.got != c.want {
 			t.Errorf("link = %+v, want %+v", c.got, c.want)

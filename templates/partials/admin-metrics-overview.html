@@ -1,7 +1,7 @@
 {{define "admin-metrics-overview"}}
 {{with .Metrics.Overview}}
 {{if .ReviewsFailed}}<div class="admin-msg">Review marks could not be read, so rows already reviewed may appear again.</div>{{end}}
-<p class="admin-metrics-health">{{if not .LiveKnown}}Counter health could not be read{{else if .Live}}Counters live{{else}}Counters not saving{{if .LastFlush.IsZero}}, nothing saved since yesterday{{else}}, last saved {{.LastFlush.UTC.Format "Jan 2 15:04"}} UTC{{end}}{{end}}{{if .Counted}} &middot; {{.DaysData}} days of data{{end}}</p>
+<p class="admin-metrics-health">{{if not .LiveKnown}}Counter health could not be read{{else if .Live}}Counters live{{else}}Counters not saving{{if $.Metrics.AllSites}} on {{.Behind}}{{end}}{{if .LastFlush.IsZero}}, nothing saved since yesterday{{else}}, last saved {{.LastFlush.UTC.Format "Jan 2 15:04"}} UTC{{end}}{{end}}{{if .Counted}} &middot; {{.DaysData}} days of data{{end}}</p>
 
 <div class="admin-section">
     <div class="admin-section-header">

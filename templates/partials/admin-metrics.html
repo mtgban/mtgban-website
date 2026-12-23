@@ -3,7 +3,7 @@
 <div class="admin-metrics">
 {{$here := ""}}{{range .Views}}{{if .Active}}{{$here = .URL}}{{end}}{{end}}
 <div class="admin-usage-bar admin-metrics-bar">
-    <span class="admin-usage-range">{{if and .Stores .Stores.AllSites}}All sites{{else}}{{.Instance}}{{end}}{{if not .Health}}{{with .Range}} &middot; {{.}}{{end}}{{end}} &middot; {{if .Folded}}counts complete through {{.Through.Format "Jan 2, 2006"}}{{else if .FoldedKnown}}no complete day yet{{end}}</span>
+    <span class="admin-usage-range">{{.Site}}{{if not .Health}}{{with .Range}} &middot; {{.}}{{end}}{{end}} &middot; {{if .Folded}}counts complete through {{.Through.Format "Jan 2, 2006"}}{{else if .FoldedKnown}}no complete day yet{{end}}</span>
     <div class="admin-usage-toggle" role="group" aria-label="Site">
         {{range .Instances}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
     </div>
