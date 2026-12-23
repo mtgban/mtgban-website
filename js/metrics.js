@@ -125,8 +125,10 @@
         }
     }
 
-    function track(name, value, scope) {
-        bump(name, value, scope);
+    // track counts one use; cents is the price on the store link that was followed, in US cents.
+    function track(name, value, scope, cents) {
+        cents = Number(cents);
+        bump(name, value, scope, cents > 0 && cents % 1 === 0 ? { p: cents } : null);
     }
 
     // wire turns a buffered or queued count into the entry a post carries.
@@ -457,7 +459,7 @@
                 if (event.type === 'click' && relayed(t, node)) return;
             }
             if (!node || typeof node.getAttribute !== 'function') return;
-            track(attr(node, 'data-track'), attr(node, 'data-track-value'), attr(node, 'data-track-scope'));
+            track(attr(node, 'data-track'), attr(node, 'data-track-value'), attr(node, 'data-track-scope'), attr(node, 'data-track-price'));
         } catch (e) {}
     }
 

@@ -551,7 +551,7 @@
                         {{$invName := index $.StoreNames $.ScraperShort}}{{$refName := $save.Name}}
                         <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$invName}}{{else}}Sell Price{{end}}">
                             {{if and $.GlobalMode (ne .InventoryEntry.URL "")}}
-                                <a class="arb-price-link buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$invName}}">{{money $.Currency .InventoryEntry.Price}}</a>
+                                <a class="arb-price-link buy" href="{{.InventoryEntry.URL}}" data-price="{{cents .InventoryEntry.Price}}" target="_blank" rel="nofollow" title="Buy at {{$invName}}">{{money $.Currency .InventoryEntry.Price}}</a>
                             {{else}}
                                 {{money $.Currency .InventoryEntry.Price}}
                             {{end}}
@@ -560,7 +560,7 @@
                                 {{if $save.MedianSales}}~{{end}}
                                 {{- if eq .BuylistEntry.BuyPrice 0.0}}
                                     {{- if and $.GlobalMode (ne .ReferenceEntry.URL "") (not $card.Sealed)}}
-                                        <a class="arb-price-link buy ref" href="{{.ReferenceEntry.URL}}" target="_blank" rel="nofollow" title="Buy at {{$refName}}">{{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .ReferenceEntry.Price}}</a>
+                                        <a class="arb-price-link buy ref" href="{{.ReferenceEntry.URL}}" data-price="{{cents .ReferenceEntry.Price}}" target="_blank" rel="nofollow" title="Buy at {{$refName}}">{{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .ReferenceEntry.Price}}</a>
                                     {{else -}}
                                         {{template "sussy-price" dict "Currency" $.Currency "List" $arbitContainer.SussyList "CardID" .CardID "Sealed" $sealedSource "Price" .ReferenceEntry.Price}}
                                     {{end}}
@@ -597,10 +597,10 @@
                         <td class="pc-act">
                             <div class="arb-quick-links">
                                 {{if ne .InventoryEntry.URL ""}}
-                                    <a class="arb-qlink buy" href="{{.InventoryEntry.URL}}" target="_blank" rel="nofollow">Buy</a>
+                                    <a class="arb-qlink buy" href="{{.InventoryEntry.URL}}" data-price="{{cents .InventoryEntry.Price}}" target="_blank" rel="nofollow">Buy</a>
                                 {{end}}
                                 {{if ne .BuylistEntry.URL ""}}
-                                    <a class="arb-qlink sell" href="{{.BuylistEntry.URL}}" target="_blank" rel="nofollow">Sell</a>
+                                    <a class="arb-qlink sell" href="{{.BuylistEntry.URL}}" data-price="{{cents .BuylistEntry.BuyPrice}}" target="_blank" rel="nofollow">Sell</a>
                                 {{end}}
                             </div>
                         </td>

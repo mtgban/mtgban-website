@@ -54,5 +54,5 @@ export function expectTrack(tag, name, value, scope) {
 // fakeBAN stands in for window.BAN and records each track call as [name, value, scope].
 export function fakeBAN() {
     const calls = [];
-    return { BAN: { track(n, v, s) { calls.push([n, v, s]); } }, calls };
+    return { BAN: { track(n, v, s, ...price) { calls.push([n, v, s, ...price]); } }, calls };
 }

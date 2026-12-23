@@ -358,6 +358,8 @@ var funcMap = template.FuncMap{
 	"amt": func(d currency.Display, usd float64) string {
 		return d.Amount(usd)
 	},
+	// A USD amount in cents, as the price a followed store link is counted with.
+	"cents":      priceCents,
 	"currencies": currencyOptions,
 	// mana_pool_velocity says whether readers may put Mana Pool's rate first.
 	"mana_pool_velocity": func() bool { return manaPoolVelocityStore.Snapshot() != nil },

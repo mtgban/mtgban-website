@@ -162,18 +162,28 @@ func metricValidators(p *prices) observability.Validators {
 
 // count stores one fact the registry allows, or counts it as rejected.
 func count(d observability.Dims, p *prices, scope, name, value string) {
+	countChecking(d, p, scope, name, value, 1)
+}
+
+// countN is count for n of a fact at once.
+func countN(d observability.Dims, p *prices, scope, name, value string, n int64) {
+	countChecking(d, p, scope, name, value, n)
+}
+
+// countChecking adds n to a fact the registry allows, or counts it as rejected.
+func countChecking(d observability.Dims, p *prices, scope, name, value string, n int64) {
 	if FeatureCounter == nil {
 		return
 	}
-	n, ok := observability.Lookup(name)
+	known, ok := observability.Lookup(name)
 	if ok {
-		scope, value, ok = n.Check(scope, value, metricValidators(p))
+		scope, value, ok = known.Check(scope, value, metricValidators(p))
 	}
 	if !ok {
 		FeatureCounter.Reject()
 		return
 	}
-	FeatureCounter.Add(d, scope, name, value, 1)
+	FeatureCounter.Add(d, scope, name, value, n)
 }
 
 // addChecked adds n to a fact the caller already ran through the registry's Check.

@@ -310,8 +310,8 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 		Arb:          []Arbitrage{{Name: "MKM Trend", Key: "MKMTrend", Arbit: []mtgban.ArbitEntry{row}}},
 	})
 	for _, want := range []string{
-		`<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`,
-		`<a class="arb-price-link buy ref" href="https://index.example/a" target="_blank" rel="nofollow" title="Buy at MKM Trend">`,
+		`<a class="arb-price-link buy" href="https://store.example/a" data-price="5499" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`,
+		`<a class="arb-price-link buy ref" href="https://index.example/a" data-price="32010" target="_blank" rel="nofollow" title="Buy at MKM Trend">`,
 	} {
 		if !strings.Contains(global, want) {
 			t.Errorf("global: no %s", want)
@@ -336,7 +336,7 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 		UserNav:      &NavElem{Short: "beta"},
 		Arb:          []Arbitrage{{Name: "ABU Games", Key: "ABUSealed", Arbit: []mtgban.ArbitEntry{row}}},
 	})
-	if want := `<a class="arb-price-link buy" href="https://store.example/a" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`; !strings.Contains(sealed, want) {
+	if want := `<a class="arb-price-link buy" href="https://store.example/a" data-price="5499" target="_blank" rel="nofollow" title="Buy at Card Kingdom">$ 54.99</a>`; !strings.Contains(sealed, want) {
 		t.Errorf("global sealed: no %s", want)
 	}
 	if strings.Contains(sealed, "arb-price-link buy ref") {

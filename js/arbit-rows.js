@@ -29,7 +29,7 @@
             var section = link.closest('.arb-section');
             if (!section) return;
             var value = link.classList.contains('ref') ? 'buy_reference' : link.classList.contains('sell') ? 'sell' : 'buy';
-            if (window.BAN && window.BAN.track) window.BAN.track('ui.arbit.quick_link', value, linkStore(section, value));
+            if (window.BAN && window.BAN.track) window.BAN.track('ui.arbit.quick_link', value, linkStore(section, value), link.getAttribute('data-price'));
             return;
         }
         if (t.closest('.arb-contents')) {

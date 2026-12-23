@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mtgban/mtgban-website/internal/dailycap"
+	"github.com/mtgban/mtgban-website/internal/metricsreport"
 	"github.com/mtgban/mtgban-website/observability"
 	"github.com/mtgban/mtgban-website/ratelimit"
 )
@@ -29,6 +30,7 @@ type beaconEntry struct {
 	C int    `json:"c"`
 	L *int   `json:"l"` // error names only: the line; nil when absent
 	B string `json:"b"` // error names only: the page's build
+	P int64  `json:"p"` // the price behind each of a store link's clicks, in US cents
 }
 
 // errorNames are the names whose entries also add a feature_errors row.
@@ -142,12 +144,12 @@ func (s *site) MetricsAPI(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		entries, outcome = decodeBeacon(body)
 	}
-	v := beaconValidators(s)
+	p := s.prices()
 	d := metricDims(r)
 	added := make(map[beaconKey]int64, len(entries))
 	today := metricsAddressCaps.For(metricsNow())
 	for _, e := range entries {
-		countEntry(r, d, v, added, today, ip.String(), e)
+		countEntry(r, d, p, added, today, ip.String(), e)
 	}
 	observe(r, "metrics.beacon", outcome)
 }
@@ -168,17 +170,14 @@ func MetricsSettings(w http.ResponseWriter, r *http.Request) {
 	w.Write(observability.SettingsJSON())
 }
 
-// beaconValidators checks a beacon against the stores loaded right now.
-func beaconValidators(s *site) observability.Validators {
-	return metricValidators(s.prices())
-}
-
 // beaconKey is one stored key; a post adds at most metricsMaxCount to each.
-// An error entry's line and build are part of it, since each makes its own row.
+// An error entry's line and build are part of it, since each makes its own row,
+// and so is a store click's price, since the page sends each price apart.
 type beaconKey struct {
 	scope, name, value string
 	line               int
 	build              string
+	cents              int64
 }
 
 // errorEntriesKey sums a post's error entries; no registered name is empty.
@@ -208,14 +207,14 @@ func errorRow(scope string, line *int, build string) (l int, b, reason string) {
 
 // countEntry stores one entry or counts why it was refused; added is this post's sums by key,
 // and today is what each address has added to each name today.
-func countEntry(r *http.Request, d observability.Dims, v observability.Validators, added map[beaconKey]int64, today *dailycap.Day, address string, e beaconEntry) {
+func countEntry(r *http.Request, d observability.Dims, p *prices, added map[beaconKey]int64, today *dailycap.Day, address string, e beaconEntry) {
 	isError := slices.Contains(errorNames, e.N)
 	if !isError && (e.L != nil || e.B != "") {
 		rejectChecked()
 		observe(r, "metrics.client", "value")
 		return
 	}
-	scope, value, n, reason := checkEntry(e, v)
+	scope, value, n, reason := checkEntry(e, metricValidators(p))
 	var line int
 	var build string
 	rowOK := false
@@ -228,6 +227,9 @@ func countEntry(r *http.Request, d observability.Dims, v observability.Validator
 		}
 	}
 	k := beaconKey{scope: scope, name: e.N, value: value, line: line, build: build}
+	if click, ok := metricsreport.StoreClick(e.N, scope, value); ok && click.TakesPrice() && e.P > 0 && e.P <= maxClickCents {
+		k.cents = e.P
+	}
 	if reason == "" && added[k] >= metricsMaxCount {
 		reason = "count"
 	}
@@ -245,6 +247,7 @@ func countEntry(r *http.Request, d observability.Dims, v observability.Validator
 	added[k] += n
 	addChecked(d, scope, e.N, value, n)
 	observe(r, "metrics.client", "accepted")
+	countClickPrice(d, p, scope, e.N, value, k.cents, n)
 	if !isError {
 		return
 	}

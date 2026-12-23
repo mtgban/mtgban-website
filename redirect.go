@@ -56,6 +56,7 @@ func (s *site) Redirect(w http.ResponseWriter, r *http.Request) {
 			entries := inv[co.UUID]
 			for _, entry := range entries {
 				observeStore(r, p, store, "go.click", kind)
+				observeClickPrice(r, p, store, "go.click", kind, entry.Price)
 				http.Redirect(w, r, entry.URL, http.StatusFound)
 				return
 			}
@@ -72,6 +73,7 @@ func (s *site) Redirect(w http.ResponseWriter, r *http.Request) {
 			entries := bl[co.UUID]
 			for _, entry := range entries {
 				observeStore(r, p, store, "go.click", "b")
+				observeClickPrice(r, p, store, "go.click", "b", entry.BuyPrice)
 				http.Redirect(w, r, entry.URL, http.StatusFound)
 				return
 			}

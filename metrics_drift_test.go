@@ -38,6 +38,7 @@ var emitterNameArg = map[string]int{
 	"observeStore":  3,
 	"observeJob":    2,
 	"newFact":       1,
+	"countN":        3,
 }
 
 // hookNameArg maps an .Observe( hook's argument count to its name's index.

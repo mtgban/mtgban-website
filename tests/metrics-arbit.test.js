@@ -271,6 +271,7 @@ function inSection(classes, { store = 'CK', section = true, thead = false, type 
     const sec = { getAttribute: (k) => (k === 'data-store' ? store : null), querySelectorAll: () => [] };
     const el = {
         type,
+        getAttribute: (k) => (k === 'data-price' ? '1250' : null),
         classList: { contains: (c) => classes.includes(c) },
         closest: (sel) => {
             if (sel === '.arb-section') return section ? sec : null;
@@ -294,7 +295,7 @@ test('a row link is told apart by its classes and carries the store it opens', (
         const { BAN, calls } = fakeBAN();
         const fire = loadListeners('js/arbit-rows.js', { BAN, BAN_ARBIT: { mode, source: 'TCG' } });
         fire('click', inSection(classes));
-        expect([mode, ...calls]).toEqual([mode, ['ui.arbit.quick_link', value, store]]);
+        expect([mode, ...calls]).toEqual([mode, ['ui.arbit.quick_link', value, store, '1250']]);
     }
 });
 
