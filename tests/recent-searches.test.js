@@ -191,6 +191,28 @@ test('a search noted from another page is recorded by the page that answers it',
     expect(searches[0]).toMatchObject({q: 'bolt', sc: 's:sos'});
 });
 
+test('a pinned search run again keeps its pin', () => {
+    const stored = [{q: 'opal', t: 2, m: 2}, {q: 'Bolt', t: 1, m: 1, pinned: 1}];
+    const {searches} = runListPage({search: '?q=bolt', pending: 'bolt', stored});
+    expect(searches).toHaveLength(2);
+    expect(searches[0]).toMatchObject({q: 'bolt', pinned: 1});
+});
+
+test('a deleted search run again comes back unpinned', () => {
+    const stored = [{q: 'bolt', t: 1, m: 1, pinned: 1, del: 1}];
+    const {searches} = runListPage({search: '?q=bolt', pending: 'bolt', stored});
+    expect(searches[0].pinned).toBeUndefined();
+});
+
+test('a pinned search outlasts a full list of newer ones', () => {
+    const stored = Array.from({length: 14}, (_, i) => ({q: 'card ' + i, t: 100 - i, m: 100 - i}));
+    stored.push({q: 'opal', t: 1, m: 1, pinned: 1});
+    const {searches} = runListPage({search: '?q=bolt', pending: 'bolt', stored});
+    expect(searches).toHaveLength(15);
+    expect(searches.map(s => s.q)).toContain('opal');
+    expect(searches.map(s => s.q)).not.toContain('card 13');
+});
+
 const twoRecents = [{q: 'bolt', t: 2, m: 2, pinned: 2}, {q: 'opal', t: 1, m: 1}];
 
 test('the desktop list marks each entry and its buttons', () => {

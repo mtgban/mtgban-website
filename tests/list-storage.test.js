@@ -29,6 +29,12 @@ test('save caps the live entries and keeps the recent tombstones, newest first',
     expect(JSON.parse(values.get('k')).map((x) => x.q)).toEqual(['a', 'b', 'newer', 'gone']);
 });
 
+test('save drops unpinned entries before a pinned one, keeping the order', () => {
+    const { ListStorage, values } = load();
+    ListStorage.save('k', [{ q: 'a' }, { q: 'b' }, { q: 'c' }, { q: 'old', pinned: 1 }], 3);
+    expect(JSON.parse(values.get('k')).map((x) => x.q)).toEqual(['a', 'b', 'old']);
+});
+
 test('at most 50 tombstones are kept', () => {
     const { ListStorage } = load();
     const now = Date.now();

@@ -81,9 +81,13 @@
 
         var searches = getRecentSearches();
 
-        // Remove existing entry with same query (case-insensitive dedup)
+        // Remove existing entry with same query (case-insensitive dedup),
+        // the new one keeping its pin
+        var pinned;
         searches = searches.filter(function(s) {
-            return s.q.toLowerCase() !== query.toLowerCase();
+            if (s.q.toLowerCase() !== query.toLowerCase()) return true;
+            if (s.pinned && !s.del) pinned = s.pinned;
+            return false;
         });
 
         var token = parseSetToken(query);
@@ -97,6 +101,9 @@
             set: token.set,
             keyrune: token.keyrune
         };
+        if (pinned) {
+            entry.pinned = pinned;
+        }
         label = (label || '').trim();
         if (label && label.toLowerCase() !== query.toLowerCase()) {
             entry.d = label;
