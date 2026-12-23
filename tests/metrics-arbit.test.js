@@ -281,33 +281,33 @@ function inSection(classes, { store = 'CK', section = true, thead = false, type 
     return el;
 }
 
-test('a row link is told apart by its classes and carries the section store', () => {
-    const { BAN, calls } = fakeBAN();
-    const fire = loadListeners('js/arbit-rows.js', { BAN });
-    fire('click', inSection(['arb-qlink', 'buy']));
-    fire('click', inSection(['arb-qlink', 'sell']));
-    fire('click', inSection(['arb-qlink', 'buy', 'ref'], { store: 'SCG' }));
-    fire('click', inSection(['arb-qlink', 'buy'], { store: 'a b' }));
-    expect(calls).toEqual([
-        ['ui.arbit.quick_link', 'buy', 'CK'], ['ui.arbit.quick_link', 'sell', 'CK'],
-        ['ui.arbit.quick_link', 'buy_reference', 'SCG'], ['ui.arbit.quick_link', 'buy', 'other'],
-    ]);
+// The page's source is TCG and the section's store CK.
+test('a row link is told apart by its classes and carries the store it opens', () => {
+    for (const [mode, classes, value, store] of [
+        ['arbit', ['arb-qlink', 'buy'], 'buy', 'TCG'],
+        ['arbit', ['arb-qlink', 'sell'], 'sell', 'CK'],
+        ['reverse', ['arb-qlink', 'buy'], 'buy', 'CK'],
+        ['reverse', ['arb-qlink', 'sell'], 'sell', 'TCG'],
+        ['global', ['arb-price-link', 'buy'], 'buy', 'TCG'],
+        ['global', ['arb-price-link', 'buy', 'ref'], 'buy_reference', 'CK'],
+    ]) {
+        const { BAN, calls } = fakeBAN();
+        const fire = loadListeners('js/arbit-rows.js', { BAN, BAN_ARBIT: { mode, source: 'TCG' } });
+        fire('click', inSection(classes));
+        expect([mode, ...calls]).toEqual([mode, ['ui.arbit.quick_link', value, store]]);
+    }
 });
 
-// Global's prices are its buy links, and count as the buttons they replace.
-test('a price link counts as the buy link it stands for', () => {
+test('a link store takes every shorthand the server accepts, and nothing else', () => {
     const { BAN, calls } = fakeBAN();
-    const fire = loadListeners('js/arbit-rows.js', { BAN });
-    fire('click', inSection(['arb-price-link', 'buy']));
-    fire('click', inSection(['arb-price-link', 'buy', 'ref'], { store: 'SCG' }));
-    expect(calls).toEqual([['ui.arbit.quick_link', 'buy', 'CK'], ['ui.arbit.quick_link', 'buy_reference', 'SCG']]);
-});
-
-test('a section store takes every shorthand the server accepts, and nothing else', () => {
-    const { BAN, calls } = fakeBAN();
-    const fire = loadListeners('js/arbit-rows.js', { BAN });
-    for (const store of ['TCG+SI', 'A.B', 'x-y', 'a,b', 'a b', '<b>', '']) fire('click', inSection(['arb-qlink', 'buy'], { store }));
-    expect(calls.map((c) => c[2])).toEqual(['TCG+SI', 'A.B', 'x-y', 'a,b', 'other', 'other', 'other']);
+    const stores = ['TCG+SI', 'A.B', 'x-y', 'a,b', 'a b', '<b>', ''];
+    const want = ['TCG+SI', 'A.B', 'x-y', 'a,b', 'other', 'other', 'other'];
+    for (const source of stores) {
+        loadListeners('js/arbit-rows.js', { BAN, BAN_ARBIT: { mode: 'arbit', source } })('click', inSection(['arb-qlink', 'buy']));
+    }
+    const fire = loadListeners('js/arbit-rows.js', { BAN, BAN_ARBIT: { mode: 'arbit', source: 'TCG' } });
+    for (const store of stores) fire('click', inSection(['arb-qlink', 'sell'], { store }));
+    expect(calls.map((c) => c[2])).toEqual([...want, ...want]);
 });
 
 test('a row link outside any section counts nothing', () => {
