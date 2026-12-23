@@ -193,7 +193,7 @@ test('the sidebar column and the footer read one definition of where it sits', (
     // Three places used to carry the same centring arithmetic: the grid's
     // track, the fixed sidebar's left edge, and now the footer's indent.
     // They can only drift apart if one of them spells it out again.
-    const bodyRule = rules('body:has(.search-layout)')[0];
+    const bodyRule = rules('body:has(.search-layout, .search-landing)')[0];
     expect(bodyRule).toContain('--search-sidebar-left');
     expect(bodyRule).toContain('--search-sidebar-width');
     expect(declaration('.search-sidebar', 'left')).toBe('var(--search-sidebar-left)');
@@ -211,11 +211,15 @@ test('the page is wide enough for its rows and no wider', () => {
     // The page's cap, less what is not results, clears the width the columns
     // need by a little: more is only empty space inside a row.
     const px = value => parseFloat(value);
-    const bodyRule = rules('body:has(.search-layout)')[0];
+    const bodyRule = rules('body:has(.search-layout, .search-landing)')[0];
     const width = bodyRule.match(/--search-page-width:\s*([^;]+);/)[1];
     expect(width).toContain('100% - 2 * var(--search-layout-padding)');
     const sidebar = px(bodyRule.match(/--search-sidebar-width:\s*([^;]+);/)[1]);
     const side = px(declarations('.search-results', 'padding')[0].split(/\s+/)[1]);
+
+    // The landing takes the same width, so its panes line up with the results.
+    const landing = fs.readFileSync(path.join(__dirname, '../../css/search-landing.css'), 'utf8');
+    expect(landing).toMatch(/\.search-landing \{\s*max-width: var\(--search-page-width\);/);
 
     const results = cap => cap - sidebar - 2 * side;
 

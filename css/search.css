@@ -61,8 +61,9 @@ html {
    layout and the site footer inherit from. .search-sidebar is fixed, so it
    cannot take its left edge from the grid, and the footer is not inside the
    grid at all - before this, each carried its own copy of the same centring
-   arithmetic and they could drift apart silently. */
-body:has(.search-layout) {
+   arithmetic and they could drift apart silently. The landing takes the
+   same width. */
+body:has(.search-layout, .search-landing) {
     --search-layout-padding: 16px;
     --search-sidebar-width: 322px;
     /* The width the columns need and no more: 1288px gives the results 930px,
@@ -1043,12 +1044,6 @@ button.search-sort-settings {
     white-space: nowrap;
     min-width: 3.5em;
 }
-
-/* ═══ Landing page (no query) ═══ */
-.search-landing {
-    padding: 0 24px 80px;
-}
-
 
 /* ═══ Results main area ═══ */
 .search-results {
