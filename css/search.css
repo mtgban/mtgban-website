@@ -2089,6 +2089,9 @@ body.modal-embed .cp-overlay {
     display: block;
 }
 
+/* above the next card's header, which the open list can reach */
+.result-header:has(.pack-wrap:hover) { z-index: 102; }
+
 /* where the rows reach the edge, the list hangs back from it */
 @media (max-width: 768px) {
     .result-quick-icons .pack-wrap > .pack-grades { left: auto; right: 0; margin-left: 0; width: max-content; }
@@ -2162,13 +2165,11 @@ body.modal-embed .cp-overlay {
 
 .result-quick-icons .pack-grade .pack-grade-count[hidden] { display: none; }
 
-/* The arrow under the grades shows the next one down. */
-.result-quick-icons .pack-grade-next {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+/* Under the grades, shows the ones left out. */
+.result-quick-icons .pack-grade-all {
+    display: block;
     width: 100%;
-    height: 16px;
+    height: 22px;
     margin-top: 2px;
     padding: 0;
     border: none;
@@ -2176,18 +2177,20 @@ body.modal-embed .cp-overlay {
     border-radius: 0 0 4px 4px;
     background: transparent;
     color: var(--greytext);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
 }
 
-.result-quick-icons .pack-grade-next svg { width: 14px; height: 14px; }
-
-.result-quick-icons .pack-grade-next:hover {
+.result-quick-icons .pack-grade-all:hover {
     background: var(--search-row-hover);
     color: var(--normal);
 }
 
 .result-quick-icons .pack-grade[hidden],
-.result-quick-icons .pack-grade-next[hidden] { display: none; }
+.result-quick-icons .pack-grade-all[hidden] { display: none; }
 
 /* In the collapsed menu the pair is two plain rows, the minus once the card
    is in; after the rules above so it wins their ties. */

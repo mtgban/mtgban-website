@@ -2662,14 +2662,14 @@ describe("a result row's grade list", () => {
     const two = [{ id: 'uuid-1', name: 'One', qty: 1, t: 1, m: 1 }, { id: 'uuid-1', name: 'One', cond: 'SP', qty: 2, t: 2, m: 2 }];
     const listOf = (p, i) => p.rows[i].parentNode.querySelector('.pack-grades');
     // shown reads a list as the grades it shows, each with its copies and a
-    // minus when held, and a v when the arrow is there.
+    // minus when held, and a v when Show more is there.
     const shown = (list) => {
-        const next = list.querySelector('.pack-grade-next');
+        const next = list.querySelector('.pack-grade-all');
         return list.querySelectorAll('.pack-grade').filter((r) => !r.hidden).map((r) => (r.children[0].hidden ? '' : '-') + r.getAttribute('data-cond') + r.children[1].children[0].textContent).concat(next && !next.hidden ? ['v'] : []);
     };
     const over = (p, i) => { p.fireOver(p.rows[i]); return listOf(p, i); };
     const leave = (p, i) => p.rows[i].parentNode.listeners.mouseleave.forEach((fn) => fn({}));
-    const more = (list) => list.querySelector('.pack-grade-next');
+    const more = (list) => list.querySelector('.pack-grade-all');
 
     test('nothing is built until the pointer reaches the button', () => {
         const p = page({ store: two });
@@ -2681,21 +2681,20 @@ describe("a result row's grade list", () => {
         expect(p.rows[0].parentNode.querySelectorAll('.pack-grades').length).toBe(1);
     });
 
-    test('the list runs from NM to the lowest grade held, the gaps too', () => {
+    test('the list is NM and the grades held, and Show more adds the rest', () => {
         const p = page({ store: [two[0], { id: 'uuid-1', name: 'One', cond: 'HP', qty: 2, t: 2, m: 2 }] });
         const list = over(p, 0);
-        expect(shown(list)).toEqual(['-NM1', 'SP', 'MP', '-HP2', 'v']);
-        expect(more(list).getAttribute('title')).toBe('Show PO');
+        expect(shown(list)).toEqual(['-NM1', '-HP2', 'v']);
+        expect(more(list).textContent).toBe('Show more');
         more(list).click();
         expect(shown(list)).toEqual(['-NM1', 'SP', 'MP', '-HP2', 'PO']);
     });
 
-    test('the arrow shows one more grade a click and adds nothing; leaving folds them', () => {
+    test('Show more shows every grade at once and adds nothing; leaving folds them', () => {
         const p = page({ store: two });
         const list = over(p, 0);
         more(list).click();
-        more(list).click();
-        expect(shown(list)).toEqual(['-NM1', '-SP2', 'MP', 'HP', 'v']);
+        expect(shown(list)).toEqual(['-NM1', '-SP2', 'MP', 'HP', 'PO']);
         expect(p.stored().length).toBe(2);
         leave(p, 0);
         expect(shown(list)).toEqual(['-NM1', '-SP2', 'v']);
@@ -2705,25 +2704,23 @@ describe("a result row's grade list", () => {
         const p = page({ store: two });
         const list = over(p, 0);
         more(list).click();
-        more(list).click();
         list.children[1].children[2].click();
         list.children[3].children[2].click();
-        expect(shown(list)).toEqual(['-NM1', '-SP3', 'MP', '-HP1', 'v']);
+        expect(shown(list)).toEqual(['-NM1', '-SP3', 'MP', '-HP1', 'PO']);
         const hp = p.stored().find((e) => e.cond === 'HP');
         expect([hp.id, hp.name, hp.qty, hp.pack || 1]).toEqual(['uuid-1', 'Card uuid-1', 1, 1]);
         expect(p.rows[0].children[0].textContent).toBe('1');
         expect(p.navCount.textContent).toBe('5');
         leave(p, 0);
-        expect(shown(list)).toEqual(['-NM1', '-SP3', 'MP', '-HP1', 'v']);
+        expect(shown(list)).toEqual(['-NM1', '-SP3', '-HP1', 'v']);
     });
 
     test('a plus on a card not held adds it in that grade only', () => {
         const p = page();
         const list = over(p, 1);
         more(list).click();
-        more(list).click();
         list.children[2].children[2].click();
-        expect(shown(list)).toEqual(['NM', 'SP', '-MP1', 'v']);
+        expect(shown(list)).toEqual(['NM', 'SP', '-MP1', 'HP', 'PO']);
         expect(p.rows[1].classes.has('active')).toBe(true);
         expect(p.rows[1].children[0].hidden).toBe(true);
     });
@@ -2741,7 +2738,7 @@ describe("a result row's grade list", () => {
         expect(shown(list)).toEqual(['-NM1', 'v']);
     });
 
-    test('a sealed product lists the one grade and has no arrow', () => {
+    test('a sealed product lists the one grade and has no Show more', () => {
         const p = page({ store: two });
         p.rows[0].parentNode.setAttribute('data-sealed', '');
         const list = over(p, 0);
@@ -2749,7 +2746,7 @@ describe("a result row's grade list", () => {
         expect(more(list)).toBe(null);
     });
 
-    test('the arrow counts, and a plus and a minus when a copy moved', () => {
+    test('Show more counts, and a plus and a minus when a copy moved', () => {
         const p = page({ store: two });
         const list = over(p, 0);
         more(list).click();
@@ -2768,7 +2765,7 @@ describe("a result row's grade list", () => {
         expect(shown(list)).toEqual(['NM', 'v']);
         more(list).click();
         list.children[1].children[2].click();
-        expect(shown(list)).toEqual(['NM', '-SP1', 'v']);
+        expect(shown(list)).toEqual(['NM', '-SP1', 'MP', 'HP', 'PO']);
         expect(p.stored().find((e) => e.pack === 2).cond).toBe('SP');
     });
 
@@ -2777,7 +2774,7 @@ describe("a result row's grade list", () => {
         const list = over(p, 0);
         p.m.mtgban_backpack = JSON.stringify([{ id: 'uuid-1', name: 'One', cond: 'PO', qty: 4, t: 3, m: 3 }]);
         p.fireStorage();
-        expect(shown(list)).toEqual(['NM', 'SP', 'MP', 'HP', '-PO4']);
+        expect(shown(list)).toEqual(['NM', '-PO4', 'v']);
     });
 });
 
