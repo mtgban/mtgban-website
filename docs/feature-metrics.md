@@ -62,7 +62,8 @@ and `privacy_test.go` ties its retention and key names to the code.
 | `internal/dailycap` | The count-min sketches behind the beacon's caps on one client address a UTC day |
 | `js/metrics.js` | The page script: marks, `BAN.track`, the offline queue, the snapshot, errors and timings |
 | `metrics_jobs.go`, `metrics_stock.go` | The jobs `metrics_jobs` turns on: the fold, the stored-state counts and the page-visit roll-up |
-| `admin_metrics.go` | The admin Metrics section (`/admin?page=metrics`): Overview, Remove, Invest, Feature, Health and Explore |
+| `admin_metrics.go` | The admin Metrics section (`/admin?page=metrics`): Overview, Remove, Invest, Feature, Health, Explore and Stores |
+| `admin_metrics_stores.go` | The Stores view: every click that left for a store over a range of dates, on one site or all of them, by side, kind, store and place, with the prices behind them |
 | `internal/metricsreport` | The rules behind those views, the digest and the cache of their queries |
 
 ## Configuration

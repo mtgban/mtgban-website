@@ -361,6 +361,9 @@ var funcMap = template.FuncMap{
 	// A USD amount in cents, as the price a followed store link is counted with.
 	"cents":      priceCents,
 	"currencies": currencyOptions,
+	// A click report's cells: a sum of cents as "$1,234.50", and a count, each "" for none.
+	"click_usd":   metricsClickUSD,
+	"click_count": metricsClickCount,
 	// mana_pool_velocity says whether readers may put Mana Pool's rate first.
 	"mana_pool_velocity": func() bool { return manaPoolVelocityStore.Snapshot() != nil },
 	"strip_edition": func(name, edition string, sealed bool) string {

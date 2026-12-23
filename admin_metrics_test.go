@@ -640,13 +640,13 @@ func TestLoadMetricsViewBuildsOnlyItsView(t *testing.T) {
 	withMetricsInstance(t, "magic")
 	for _, c := range []struct{ asked, built string }{
 		{"overview", "overview"}, {"remove", "remove"}, {"invest", "invest"}, {"feature", "feature"},
-		{"health", "health"}, {"explore", "explore"}, {"trends", "overview"}, {"", "overview"},
+		{"health", "health"}, {"explore", "explore"}, {"stores", "stores"}, {"trends", "overview"}, {"", "overview"},
 	} {
 		store := newFakeMetrics()
 		p := readMetricsParams(url.Values{"view": {c.asked}}.Get, nil)
 		v := loadTestView(t, store, testCache(store), metricsTestRegistry(), p)
 		got := map[string]bool{"overview": v.Overview != nil, "remove": v.Remove != nil, "invest": v.Invest != nil,
-			"feature": v.Feature != nil, "health": v.Health != nil, "explore": v.Explore != nil}
+			"feature": v.Feature != nil, "health": v.Health != nil, "explore": v.Explore != nil, "stores": v.Stores != nil}
 		for view, built := range got {
 			if built != (view == c.built) {
 				t.Errorf("view %q: %s built %v", c.asked, view, built)

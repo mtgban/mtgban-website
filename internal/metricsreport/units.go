@@ -13,7 +13,10 @@ import (
 type Review = observability.Review
 
 // Lists are the open-ended value sets the registry validates by function.
-type Lists struct{ Pages, Stores, Routes []string }
+type Lists struct {
+	Pages, Stores, Routes []string
+	StoreNames            map[string]string // a store's name by any of its shorthands, for Clicks
+}
 
 // Expand returns names with every function-validated kind made a list.
 // A ScopePage name with a Page list takes that list as its scopes; the input is not modified.
