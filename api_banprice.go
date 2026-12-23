@@ -205,10 +205,13 @@ var (
 	keylessSets  = dailycap.New(keylessSetsPerDay, 0)
 )
 
+// keylessDocs is where the wiki says what a request without a key gets.
+const keylessDocs = "https://github.com/mtgban/mtgban-website/wiki/API-Documentation#authentication"
+
 // refuseKeyless answers a request that needs a key and carries none.
 func refuseKeyless(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	observeScoped(r, observability.APIFamily(r.URL.Path), "api.refuse", "no_key")
-	errorResponse(w, status, msg+", see "+absoluteURL(r, "/api-plans"))
+	errorResponse(w, status, msg+", see "+keylessDocs)
 }
 
 func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version string) {
