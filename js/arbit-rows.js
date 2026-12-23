@@ -1,8 +1,12 @@
-// Counts the arbitrage tables' row controls, scoped by each section's data-store.
+// Counts the arbitrage tables' row controls, a store link by the store it opens.
 (function () {
-    // A section's store, as the server wrote it, or other.
-    function sectionStore(section) {
-        var store = section.getAttribute('data-store') || '';
+    var cfg = window.BAN_ARBIT || {};
+
+    // The store a link opens, or other. Arbitrage and Global buy from the
+    // page's source and Reverse sells to it; the other side is the section's.
+    function linkStore(section, value) {
+        var fromSource = value === (cfg.mode === 'reverse' ? 'sell' : 'buy');
+        var store = (fromSource ? cfg.source : section.getAttribute('data-store')) || '';
         return /^[A-Za-z0-9_.,+-]{1,40}$/.test(store) ? store : 'other';
     }
 
@@ -25,7 +29,7 @@
             var section = link.closest('.arb-section');
             if (!section) return;
             var value = link.classList.contains('ref') ? 'buy_reference' : link.classList.contains('sell') ? 'sell' : 'buy';
-            if (window.BAN && window.BAN.track) window.BAN.track('ui.arbit.quick_link', value, sectionStore(section));
+            if (window.BAN && window.BAN.track) window.BAN.track('ui.arbit.quick_link', value, linkStore(section, value));
             return;
         }
         if (t.closest('.arb-contents')) {
