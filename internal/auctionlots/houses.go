@@ -11,7 +11,7 @@ type House struct {
 }
 
 // Houses are the houses a seller can be built for, by newspaper source name;
-// the live setting, the job and its tests follow from it. No two may share a
+// the job and its tests follow from it. No two may share a
 // shorthand, in any case, nor take a store's.
 func Houses() map[string]House {
 	return map[string]House{

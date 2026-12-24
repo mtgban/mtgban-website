@@ -203,7 +203,7 @@ func TestLoadMoxfieldNamesWhatItCannotMatch(t *testing.T) {
 	}))
 	defer srv.Close()
 	withInfrastructureConfig(t, "infrastructure.json")
-	publishInfrastructure("infrastructure.json", infrastructure.Config{Uploader: map[string]string{"moxfield": srv.URL}})
+	infrastructurePtr.Store(&infrastructure.Config{Uploader: map[string]string{"moxfield": srv.URL}})
 
 	for _, tt := range []struct {
 		link string
@@ -3456,7 +3456,7 @@ func TestLoadCollectionGoesThroughTheProxy(t *testing.T) {
 	defer srv.Close()
 	useCollectionServer(t, srv, 30*time.Second)
 	withInfrastructureConfig(t, "infrastructure.json")
-	publishInfrastructure("infrastructure.json", infrastructure.Config{Uploader: map[string]string{"tcgplayer": "https://proxifier.test/tcgcollection/"}})
+	infrastructurePtr.Store(&infrastructure.Config{Uploader: map[string]string{"tcgplayer": "https://proxifier.test/tcgcollection/"}})
 
 	entries, _, err := loadCollection(context.Background(), collectionParser(), collectionLink+"/extra", uploadRowLimit)
 	if err != nil || len(entries) != 1 {

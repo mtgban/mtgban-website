@@ -77,52 +77,27 @@ func loadAccess(ctx context.Context, sources access.Sources) error {
 	return nil
 }
 
-// publishedInfrastructureFile is the infrastructure_path file as last read or
-// saved: as written, what the admin editor shows, and in effect, less the live
-// settings' entries this build does not know, what the site runs on. The two
-// are published together, so no reader sees one without the other.
-type publishedInfrastructureFile struct {
-	written  infrastructure.Config
-	inEffect infrastructure.Config
-}
-
 // infrastructureMu serialises the writers (loadInfrastructure,
 // saveInfrastructure); readers go through the atomic and never block.
 var infrastructureMu sync.Mutex
-var infrastructurePtr atomic.Pointer[publishedInfrastructureFile]
+var infrastructurePtr atomic.Pointer[infrastructure.Config]
 
 // infrastructureFile returns the infrastructure_path file as last read or
-// saved, as written, empty when the config names none. The result is shared
-// and must not be modified.
+// saved, empty when the config names none. The result is shared and must not
+// be modified.
 func infrastructureFile() infrastructure.Config {
-	return publishedInfrastructure().written
-}
-
-// publishedInfrastructure is the published file, empty when the config names
-// none or none is published.
-func publishedInfrastructure() publishedInfrastructureFile {
 	value := infrastructurePtr.Load()
 	if Config().InfrastructurePath == "" || value == nil {
-		return publishedInfrastructureFile{}
+		return infrastructure.Config{}
 	}
 	return *value
 }
 
-// Infrastructure returns the settings this deployment uses: the file in
-// effect, with every key its own config sets in place of the file's. The
-// result is shared and must not be modified.
+// Infrastructure returns the settings this deployment uses: the file,
+// with every key its own config sets in place of the file's. The result is
+// shared and must not be modified.
 func Infrastructure() infrastructure.Config {
-	return Config().Config.Over(publishedInfrastructure().inEffect)
-}
-
-// publishInfrastructure makes value, read from or saved to path, the file as
-// written, and the part of it this build knows the one in effect; each live
-// setting logs and notes what it leaves out (liveSetting.known).
-func publishInfrastructure(path string, value infrastructure.Config) {
-	inEffect := value
-	inEffect.AuctionSalesLive = auctionSalesLive.known(path, value.AuctionSalesLive)
-	inEffect.AuctionLotsLive = auctionLotsLive.known(path, value.AuctionLotsLive)
-	infrastructurePtr.Store(&publishedInfrastructureFile{written: value, inEffect: inEffect})
+	return Config().Config.Over(infrastructureFile())
 }
 
 // loadInfrastructure reads the infrastructure_path file, when the config
@@ -146,7 +121,7 @@ func loadInfrastructure(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("infrastructure %s: %w", path, err)
 	}
-	publishInfrastructure(path, value)
+	infrastructurePtr.Store(&value)
 	return nil
 }
 
@@ -183,7 +158,7 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 	if cerr != nil {
 		return cerr
 	}
-	publishInfrastructure(path, value)
+	infrastructurePtr.Store(&value)
 	notifyAccessReload(ctx, infrastructureReloadChannel)
 	return nil
 }
@@ -196,10 +171,8 @@ func saveInfrastructure(ctx context.Context, value infrastructure.Config) error 
 // It also refuses a handoff origin that handoffOrigins would leave out, or
 // whose seller segment no single path segment can equal, and a renewal block
 // that cannot work: an after_days no signature lives to reach, or a
-// renew_timeout_seconds longer than the lookups may take inside the lease,
-// and a live setting's entry this build does not know that the save adds
-// (liveSetting.checkAdded); one the file already carries is kept. An eBay
-// listing age below zero or above a week is refused too.
+// renew_timeout_seconds longer than the lookups may take inside the lease. An
+// eBay listing age below zero or above a week is refused too.
 func validateInfrastructure(value, running infrastructure.Config) error {
 	var problems []string
 	renewal := value.PatreonRenewal
@@ -246,15 +219,7 @@ func validateInfrastructure(value, running infrastructure.Config) error {
 			problems = append(problems, "empties "+db.key)
 		}
 	}
-	err := auctionSalesLive.checkAdded(value.AuctionSalesLive, running.AuctionSalesLive)
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-	err = auctionLotsLive.checkAdded(value.AuctionLotsLive, running.AuctionLotsLive)
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-	err = checkEbayMaxAge(value.EbayListingMaxAgeHours)
+	err := checkEbayMaxAge(value.EbayListingMaxAgeHours)
 	if err != nil {
 		problems = append(problems, err.Error())
 	}

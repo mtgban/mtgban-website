@@ -220,49 +220,6 @@ func TestOverPatreonWebhookSecret(t *testing.T) {
 	}
 }
 
-// auction_sales_live decodes with the config and is overridden whole.
-func TestAuctionSalesLive(t *testing.T) {
-	var file Config
-	err := json.Unmarshal([]byte(`{"auction_sales_live": {"Pokemon": ["fanatics"]}}`), &file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := file.AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
-		t.Errorf("decoded %v", file.AuctionSalesLive)
-	}
-	if got := (Config{}).Over(file).AuctionSalesLive; len(got["Pokemon"]) != 1 {
-		t.Errorf("unset key %v, want the file's", got)
-	}
-	own := Config{AuctionSalesLive: map[string][]string{"Pokemon": {}}}
-	if got := own.Over(file).AuctionSalesLive; got["Pokemon"] == nil || len(got["Pokemon"]) != 0 {
-		t.Errorf("set key %v, want the deployment's own", got)
-	}
-}
-
-// auction_lots_live decodes with the config and is overridden whole, apart from
-// auction_sales_live.
-func TestAuctionLotsLive(t *testing.T) {
-	var file Config
-	err := json.Unmarshal([]byte(`{"auction_lots_live": {"Pokemon": ["fanatics"]}, "auction_sales_live": {"Pokemon": ["goldin"]}}`), &file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := file.AuctionLotsLive["Pokemon"]; len(got) != 1 || got[0] != "fanatics" {
-		t.Errorf("decoded %v", file.AuctionLotsLive)
-	}
-	if got := (Config{}).Over(file).AuctionLotsLive; len(got["Pokemon"]) != 1 {
-		t.Errorf("unset key %v, want the file's", got)
-	}
-	own := Config{AuctionLotsLive: map[string][]string{"Pokemon": {}}}
-	over := own.Over(file)
-	if got := over.AuctionLotsLive; got["Pokemon"] == nil || len(got["Pokemon"]) != 0 {
-		t.Errorf("set key %v, want the deployment's own", got)
-	}
-	if got := over.AuctionSalesLive["Pokemon"]; len(got) != 1 || got[0] != "goldin" {
-		t.Errorf("the sales setting %v moved with the lots one", got)
-	}
-}
-
 // The eBay listing age decodes with the config, and is replaced only when the
 // deployment's own is set.
 func TestOverReplacesEbayMaxAge(t *testing.T) {

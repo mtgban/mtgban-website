@@ -411,10 +411,6 @@ func loadVars(port, datastorePath, aclPath, grantsPath string) error {
 	if err != nil && !DevMode {
 		return err
 	}
-	err = checkLiveSettings(&config)
-	if err != nil {
-		return err
-	}
 	applyOverrides(&config, port, datastorePath, aclPath, grantsPath)
 	finishConfig(config)
 	return nil

@@ -1,7 +1,6 @@
 package auctionlots
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -18,7 +17,7 @@ func TestHousesAreNamedByTheirSource(t *testing.T) {
 	}
 	// A caller may change what it is handed.
 	delete(houses, "fanatics")
-	if !slices.Contains(houseSources(), "fanatics") {
+	if Houses()["fanatics"].Name == "" {
 		t.Error("Houses hands out its own map")
 	}
 }
