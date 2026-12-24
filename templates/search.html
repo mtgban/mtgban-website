@@ -1,7 +1,7 @@
 {{define "extra-css"}}
     <link rel="stylesheet" type="text/css" href="/css/search-rows.css?hash={{.Hash}}">
     <link rel="stylesheet" type="text/css" href="/css/search-landing.css?hash={{.Hash}}">
-    {{if and .IsGraded (not .SearchRan)}}<link rel="stylesheet" type="text/css" href="/css/carousel.css?hash={{.Hash}}">{{end}}
+    {{if or .PopularSearches (and .IsGraded (not .SearchRan))}}<link rel="stylesheet" type="text/css" href="/css/carousel.css?hash={{.Hash}}">{{end}}
     <link rel="stylesheet" type="text/css" href="/css/search.css?hash={{.Hash}}">
     <link href="//cdn.jsdelivr.net/npm/keyrune@latest/css/keyrune.css" rel="stylesheet" type="text/css" />
     {{if .IsSealed}}
@@ -247,11 +247,14 @@
             {{if .PopularSearches}}
             <div class="search-popular search-suggestions">
                 <p class="search-suggestion-label">Popular searches:</p>
-                <ul class="search-suggestion-list">
+                <div class="search-popular-grid">
                     {{range .PopularSearches}}
-                    <li><a href="{{.URL}}" data-track="ui.search.suggestion" data-track-value="popular">{{.Label}}</a></li>
+                    <a class="landing-popular-card" href="{{.URL}}" title="{{.Label}}" data-track="ui.search.suggestion" data-track-value="popular">
+                        <img class="landing-popular-img" src="{{.ImageURL}}" alt="" loading="lazy">
+                        <span class="landing-popular-label">{{.Label}}</span>
+                    </a>
                     {{end}}
-                </ul>
+                </div>
             </div>
             {{end}}
         </div>
