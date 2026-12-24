@@ -32,12 +32,12 @@
 }
 
 .sets-filter-input {
-    padding: 7px 12px;
+    padding: 6px 12px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-moderate);
     background: var(--surface-2);
     color: var(--normal);
-    font-size: var(--text-md);
+    font-size: var(--text-base);
     outline: none;
     width: 220px;
     transition: border-color 0.12s;
@@ -335,9 +335,10 @@ tr.child-row td:first-child {
     tr.child-row .sets-name-cell { padding-left: 18px; }
     tr.child-row .sets-name-cell::before { left: 8px; }
 
-    /* Touch-friendly toolbar */
+    /* Touch-friendly toolbar: all 44px, as main.css makes the button */
+    .sets-filter-input { line-height: 30px; }
     .sets-toolbar-btn { padding: 10px 14px; }
-    .sets-sort-link { padding: 8px 12px; }
+    .sets-sort-link { padding: 6px 12px; line-height: 30px; }
 }
 
 @media (max-width: 640px) {

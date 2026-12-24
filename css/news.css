@@ -450,6 +450,9 @@
     .news-data { padding-left: 3%; padding-right: 3%; }
     .news-page-nav { padding: 8px 3%; }
     .news-filter-bar { padding: 8px 10px; }
+    /* 44px with the padding and border, as main.css makes the selects */
+    .news-filter-bar input[type="text"],
+    .news-filter-bar .screener-apply { line-height: 30px; }
     .news-table th, .news-table td { padding: 6px 8px; }
     .news-cc .set-icon { display: none; }
     .news-cc { min-width: 140px; }
@@ -503,7 +506,6 @@
     font-size: var(--text-base);
     font-family: inherit;
     text-align: left;
-    line-height: 1.4;
     outline: none;
     transition: border-color 0.12s;
 }
