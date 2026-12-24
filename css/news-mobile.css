@@ -140,6 +140,7 @@
 }
 
 .m-news-nav-pill {
+    line-height: 1.2; /* the arrows' fallback font is taller */
     padding: 0.35em 0.65em;
     font-size: 0.7rem;
     font-weight: 600;
