@@ -41,9 +41,9 @@ const ManaPoolCatalogQuery = `
 // ManaPoolWindowQuery is, per product, language and finish with a sale since
 // $1, the first and last of those days, the best graded of the last day's
 // sales, and the copies, sales, days and median price from $2, or the
-// product's first complete day, to $3, with the sales in the last $4 days. The
-// days are a bit each, the last one's the lowest. A sale has no time, so the
-// last day's sales have no order.
+// product's first complete day, to $3, with the sales in the last $4 days, then
+// those before them from $5 on. The days are a bit each, the last one's the
+// lowest. A sale has no time, so the last day's sales have no order.
 const ManaPoolWindowQuery = `
 	SELECT s.product_key, s.language, s.finish, min(s.sale_date), max(s.sale_date),
 	       max(ARRAY[s.sale_date - $1::date,
@@ -54,7 +54,8 @@ const ManaPoolWindowQuery = `
 	       coalesce(bit_or(1 << ($3::date - s.sale_date)) FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from)), 0),
 	       coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY s.price_cents)
 	                FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from)), 0) / 100,
-	       count(*) FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from) AND s.sale_date > $3::date - $4::int)
+	       count(*) FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from) AND s.sale_date > $3::date - $4::int),
+	       count(*) FILTER (WHERE s.sale_date BETWEEN greatest($5::date, p.complete_from) AND $3::date - $4::int)
 	  FROM manapoolsalemodel s
 	  JOIN manapoolproductmodel p USING (product_key)
 	 WHERE s.sale_date BETWEEN $1::date AND $3::date
@@ -82,6 +83,17 @@ func (l manaPoolListing) span(day time.Time) int {
 	return int(through.Sub(from)/(24*time.Hour)) + 1
 }
 
+// usualDays is the days showing its usual pace, for a window ending on day,
+// that the sales of a listing known over that whole window are known over too,
+// 0 for all of them.
+func (l manaPoolListing) usualDays(day time.Time) int32 {
+	from, to := usualRange(day)
+	if !l.From.After(from) {
+		return 0
+	}
+	return int32(to.Sub(l.From)/(24*time.Hour)) + 1
+}
+
 // rated reports whether the listing's sales are known well enough for a rate.
 func (l manaPoolListing) rated(day time.Time) bool {
 	return !l.Through.Before(day.AddDate(0, 0, -maxBehind)) && l.span(day) >= minSpan
@@ -97,6 +109,7 @@ type manaPoolSold struct {
 	Days           uint32
 	Price          float64
 	RecentOrders   int32
+	UsualOrders    int32
 }
 
 // LoadManaPool is Load for Mana Pool's sales, which are all Magic's: it reads
@@ -195,8 +208,10 @@ func readManaPoolCatalog(ctx context.Context, q salesQuerier) (map[string]manaPo
 // readManaPoolSold is what sold over the lookback to day.
 func readManaPoolSold(ctx context.Context, q salesQuerier, day time.Time) ([]manaPoolSold, error) {
 	since, from := day.AddDate(0, 0, 1-lookback), day.AddDate(0, 0, 1-Window)
+	usualFrom, _ := usualRange(day)
 	rows, err := q.QueryContext(ctx, ManaPoolWindowQuery,
-		since.Format(time.DateOnly), from.Format(time.DateOnly), day.Format(time.DateOnly), TrendDays)
+		since.Format(time.DateOnly), from.Format(time.DateOnly), day.Format(time.DateOnly), TrendDays,
+		usualFrom.Format(time.DateOnly))
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +221,7 @@ func readManaPoolSold(ctx context.Context, q salesQuerier, day time.Time) ([]man
 	for rows.Next() {
 		var row manaPoolSold
 		err := rows.Scan(&row.Product, &row.Language, &row.Finish, &row.First, &row.Last, pq.Array(&row.Newest),
-			&row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders)
+			&row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders, &row.UsualOrders)
 		if err != nil {
 			return nil, err
 		}
@@ -230,6 +245,10 @@ func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold,
 		if span == Window {
 			span = 0
 		}
+		usual := int32(0)
+		if span == 0 {
+			usual = listing.usualDays(day)
+		}
 		finishes := []string{"NF", "FO", "EF"}
 		if listing.Sealed {
 			finishes = []string{""}
@@ -242,7 +261,9 @@ func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold,
 				}
 				v := cards[cardID]
 				if v == nil {
-					cards[cardID] = &Sales{Span: span}
+					cards[cardID] = &Sales{Span: span, UsualDays: usual}
+				} else if usual > 0 && int(usual) < v.usualDays() {
+					v.UsualDays = usual
 				}
 				if !rated || v != nil && v.Span != span {
 					unrated[cardID] = true
@@ -272,6 +293,7 @@ func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold,
 		v.Copies += row.Copies
 		v.Orders += row.Orders
 		v.RecentOrders += row.RecentOrders
+		v.UsualOrders += row.UsualOrders
 		days[cardID] |= row.Days
 		v.Days = int32(bits.OnesCount32(days[cardID]))
 		if v.FirstSale.IsZero() || row.First.Before(v.FirstSale) {

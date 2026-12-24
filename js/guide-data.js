@@ -1148,7 +1148,7 @@ window.__BAN_GUIDE = {
                     { value: 'Market Mismatch',         short: 'Buylist > market, or priced below TCG Low' },
                     { value: 'Hotlist',                 short: 'Most buylist growth over past 3 months' },
                     { value: 'Sales Velocity',          short: 'Copies sold per day over the last 30 days' },
-                    { value: 'Rising Sales',            short: 'Selling at least twice as fast in the last 7 days as in the 23 before' },
+                    { value: 'Rising Sales',            short: 'Selling at least 2.5 times as fast in the last 7 days as in the 60 before' },
                     { value: 'Ocean Gap',               short: 'Head-to-head seller comparison' },
                     { value: 'Ocean Gap presets',       short: 'TCG Low vs MKM Low / MKM Trend; MKM Trend vs Card Kingdom / Star City Games / Mana Pool' },
                     { value: 'Custom comparison',       short: 'Pick any reference seller and target seller (tier-gated)' },

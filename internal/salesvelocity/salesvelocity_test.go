@@ -41,8 +41,8 @@ func TestBuild(t *testing.T) {
 		{ProductID: 1, Variant: "Normal", Last: day(10, 11), First: day(1, 5)},
 		{ProductID: 2, Variant: "Foil", Last: day(10, 12), First: day(10, 1)},
 		// The first sale is the earlier of the two.
-		{ProductID: 3, Variant: "Normal", Last: day(10, 10), First: day(4, 2)},
-		{ProductID: 4, Variant: "Normal", Last: day(10, 12), First: day(3, 9)},
+		{ProductID: 3, Variant: "Normal", Last: day(10, 10), First: day(4, 2), UsualOrders: 4},
+		{ProductID: 4, Variant: "Normal", Last: day(10, 12), First: day(3, 9), UsualOrders: 3},
 		{ProductID: 7, Variant: "Normal", Last: day(10, 12)},
 		{ProductID: 8, Variant: "Normal", Last: day(10, 11)},
 		{ProductID: 5, Variant: "Normal", Last: day(10, 12)},
@@ -69,7 +69,7 @@ func TestBuild(t *testing.T) {
 	want := map[string]Sales{
 		"steady": {Copies: 69, Orders: 31, Days: 18, FirstSale: day(1, 5), LastSale: day(10, 11), Price: 1.5},
 		"foil":   {Copies: 12, Orders: 9, Days: 4, FirstSale: day(10, 1), LastSale: day(10, 12), Price: 40},
-		"merged": {Copies: 5, Orders: 3, Days: 2, FirstSale: day(3, 9), LastSale: day(10, 12), Price: 3, RecentOrders: 2},
+		"merged": {Copies: 5, Orders: 3, Days: 2, FirstSale: day(3, 9), LastSale: day(10, 12), Price: 3, RecentOrders: 2, UsualOrders: 7},
 		"busy":   {Copies: 80, Orders: 80, Days: 20, LastSale: day(10, 12), Price: 1},
 		"zero":   {LastSale: day(8, 2)},
 	}
@@ -246,62 +246,53 @@ func TestBandString(t *testing.T) {
 	}
 }
 
-// TestRising flags a card selling at least twice as fast in the last week, in
-// orders, once it has enough of them to tell from noise and sold before the window.
+// TestRising flags a card selling well above its usual pace in the last week,
+// in orders, asking more of one with few of them.
 func TestRising(t *testing.T) {
-	start := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
-	before, inside := start.AddDate(0, -2, 0), start.AddDate(0, 0, 3)
 	for _, tc := range []struct {
-		desc           string
-		orders, recent int32
-		first          time.Time
-		window         int
-		want           float64
+		desc                  string
+		orders, recent, usual int32
+		usualDays, span       int32
+		want                  float64
 	}{
-		{"twice as fast", 37, 14, before, 30, 2},
-		{"faster still", 30, 14, before, 30, 14.0 / 7 / (16.0 / 23)},
-		{"just under twice", 37, 13, before, 30, 0},
-		{"too few orders", 29, 14, before, 30, 0},
-		{"steady", 30, 8, before, 30, 0},
-		{"no sale before the week", 40, 40, before, 30, 0},
-		{"one order before the week", 30, 29, before, 30, 29.0 / 7 * 23},
-		{"first sold in the window", 37, 14, inside, 30, 0},
-		{"first sold on the window's first day", 37, 14, start, 30, 0},
-		{"a window no longer than the week", 40, 20, before, 7, 0},
+		{"two and a half times its pace", 50, 35, 120, 0, 0, 2.5},
+		{"just under it", 50, 34, 120, 0, 0, 0},
+		{"four times with few orders", 29, 14, 30, 0, 0, 4},
+		{"under four with few orders", 29, 13, 30, 0, 0, 0},
+		{"enough orders to ask less", 30, 13, 30, 0, 0, 13.0 / 7 / 0.5},
+		{"too few orders", 9, 9, 6, 0, 0, 0},
+		{"usually sells nothing", 40, 40, 0, 0, 0, 0},
+		{"out for part of the days before", 50, 35, 60, 30, 0, 2.5},
+		{"counted over part of the window", 50, 35, 60, 0, 12, 0},
 	} {
-		got := Sales{Orders: tc.orders, RecentOrders: tc.recent, FirstSale: tc.first}.Rising(tc.window, start)
-		if got != tc.want {
+		v := Sales{Orders: tc.orders, RecentOrders: tc.recent, UsualOrders: tc.usual, UsualDays: tc.usualDays, Span: tc.span}
+		if got := v.Rising(); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.desc, got, tc.want)
 		}
 	}
-	if got := (Sales{Orders: 37, RecentOrders: 14, FirstSale: before, Span: 12}).Rising(30, start); got != 0 {
-		t.Errorf("known for fewer days than the window: got %v, want 0", got)
-	}
-	// snapshotOf's window starts on start.
 	s := snapshotOf(map[string]*Sales{
-		"up":    {Copies: 40, Orders: 37, RecentOrders: 14, Days: 20, FirstSale: before},
-		"new":   {Copies: 40, Orders: 37, RecentOrders: 14, Days: 20, FirstSale: inside},
-		"flat":  {Orders: 30, RecentOrders: 7, FirstSale: before},
-		"spike": {Copies: 30, Orders: 30, RecentOrders: 29, Days: 8, FirstSale: before},
+		"up":    {Copies: 60, Orders: 50, RecentOrders: 35, UsualOrders: 120, Days: 20},
+		"flat":  {Copies: 30, Orders: 30, RecentOrders: 7, UsualOrders: 60},
+		"spike": {Copies: 30, Orders: 30, RecentOrders: 29, UsualOrders: 1, Days: 8},
 	})
-	if !s.Rising("up") || s.Rising("new") || s.Rising("flat") || s.Rising("missing") || (*Snapshot)(nil).Rising("up") {
+	if !s.Rising("up") || s.Rising("flat") || s.Rising("missing") || (*Snapshot)(nil).Rising("up") {
 		t.Error("Snapshot.Rising disagrees with Sales.Rising")
 	}
 	_, detail, _ := s.View("up", currency.Display{})
-	if !strings.Contains(detail, "|orders|37|7-day trend|2.0×") {
+	if !strings.Contains(detail, "|orders|50|7-day trend|2.5×") {
 		t.Errorf("up: no trend ending the orders row: %q", detail)
 	}
-	_, detail, _ = s.View("new", currency.Display{})
+	_, detail, _ = s.View("flat", currency.Display{})
 	if strings.Contains(detail, "7-day trend") {
-		t.Errorf("new: a trend line: %q", detail)
+		t.Errorf("flat: a trend line: %q", detail)
 	}
-	// One order before the week makes 95×, which the details cap.
+	// One order in the 60 days before makes 249×, which the details cap.
 	_, detail, _ = s.View("spike", currency.Display{})
-	if !s.Rising("spike") || !strings.Contains(detail, "|7-day trend|over 5×") {
+	if !s.Rising("spike") || !strings.Contains(detail, "|7-day trend|over 10×") {
 		t.Errorf("spike: got %q", detail)
 	}
 
-	for cardID, want := range map[string]string{"up": "2.0× · 1.3/day", "spike": "over 5× · 1.0/day", "flat": "", "missing": ""} {
+	for cardID, want := range map[string]string{"up": "2.5× · 2.0/day", "spike": "over 10× · 1.0/day", "flat": "", "missing": ""} {
 		if got := s.TrendText(cardID); got != want {
 			t.Errorf("%s: TrendText is %q, want %q", cardID, got, want)
 		}
@@ -309,7 +300,7 @@ func TestRising(t *testing.T) {
 }
 
 // TestCountFromFirstSale takes a new card's rate over the days since its first
-// sale, and any other's over the window.
+// sale, and any other's over the window, its usual pace over the days it was out.
 func TestCountFromFirstSale(t *testing.T) {
 	day := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -318,20 +309,23 @@ func TestCountFromFirstSale(t *testing.T) {
 		ago    int
 		span   int32
 		want   int32
+		usual  int32
 		isNew  bool
 	}{
-		{"first sold in the window", 5, 9, 0, 10, true},
-		{"out for less than a week", 5, 2, 0, minSpan, true},
-		{"first sold on the window's second day", 5, 28, 0, 29, true},
-		{"first sold on the window's first day", 5, 29, 0, 0, false},
-		{"sold before the window", 5, 200, 0, 0, false},
-		{"too few orders to tell", 4, 9, 0, 0, false},
-		{"not known over the whole window", 5, 9, 12, 12, false},
+		{"first sold in the window", 5, 9, 0, 10, 0, true},
+		{"out for less than a week", 5, 2, 0, minSpan, 0, true},
+		{"first sold on the window's second day", 5, 28, 0, 29, 0, true},
+		{"first sold on the window's first day", 5, 29, 0, 0, 23, false},
+		{"out for part of the days before", 5, 65, 0, 0, 59, false},
+		{"out for all of them", 5, 66, 0, 0, 0, false},
+		{"sold before the window", 5, 200, 0, 0, 0, false},
+		{"too few orders to tell", 4, 9, 0, 0, 3, false},
+		{"not known over the whole window", 5, 9, 12, 12, 0, false},
 	} {
 		v := &Sales{Orders: tc.orders, Span: tc.span, FirstSale: day.AddDate(0, 0, -tc.ago)}
 		countFromFirstSale(map[string]*Sales{"card": v}, day)
-		if v.Span != tc.want || v.New != tc.isNew {
-			t.Errorf("%s: got %d days, new %v; want %d, %v", tc.desc, v.Span, v.New, tc.want, tc.isNew)
+		if v.Span != tc.want || v.UsualDays != tc.usual || v.New != tc.isNew {
+			t.Errorf("%s: got %d and %d days, new %v; want %d, %d, %v", tc.desc, v.Span, v.UsualDays, v.New, tc.want, tc.usual, tc.isNew)
 		}
 	}
 
@@ -342,19 +336,18 @@ func TestCountFromFirstSale(t *testing.T) {
 	}
 }
 
-// TestRisingTiers ranks a card at twice its pace lowest and one at trendCap or
-// past it highest, and leaves out the cards not rising.
+// TestRisingTiers ranks a card at the least times its pace lowest and one at
+// trendCap or past it highest, and leaves out the cards not rising.
 func TestRisingTiers(t *testing.T) {
-	before := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
-	// 230 orders in the 23 days before is 10 a day, so 70 a week keeps pace.
+	// 600 orders in 60 days is 10 a day, so 70 a week keeps pace.
 	at := func(recent int32) *Sales {
-		return &Sales{Orders: 230 + recent, RecentOrders: recent, FirstSale: before}
+		return &Sales{Orders: 230 + recent, RecentOrders: recent, UsualOrders: 600}
 	}
 	s := snapshotOf(map[string]*Sales{
-		"flat": at(70), "twice": at(140), "thrice": at(210), "five": at(350), "ten": at(700),
+		"flat": at(70), "least": at(175), "five": at(350), "ten": at(700), "twenty": at(1400),
 	})
 	got := s.RisingTiers(7)
-	want := map[string]int{"twice": 1, "thrice": 4, "five": 7, "ten": 7}
+	want := map[string]int{"least": 1, "five": 4, "ten": 7, "twenty": 7}
 	if !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

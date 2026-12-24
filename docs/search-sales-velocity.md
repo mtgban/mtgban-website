@@ -42,7 +42,8 @@ Per card uuid, a printing in one finish:
   sale day, the one before the newest `sale_date` of any game in the table;
 - the price, each day's `median_price` over the window weighted by its
   orders (`total_revenue` is no price: it ignores each sale's quantity);
-- the orders in the window's last `TrendDays` days, for its trend;
+- the orders in the window's last `TrendDays` days and in the `TrendBase` days
+  before those, for its trend;
 - the days in that window with a sale;
 - the first and last sale over the `lookback` days ending on the same day;
 - the last sale's price and condition, from the newest order of the card's
@@ -82,7 +83,7 @@ It now reads a little high, since cards slow after their release.
 
 `text` (`internal/salesvelocity`) writes both. The counts sit in label and
 value pairs, `copies 458 · days 30/30` over `orders 391 · 7-day trend
-2.4×`, and a rule sets the last sale off below them:
+3.4×`, and a rule sets the last sale off below them:
 `last sale | $12.34 LP · Nov 17`. The date carries its year only when that
 is not the year of the window's last day. The rule is a blank line in the
 tooltip format, which ends a table (`tipBlocks`, templates.go). The row's
@@ -134,29 +135,41 @@ The rate each pace starts from, by band, from `TestSalesVelocityLive`:
 
 ## Its trend
 
-An arrow, `↑`, leads the rate of a card selling at least `trendFactor` times
-as fast in the window's last `TrendDays` days as in the days before them,
-and the
-details end their orders row with `7-day trend | 2.4×`, against those
-earlier days. It counts orders rather than copies, so
-one buyer taking a stack does not make a trend, and it needs `trendMinOrders`
-orders in the window: with fewer, chance alone moves a card that far too
-often. A card first
-sold in the window has no pace before it, so a new set's cards, all selling
-more each day of their first weeks, are left out rather than all marked.
-Past `trendCap`× the line reads `over 5×`: by then the days before hold an
-order or two, and a figure like 95× measures them rather than the trend.
+An arrow, `↑`, leads the rate of a card selling at least `trendFactor` times its
+usual pace in the window's last `TrendDays` days, and the details end their
+orders row with `7-day trend | 3.4×`. The usual pace is the `TrendBase` days
+before those, or as many of them as the card was out and its sales are all
+known. It counts orders rather than copies, so one buyer taking a stack does
+not make a trend. A card needs `trendMinOrders` orders in the window, and one
+under `trendBusyOrders` has to reach `trendQuietFactor` times its pace, since
+chance moves a card with few orders further. A new card has no usual pace, so a
+new set's cards, all selling more each day of their first weeks, are left out
+rather than all marked. Past `trendCap`× the line reads `over 10×`: by then the
+days before hold few orders, and a figure like 95× measures them rather than the
+trend.
 
 Only a rise is marked. A card slowing to half its pace is mostly chance at
 these counts, and every set's cards slow as they age.
 
-The cards with enough orders and a sale before the window, those marked, and
-those chance alone would mark were each card's orders spread evenly over the
-window, from `TestSalesVelocityLive`:
+The rule was picked on what cards sold in the week after six dates from
+November 3 to December 8 2026, every game. Against the 23 days before instead of
+60, at twice the pace, much of what is marked is ordinary ups and downs:
 
-| cards with enough orders | rising | by chance |
-|---:|---:|---:|
-| 28877 | 984 (3.4%) | 321 (1.1%) |
+| | next week over the usual pace | at the usual pace or under |
+|---|---:|---:|
+| twice the 23 days before, 30 orders | 1.4× | 40% |
+| the rule | 2.1× | 32% |
+| Mana Pool, twice the 23 days before, 30 orders | 1.4× | 34% |
+| Mana Pool, the rule | 2.0× | 26% |
+
+The cards with enough orders and a usual pace, those marked, and those chance
+alone would mark were each card's orders spread evenly, from
+`TestSalesVelocityLive`:
+
+| orders in the window | cards | rising | by chance |
+|---|---:|---:|---:|
+| 30 or more | 38128 | 433 (1.1%) | 26 (0.1%) |
+| 10 to 29 | 41774 | 298 (0.7%) | 71 (0.2%) |
 
 ## Who sees it
 

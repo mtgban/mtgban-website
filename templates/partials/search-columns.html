@@ -263,7 +263,7 @@
 
 {{define "sales-velocity-rate"}}
 <span class="store-name dim">{{.VelocityLabel}}</span>
-<span class="price"><span class="amt{{with .VelocityPace}} velocity-{{.}}{{end}}"{{with .VelocityNote}} title="{{.}}"{{end}}>{{if .VelocityRising}}<span class="velocity-rising" title="Selling at least twice as fast this week">&#8593;</span>{{end}}{{.Velocity}}</span></span>
+<span class="price"><span class="amt{{with .VelocityPace}} velocity-{{.}}{{end}}"{{with .VelocityNote}} title="{{.}}"{{end}}>{{if .VelocityRising}}<span class="velocity-rising" title="Selling much faster than usual this week">&#8593;</span>{{end}}{{.Velocity}}</span></span>
 {{end}}
 
 {{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
