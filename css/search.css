@@ -134,6 +134,11 @@ body:has(.with-auctions) {
     border-color: var(--accent-border, rgba(91,141,239,0.25));
     color: var(--search-link);
 }
+/* A grader's name in place of an icon */
+.search-grader-pill {
+    padding: 6px 8px;
+    font-size: var(--text-sm);
+}
 .search-sort-pill.sort-pill-locked,
 .search-sort-pill.sort-pill-locked:hover {
     opacity: 0.45;

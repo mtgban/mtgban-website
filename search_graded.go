@@ -220,7 +220,8 @@ func (c GenericCard) GradedURL() string {
 	return strings.Replace(c.SearchURL, "/search?", "/graded?", 1)
 }
 
-// gradeSearch is a Graded page's search, for its grades' headings to narrow.
+// gradeSearch is a Graded page's search, for its grades' headings and its
+// graders' pills to narrow.
 type gradeSearch struct {
 	// query is empty for a store's or a scope's page.
 	query string
@@ -268,6 +269,11 @@ func (g gradeSearch) link(slab mtgban.Slab) string {
 	if query == strings.TrimSpace(g.query) || len(query) > MaxSearchQueryLen {
 		return ""
 	}
+	return g.to(query)
+}
+
+// to is the page's address with query in place of its own.
+func (g gradeSearch) to(query string) string {
 	params := maps.Clone(g.params)
 	params.Set("q", query)
 	return "?" + params.Encode()
@@ -388,6 +394,92 @@ func gradedKeys(stores *postStores, keys []string, sold *salesvelocity.GradedSna
 		})
 	}
 	return out
+}
+
+// GraderPill is a pill over the Graded page's results: the search narrowed to
+// one grader, or with an empty Grader, to none.
+type GraderPill struct {
+	Grader string
+	Link   string
+	Active bool
+}
+
+// withoutGrader is filters without those naming a grader.
+func withoutGrader(filters []FilterEntryElem) []FilterEntryElem {
+	return slices.DeleteFunc(slices.Clone(filters), func(filter FilterEntryElem) bool {
+		return filter.Name == "grader"
+	})
+}
+
+// foundGraders is the graders, in the page's order, the cards of keys have a
+// slab from that a Graded search lists: whichever graders it names, and as
+// its other filters judge the stores' offers, the lots and the sales.
+func foundGraders(b *matcher.Backend, p *prices, r *http.Request, keys []string, config SearchConfig) []string {
+	config.EntryFilters = withoutGrader(config.EntryFilters)
+	seen := map[string]bool{}
+	for _, store := range newPostStores(b, p, r, config).offeringSellers {
+		for _, cardID := range keys {
+			for _, entry := range store.inventory[cardID] {
+				if entry.Slab != nil && !seen[entry.Slab.Grader] && sellerEntryFound(p, store.info, cardID, entry, &config) {
+					seen[entry.Slab.Grader] = true
+				}
+			}
+		}
+	}
+	if config.GradedLots {
+		for _, lots := range liveLots(p, keys, config, time.Now()) {
+			for _, entries := range lots {
+				for _, entry := range entries {
+					if entry.Slab != nil {
+						seen[entry.Slab.Grader] = true
+					}
+				}
+			}
+		}
+	}
+	filters := slabFilters(config)
+	for _, cardID := range keys {
+		sales := config.GradedSales.For(cardID)
+		if sales == nil {
+			continue
+		}
+		for slab := range sales.Grades {
+			if !seen[slab.Grader] && keepsSlab(filters, slab) {
+				seen[slab.Grader] = true
+			}
+		}
+	}
+	var out []string
+	for _, grader := range slabGraders {
+		if seen[grader] {
+			out = append(out, grader)
+		}
+	}
+	return out
+}
+
+// graderPills is the pills for a search whose cards have slabs from graders,
+// filters its slabFilters: one for each, keeping the score asked for, after
+// one that drops both. None where there is nothing to pick between, or the
+// search takes no filter.
+func graderPills(search gradeSearch, filters []FilterEntryElem, graders []string) []GraderPill {
+	if search.params == nil || len(graders) == 0 || len(graders) == 1 && len(filters) == 0 {
+		return nil
+	}
+	pills := []GraderPill{{Link: search.to(dropFilters(search.query, "grader", "score")), Active: len(filters) == 0}}
+	base := dropFilters(search.query, "grader")
+	for _, grader := range graders {
+		pills = append(pills, GraderPill{
+			Grader: grader,
+			Link:   search.to(strings.TrimSpace(base + " grader:" + grader)),
+			Active: slices.ContainsFunc(filters, func(filter FilterEntryElem) bool {
+				return filter.Name == "grader" && !filter.Negate && slices.ContainsFunc(filter.Values, func(value string) bool {
+					return strings.EqualFold(value, grader)
+				})
+			}),
+		})
+	}
+	return pills
 }
 
 // btoi is 1 for true, 0 for false.

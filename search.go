@@ -836,6 +836,8 @@ type SearchVars struct {
 	// The switch between the three readings of a sealed product's contents,
 	// nil unless the search is one of them over a product that has all three
 	Contents *ContentsViews
+	// The Graded page's switch between the graders found, nil for none
+	GraderPills []GraderPill
 
 	FlatEditions []FlatEditionEntry
 	IsMultiChart bool
@@ -1240,6 +1242,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	grades := gradedGroups(result.sellers, lots, byPrice, ebayFound...)
 	search := newGradeSearch(pageVars, config, query)
 	pageVars.CondKeys, pageVars.GradeLinks = grades.keys(), search.links(grades)
+	pageVars.GraderPills = graderPills(search, slabFilters(config), result.graders)
 	pageVars.FoundAuctions = lots
 	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
@@ -1552,6 +1555,8 @@ type searchResults struct {
 	sellers map[string]map[mtgban.Condition][]SearchEntry
 	vendors map[string]map[mtgban.Condition][]SearchEntry
 	odds    map[string]float64
+	// graders is a Graded search's foundGraders
+	graders []string
 	message string
 }
 
@@ -1588,6 +1593,7 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 		allKeys = withoutSealed(b, allKeys)
 	}
 	if config.GradedOnly {
+		result.graders = foundGraders(b, p, r, allKeys, config)
 		allKeys = withGraded(b, p, r, allKeys, config, MaxSearchTotalResults)
 	}
 

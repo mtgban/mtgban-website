@@ -1095,8 +1095,10 @@ build, 403 otherwise.
   display only: no figure is computed across them, one never orders slabs
   or is a slab's price, a card with only eBay listings is not brought onto the page, and
   nothing but `ebaylistings.Store.For` reads them, so they are in no
-  seller, search result, price, API, export, feed, alert or upload,
-  and lists each card's offers
+  seller, search result, price, API, export, feed, alert or upload.
+  A row of pills over the results narrows them to one of the graders found
+  (`foundGraders`, `graderPills`).
+  It lists each card's offers
   under their slabs' grades (`gradedGroups`: "PSA 10", "CGC 10 Pristine",
   a grader's unscored labels, then the other slabs) in place of the
   conditions, each scored grade's heading a link to the same search with

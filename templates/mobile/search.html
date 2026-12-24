@@ -238,6 +238,15 @@
     </div>
     {{end}}
 
+    {{- if .GraderPills}}
+    <div class="m-result-meta m-result-meta-contents m-grader-pills" role="group" aria-label="Grader">
+        {{range .GraderPills}}
+        {{if .Grader}}<a class="m-sort-pill{{if .Active}} active{{end}}" href="{{.Link}}"{{if .Active}} aria-current="true"{{end}} title="Only {{.Grader}} slabs" data-track="ui.graded.grader_filter" data-track-value="{{.Grader}}">{{.Grader}}</a>
+        {{else}}<a class="m-sort-pill{{if .Active}} active{{end}}" href="{{.Link}}"{{if .Active}} aria-current="true"{{end}} title="Every grader and score" data-track="ui.graded.grader_filter" data-track-value="all">All</a>{{end}}
+        {{end}}
+    </div>
+    {{end}}
+
     {{/* Results, and beside them the scrubber that jumps to any card */}}
     <div class="m-deck">
     {{if gt (len .AllKeys) 1}}<div class="m-scrub" aria-hidden="true"><span class="m-scrub-thumb"></span></div>{{end}}
