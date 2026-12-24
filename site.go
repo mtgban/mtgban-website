@@ -20,6 +20,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/offline"
 	"github.com/mtgban/mtgban-website/internal/offlineapi"
 	"github.com/mtgban/mtgban-website/internal/palette"
+	"github.com/mtgban/mtgban-website/internal/retries"
 	"github.com/mtgban/mtgban-website/internal/suggest"
 	"github.com/mtgban/simplecloud"
 )
@@ -43,6 +44,8 @@ type site struct {
 	reloads    dsreload.Tracker
 	// trap is the addresses that followed the hidden link (honeypot.go).
 	trap honeypot.Set
+	// retries is the searches a client failed the browser check on (retries.go).
+	retries retries.Set
 
 	// auctionLots is the auction lots job, built once, on first use, so the
 	// datastore load and the scheduler share it; nil where the site has none.
