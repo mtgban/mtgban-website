@@ -32,8 +32,10 @@
     .news-page-nav { margin-top: calc(-1 * var(--content-padding-slack)); }
 }
 
+/* line-height: the arrows' fallback font would make their tabs taller */
 .news-page-nav a {
     padding: 7px 16px;
+    line-height: 1.2;
     font-size: var(--text-base);
     font-weight: 600;
     color: var(--activetext);
@@ -225,6 +227,7 @@
     letter-spacing: 0.06em;
     color: var(--text-dim);
     padding-right: 2px;
+    line-height: normal; /* a span's 1 (main.css) sits it off the controls' text */
 }
 .news-filter-bar input[type="text"] {
     padding: 6px 8px;

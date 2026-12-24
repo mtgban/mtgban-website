@@ -1024,6 +1024,7 @@ button.search-sort-settings {
     color: var(--search-text-dim);
     white-space: nowrap;
     min-width: 3.5em;
+    line-height: normal; /* a span's 1 (main.css) sits it off the buttons' text */
 }
 
 /* ═══ Results main area ═══ */
@@ -1331,7 +1332,7 @@ button.search-sort-settings {
     align-items: center;
 }
 /* An emoji in a link centers like one placed straight in the row */
-.qi-actions > a { display: flex; align-items: center; }
+.qi-actions > a { display: flex; align-items: center; line-height: 1; }
 .result-quick-icons a,
 .result-quick-icons span {
     font-size: var(--text-2xl);
