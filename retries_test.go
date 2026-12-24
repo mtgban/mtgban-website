@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mtgban/mtgban-website/internal/retries"
 	"github.com/mtgban/mtgban-website/ratelimit"
 )
 
-// A search one address failed the browser check on is refused to the next
-// address that opens it with no Referer, and to nobody else.
+// A search one address failed the browser check on with no Referer is refused
+// to the next address that opens it with none, and to nobody else.
 func TestRetriedSearch(t *testing.T) {
 	const marker, failed = "ANY-BODY", "/open?q=s:MED&sort=chrono"
 	handler := anyTierNav(t, marker)
@@ -37,16 +38,19 @@ func TestRetriedSearch(t *testing.T) {
 	token := func(addr string) *http.Cookie {
 		return &http.Cookie{Name: browserCookie, Value: tokenFrom(addr, time.Now().Add(time.Hour))}
 	}
+	const home = "https://mtgban.com/"
 	const first, next = "198.51.100.1:1", "198.51.100.2:1"
 
 	for _, tc := range []struct {
 		name, addr, path, referer string
 		cookie                    *http.Cookie
-		passed                    bool // the first address got through after all
+		failedFrom                string // the Referer the first address failed with
+		passed                    bool   // it got through after all
 		want                      string
 	}{
 		{name: "another address", addr: next, path: failed, want: "retry"},
 		{name: "another address, parameters written otherwise", addr: next, path: "/open?sort=chrono&q=s%3aMED", want: "retry"},
+		{name: "a failure that sent a Referer", addr: next, path: failed, failedFrom: home, want: "check"},
 		{name: "the address that failed", addr: first, path: failed, want: "check"},
 		{name: "a link on another site", addr: next, path: failed, referer: "https://example.org/", want: "check"},
 		{name: "another search", addr: next, path: "/open?q=s:LEA", want: "check"},
@@ -56,8 +60,11 @@ func TestRetriedSearch(t *testing.T) {
 		{name: "signed", addr: next, path: failed, cookie: &http.Cookie{Name: "BAN_SIG", Value: signed}, want: "page"},
 		{name: "the first address passed", addr: next, path: failed, passed: true, want: "check"},
 	} {
-		search := searchOpened(httptest.NewRequest(http.MethodGet, failed, nil))
-		testSite.retries.Fail(search, "198.51.100.1", time.Now().Add(-time.Minute))
+		testSite.retries = retries.Set{}
+		req := httptest.NewRequest(http.MethodGet, failed, nil)
+		req.RemoteAddr = first
+		req.Header.Set("Referer", tc.failedFrom)
+		testSite.retried(req, time.Now().Add(-time.Minute))
 		if tc.passed {
 			get(first, failed, "", token(first))
 		}

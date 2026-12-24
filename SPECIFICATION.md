@@ -745,9 +745,9 @@ as `limitedAddress` reads it, an IPv6 one by its /64.
    good for `browserTokenAge`. Declared bots (`observability.IsBot`) and
    the link previewers in `linkPreviewers` pass on their user agent. A
    search (`retries.go`, `internal/retries`) that another address failed
-   the check on within `retries.TTL` gets `retryPage` instead when it is
-   opened with no `Referer`: a scraper sends what it was refused again from
-   an address of another kind.
+   the check on within `retries.TTL` gets `retryPage` instead, where neither
+   sent a `Referer`: a scraper sends what it was refused again from an
+   address of another kind.
 3. **Limit**: a reader counts against `OpenUserRateLimiter`, by email (or
    invite signature), and a request with none against `AnonRateLimiter`,
    by address; a refusal is the page limiter's refusal page.
@@ -2333,9 +2333,9 @@ Access and sign-in:
 - `honeypot`: the addresses, an IPv6 one by its /64, that followed the link
   hidden on every base page, each for a while; open pages refuse them to a
   client with no signature (`honeypot.go`).
-- `retries`: the searches a client failed the browser check on, each for a
-  day, as hashes; open pages refuse one to the next address that opens it
-  directly (`retries.go`).
+- `retries`: the searches a client opened directly and failed the browser
+  check on, each for a day, as hashes; open pages refuse one to the next
+  address that opens it directly (`retries.go`).
 - `siteorigin`: the public origin a request reached the site at behind the
   proxy, and whether a host is the site's own.
 - `infrastructure`: the shared infrastructure file's settings (§2.4).

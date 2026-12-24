@@ -891,7 +891,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				return
 			}
 			if needsBrowserCheck(r, reader) {
-				if s.retried(r) {
+				if s.retried(r, time.Now()) {
 					observe(r, "browser.retry", "")
 					writeRetried(w, r)
 					return
