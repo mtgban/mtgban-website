@@ -2,6 +2,7 @@ package salesvelocity
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -418,6 +419,21 @@ func TestGradedLineLinks(t *testing.T) {
 	fanatics := gradedLine(GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, currency.Display{}, "1234567890")
 	if fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY6917095" || fanatics.Sponsored {
 		t.Errorf("Fanatics link tagged: %q, sponsored %v", fanatics.Link, fanatics.Sponsored)
+	}
+}
+
+// Every source of a graded sale has a logo, and its file is there.
+func TestSourceLogos(t *testing.T) {
+	for _, source := range sourceNames {
+		logo := Line{Source: source}.Logo()
+		if logo == "" {
+			t.Errorf("%s has no logo", source)
+			continue
+		}
+		_, err := os.Stat("../../img/logo/" + logo)
+		if err != nil {
+			t.Error(err)
+		}
 	}
 }
 
