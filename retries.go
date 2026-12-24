@@ -1,0 +1,57 @@
+package main
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"time"
+)
+
+// retryPage answers a retried search. The link to the page's own front lets a
+// person who opened the same search carry on: a search from there names a page
+// of the site as its Referer.
+const retryPage = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>MTGBAN</title></head>
+<body><p>Automated traffic has been opening this exact link, so it is closed for now. <a href="/">Log in with Patreon</a> to open it, or <a href="%s">start a new search</a>.</p>
+<p>Not a member yet? <a href="https://www.patreon.com/MTGBAN">Join MTGBAN on Patreon</a>.</p></body></html>`
+
+// searchOpened names the search r opens on an open page, however its parameters
+// are ordered or escaped; empty where it opens none.
+func searchOpened(r *http.Request) string {
+	if r.Method != http.MethodGet || r.URL.RawQuery == "" {
+		return ""
+	}
+	return r.URL.Path + "?" + r.URL.Query().Encode()
+}
+
+// retried says r, about to get the browser check, opens a search another
+// address failed that check on, with no Referer to say where it came from: a
+// scraper sends a refused search again from an address of another kind. A
+// search it does not refuse stands as failed until passedCheck.
+func (s *site) retried(r *http.Request) bool {
+	search, addr, now := searchOpened(r), limitedAddress(r), time.Now()
+	if search == "" || addr == "" {
+		return false
+	}
+	if r.Referer() == "" && s.retries.Retry(search, addr, now) {
+		return true
+	}
+	s.retries.Fail(search, addr, now)
+	return false
+}
+
+// passedCheck records that r's address got through the browser check.
+func (s *site) passedCheck(r *http.Request) {
+	search := searchOpened(r)
+	if search != "" {
+		s.retries.Pass(search, limitedAddress(r))
+	}
+}
+
+// writeRetried answers a retried search with retryPage.
+func writeRetried(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	fmt.Fprintf(w, retryPage, html.EscapeString(r.URL.Path))
+}

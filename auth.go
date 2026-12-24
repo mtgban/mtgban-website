@@ -875,6 +875,11 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				return
 			}
 			if needsBrowserCheck(r, reader) {
+				if s.retried(r) {
+					observe(r, "browser.retry", "")
+					writeRetried(w, r)
+					return
+				}
 				observe(r, "browser.check", "")
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -882,6 +887,9 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				token := browserToken(limitedAddress(r), time.Now().Add(browserTokenAge).Unix())
 				fmt.Fprint(w, browserCheckPage(token))
 				return
+			}
+			if reader == nil {
+				s.passedCheck(r)
 			}
 			limiter, key := openPageLimit(r, reader)
 			if !limiter.Allow(key) {
