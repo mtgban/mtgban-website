@@ -405,6 +405,9 @@ func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 			`id="opt-customfallback"`,
 			`id="opt-customsealedrate"`,
 			`id="opt-customsealedfallback"`,
+			`id="settings-custom-editions" data-key="UploadCustomEditions"`,
+			`id="settings-custom-sealed-editions" data-key="UploadCustomSealedEditions"`,
+			`id="custom-editions-picker"`,
 			`id="offline-img-editions-picker"`,
 			`id="sleep-editions-picker"`,
 		}

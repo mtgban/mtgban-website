@@ -916,7 +916,9 @@ build, 403 otherwise.
   custom-buylist injection (priced by the first of the reader's rules that
   applies; a tier keeps `UploadCustomMax` singles rules and as many
   sealed ones, one of each where it sets none, up to a cap; a sealed one
-  may cover one product category or kind; it needs `UploadCustom`, and
+  may cover one product category or kind; the synced preferences
+  `UploadCustomEditions` and `UploadCustomSealedEditions` replace the
+  singles and the sealed rules' rate for the editions they name, 0 leaving them unpriced; it needs `UploadCustom`, and
   skips `customBuylistSkipSets` and printings younger than
   `customBuylistMinAge`). The sorts are chrono/hybrid/alpha/
   number/retail/buylist/velocity, backwards under `-sort:`, plus `odds` — a `variable:` search only, by each
@@ -2058,7 +2060,7 @@ backpacks follow them across devices. §7 has the browser side
   state (`backpackDrops`). The browser never drops a live card to fit.
 - **Reads on the server.** `syncedPreference` reads one stored preference
   for a handler (`NewspaperList` in news.go, `SleepersEditionList` in
-  sleep.go). `resolveBackpacks` (search_backpacks.go) reads the reader's
+  sleep.go, `UploadCustomEditions` and `UploadCustomSealedEditions` in search.go). `resolveBackpacks` (search_backpacks.go) reads the reader's
   backpacks for a search or a price search whose `on:` filter names one,
   and `applyBackpacks` turns a filter naming only backpacks into a card
   pool; `backpack` means every backpack unless one has that name.
@@ -2484,7 +2486,7 @@ Plumbing:
   `card-art-fallback.js` undeferred, then defers `currency.js`, `metrics.js`,
   Lucide with `icons.js`, `fetchnames.js`, `autocomplete.js`, `navbar.js`,
   `scope.js`, `palette-providers.js`, `palette-loader.js`, `store-factors.js`,
-  `custom-rules.js`, `settings-loader.js`, `tooltips.js`,
+  `custom-rules.js`, `custom-editions.js`, `settings-loader.js`, `tooltips.js`,
   `search-type-focus.js` and the `js/offline/` scripts every page needs.
   Unless the page sets `NoBackpack` (`/offline`, `/upload/shared`) it adds
   `list-storage.js`, `user-state.js`, `confirm-dialog.js` and `backpack.js`.

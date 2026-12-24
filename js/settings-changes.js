@@ -43,7 +43,7 @@
         'SearchSellersList', 'SearchVendorsList', 'SearchGradedSellersList', 'SearchSellersPriority', 'SearchVendorsPriority', 'SearchStoreFactors',
         'UploadAltPrice', 'UploadCustomBuyer', 'UploadCustomSealedBuyer', 'UploadCustomSinglesFallback', 'UploadCustomSealedFallback',
         'UploadPercSpread', 'UploadPercSpreadMax', 'UploadMinVal', 'UploadMaxVal', 'UploadMargin', 'UploadCustomPercMax',
-        'UploadMultiplier', 'UploadMaxQty', 'UploadCustomMinPrice', 'UploadCustomRate', 'UploadCustomRules',
+        'UploadMultiplier', 'UploadMaxQty', 'UploadCustomMinPrice', 'UploadCustomRate', 'UploadCustomRules', 'UploadCustomEditions', 'UploadCustomSealedEditions',
         'UploadCustomSealedMinPrice', 'UploadCustomSealedRate', 'UploadCustomSealedRules', 'UploadCustomSealedProduct', 'UploadCustomSealedKind', 'UploadTiebreakOrder',
         'SleepersSellersList', 'SleepersVendorsList', 'SleepersEditionList', 'NewspaperList',
         'ArbitVendorsList', 'GlobalVendorsList', 'ReverseVendorsList'

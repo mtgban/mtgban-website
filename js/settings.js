@@ -366,6 +366,13 @@
         });
     }
 
+    // ─── Custom buylist edition rules (js/custom-editions.js) ──
+    function bindCustomEditions(elementId) {
+        const el = document.getElementById(elementId);
+        if (!el || !window.EditionsPicker || !window.CustomEditions) return;
+        bindSynced(el.dataset.key, '/', 'The edition rules could not be saved.', window.CustomEditions.view(el));
+    }
+
     // ─── Walk the config and wire everything present in the DOM ──
     function autoWire() {
         // A Retry wires a fresh body; the old one's bindings must go
@@ -386,6 +393,8 @@
         bindStoreFactors('settings-store-factors');
         bindCustomRules('settings-custom-rules');
         bindCustomRules('settings-custom-sealed-rules');
+        bindCustomEditions('settings-custom-editions');
+        bindCustomEditions('settings-custom-sealed-editions');
         Object.entries(BINDINGS.misc || {}).forEach(function (e) {
             const defaults = (BINDINGS.miscDefaults || {})[e[0]];
             bindMiscBitmap(e[0], e[1], defaults);

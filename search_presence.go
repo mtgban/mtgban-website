@@ -89,7 +89,7 @@ func newPostStores(b *matcher.Backend, p *prices, r *http.Request, config Search
 	})
 
 	if config.CustomBuylist && !config.SkipBuylist && asksCustom(config.PostFilters) {
-		rules := readCustomBuylistRules(r)
+		rules := withCustomEditions(r, readCustomBuylistRules(r))
 		if len(rules) > 0 {
 			s.custom = newCustomPricer(b, p, rules)
 		}

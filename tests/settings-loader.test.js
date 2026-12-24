@@ -49,7 +49,7 @@ test('the gear links both sheets, then runs the scripts in order, then opens the
         '/css/settings-modal.css?hash=abc123', '/css/editions-picker.css?hash=abc123',
     ]);
     expect(p.of('link', 'preload').map(l => l.href)).toEqual([
-        '/js/editions-picker.js?hash=abc123', '/js/offline/offline-images.js?hash=abc123', '/js/offline/offline-images-ui.js?hash=abc123',
+        '/js/editions-picker.js?hash=abc123', '/js/custom-editions.js?hash=abc123', '/js/offline/offline-images.js?hash=abc123', '/js/offline/offline-images-ui.js?hash=abc123',
         '/js/settings-shell.js?hash=abc123', '/js/settings-changes.js?hash=abc123', '/js/settings.js?hash=abc123',
     ]);
     // settings.js unhides the modal's shell as it runs, so no script before the sheets
@@ -59,7 +59,7 @@ test('the gear links both sheets, then runs the scripts in order, then opens the
     await p.settle();
     const scripts = p.of('script');
     expect(scripts.map(s => s.src)).toEqual([
-        '/js/editions-picker.js?hash=abc123', '/js/offline/offline-images.js?hash=abc123', '/js/offline/offline-images-ui.js?hash=abc123',
+        '/js/editions-picker.js?hash=abc123', '/js/custom-editions.js?hash=abc123', '/js/offline/offline-images.js?hash=abc123', '/js/offline/offline-images-ui.js?hash=abc123',
         '/js/settings-shell.js?hash=abc123', '/js/settings-changes.js?hash=abc123', '/js/settings.js?hash=abc123',
     ]);
     expect(scripts.every(s => s.async === false)).toBe(true);
@@ -116,7 +116,7 @@ test('a helper script that fails is reported, and settings.js opens without it',
     expect(p.listeners.keydown).toHaveLength(0);
     p.window.openSettings();
     await p.settle();
-    expect(p.of('script')).toHaveLength(6);
+    expect(p.of('script')).toHaveLength(7);
 });
 
 test('settings.js failing is reported and tried again on the next open', async () => {
@@ -124,7 +124,7 @@ test('settings.js failing is reported and tried again on the next open', async (
     p.window.openSettings();
     p.of('link', 'stylesheet').forEach(l => l.onload());
     await p.settle();
-    p.of('script')[5].onerror();
+    p.of('script')[6].onerror();
     await p.settle();
     expect(p.errors).toEqual(['settings: /js/settings.js did not load']);
     expect(p.listeners.keydown).toHaveLength(1);
@@ -132,7 +132,7 @@ test('settings.js failing is reported and tried again on the next open', async (
     p.window.openSettings();
     expect(p.of('link', 'stylesheet')).toHaveLength(2);
     await p.settle();
-    expect(p.of('script')).toHaveLength(12);
+    expect(p.of('script')).toHaveLength(14);
 });
 
 test('a sheet that fails to load is dropped and linked again on the next open', async () => {
@@ -170,8 +170,8 @@ test('lucide failing leaves the modal opening, and is asked for again', async ()
     p.of('link', 'stylesheet').forEach(l => l.onload());
     await p.settle();
     expect(p.errors).toEqual(['settings: lucide did not load']);
-    expect(p.of('script')).toHaveLength(7);
-    p.of('script')[6].onerror();
+    expect(p.of('script')).toHaveLength(8);
+    p.of('script')[7].onerror();
     await p.settle();
     p.window.openSettings();
     expect(p.of('script').filter(s => s.src.includes('/lucide@'))).toHaveLength(2);
@@ -185,7 +185,7 @@ test('the base hands the modal to the loader; the pages with the alert dialog ke
         expect(base).not.toContain(gone);
     }
     for (const path of ['/css/settings-modal.css', '/css/editions-picker.css',
-        '/js/editions-picker.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js',
+        '/js/editions-picker.js', '/js/custom-editions.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js',
         '/js/settings-shell.js', '/js/settings.js']) {
         expect(source).toContain("'" + path + "'");
     }

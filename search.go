@@ -2701,20 +2701,103 @@ func customBuylistSkips(b *matcher.Backend, co *matcher.CardObject, releasedBy t
 // reference does not price, and another sealed seller the products a
 // sealed reference does not. A sealed rule may cover one category of
 // product, one kind, or one kind of one category, as the datastore labels
-// them.
+// them. The editions the reader gave a rate of their own are the same for
+// every rule, nil for none.
 type customBuylistRule struct {
 	rate, minPrice   float64
 	seller, fallback string
 	product, kind    string
 	sealed           bool
+	editions         *customEditionRates
 }
 
 // covers reports whether the rule is one for co: of its kind, and for a
-// sealed product of the category and kind the rule names, if any.
+// sealed product of the category and kind the rule names, if any. No rule
+// covers an edition whose rate is 0.
 func (rule customBuylistRule) covers(co *matcher.CardObject) bool {
 	return rule.sealed == co.Sealed &&
 		(rule.product == "" || rule.product == co.Layout) &&
-		(rule.kind == "" || rule.kind == co.Side)
+		(rule.kind == "" || rule.kind == co.Side) &&
+		rule.at(co).rate > 0
+}
+
+// at is the rule as it prices co: at the rate of its edition, if it has one.
+func (rule customBuylistRule) at(co *matcher.CardObject) customBuylistRule {
+	if rule.editions == nil {
+		return rule
+	}
+	rate, found := rule.editions.rates[co.SetCode]
+	if found {
+		rule.rate = rate
+	}
+	return rule
+}
+
+// customEditionRates is the rate that replaces the singles rules' own, or
+// the sealed ones', for some editions, by set code, 0 leaving them unpriced,
+// and the lines that spell it in a tooltip.
+type customEditionRates struct {
+	rates map[string]float64
+	tip   string
+}
+
+// parseCustomEditionRates reads the UploadCustomEditions preference, or
+// UploadCustomSealedEditions, items of "rate:SET|SET" joined by commas, or
+// nil when it names no edition. An item at no valid rate is dropped, and an
+// edition named twice keeps its first rate.
+func parseCustomEditionRates(raw string) *customEditionRates {
+	rates := map[string]float64{}
+	var lines []string
+	for _, item := range strings.Split(raw, ",") {
+		field, codes, _ := strings.Cut(item, ":")
+		rate, err := strconv.ParseFloat(field, 64)
+		if err != nil || !(rate >= 0) || math.IsInf(rate, 1) {
+			continue
+		}
+		before := len(rates)
+		for _, code := range strings.Split(codes, "|") {
+			_, found := rates[code]
+			if code != "" && !found {
+				rates[code] = rate
+			}
+		}
+		named := len(rates) - before
+		if named == 0 {
+			continue
+		}
+		editions := fmt.Sprintf("%d editions", named)
+		if named == 1 {
+			editions = "1 edition"
+		}
+		if rate == 0 {
+			lines = append(lines, "Skips "+editions)
+		} else {
+			lines = append(lines, fmt.Sprintf("%.4g%% instead on %s", rate*100, editions))
+		}
+	}
+	if len(rates) == 0 {
+		return nil
+	}
+	return &customEditionRates{rates: rates, tip: strings.Join(lines, "\n")}
+}
+
+// withCustomEditions gives rules the edition rates the reader has synced,
+// the singles rules theirs and the sealed ones theirs. It reads the
+// database, so only what prices cards calls it.
+func withCustomEditions(r *http.Request, rules []customBuylistRule) []customBuylistRule {
+	if len(rules) == 0 {
+		return rules
+	}
+	sig := verifiedSignature(r)
+	singles := parseCustomEditionRates(syncedPreference(r.Context(), sig, "UploadCustomEditions"))
+	sealed := parseCustomEditionRates(syncedPreference(r.Context(), sig, "UploadCustomSealedEditions"))
+	for i := range rules {
+		rules[i].editions = singles
+		if rules[i].sealed {
+			rules[i].editions = sealed
+		}
+	}
+	return rules
 }
 
 // newSealedKinds is the kinds of sealed product each category holds, as the
@@ -2873,13 +2956,19 @@ func (ref customBuylistRef) reference(cardID string) []mtgban.InventoryEntry {
 }
 
 // customBuylistTips spells each singles or sealed rule naming a reference,
-// one line each, for a column or section that any of them may have priced.
+// one line each, for a column or section that any of them may have priced,
+// then the editions at rates of their own.
 func customBuylistTips(p *prices, rules []customBuylistRule, sealed bool) string {
 	var lines []string
+	var editions *customEditionRates
 	for _, rule := range rules {
 		if rule.sealed == sealed && rule.seller != "" {
 			lines = append(lines, rule.tip(p))
+			editions = rule.editions
 		}
+	}
+	if editions != nil {
+		lines = append(lines, editions.tip)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -2987,16 +3076,18 @@ func customBuylistTipName(p *prices, shorthand string) string {
 // Append a virtual buylist to search results, priced off the reference
 // seller inventories by the first custom buylist rule that applies
 func searchCustomBuylist(b *matcher.Backend, p *prices, r *http.Request, cardIDs []string, foundVendors map[string]map[mtgban.Condition][]SearchEntry) {
-	rules := readCustomBuylistRules(r)
+	rules := withCustomEditions(r, readCustomBuylistRules(r))
 	offers := customBuylistOffers(b, p, rules, cardIDs)
 	if len(offers) == 0 {
 		return
 	}
-	tips := make([]string, len(rules))
-	for i, rule := range rules {
-		tips[i] = rule.tip(p)
-	}
+	tips := map[customBuylistRule]string{}
 	for _, offer := range offers {
+		rule := rules[offer.rule]
+		rule.rate = offer.rate
+		if tips[rule] == "" {
+			tips[rule] = rule.tip(p)
+		}
 		if foundVendors[offer.cardID] == nil {
 			foundVendors[offer.cardID] = map[mtgban.Condition][]SearchEntry{}
 		}
@@ -3004,17 +3095,18 @@ func searchCustomBuylist(b *matcher.Backend, p *prices, r *http.Request, cardIDs
 			ScraperName: "Custom Buylist",
 			Shorthand:   "CUSTOM",
 			Price:       offer.price,
-			RuleTip:     tips[offer.rule],
+			RuleTip:     tips[rule],
 		})
 	}
 }
 
 // customOffer is one price the custom buylist puts on a card, and the
-// index of the rule that priced it.
+// index of the rule that priced it, with the rate it did so at.
 type customOffer struct {
 	cardID    string
 	condition mtgban.Condition
 	price     float64
+	rate      float64
 	rule      uint8
 }
 
@@ -3073,6 +3165,7 @@ func (c *customPricer) appendOffers(offers []customOffer, cardID string) []custo
 			continue
 		}
 
+		rate := ref.rule.at(co).rate
 		for _, entry := range entries {
 			if unpriced(entry.Price) {
 				continue
@@ -3081,7 +3174,7 @@ func (c *customPricer) appendOffers(offers []customOffer, cardID string) []custo
 			if !ref.isIndex {
 				condition = entry.Conditions
 			}
-			offers = append(offers, customOffer{cardID: cardID, condition: condition, price: entry.Price * ref.rule.rate, rule: uint8(i)})
+			offers = append(offers, customOffer{cardID: cardID, condition: condition, price: entry.Price * rate, rate: rate, rule: uint8(i)})
 		}
 		break
 	}

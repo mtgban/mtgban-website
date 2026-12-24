@@ -35,7 +35,7 @@
     </div>
     <div class="settings-section-body" id="settings-upload-custom" data-cookie="UploadCustomOpts">
         {{if .CanUploadCustom}}
-        <p class="section-desc">Rules for your own buylist, offered beside the stores in Search, Arbitrage and the Upload optimizer.</p>
+        <p class="section-desc">Rules for your own buylist, offered beside the stores in Search, Arbitrage and the Upload optimizer. Edition rules replace the buy rate for the editions you pick; a rate of 0 skips them.</p>
         <div class="settings-toggles-grid">
             <label class="settings-toggle">
                 <input type="checkbox" data-misc="enabled">
@@ -72,6 +72,8 @@
                 </select></label>
             </div>
             {{if gt .UploadCustomRulesMax 1}}<button type="button" class="settings-btn custom-rules-add" data-track="ui.settings.custom_rule" data-track-value="add" title="A card the rules above leave unpriced, or price under their minimum, is priced by the next">Add singles rule</button>{{end}}
+            <button type="button" class="settings-btn custom-editions-add" data-track="ui.settings.custom_rule" data-track-value="add_editions">Add edition rules</button>
+            <div class="custom-editions" id="settings-custom-editions" data-key="UploadCustomEditions"></div>
         </div>
         <div class="custom-rules" id="settings-custom-sealed-rules" data-rules="UploadCustomSealedRules" data-max="{{.UploadCustomRulesMax}}"{{if .UploadSealedKinds}} data-kinds="{{.UploadSealedKinds}}"{{end}}>
             <div class="custom-rules-head" aria-hidden="true">
@@ -99,7 +101,16 @@
                 {{end}}
             </div>
             {{if gt .UploadCustomRulesMax 1}}<button type="button" class="settings-btn custom-rules-add" data-track="ui.settings.custom_rule" data-track-value="add" title="A product the rules above leave unpriced, or price under their minimum, is priced by the next">Add sealed rule</button>{{end}}
+            <button type="button" class="settings-btn custom-editions-add" data-track="ui.settings.custom_rule" data-track-value="add_editions">Add edition rules</button>
+            <div class="custom-editions" id="settings-custom-sealed-editions" data-key="UploadCustomSealedEditions"></div>
         </div>
+        <dialog class="custom-editions-dialog" aria-label="Pick editions">
+            {{template "editions-picker" (dict "PickerID" "custom-editions-picker" "EditionsCategories" .EditionsCategories "EditionsByCategory" .EditionsByCategory)}}
+            <div class="custom-editions-actions">
+                <button type="button" class="settings-btn" data-role="editions-cancel">Cancel</button>
+                <button type="button" class="settings-btn primary" data-role="editions-done">Done</button>
+            </div>
+        </dialog>
         {{else}}
         <p class="section-desc">
             <i style="font-size: var(--text-sm); color: var(--greytext);">
