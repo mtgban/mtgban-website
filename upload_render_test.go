@@ -1136,7 +1136,7 @@ func TestUploadBulkRender(t *testing.T) {
 	section := leftoverRows(out, "opt-filtered-out")
 	for _, want := range []string{
 		`<span title="1000 Bulk Commons/Uncommons">CSI Bulk</span>`,
-		`data-sort="0.0030"><span class="offer">$ <a href="https://example.com/bulk" target="_blank" rel="noopener" title="1000 Bulk Commons/Uncommons">3.00 / 1000</a>`,
+		`data-sort="0.0030"><span class="offer">$ <a href="https://example.com/bulk" target="_blank" rel="noopener" title="1000 Bulk Commons/Uncommons" data-track="ui.optimizer" data-track-value="bulk_link">3.00 / 1000</a>`,
 		`class="opt-move-btn"`,
 		`class="opt-move-btn opt-alert-btn alert-link" data-card-id="a" data-side="buylist"`,
 	} {

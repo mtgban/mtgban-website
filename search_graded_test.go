@@ -958,7 +958,7 @@ func TestAuctionSellerLeftOutOfTheGradedLanding(t *testing.T) {
 	if got := randomGradedUUID(p, nil); got != cardID {
 		t.Errorf("randomGradedUUID = %q, want %q", got, cardID)
 	}
-	if _, err := findSellerInventoryByName(p, auctionName, false); err == nil {
+	if _, err := findSellerByName(p, auctionName, false); err == nil {
 		t.Error("an inventory is found by the auction house's name")
 	}
 	// A game whose only slabs are bids has a Graded page to search for its

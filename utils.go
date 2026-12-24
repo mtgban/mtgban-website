@@ -801,23 +801,23 @@ func errorResponse(w http.ResponseWriter, status int, msg string) {
 	}{Error: msg})
 }
 
-// Look up a seller with its name and return its inventory; a seller of slabs
-// can share its store's name, and is found by its shorthand instead
-func findSellerInventoryByName(p *prices, name string, sealed bool) (mtgban.InventoryRecord, error) {
+// Look up a seller with its name; a seller of slabs can share its
+// store's name, and is found by its shorthand instead
+func findSellerByName(p *prices, name string, sealed bool) (mtgban.Seller, error) {
 	for _, seller := range p.storeSellers() {
 		info := seller.Info()
 		if info.SealedMode == sealed && !info.GradedMode && strings.EqualFold(info.Name, name) {
-			return seller.Inventory(), nil
+			return seller, nil
 		}
 	}
 	return nil, errors.New("seller not found")
 }
 
-// Look up a vendor with its name and return its inventory
-func findVendorBuylistByName(p *prices, name string, sealed bool) (mtgban.BuylistRecord, error) {
+// Look up a vendor with its name
+func findVendorByName(p *prices, name string, sealed bool) (mtgban.Vendor, error) {
 	for _, vendor := range p.vendors {
 		if vendor.Info().SealedMode == sealed && strings.EqualFold(vendor.Info().Name, name) {
-			return vendor.Buylist(), nil
+			return vendor, nil
 		}
 	}
 	return nil, errors.New("vendor not found")

@@ -21,6 +21,9 @@ func TestStoreClick(t *testing.T) {
 		{"ui.cart", "CK", "open", Click{"cart", "CK", "", ""}},
 		{"ui.graded.lot", "", "FCAuction", Click{"graded_lot", "FCAuction", SideRetail, KindGraded}},
 		{"ui.graded.ebay", "", "", Click{"graded_ebay", "eBay", SideRetail, KindGraded}},
+		{"ui.result.icon", "header", "decklist_mkm", Click{"result_deck_mkm", "MKM", SideRetail, KindSingles}},
+		{"ui.result.icon", "menu", "ck_restock", Click{"result_restock", "CK", SideRetail, KindSingles}},
+		{"ui.optimizer", "", "bulk_link", Click{"upload_bulk", "CSI", SideBuylist, KindSingles}},
 		{"ui.news.syp", "", "buy_link", Click{"syp", "TCG", SideRetail, KindSingles}},
 	} {
 		got, ok := StoreClick(c.name, c.scope, c.value)
@@ -30,7 +33,7 @@ func TestStoreClick(t *testing.T) {
 	}
 	for _, c := range [][3]string{
 		{"ui.optimizer.send", "CK", "csv"}, {"ui.cart", "CK", "help"}, {"ui.cart", "CK", "prompt_shown"},
-		{"ui.news.syp", "", "sort"}, {"upload.tag", "CK", "load_at"}, {ClicksCents, "CK", "search_retail"}, {"ui.load", "search", ""},
+		{"ui.result.icon", "header", "scryfall"}, {"ui.optimizer", "", "row_check"}, {"ui.news.syp", "", "sort"}, {"upload.tag", "CK", "load_at"}, {ClicksCents, "CK", "search_retail"}, {"ui.load", "search", ""},
 	} {
 		if got, ok := StoreClick(c[0], c[1], c[2]); ok {
 			t.Errorf("%v opens no store, read as %+v", c, got)
