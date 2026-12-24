@@ -13,6 +13,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"weak"
@@ -100,9 +101,39 @@ func (s *RecentSnapshot) For(cardID string) (*Recent, bool) {
 	return r, found
 }
 
-// Markets is the marketplaces' loaded orders, which the Sales pane shows as one.
+// Markets is the marketplaces' loaded orders, which the Sales pane shows as
+// one, and the medians of them. NewMarkets makes one.
 type Markets struct {
 	TCGplayer, ManaPool *RecentSnapshot
+	// Medians is each card's median per grade, as of At, over the orders For
+	// answers.
+	Medians map[string]Medians
+	At      time.Time
+}
+
+// NewMarkets is the marketplaces' orders, nil for none, with their medians as
+// of now.
+func NewMarkets(tcg, pool *RecentSnapshot, now time.Time) Markets {
+	m := Markets{TCGplayer: tcg, ManaPool: pool, At: now}
+	var cards int
+	for _, snap := range []*RecentSnapshot{tcg, pool} {
+		if snap != nil {
+			cards = max(cards, len(snap.Cards))
+		}
+	}
+	m.Medians = make(map[string]Medians, cards)
+	for _, snap := range []*RecentSnapshot{tcg, pool} {
+		if snap == nil {
+			continue
+		}
+		for cardID := range snap.Cards {
+			_, found := m.Medians[cardID]
+			if !found {
+				m.Medians[cardID] = m.For(cardID).medians(now)
+			}
+		}
+	}
+	return m
 }
 
 // Has reports whether the card has orders on any marketplace.
@@ -145,9 +176,56 @@ func (s *RecentStore) Snapshot() *RecentSnapshot {
 	return s.current.Load()
 }
 
-// Publish makes snap the last load.
-func (s *RecentStore) Publish(snap *RecentSnapshot) {
-	s.current.Store(snap)
+// RecentSales is the last load of every marketplace's orders with their
+// medians. The zero value is empty and ready to use.
+type RecentSales struct {
+	tcgplayer, manaPool RecentStore
+
+	refreshing sync.Mutex
+	current    atomic.Pointer[Markets]
+}
+
+// Markets is the last loads, published with the medians of their orders.
+func (s *RecentSales) Markets() Markets {
+	m := s.current.Load()
+	if m == nil {
+		return Markets{}
+	}
+	return *m
+}
+
+// Publish makes m's orders and medians the last loads.
+func (s *RecentSales) Publish(m Markets) {
+	s.refreshing.Lock()
+	defer s.refreshing.Unlock()
+	s.tcgplayer.current.Store(m.TCGplayer)
+	s.manaPool.current.Store(m.ManaPool)
+	s.current.Store(&m)
+}
+
+// Load reads game's orders as RecentStore.Load does and works the medians out
+// again.
+func (s *RecentSales) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, now time.Time) (result, problem string) {
+	result, problem = s.tcgplayer.Load(ctx, db, b, game, now)
+	s.refresh(now)
+	return result, problem
+}
+
+// LoadManaPool is Load for Mana Pool's sales.
+func (s *RecentSales) LoadManaPool(ctx context.Context, db *sql.DB, b *matcher.Backend, now time.Time) (result, problem string) {
+	result, problem = s.manaPool.LoadManaPool(ctx, db, b, now)
+	s.refresh(now)
+	return result, problem
+}
+
+// refresh publishes the stores' last loads with their medians as of now. It
+// runs after a failed load too: the orders are then the same, but the days a
+// median counts back have moved.
+func (s *RecentSales) refresh(now time.Time) {
+	s.refreshing.Lock()
+	defer s.refreshing.Unlock()
+	m := NewMarkets(s.tcgplayer.Snapshot(), s.manaPool.Snapshot(), now)
+	s.current.Store(&m)
 }
 
 // RecentQuery is the orders of one game stamped after a time, naive UTC as

@@ -10,7 +10,8 @@ import (
 
 // TestRecentSalesLive times a full load of each marketplace's recent orders on
 // the newspaper and prints what it holds: rows, its heap with one and two snapshots, and how many
-// card grades reach RecentShown and recentDepth orders. Read-only, and
+// card grades reach RecentShown and recentDepth orders, then what the medians
+// of the two take. Read-only, and
 // skipped unless asked for:
 //
 //	NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> go test ./internal/salesvelocity -run TestRecentSalesLive -v
@@ -19,22 +20,39 @@ func TestRecentSalesLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
+	var tcg, pool *RecentSnapshot
 	t.Run("TCGplayer", func(t *testing.T) {
-		measureRecent(t, func(rb *recentBuilder) error {
+		tcg = measureRecent(t, func(rb *recentBuilder) error {
 			rb.match = recentMatcher(b)
 			return scanRecent(ctx, db, "Magic: The Gathering", time.Time{}, rb)
 		})
 	})
 	t.Run("Mana Pool", func(t *testing.T) {
-		measureRecent(t, func(rb *recentBuilder) error {
+		pool = measureRecent(t, func(rb *recentBuilder) error {
 			return scanManaPool(ctx, db, b, time.Time{}, rb)
 		})
+	})
+	t.Run("medians", func(t *testing.T) {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		m := NewMarkets(tcg, pool, time.Now())
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		garbage := after.TotalAlloc - before.TotalAlloc
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		fmt.Printf("medians of both: %d cards in %d ms, %.1f MB allocated, %.1f MB held\n",
+			len(m.Medians), took.Milliseconds(), float64(garbage)/1e6, float64(int64(after.HeapAlloc)-int64(before.HeapAlloc))/1e6)
+		runtime.KeepAlive(m)
 	})
 	runtime.KeepAlive(b)
 }
 
-// measureRecent runs scan twice and prints what the first load holds and took.
-func measureRecent(t *testing.T, scan func(rb *recentBuilder) error) {
+// measureRecent runs scan twice, prints what the first load holds and took, and
+// answers it.
+func measureRecent(t *testing.T, scan func(rb *recentBuilder) error) *RecentSnapshot {
 	t.Helper()
 	heap := func() int64 {
 		runtime.GC()
@@ -94,4 +112,5 @@ func measureRecent(t *testing.T, scan func(rb *recentBuilder) error) {
 	runtime.KeepAlive(second)
 	runtime.KeepAlive(rb)
 	runtime.KeepAlive(again)
+	return first
 }

@@ -1,6 +1,7 @@
 package salesvelocity
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -11,22 +12,87 @@ import (
 const MedianSalesStore = "MedianSales"
 
 // MedianSalesTip says what MedianSalesVendor's prices are.
-const MedianSalesTip = "Median of recent sales in the condition\nApproximate, within 5%\nFrom 5 to 20 orders in the last 90 days, $3 and up\nBefore fees and shipping"
+var MedianSalesTip = fmt.Sprintf("Median of recent sales in the condition\nApproximate, within 5%%\nFrom %d to %d orders in the last %d days, $%d and up\nBefore fees and shipping",
+	medianMin, recentDepth, medianDays, medianSalesFloor)
 
 const (
-	// The fewest orders a grade is priced from, and how far back they go.
-	medianSalesMin  = 5
-	medianSalesDays = 90
-	// The lowest median listed: under it the marketplaces' prices part, and
-	// a card is seldom worth the trade.
-	medianSalesFloor = 3.00
+	// The orders a median of recent ones alone takes, and how many days back
+	// they go.
+	medianMin  = 5
+	medianDays = 90
+	// The lowest median MedianSalesVendor lists, in dollars: under it the
+	// marketplaces' prices part, and a card is seldom worth the trade.
+	medianSalesFloor = 3
 )
+
+// Median is the middle price of a card's sales in one grade, the middle two's
+// average for an even number, each sale counted once whatever its copies.
+type Median struct {
+	Cents uint32
+	// Orders is the sales it is the median of, 0 for no median.
+	Orders uint8
+	// Recent is a median of the last medianDays days' sales alone, rather than
+	// of all that are kept.
+	Recent bool
+}
+
+// Medians is a card's median per grade, Medians[i] in Grades[i].
+type Medians [len(Grades)]Median
+
+// sale is what a median reads of a sale: when, and the price of one copy.
+type sale struct {
+	At, Cents uint32
+}
+
+// medianOf is the median of sales, newest first and at most recentDepth: of the
+// last medianDays days' where they are medianMin or more, else of all of them.
+func medianOf(sales []sale, now time.Time) Median {
+	since := now.AddDate(0, 0, -medianDays).Unix()
+	recent := 0
+	for recent < len(sales) && int64(sales[recent].At) >= since {
+		recent++
+	}
+	enough := recent >= medianMin
+	if enough {
+		sales = sales[:recent]
+	}
+	if len(sales) == 0 {
+		return Median{}
+	}
+	cents := make([]uint32, 0, recentDepth)
+	for _, s := range sales {
+		cents = append(cents, s.Cents)
+	}
+	slices.Sort(cents)
+	low, high := uint64(cents[(len(cents)-1)/2]), uint64(cents[len(cents)/2])
+	return Median{
+		Cents:  uint32((low + high + 1) / 2),
+		Orders: uint8(len(cents)),
+		Recent: enough,
+	}
+}
+
+// medians is the median of r's orders in each grade, none for nil.
+func (r *Recent) medians(now time.Time) Medians {
+	var out Medians
+	if r == nil {
+		return out
+	}
+	for i, orders := range r.Grades {
+		sales := make([]sale, 0, recentDepth)
+		for _, o := range orders {
+			sales = append(sales, sale{o.At, o.Cents})
+		}
+		out[i] = medianOf(sales, now)
+	}
+	return out
+}
 
 // MedianSalesVendor is the median sale as a store buying the cards seller sells,
 // each grade seller lists at its own price, nil when none of them has enough
-// orders.
-func (m Markets) MedianSalesVendor(seller mtgban.Seller, now time.Time) mtgban.Vendor {
-	if m == (Markets{}) {
+// recent orders.
+func (m Markets) MedianSalesVendor(seller mtgban.Seller) mtgban.Vendor {
+	if len(m.Medians) == 0 {
 		return nil
 	}
 	info := mtgban.ScraperInfo{
@@ -36,7 +102,11 @@ func (m Markets) MedianSalesVendor(seller mtgban.Seller, now time.Time) mtgban.V
 	}
 	buylist := mtgban.BuylistRecord{}
 	for cardID, stock := range seller.Inventory() {
-		entries := m.medianSalesEntries(cardID, stock, now)
+		medians, found := m.Medians[cardID]
+		if !found {
+			continue
+		}
+		entries := medians.entries(stock)
 		if len(entries) > 0 {
 			buylist[cardID] = entries
 		}
@@ -47,36 +117,25 @@ func (m Markets) MedianSalesVendor(seller mtgban.Seller, now time.Time) mtgban.V
 	return mtgban.NewVendorFromBuylist(buylist, info)
 }
 
-// medianSalesEntries is the card's median sale over the marketplaces in each
-// grade stock lists with enough orders, a sealed product's Unopened as NM. NM leads, at no price when it is
-// not listed or has too few: mtgban.Arbit reads the first entry as NM, drops a
-// trade at no price, and prices a copy in its own grade alone.
-func (m Markets) medianSalesEntries(cardID string, stock []mtgban.InventoryEntry, now time.Time) []mtgban.BuylistEntry {
-	tcg, onTCG := m.TCGplayer.For(cardID)
-	pool, onPool := m.ManaPool.For(cardID)
-	if !onTCG && !onPool {
-		return nil
-	}
-	entries := []mtgban.BuylistEntry{{Conditions: mtgban.NM}}
-	for i := range Grades {
+// entries is the median in each grade stock lists with enough recent orders and
+// not under medianSalesFloor, a sealed product's Unopened as NM. NM leads, at
+// no price when it is not listed or has too few: mtgban.Arbit reads the first
+// entry as NM, drops a trade at no price, and prices a copy in its own grade
+// alone.
+func (m Medians) entries(stock []mtgban.InventoryEntry) []mtgban.BuylistEntry {
+	var entries []mtgban.BuylistEntry
+	for i, median := range m {
 		grade := mtgban.Condition(Grades[i])
 		if Grades[i] == unopened {
 			grade = mtgban.NM
 		}
-		var orders, added []Order
-		if onTCG {
-			orders = tcg.Grades[i]
-		}
-		if onPool {
-			added = pool.Grades[i]
-		}
-		if len(orders)+len(added) < medianSalesMin || !listsGrade(stock, grade) {
+		if !median.Recent || median.Cents < medianSalesFloor*100 || !listsGrade(stock, grade) {
 			continue
 		}
-		price := medianSales(orders, added, now)
-		if price == 0 {
-			continue
+		if entries == nil {
+			entries = []mtgban.BuylistEntry{{Conditions: mtgban.NM}}
 		}
+		price := float64(median.Cents) / 100
 		if grade == mtgban.NM {
 			entries[0].BuyPrice = price
 			continue
@@ -85,9 +144,6 @@ func (m Markets) medianSalesEntries(cardID string, stock []mtgban.InventoryEntry
 			Conditions: grade,
 			BuyPrice:   price,
 		})
-	}
-	if len(entries) == 1 && entries[0].BuyPrice == 0 {
-		return nil
 	}
 	return entries
 }
@@ -100,34 +156,4 @@ func listsGrade(stock []mtgban.InventoryEntry, grade mtgban.Condition) bool {
 		}
 	}
 	return false
-}
-
-// medianSales is the median price of the newest recentDepth of two marketplaces'
-// recent orders, each newest first: the middle two's average for an even
-// number, each order counted once whatever its copies, in dollars to the cent,
-// 0 with too few orders or under the floor.
-func medianSales(a, b []Order, now time.Time) float64 {
-	since := now.AddDate(0, 0, -medianSalesDays).Unix()
-	var buf [recentDepth]uint32
-	cents := buf[:0]
-	for len(cents) < recentDepth && len(a)+len(b) > 0 {
-		if len(a) == 0 || len(b) > 0 && b[0].At > a[0].At {
-			a, b = b, a
-		}
-		if int64(a[0].At) < since {
-			break
-		}
-		cents = append(cents, a[0].Cents)
-		a = a[1:]
-	}
-	if len(cents) < medianSalesMin {
-		return 0
-	}
-	slices.Sort(cents)
-	low, high := uint64(cents[(len(cents)-1)/2]), uint64(cents[len(cents)/2])
-	price := float64((low+high+1)/2) / 100
-	if price < medianSalesFloor {
-		return 0
-	}
-	return price
 }

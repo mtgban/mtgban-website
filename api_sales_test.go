@@ -43,6 +43,15 @@ func recentFixture() *salesvelocity.RecentSnapshot {
 	return &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{"sold": r}}
 }
 
+// withRecentSales publishes the marketplaces' orders, nil for none, for the
+// test. Never from a test that calls t.Parallel().
+func withRecentSales(t *testing.T, tcg, pool *salesvelocity.RecentSnapshot) {
+	t.Helper()
+	saved := recentSales.Markets()
+	t.Cleanup(func() { recentSales.Publish(saved) })
+	recentSales.Publish(salesvelocity.NewMarkets(tcg, pool, time.Now()))
+}
+
 func TestFillRecentSales(t *testing.T) {
 	withSigMode(t, false, true)
 	keys := []string{"sold", "unsold", "pool"}
@@ -102,9 +111,7 @@ func TestSearchHidesSales(t *testing.T) {
 	readyToRender(t)
 	signingEnabled(t, true)
 	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
-	saved := recentSalesStore.Snapshot()
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: {}}})
-	t.Cleanup(func() { recentSalesStore.Publish(saved) })
+	withRecentSales(t, &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: {}}}, nil)
 
 	for _, agent := range []string{"", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148"} {
 		for _, granted := range []bool{false, true} {
@@ -136,7 +143,7 @@ func TestSearchHidesSales(t *testing.T) {
 	}
 
 	// No card on the page has an order: no column and no switch.
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{})
+	withRecentSales(t, &salesvelocity.RecentSnapshot{}, nil)
 	r := httptest.NewRequest(http.MethodGet, "/search?q="+url.QueryEscape("id:"+bolt), nil)
 	fields := url.Values{"UserEmail": {"reader@example.com"}, "SearchSales": {"true"}}
 	r.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))})
@@ -151,15 +158,9 @@ func TestSearchHidesSales(t *testing.T) {
 
 func TestSalesPaneAPI(t *testing.T) {
 	signingEnabled(t, true)
-	saved, savedPool := recentSalesStore.Snapshot(), manaPoolSalesStore.Snapshot()
-	recentSalesStore.Publish(recentFixture())
 	pool := &salesvelocity.Recent{Page: "https://manapool.com/card"}
 	pool.Grades[1] = []salesvelocity.Order{{At: 1766188800, Cents: 777, Qty: 1, Market: salesvelocity.ManaPool}}
-	manaPoolSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{"sold": pool, "pool": pool}})
-	t.Cleanup(func() {
-		recentSalesStore.Publish(saved)
-		manaPoolSalesStore.Publish(savedPool)
-	})
+	withRecentSales(t, recentFixture(), &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{"sold": pool, "pool": pool}})
 
 	rec := httptest.NewRecorder()
 	testSite.SalesPaneAPI(rec, httptest.NewRequest(http.MethodGet, "/data/sales/sold", nil))
@@ -236,8 +237,9 @@ func TestSalesPaneAPI(t *testing.T) {
 	// A card with a page on both links Mana Pool's rows alone.
 	skipWithoutDatastore(t)
 	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recentFixture().Cards["sold"]}})
-	manaPoolSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: pool}})
+	withRecentSales(t,
+		&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recentFixture().Cards["sold"]}},
+		&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: pool}})
 	pane := get("/data/sales/"+bolt, "")[bolt]
 	if strings.Count(pane, "<a ") != 1 || !strings.Contains(pane, `href="https://manapool.com/card?`) || strings.Contains(strings.ToLower(pane), "tcgplayer") {
 		t.Errorf("want one link, Mana Pool's, and no other store:\n%s", pane)
@@ -404,9 +406,7 @@ func TestSealedSearchShowsSales(t *testing.T) {
 		t.Skip("no MH2 sealed products")
 	}
 	box := uuids[0]
-	saved := recentSalesStore.Snapshot()
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{box: {}}})
-	t.Cleanup(func() { recentSalesStore.Publish(saved) })
+	withRecentSales(t, &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{box: {}}}, nil)
 
 	for agent, want := range map[string][]string{
 		"": {`class="result-body with-sales`, `class="result-col buyers-col" data-buyers-mode="sales"`, `class="result-col sales-col" data-buyers-mode="sales"`, `class="sales-pane" data-card="` + box + `" data-pending`},

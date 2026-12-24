@@ -1073,7 +1073,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, otherSales, pageVars.Currency, shown.keys, preferFlavor)
 	// The recent sales are of raw copies
 	if !pageVars.IsGraded {
-		fillRecentSales(&pageVars.SearchVars, recentMarkets(), r, sig, shown.keys)
+		fillRecentSales(&pageVars.SearchVars, recentSales.Markets(), r, sig, shown.keys)
 	}
 
 	// Optionally sort according to price
