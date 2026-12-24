@@ -210,8 +210,11 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	}
 	if page == "rising" {
 		pageVars.SleepersNotes = map[string]string{}
-		for cardID := range pageVars.Metadata {
+		since := time.Now().AddDate(0, 0, -salesvelocity.Window)
+		for cardID, card := range pageVars.Metadata {
 			pageVars.SleepersNotes[cardID] = sales.TrendText(cardID)
+			card.Events = cardEvents(ds, cardID, since, true)
+			pageVars.Metadata[cardID] = card
 		}
 	}
 

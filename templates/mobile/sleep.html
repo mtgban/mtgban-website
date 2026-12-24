@@ -170,6 +170,7 @@
                             <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width="110" height="154" alt="{{$card.Name}}" title="{{$card.Name}}">
                         </div>
                         {{with index $.SleepersNotes $card.UUID}}<span class="m-sleep-card-note">{{.}}</span>{{end}}
+                        {{range $card.Events}}<span class="m-sleep-card-note m-sleep-card-event">{{.}}</span>{{end}}
                     </a>
                 {{end}}
             </div>

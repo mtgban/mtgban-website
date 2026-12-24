@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
@@ -638,6 +639,52 @@ func TestSleepersShaped(t *testing.T) {
 		got := sleepersShaped(tc.page, tc.sellers, tc.vendors, tc.editions)
 		if got != tc.want {
 			t.Errorf("%s with sellers %q, vendors %q, editions %q: %v, want %v", tc.page, tc.sellers, tc.vendors, tc.editions, got, tc.want)
+		}
+	}
+}
+
+// The rising page names a ban under the card it hit, in both views, and none
+// from before the days its sales cover.
+func TestRisingNamesCardEvents(t *testing.T) {
+	skipWithoutDatastore(t)
+	if LogPages == nil {
+		LogPages = map[string]*log.Logger{}
+	}
+	if LogPages["Sleepers"] == nil {
+		LogPages["Sleepers"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Sleepers") })
+	}
+	withSigMode(t, true, false)
+	cards := somePlainCardUUIDs(t, 2)
+	registerTestSeller(t, testSite, "TCGLow", cards)
+	fast := &salesvelocity.Sales{Copies: 600, Orders: 580, RecentOrders: 350, UsualOrders: 300}
+	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{cards[0]: fast, cards[1]: fast})
+
+	co, err := backend().GetUUID(cards[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	banned := time.Now().AddDate(0, 0, -5)
+	index := map[string][]ChartCheckpoint{matcher.Normalize(co.Name): {
+		{Type: "ban", Date: banned.Format(time.DateOnly), Detail: "Banned in Fixture"},
+		{Type: "ban", Date: banned.AddDate(0, 0, -60).Format(time.DateOnly), Detail: "Banned long ago"},
+	}}
+	saved := banlistIndex.Load()
+	banlistIndex.Store(&index)
+	t.Cleanup(func() { banlistIndex.Store(saved) })
+
+	for class, mobile := range map[string]string{"sleep-card-event": "false", "m-sleep-card-event": "true"} {
+		r := httptest.NewRequest(http.MethodGet, "/sleepers?page=rising", nil)
+		r.AddCookie(&http.Cookie{Name: "MobileView", Value: mobile})
+		w := httptest.NewRecorder()
+		testSite.Sleepers(w, r)
+		page := w.Body.String()
+		want := class + `">Banned in Fixture, ` + banned.Format("Jan 2") + "<"
+		if strings.Count(page, want) != 1 {
+			t.Errorf("mobile %s: %d of %q, want 1", mobile, strings.Count(page, want), want)
+		}
+		if strings.Contains(page, "Banned long ago") {
+			t.Errorf("mobile %s: names a ban from before the window", mobile)
 		}
 	}
 }

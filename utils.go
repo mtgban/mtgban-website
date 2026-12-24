@@ -560,7 +560,7 @@ type GenericCard struct {
 	FullImageURL string
 
 	// Events is what happened to the card lately, filled by the pages that
-	// list price moves (cardEvents, checkpoints.go).
+	// list price moves or rising sales (cardEvents, checkpoints.go).
 	Events []string
 
 	// How fast it sells on the marketplace the reader puts first, and, on

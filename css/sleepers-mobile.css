@@ -358,6 +358,7 @@
     text-align: center;
     color: #1f2937;
 }
+.m-sleep-card-event { text-wrap: balance; font-weight: 600; }
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
