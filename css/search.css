@@ -207,6 +207,8 @@ body:has(.with-auctions) {
     z-index: 1;
 }
 .sidebar-search .search-sort-row {
+    /* Six sort pills and the three extras fill the 300px column at this gap */
+    gap: 4px;
     padding-bottom: 8px;
 }
 .search-sort-actions {
