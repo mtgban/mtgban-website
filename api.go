@@ -957,8 +957,8 @@ func writeSearchCSV(w http.ResponseWriter, r *http.Request, s *site, ds *datasto
 }
 
 // exportCut is how many of the cards a search found its export leaves out
-// past MaxAPISearchResults. Past MaxSearchTotalResults the search counted
-// them before its price filters, which judge only the cards it kept.
+// past MaxAPISearchResults. Past MaxSearchTotalResults keys is cut, and total
+// is how many cards its filters kept.
 func exportCut(result searchResults) int {
 	n := len(result.keys)
 	if result.message == TooManyMessage {

@@ -2009,6 +2009,57 @@ func TestPoolResolvedOncePerSearch(t *testing.T) {
 	}
 }
 
+// The result cap counts the cards the price filters keep, not the ones they
+// were asked about: a few priced cards among more than the cap all come back.
+func TestSearchCapCountsFilteredCards(t *testing.T) {
+	skipWithoutDatastore(t)
+	ds := currentDatastore()
+	creatures, err := searchAndFilter(ds, currentPrices(), parseSearchOptionsNG(ds.backend, currentPrices(), "t:creature", nil, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creatures) <= MaxSearchTotalResults {
+		t.Skip("t:creature does not fill the result cap in this datastore")
+	}
+
+	inventory := mtgban.InventoryRecord{}
+	var pricey []string
+	for i, id := range creatures {
+		price := 1.0
+		if i%500 == 0 {
+			price = 60
+			pricey = append(pricey, id)
+		}
+		inventory[id] = []mtgban.InventoryEntry{{Conditions: "NM", Price: price, Quantity: 1}}
+	}
+	slices.Sort(pricey)
+	now := time.Now()
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "CAPTEST", Name: "Cap Test", InventoryTimestamp: &now}),
+	}, nil)
+
+	search := func(query string) searchResults {
+		config := parseSearchOptionsNG(ds.backend, currentPrices(), query, nil, nil, nil)
+		return runSearch(httptest.NewRequest(http.MethodGet, "/search", nil), ds, currentPrices(), config)
+	}
+
+	result := search("t:creature price>50")
+	if !slices.Equal(slices.Sorted(slices.Values(result.keys)), pricey) {
+		t.Errorf("price>50 found %d cards, want the %d priced over it", len(result.keys), len(pricey))
+	}
+	if result.message != "" || result.total != 0 {
+		t.Errorf("price>50 says %q of %d, want no notice", result.message, result.total)
+	}
+
+	result = search("t:creature price<50")
+	if len(result.keys) != MaxSearchTotalResults || result.message != TooManyMessage {
+		t.Errorf("price<50 found %d cards and says %q, want the cap and its notice", len(result.keys), result.message)
+	}
+	if result.total != len(creatures)-len(pricey) {
+		t.Errorf("price<50 counts %d cards, want %d", result.total, len(creatures)-len(pricey))
+	}
+}
+
 // A store the default blocklist hides renders its name in italics on both
 // pages, on seller and buyer rows alike, and an open store does not.
 func TestRestrictedStoreRendersItalic(t *testing.T) {

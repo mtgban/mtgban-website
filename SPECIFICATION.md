@@ -900,9 +900,10 @@ build, 403 otherwise.
 - **Execution**: parse → `runSearch()` resolves any `in:` pools, then
   `searchAndFilter()` resolves UUIDs through the
   backend's `Search*` methods (exact/any/prefix/regexp/sealed/hashing
-  modes, plus `scryfall` and a sealed+card `mixed` mode), cut at
-  `MaxSearchTotalResults` → the post filters are judged over every card
-  found → `orderSearchKeys()` sorts and `Paginate()`s → `collectOffers()`
+  modes, plus `scryfall` and a sealed+card `mixed` mode) → the post
+  filters are judged over every card found, and what they keep is cut at
+  `MaxSearchTotalResults` → `orderSearchKeys()` sorts and `Paginate()`s →
+  `collectOffers()`
   runs, for the cards of the page shown only,
   `searchParallel()` (seller and vendor scans in
   parallel goroutines, applying store/price/entry filter chains) and the
