@@ -124,6 +124,10 @@ func TestComparisons(t *testing.T) {
 			{"ratio", "50", ratio(49.99), ratio(50.004), ratio(50.01)},
 			{"buy_price", "10", price(9.99), price(9.996), price(10.01)},
 		} {
+			// A price takes no =
+			if !slices.Contains(FilterOperations[entry.key], tc.op) {
+				continue
+			}
 			query := entry.key + tc.op + entry.value
 			got := [3]bool{keepsEntry(query, entry.below), keepsEntry(query, entry.at), keepsEntry(query, entry.above)}
 			if got != [3]bool{tc.below, tc.at, tc.above} {
@@ -136,7 +140,7 @@ func TestComparisons(t *testing.T) {
 		t.Error("cn>MH2:42 judged a card outside MH2")
 	}
 	// A quoted value follows every operator, spaces and all.
-	for _, op := range []string{">", ">=", "<", "<=", "="} {
+	for _, op := range FilterOperations["price"] {
 		token := "price" + op + `"TCG Low"`
 		config := parseSearchOptionsNG(b, p, "bolt "+token, nil, nil, nil)
 		if config.CleanQuery != "bolt" || !slices.Equal(config.AppliedFilters, []string{token}) {
@@ -144,7 +148,7 @@ func TestComparisons(t *testing.T) {
 		}
 	}
 	// Only a key that compares takes an =, and an operator needs a value.
-	for _, query := range []string{"vendor=CK", "s=MH2", "cn>", "cn>=", "price<=", "-date>=", "r="} {
+	for _, query := range []string{"vendor=CK", "s=MH2", "price=5", "-buy_price=TCGLow", "cn>", "cn>=", "price<=", "-date>=", "r="} {
 		config := parseSearchOptionsNG(b, p, query, nil, nil, nil)
 		if len(config.AppliedFilters) != 0 {
 			t.Errorf("%s read as %q", query, config.AppliedFilters)
@@ -2271,7 +2275,6 @@ func TestPriceFilterMultiplier(t *testing.T) {
 		{query: "price>TCGLow*0.9", price: 9.01, want: true},
 		{query: "price>TCGLow*0.9", price: 9},
 		{query: "price>=TCGLow*0.9", price: 9, want: true},
-		{query: "price=TCGLow*0.9", price: 9, want: true},
 		{query: "-price>TCGLow*0.9", price: 9, want: true},
 		{query: "price<TCGLow*1.1", price: 10.99, want: true},
 		{query: "price<TCGLow*1.1", price: 11},

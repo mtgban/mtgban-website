@@ -34,9 +34,10 @@ func TestSplitFilterToken(t *testing.T) {
 		{"cn>lea:5", "cn", ">", "lea:5", false, true},
 		{"cn>=5", "cn", ">=", "5", false, true},
 		{"-price<=5", "price", "<=", "5", true, true},
-		{"price=5", "price", "=", "5", false, true},
+		{"qty=5", "qty", "=", "5", false, true},
 		{"r=rare", "r", ":", "rare", false, true},
 		{"price:5", "", "", "", false, false}, // price only compares
+		{"price=5", "", "", "", false, false},
 		{"nokey", "", "", "", false, false},
 	} {
 		option, operation, code, negate, ok := splitFilterToken(c.field)
