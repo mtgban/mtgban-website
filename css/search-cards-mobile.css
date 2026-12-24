@@ -43,7 +43,8 @@ html:has(.m-landing) {
    order, the fifth while the rest are hidden. In a list under 360px a
    four-figure price no longer fits in half, so it keeps one to a line.
    A slab's sales keep one to a line and their marks: their prices run to
-   five figures, and a mark says the price is not what the buyer paid. */
+   five figures, and a mark says the price is not what the buyer paid. The
+   store's name has room beside its icon there. */
 @container search-results (width >= 360px) {
     .m-layout-cards .sales-rows:not(.sales-slab-rows) {
         display: grid;
@@ -68,7 +69,13 @@ html:has(.m-landing) {
     padding: 0 7px 0 10px;
 }
 
-.m-layout-cards .sales-src-icon + .sales-src-name {
+/* Names differ in length, so a slab's row shares its width as the desktop's
+   does and its dates line up. */
+.m-layout-cards .sales-slab-rows .sales-src {
+    flex: 1 1 0;
+}
+
+.m-layout-cards .sales-rows:not(.sales-slab-rows) .sales-src-icon + .sales-src-name {
     position: absolute;
     width: 1px;
     height: 1px;

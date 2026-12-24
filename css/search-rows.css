@@ -260,6 +260,11 @@
     color: var(--search-text-dim);
     font-variant-numeric: tabular-nums;
 }
+/* Room for "B.O." in the fallback font too, which is wider than the page's:
+   a mark that outgrows its slot pushes its price out of line. */
+.sales-slab-rows .sales-qty {
+    min-width: 2.2em;
+}
 .sales-qty .lucide {
     width: 1.1em;
     height: 1.1em;

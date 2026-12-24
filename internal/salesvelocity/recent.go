@@ -605,6 +605,21 @@ type Line struct {
 	Sponsored bool
 }
 
+// logos are the files under img/logo of the sources that have one.
+var logos = map[string]string{
+	"Mana Pool": "manapool.png",
+	"eBay":      "ebay.png",
+	"Fanatics":  "fanatics.png",
+	"Goldin":    "goldin.png",
+	"Alt":       "alt.png",
+	"Heritage":  "heritage.png",
+}
+
+// Logo is the file under img/logo of Source's logo, "" for one with none.
+func (l Line) Logo() string {
+	return logos[l.Source]
+}
+
 // Group is one grade's orders: their median, the newest RecentShown, then the
 // rest.
 type Group struct {
