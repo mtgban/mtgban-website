@@ -126,13 +126,25 @@ func TestStoresViewLinks(t *testing.T) {
 	}
 }
 
+// The tab reopens on the view, site, range and filters, not on typed dates.
+func TestStoresViewResume(t *testing.T) {
+	withMetricsInstance(t, "magic")
+	p := readMetricsParams(url.Values{"view": {"stores"}, "days": {"7"}, "instance": {"all"}, "from": {"2026-11-01"}, "to": {"2026-11-05"}, "side": {"buylist"}}.Get, []string{"magic"})
+	if got, want := p.resume(), "view=stores&days=7&instance=all&side=buylist"; got != want {
+		t.Errorf("resume = %q, want %q", got, want)
+	}
+	if p.Clicks.From.IsZero() {
+		t.Error("resume dropped the dates of the view being drawn")
+	}
+}
+
 func TestStoresViewRenders(t *testing.T) {
 	v := renderView(t, clicksFixture(), renderViewRegistry(), metricsParams{View: "stores", Days: 30})
 	html := metricsSection(t, v, false)
 	wantAll(t, html, "the stores view", "<b>50</b> clicks to stores", "<b>$1,500.50</b> in prices clicked, $37.51 on average over 40 clicks",
 		`<input type="date" name="from" value="2026-10-12" max="2026-11-10">`, `<input type="date" name="to" value="2026-11-10" max="2026-11-10">`,
 		"<h2>By store</h2>", `<canvas id="metrics-clicks"`, "Oct 12, 2026 to Nov 10, 2026", `<th class="num">Sealed</th>`,
-		`<th class="num">Unspecified</th>`, "Unspecified: cart buttons and unnamed stores don't say what was bought.")
+		`<th class="num">Unspecified</th>`, "Unspecified: cart buttons and stores listed as Not named don't say what kind of product it was.")
 	wantNone(t, html, "the stores view", "Include anonymous", "<h2>By site</h2>")
 	named := newFakeMetrics()
 	named.named = clicksFixture().named[:3]

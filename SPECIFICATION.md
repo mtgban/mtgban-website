@@ -2019,7 +2019,8 @@ bounds.
   Every view takes one site or `instance=all` (`observability.AllInstances`),
   every site's rows added up in the query; review marks made there are its
   own. A bare `/admin` reopens the last tab, and a bare Metrics tab its last
-  view, from the `AdminTab` and `AdminMetricsView` cookies (`adminResume`).
+  view, from the `AdminTab` and `AdminMetricsView` cookies (`adminResume`);
+  dates typed on the Stores view are not kept.
 
 ### 5.12 User state (`api_userstate.go`, `userstate/`)
 
