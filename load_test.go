@@ -1081,6 +1081,33 @@ func TestStoreSellersIsReadOnly(t *testing.T) {
 	}
 }
 
+// A snapshot's ranges are built beside the first reader to ask, who is told
+// there are none yet; an auction house's bid is in no range, and a snapshot
+// made by hand has none to build.
+func TestOfferRangesBuildBesideTheReader(t *testing.T) {
+	now := time.Now()
+	sellers := []mtgban.Seller{inventoryOf("ZZA", 1, now), auctionSellerOf("uuid-0", now), auctionSellerOf("uuid-bid", now)}
+	p := newPrices(nil, sellers, nil, *newScraperIndex())
+
+	deadline := now.Add(5 * time.Second)
+	for p.offerRanges() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the ranges were never built")
+		}
+		runtime.Gosched()
+	}
+	want := map[string]offerRange{"uuid-0": {sell: priceRange{low: 1, high: 1}}}
+	got := p.offerRanges()
+	if !maps.Equal(got, want) {
+		t.Errorf("ranges = %v, want %v", got, want)
+	}
+
+	got = (&prices{}).offerRanges()
+	if got != nil {
+		t.Errorf("a snapshot made by hand has ranges %v", got)
+	}
+}
+
 // With only the auction house's bids loaded beside a buylist, the site has
 // no store to price from: every readiness check says so.
 func TestAuctionSellerAloneIsNotReady(t *testing.T) {

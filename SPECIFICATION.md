@@ -330,7 +330,9 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   `scraperIndex` and the Sleepers and arbitrage caches, built whole by
   `newPrices`. It also holds the sellers apart as `stores` (asks,
   `storeSellers()`) and `auctions` (bids), the Graded landing's `showcase`
-  and the auction lots' latest end (`lotsEnd`). `s.prices()` answers
+  and the auction lots' latest end (`lotsEnd`), and the prices each card is
+  offered between (`offerRanges()`), built in the background when a search
+  past `MaxSearchTotalResults` first asks. `s.prices()` answers
   `emptyPrices` before the first publish, never nil. An entry point reads it
   once with `s.prices()` and hands
   `p *prices` down; the site's `updateSellers`/`updateVendors` validate a

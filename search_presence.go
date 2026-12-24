@@ -37,6 +37,9 @@ type postStores struct {
 	offeringVendors []*postVendor
 	// custom prices cards by the custom buylist, nil unless a filter asks it
 	custom *customPricer
+	// ranges is the prices each card is offered between, nil unless the
+	// search found more cards than it can show and they are built
+	ranges map[string]offerRange
 }
 
 // newPostStores reads the stores the search's store filters keep, and the
@@ -127,17 +130,20 @@ func listsUnder(cond mtgban.Condition) bool {
 // withoutSellerOffers returns the cards in pending no seller offers under a
 // condition other than INDEX, judged as searchSellers judges an entry. The
 // biggest inventories go first, and each seller is asked only about the
-// cards the ones before it did not offer. pending is reused.
+// cards the ones before it did not offer, none about a card its price range
+// rules out. pending is reused.
 func (s *postStores) withoutSellerOffers(pending []string) []string {
+	ruled := s.ruledOut(pending, true)
+	asked := pending[ruled:]
 	for _, store := range s.offeringSellers {
-		if len(pending) == 0 {
+		if len(asked) == 0 {
 			break
 		}
-		pending = slices.DeleteFunc(pending, func(cardID string) bool {
+		asked = slices.DeleteFunc(asked, func(cardID string) bool {
 			return store.offers(cardID, s.prices, &s.config)
 		})
 	}
-	return pending
+	return pending[:ruled+len(asked)]
 }
 
 // offered returns the cards of keys a seller offers, in order.
@@ -154,20 +160,70 @@ func (s *postStores) offered(keys []string) []string {
 // withoutVendorOffers is withoutSellerOffers for the vendors and the custom
 // buylist.
 func (s *postStores) withoutVendorOffers(pending []string) []string {
+	ruled := s.ruledOut(pending, false)
+	asked := pending[ruled:]
 	for _, store := range s.offeringVendors {
-		if len(pending) == 0 {
+		if len(asked) == 0 {
 			break
 		}
-		pending = slices.DeleteFunc(pending, func(cardID string) bool {
+		asked = slices.DeleteFunc(asked, func(cardID string) bool {
 			return store.offers(cardID, s.prices, &s.config)
 		})
 	}
+	pending = pending[:ruled+len(asked)]
 	if s.custom != nil {
 		pending = slices.DeleteFunc(pending, func(cardID string) bool {
 			return s.custom.offers(cardID)
 		})
 	}
 	return pending
+}
+
+// ruledOut moves to the front of pending the cards no store on the side can
+// offer, going by the range of the prices they are listed at, and returns
+// how many they are: none for a search that reads no ranges.
+func (s *postStores) ruledOut(pending []string, seller bool) int {
+	ruled := 0
+	if s.ranges == nil {
+		return ruled
+	}
+	for i, cardID := range pending {
+		offered := s.ranges[cardID]
+		listed := offered.buy
+		if seller {
+			listed = offered.sell
+		}
+		if s.outOfRange(listed, seller) {
+			pending[i], pending[ruled] = pending[ruled], pending[i]
+			ruled++
+		}
+	}
+	return ruled
+}
+
+// outOfRange reports whether no entry of a card priced within listed passes
+// the search's price filters: nothing is listed, or both ends fail a value
+// every store's entries are compared with. A comparison keeps the prices on
+// one side of the value, so it fails what lies between two it fails; an
+// equality, a store's price and a filter of some stores are left to the
+// stores.
+func (s *postStores) outOfRange(listed priceRange, seller bool) bool {
+	if listed == (priceRange{}) {
+		return true
+	}
+	for _, filter := range s.config.PriceFilters {
+		if filter.OnlyForSeller && !seller || filter.OnlyForVendor && seller {
+			continue
+		}
+		if filter.Value == 0 || filter.ApplyTo != nil || strings.HasSuffix(filter.Name, "_equal") {
+			continue
+		}
+		value := []float64{filter.Value}
+		if applyPriceFilter(filter.Name, value, listed.low) != filter.Negate && applyPriceFilter(filter.Name, value, listed.high) != filter.Negate {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutSellerListings returns the cards in pending none of the named

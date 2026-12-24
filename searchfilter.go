@@ -3648,6 +3648,12 @@ func PostSearchFilter(config SearchConfig, allKeys []string, stores *postStores)
 		return cmp.Compare(btoi(a.Name == "empty"), btoi(b.Name == "empty"))
 	})
 
+	// Past the cards a search can show, asking every store about each
+	// costs more than the ranges that rule most of them out
+	if len(allKeys) > MaxSearchTotalResults {
+		stores.ranges = stores.prices.offerRanges()
+	}
+
 	keepIDs := allKeys
 	for _, filter := range filters {
 		skips := postFilterSkips(keepIDs, stores, filter)

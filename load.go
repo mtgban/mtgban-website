@@ -11,6 +11,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
@@ -75,6 +77,9 @@ type prices struct {
 	// The arbitrage pages' comparisons of these stores
 	arbit *arbitCache
 
+	// The prices each card is offered between (offerRanges)
+	ranges *offerRanges
+
 	// The slabs the Graded page's landing can show
 	showcase []showcaseSlab
 
@@ -110,6 +115,7 @@ func newPrices(prev *prices, sellers []mtgban.Seller, vendors []mtgban.Vendor, s
 		showcase: slabShowcaseFor(prev, stores),
 		graders:  storeGradersFor(prev, stores),
 		lotsEnd:  lastLotEnd(auctions),
+		ranges:   &offerRanges{},
 	}
 	p.sleepers = sleeperTiersFor(prev, p)
 	p.arbit = arbitHeldFor(prev, p)
@@ -153,6 +159,7 @@ func withVendors(p *prices, vendors []mtgban.Vendor) *prices {
 		showcase: p.showcase,
 		graders:  p.graders,
 		lotsEnd:  p.lotsEnd,
+		ranges:   &offerRanges{},
 	}
 	next.sleepers = sleeperTiersFor(p, next)
 	next.arbit = arbitHeldFor(p, next)
@@ -308,6 +315,92 @@ func splitSellers(sellers []mtgban.Seller) (stores, auctions []mtgban.Seller) {
 // p.sellers (load_test.go's walking test). The result is read-only.
 func (p *prices) storeSellers() []mtgban.Seller {
 	return p.stores
+}
+
+// priceRange is the lowest and highest of the prices a card is listed at,
+// zero where it is listed at none.
+type priceRange struct {
+	low, high float64
+}
+
+// add widens the range to hold price, unless it is no price.
+func (r *priceRange) add(price float64) {
+	if unpriced(price) {
+		return
+	}
+	if *r == (priceRange{}) {
+		*r = priceRange{low: price, high: price}
+	}
+	r.low = min(r.low, price)
+	r.high = max(r.high, price)
+}
+
+// offerRange is the prices a card is sold and bought between, by the stores
+// whose entries are offers: all but the indexes, a sealed vendor index
+// aside.
+type offerRange struct {
+	sell, buy priceRange
+}
+
+// offerRanges holds every card's offerRange for one prices snapshot. A
+// build reads every store's entries, so it starts when a search first asks
+// and runs beside it: cards is nil until it ends.
+type offerRanges struct {
+	once  sync.Once
+	cards atomic.Pointer[map[string]offerRange]
+}
+
+// offerRanges returns each card's offerRange once they are built, the first
+// call starting the build, and nil until then, as for a snapshot made with
+// none to build.
+func (p *prices) offerRanges() map[string]offerRange {
+	if p.ranges == nil {
+		return nil
+	}
+	p.ranges.once.Do(func() {
+		go func() {
+			defer recoverJob("offer ranges")
+			cards := buildOfferRanges(p.storeSellers(), p.vendors)
+			p.ranges.cards.Store(&cards)
+		}()
+	})
+	cards := p.ranges.cards.Load()
+	if cards == nil {
+		return nil
+	}
+	return *cards
+}
+
+// buildOfferRanges works out the offerRange of every card stores or vendors
+// offer; a card none of them does has none.
+func buildOfferRanges(stores []mtgban.Seller, vendors []mtgban.Vendor) map[string]offerRange {
+	cards := map[string]offerRange{}
+	for _, seller := range stores {
+		if seller.Info().MetadataOnly {
+			continue
+		}
+		for cardID, entries := range seller.Inventory() {
+			listed := cards[cardID]
+			for i := range entries {
+				listed.sell.add(entries[i].Price)
+			}
+			cards[cardID] = listed
+		}
+	}
+	for _, vendor := range vendors {
+		info := vendor.Info()
+		if info.MetadataOnly && !info.SealedMode {
+			continue
+		}
+		for cardID, entries := range vendor.Buylist() {
+			listed := cards[cardID]
+			for i := range entries {
+				listed.buy.add(entries[i].BuyPrice)
+			}
+			cards[cardID] = listed
+		}
+	}
+	return cards
 }
 
 // auctionShorthand says whether the loaded seller with this shorthand, in any
