@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
 
@@ -184,6 +186,18 @@ func TestSortScreenerRows(t *testing.T) {
 	sortScreenerRows(rows, "pct", "asc")
 	if rows[0].UUID != "b" || rows[2].UUID != "a" {
 		t.Errorf("asc sort wrong: %v %v %v", rows[0].UUID, rows[1].UUID, rows[2].UUID)
+	}
+}
+
+// By velocity, rows with no rate stay last in either direction.
+func TestSortScreenerRowsByVelocity(t *testing.T) {
+	for dir, want := range map[string][]string{"desc": {"fast", "slow", "none"}, "asc": {"slow", "fast", "none"}} {
+		rows := []ScreenerResult{{UUID: "none"}, {UUID: "slow", PerDay: 0.2, Sold: true}, {UUID: "fast", PerDay: 9, Sold: true}}
+		sortScreenerRows(rows, "velocity", dir)
+		got := []string{rows[0].UUID, rows[1].UUID, rows[2].UUID}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", dir, got, want)
+		}
 	}
 }
 
@@ -709,6 +723,73 @@ func TestScreenerDefersTheColdBuild(t *testing.T) {
 	}
 	if strings.Contains(warm, "'rows', '1'") {
 		t.Error("a warm page asks for rows it already has")
+	}
+}
+
+// The screener shows and sorts by what each card sells, however slow, and has
+// no such column, and sorts by change, with no sales loaded.
+func TestScreenerSalesVelocity(t *testing.T) {
+	skipWithoutDatastore(t)
+	cards := somePlainCardUUIDs(t, 3)
+
+	prevFetch, prevClassify, prevDB := screenerFetch, screenerClassify, PricesArchiveDB
+	reset := func() {
+		screenerCacheMu.Lock()
+		screenerCache = map[string]screenerCacheEntry{}
+		screenerCacheMu.Unlock()
+	}
+	t.Cleanup(func() {
+		screenerFetch, screenerClassify, PricesArchiveDB = prevFetch, prevClassify, prevDB
+		reset()
+	})
+	reset()
+	withSigMode(t, true, false)
+	PricesArchiveDB = &timeseries.Client{}
+	screenerFetch = func(context.Context, int, int, float64, float64) ([]timeseries.MoverRow, error) {
+		return []timeseries.MoverRow{
+			{MtgjsonUUID: cards[0], Current: 40, Prior: 10},
+			{MtgjsonUUID: cards[1], Current: 30, Prior: 10},
+			{MtgjsonUUID: cards[2], Current: 20, Prior: 10},
+		}, nil
+	}
+	screenerClassify = func(*matcher.Backend, string) (screenerMeta, bool) { return screenerMeta{}, true }
+
+	var ids []string
+	for _, card := range cards {
+		id, err := backend().MatchID(card, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	order := func(page string) []string {
+		var got []string
+		for _, m := range regexp.MustCompile(`name="hashes" value="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+			got = append(got, m[1])
+		}
+		return got
+	}
+	get := func() string {
+		rec := httptest.NewRecorder()
+		testSite.Screener(rec, httptest.NewRequest(http.MethodGet, "/screener?rows=1&sort=velocity&dir=desc", nil))
+		return rec.Body.String()
+	}
+
+	// The second sells 3 copies in the window, the third 300, the first is unknown
+	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{ids[1]: {Copies: 3, Orders: 3}, ids[2]: {Copies: 300, Orders: 300}})
+	page := get()
+	want := []string{ids[2], ids[1], ids[0]}
+	if !slices.Equal(order(page), want) {
+		t.Errorf("by velocity: %v, want %v", order(page), want)
+	}
+	if strings.Count(page, `class="bl-velocity`) != 2 || !strings.Contains(page, "Sold per day") {
+		t.Errorf("%d rates shown, want the 2 there is data for", strings.Count(page, `class="bl-velocity`))
+	}
+
+	setSalesVelocityStore(t, &salesvelocity.Store{})
+	page = get()
+	if !slices.Equal(order(page), ids) || strings.Contains(page, "Sold per day") {
+		t.Errorf("with no sales: %v, want %v by change and no column", order(page), ids)
 	}
 }
 

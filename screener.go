@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/timeseries"
 	"golang.org/x/sync/singleflight"
 )
@@ -89,6 +90,12 @@ type ScreenerResult struct {
 	Prior     float64
 	PctChange float64 // fraction: 0.20 == +20%
 	AbsChange float64
+
+	// The matcher id of the priced finish, and the copies of it sold per day,
+	// Sold being whether there is a rate at all (resolveScreenerRows)
+	CardID string
+	PerDay float64
+	Sold   bool
 }
 
 func (r ScreenerResult) FieldValue(name string) string {
@@ -111,6 +118,8 @@ func (r ScreenerResult) number(name string) float64 {
 		return r.PctChange
 	case "abs":
 		return r.AbsChange
+	case "velocity":
+		return r.PerDay
 	default:
 		return 0
 	}
@@ -201,11 +210,32 @@ func abs(f float64) float64 {
 	return f
 }
 
+// resolveScreenerRows fills each row's matcher id and its rate in sales, nil
+// for none loaded. The archive's uuid names no finish, which the id does.
+func resolveScreenerRows(b *matcher.Backend, sales *salesvelocity.Snapshot, rows []ScreenerResult) {
+	for i := range rows {
+		cardID, err := b.MatchID(rows[i].UUID, rows[i].IsFoil, rows[i].IsEtched)
+		if err != nil {
+			cardID = rows[i].UUID
+		}
+		rows[i].CardID = cardID
+		v, found := sales.For(cardID)
+		if found {
+			rows[i].PerDay, rows[i].Sold = v.PerDay(sales.Window), true
+		}
+	}
+}
+
+// sortScreenerRows orders rows by a column. By velocity, the ones with no rate
+// go last either way, as having no data is not selling the least.
 func sortScreenerRows(rows []ScreenerResult, field, dir string) {
 	if field == "" {
 		field = "pct"
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
+		if field == "velocity" && rows[i].Sold != rows[j].Sold {
+			return rows[i].Sold
+		}
 		a, b := rows[i].number(field), rows[j].number(field)
 		if dir == "asc" {
 			return a < b
@@ -597,19 +627,27 @@ func (s *site) Screener(w http.ResponseWriter, r *http.Request) {
 	sv.Editions = screenerEditions(results)
 	results = filterByEditions(results, editionSet)
 
-	if sorting == "" {
+	sales, _ := velocityFor(r)
+	pageVars.HasVelocity = sales != nil
+	if sorting == "" || (sorting == "velocity" && !pageVars.HasVelocity) {
 		sorting = "pct"
 		if dir == "" {
 			dir = "desc"
 		}
 	}
+	if sorting == "velocity" {
+		resolveScreenerRows(b, sales, results)
+	}
 	sortScreenerRows(results, sorting, dir)
 	pageVars.SortOption = sorting
 	pageVars.SortDir = dir
 
-	// Cached rows are already resolvable, so resolve only the visible page.
+	// Only the visible page needs its cards, unless the sort asked for them all.
 	var paged []ScreenerResult
 	paged, pageVars.Pagination = Paginate(results, pageIndex, size, len(results))
+	if sorting != "velocity" {
+		resolveScreenerRows(b, sales, paged)
+	}
 	sv.Rows = paged
 	if countScreener(r) {
 		observeFacts(r, p, screenerFacts(readScreenerRun(r, filter, len(selEditions), size, pageVars.Pagination.CurrentIndex, sorting, dir)))
@@ -617,15 +655,11 @@ func (s *site) Screener(w http.ResponseWriter, r *http.Request) {
 
 	since := time.Now().AddDate(0, 0, -window)
 	for _, res := range paged {
-		// DB uuid is finish-agnostic; resolve the priced foil/etched variant.
-		cardID, err := b.MatchID(res.UUID, res.IsFoil, res.IsEtched)
-		if err != nil {
-			cardID = res.UUID
-		}
-		c := uuid2card(b, p, cardID, preferFlavor, nil)
-		c.Events = cardEvents(ds, cardID, since, res.PctChange < 0)
+		c := uuid2card(b, p, res.CardID, preferFlavor, nil)
+		c.VelocityRow = velocityRow(sales, res.CardID, pageVars.Currency)
+		c.Events = cardEvents(ds, res.CardID, since, res.PctChange < 0)
 		pageVars.Cards = append(pageVars.Cards, c)
-		pageVars.CardHashes = append(pageVars.CardHashes, cardID)
+		pageVars.CardHashes = append(pageVars.CardHashes, res.CardID)
 	}
 
 	if len(paged) == 0 {

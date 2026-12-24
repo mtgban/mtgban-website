@@ -145,10 +145,21 @@
 #screenerTable th.news-th-card {
     width: 36%;
 }
+#screenerTable.has-sold th {
+    width: 13.5%;
+}
+#screenerTable.has-sold th.news-th-card {
+    width: 30%;
+}
+#screenerTable.has-sold th.screener-sold {
+    width: 16%;
+}
+#screenerTable .bl-velocity { font-size: inherit; }
 
 /* All numeric columns right-align uniformly so headers sit over values. */
 #screenerTable .screener-dollar,
-#screenerTable .screener-pct {
+#screenerTable .screener-pct,
+#screenerTable .screener-sold {
     text-align: right;
     padding-right: 1.6em;
 }
@@ -156,7 +167,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Under 768px the five columns cannot share the screen: the table takes the
+/* Under 768px the columns cannot share the screen: the table takes the
    width its numbers need and scrolls in its wrap. */
 @media (max-width: 768px) {
     /* As tall as the 44px inputs and selects beside them */
@@ -165,6 +176,18 @@
     #screenerTable {
         min-width: 540px;
     }
+    #screenerTable.has-sold {
+        min-width: 640px;
+    }
+    #screenerTable.has-sold th {
+        width: 13%;
+    }
+    #screenerTable.has-sold th.news-th-card {
+        width: 28%;
+    }
+    #screenerTable.has-sold th.screener-pct {
+        width: 17%;
+    }
     #screenerTable th.news-th-card {
         width: 28%;
     }
@@ -172,7 +195,8 @@
         width: 24%;
     }
     #screenerTable .screener-dollar,
-    #screenerTable .screener-pct {
+    #screenerTable .screener-pct,
+    #screenerTable .screener-sold {
         padding-right: 8px;
     }
 }

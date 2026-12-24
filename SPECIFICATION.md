@@ -2169,7 +2169,9 @@ admit: a `NewsEnabled` of `0day`, `1day` or `3day`, or dev mode.
 - **Data.** `screenerFetch` calls `PricesArchiveDB.GetMoversLong`, the
   category from `gameTCGCategory`. `buildMovers` resolves each row to a
   card (`moverCardID`) into `ScreenerResult`s: current and prior price,
-  percentage and absolute change.
+  percentage and absolute change. With sales loaded, each row also shows
+  and sorts by its copies sold a day (`resolveScreenerRows`), the rows
+  with no sales data last.
 - **Cache.** `cachedMovers` keeps up to `screenerCacheMax` row sets
   for `screenerCacheTTL`, one fetch per key at a time. With the
   cache cold the handler renders the page with `Deferred` set, and the

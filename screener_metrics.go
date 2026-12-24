@@ -72,7 +72,7 @@ func screenerFacts(run screenerRun) []fact {
 		sorting = "pct"
 	}
 	switch sorting {
-	case "current", "prior", "pct", "abs":
+	case "current", "prior", "pct", "abs", "velocity":
 		dir := "desc"
 		if run.dir == "asc" {
 			dir = "asc"
