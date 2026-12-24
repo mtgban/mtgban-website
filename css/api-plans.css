@@ -209,7 +209,7 @@
 
 .api-total-row {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 1.25em;
     flex-wrap: wrap;
     padding-top: 0.75em;
