@@ -12,16 +12,17 @@ import (
 // of the site as its Referer.
 const retryPage = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>MTGBAN</title></head>
-<body><p>Automated traffic has been opening this exact link, so it is closed for now. <a href="/">Log in with Patreon</a> to open it, or <a href="%s">start a new search</a>.</p>
+<body><p>Automated traffic has been making this exact search, so it is closed for now. <a href="/">Log in with Patreon</a> to open it, or <a href="%s">start a new search</a>.</p>
 <p>Not a member yet? <a href="https://www.patreon.com/MTGBAN">Join MTGBAN on Patreon</a>.</p></body></html>`
 
-// searchOpened names the search r opens on an open page, however its parameters
-// are ordered or escaped; empty where it opens none.
+// searchOpened names the search r opens on an open page: the page and the text
+// searched, whatever else the link carries; empty where it searches nothing.
 func searchOpened(r *http.Request) string {
-	if r.Method != http.MethodGet || r.URL.RawQuery == "" {
+	q := r.URL.Query().Get("q")
+	if r.Method != http.MethodGet || q == "" {
 		return ""
 	}
-	return r.URL.Path + "?" + r.URL.Query().Encode()
+	return r.URL.Path + "?" + q
 }
 
 // retried says r, about to get the browser check, opens a search another

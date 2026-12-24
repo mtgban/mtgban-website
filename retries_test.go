@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -44,12 +45,15 @@ func TestRetriedSearch(t *testing.T) {
 	for _, tc := range []struct {
 		name, addr, path, referer string
 		cookie                    *http.Cookie
-		failedFrom                string // the Referer the first address failed with
+		failed                    string // what the first address failed on, if not failed
+		failedFrom                string // the Referer it sent
 		passed                    bool   // it got through after all
 		want                      string
 	}{
 		{name: "another address", addr: next, path: failed, want: "retry"},
 		{name: "another address, parameters written otherwise", addr: next, path: "/open?sort=chrono&q=s%3aMED", want: "retry"},
+		{name: "another address, another order of the results", addr: next, path: "/open?q=s:MED&sort=retail&p=2&z=1", want: "retry"},
+		{name: "a link that searches nothing", addr: next, path: "/open?chart=a", failed: "/open?chart=a", want: "check"},
 		{name: "a failure that sent a Referer", addr: next, path: failed, failedFrom: home, want: "check"},
 		{name: "the address that failed", addr: first, path: failed, want: "check"},
 		{name: "a link on another site", addr: next, path: failed, referer: "https://example.org/", want: "check"},
@@ -61,7 +65,7 @@ func TestRetriedSearch(t *testing.T) {
 		{name: "the first address passed", addr: next, path: failed, passed: true, want: "check"},
 	} {
 		testSite.retries = retries.Set{}
-		req := httptest.NewRequest(http.MethodGet, failed, nil)
+		req := httptest.NewRequest(http.MethodGet, cmp.Or(tc.failed, failed), nil)
 		req.RemoteAddr = first
 		req.Header.Set("Referer", tc.failedFrom)
 		testSite.retried(req, time.Now().Add(-time.Minute))
