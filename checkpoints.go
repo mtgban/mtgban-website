@@ -194,11 +194,12 @@ func multiCardCheckpoints(ds *datastore, cardNames []string, earliest time.Time)
 	return out
 }
 
-// cardEvents names what happened to a card since a day, for its row in a list
-// of price moves: each change to its legality, newest first, and where its
-// price fell, its latest reprint since that printing came out. A reprint does
-// not explain a rise, and a basic land is in every set.
-func cardEvents(ds *datastore, cardID string, since time.Time, fell bool) []string {
+// cardEvents names what happened to a card since a day, for its place in a list
+// of price moves or rising sales: each change to its legality, newest first, and
+// with reprinted, its latest reprint since that printing came out. Callers ask
+// for it where the price fell or sales rose: a reprint does not explain a price
+// rise. A basic land is in every set, so it never names one.
+func cardEvents(ds *datastore, cardID string, since time.Time, reprinted bool) []string {
 	co, err := ds.backend.GetUUID(cardID)
 	if err != nil || co.Sealed {
 		return nil
@@ -223,7 +224,7 @@ func cardEvents(ds *datastore, cardID string, since time.Time, fell bool) []stri
 	for _, cp := range legality {
 		out = append(out, cp.Detail+", "+eventDay(cp.Date))
 	}
-	if !fell || len(reprints) == 0 || slices.Contains(co.Supertypes, "Basic") {
+	if !reprinted || len(reprints) == 0 || slices.Contains(co.Supertypes, "Basic") {
 		return out
 	}
 	last := reprints[len(reprints)-1]

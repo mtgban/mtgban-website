@@ -520,6 +520,13 @@
     text-align: center;
     color: #d1d5db;
 }
+/* What happened to the card lately, as wide as its image */
+.sleep-card-event {
+    width: 146px;
+    white-space: normal;
+    text-wrap: balance;
+    font-weight: 600;
+}
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {

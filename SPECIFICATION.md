@@ -528,7 +528,8 @@ one per core, the same way: a share whose walk panics drops nothing.
   config lists the game-wide chart markers no ban list reports, such as a
   format launching. The Screener and the Newspaper tag their rows from the
   same markers (`cardEvents`): a card's legality changes, and its latest
-  reprint where its price fell.
+  reprint where its price fell. Sleepers' Rising Sales names both under
+  each card.
 
 ### 2.4 Configuration (`ConfigType`, main.go)
 
