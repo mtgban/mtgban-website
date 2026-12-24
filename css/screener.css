@@ -92,6 +92,7 @@
     list-style: none;
     white-space: nowrap;
     user-select: none;
+    line-height: 1.15; /* the arrow's fallback font is taller */
 }
 .screener-editions > summary::-webkit-details-marker { display: none; }
 .screener-editions > summary::after { content: " \25BE"; opacity: 0.7; }
@@ -158,6 +159,9 @@
 /* Under 768px the five columns cannot share the screen: the table takes the
    width its numbers need and scrolls in its wrap. */
 @media (max-width: 768px) {
+    /* As tall as the 44px inputs and selects beside them */
+    .screener-editions > summary { line-height: 30px; }
+    .screener-reset { min-height: 44px; box-sizing: border-box; }
     #screenerTable {
         min-width: 540px;
     }
