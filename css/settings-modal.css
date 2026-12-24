@@ -400,7 +400,7 @@ html:has(.settings-modal.open) { overflow: hidden; }
 /* ── Checkbox grid ───────────────────────────────────────── */
 .settings-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14em, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(14em, 100%), 1fr));
     gap: 0.2em 0.9em;
     margin: 0;
 }
@@ -420,7 +420,7 @@ html:has(.settings-modal.open) { overflow: hidden; }
     overflow-wrap: anywhere;
 }
 .settings-grid label > input[type="checkbox"] {
-    margin-top: 0.15em;
+    margin-top: 0.3em;
 }
 /* Store adjustments: one row per store, two percent fields, remove */
 .store-factors-rows {
@@ -431,18 +431,32 @@ html:has(.settings-modal.open) { overflow: hidden; }
 }
 .store-factors-row {
     display: grid;
-    grid-template-columns: minmax(8em, 1fr) 6em 6em auto;
+    grid-template-columns: minmax(8em, 1fr) 7em 7em auto;
     gap: 0.5em;
-    align-items: center;
 }
 .store-factors-row input[type="number"] {
     width: 100%;
     box-sizing: border-box;
 }
+/* The selects' look and height */
+.store-factors-row input,
+.store-factors-row button,
+.store-factors-add {
+    padding: 0.45em 0.75em;
+    border: 1px solid var(--border-moderate);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--normal);
+    font-family: inherit;
+    font-size: var(--text-md);
+}
+.store-factors-row button,
+.store-factors-add { cursor: pointer; }
+.store-factors-add:disabled { opacity: 0.4; cursor: default; }
 .store-factors-row input:disabled {
     opacity: 0.4;
 }
-@media (max-width: 40em) {
+@media (max-width: 900px) {
     .store-factors-row {
         grid-template-columns: 1fr 1fr;
     }
@@ -653,6 +667,9 @@ body.settings-open {
     color: var(--normal);
     opacity: 0.78;
 }
+.custom-rules-head > span {
+    align-self: end;
+}
 /* The column names say it once on a wide screen */
 .custom-rule-field > span {
     display: none;
@@ -679,6 +696,12 @@ body.settings-open {
 .custom-rule > .settings-btn {
     padding-inline: 0;
 }
+/* The selects set a row's height */
+.custom-rule .settings-inline-num,
+.custom-rule-grip,
+.custom-rule-remove {
+    align-self: stretch;
+}
 .custom-rule-grip {
     cursor: grab;
     touch-action: none;
@@ -695,15 +718,17 @@ body.settings-open {
     grid-column: 1 / span 2;
     justify-self: start;
 }
-/* No room for a row on a phone: each rule takes two, rate and minimum, then
-   the reference and fallback, and a third where it has a product and kind,
-   each field under its own name */
-@media (max-width: 720px) {
+/* No room for a row on a phone or a tablet: each rule takes two, rate
+   and minimum, then the reference and fallback, and a third where it has a
+   product and kind, each field under its own name */
+@media (max-width: 1024px) {
     .custom-rules,
     .custom-rules[data-kinds] {
         grid-template-columns: repeat(2, minmax(0, 1fr)) 2.25em;
     }
-    .custom-rules .settings-btn { min-height: 2.25rem; }
+    .custom-rules .settings-btn,
+    .custom-rule .settings-inline-num,
+    .custom-rule select { min-height: 2.25rem; }
     .custom-rules-head { display: none; }
     .custom-rule {
         display: grid;
@@ -768,7 +793,7 @@ body.settings-open {
 /* === Stores section: row-aligned Singles/Sealed across Retail+Buylist columns === */
 .settings-stores-layout {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 1.5em;
     row-gap: 0;
     align-items: start;
@@ -790,11 +815,6 @@ body.settings-open {
 
 .settings-stores-layout > .settings-grid {
     margin-bottom: 0.4em;
-}
-
-@media (max-width: 720px) {
-    .settings-stores-layout { grid-template-columns: 1fr; }
-    .settings-stores-row-label { grid-column: 1 / -1; }
 }
 
 /* Offline image corpus picker */
@@ -1008,6 +1028,8 @@ body.settings-open {
     .settings-rail-gap { display: none; }
     .settings-modal-header { flex-wrap: wrap; gap: 0.5em; }
     .settings-search { margin-left: 0; flex-basis: 100%; }
+    .settings-field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings-field-row > select { width: 100%; }
     /* Cut at the row's end, a threshold's field is out of reach */
     .settings-toggles-grid .settings-toggle > span:last-child { white-space: normal; line-height: 1.5; }
 }
@@ -1016,7 +1038,8 @@ body.settings-open {
 @media (pointer: coarse) {
     .settings-search input,
     .settings-inline-num,
-    .settings-modal select {
+    .settings-modal select,
+    .store-factors-row input {
         font-size: 16px;
     }
 }
