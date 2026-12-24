@@ -1005,6 +1005,15 @@
               } }
         ];
 
+        // Only for a reader whose menu has the Graded page.
+        if ((palette.nav || []).some(function (n) { return n.name === 'Graded'; })) {
+            cmds.push({
+                name: 'Random Graded', slug: 'random_graded', icon: 'award',
+                keywords: ['random', 'graded', 'slab'],
+                action: function () { window.location.href = '/randomgraded'; }
+            });
+        }
+
         // Conditionally add "Save Current Search".
         var hasComposed   = chips && chips.count() > 0 && chips.composedQuery();
         if (hasComposed || currentPageQuery()) {
