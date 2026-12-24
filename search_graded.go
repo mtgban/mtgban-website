@@ -219,45 +219,45 @@ func (c GenericCard) GradedURL() string {
 	return strings.Replace(c.SearchURL, "/search?", "/graded?", 1)
 }
 
-// gradedSales is each card's Last Sold groups, as the Sales pane draws them:
-// the sales of the grades a store lists it in or a house has a lot of, in the
-// page's order of grades, or of every grade it sold in that passes filters
-// where no store lists it.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, filters []FilterEntryElem, d currency.Display) map[string][]salesvelocity.Group {
-	out := map[string][]salesvelocity.Group{}
+// SlabSales is a card's Last Sold: the grades it opens with, and the rest,
+// held under "N more grades".
+type SlabSales struct {
+	Shown, More []salesvelocity.Group
+}
+
+// gradedSales is each card's Last Sold, the sales of every grade it sold in
+// that passes filters, in slabOrder. It opens with the grades a store lists
+// the card in or a house has a lot of, or with every one where none of those
+// sold.
+func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, d currency.Display) map[string]SlabSales {
+	out := map[string]SlabSales{}
 	campaign := Affiliates().Codes["EBAY"]
 	for _, cardID := range cardIDs {
 		sales := snap.For(cardID)
-		if sales == nil || out[cardID] != nil {
+		if sales == nil {
 			continue
 		}
-		listed := found[cardID]
-		if len(listed) == 0 {
-			var sold []mtgban.Slab
-			for slab := range sales.Grades {
-				if slab.Grader != "" && keepsSlab(filters, slab) {
-					sold = append(sold, slab)
-				}
-			}
-			slices.SortFunc(sold, slabOrder)
-			for _, slab := range sold {
-				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, campaign))
-			}
-			continue
-		}
-		byGrade := map[mtgban.Condition]*salesvelocity.GradeSales{}
-		for slab, grade := range sales.Grades {
-			name, graded := slabGroup(&slab)
-			if graded {
-				byGrade[name] = grade
+		var sold []mtgban.Slab
+		for slab := range sales.Grades {
+			if slab.Grader != "" && keepsSlab(filters, slab) {
+				sold = append(sold, slab)
 			}
 		}
-		for _, key := range keys {
-			grade, found := byGrade[key]
-			if found && (len(listed[key]) > 0 || len(lots[cardID][key]) > 0) {
-				out[cardID] = append(out[cardID], grade.Group(string(key), snap.Loaded, d, campaign))
+		slices.SortFunc(sold, slabOrder)
+		var card SlabSales
+		for _, slab := range sold {
+			group := sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, campaign)
+			grade, _ := slabGroup(&slab)
+			if len(found[cardID][grade]) > 0 || len(lots[cardID][grade]) > 0 {
+				card.Shown = append(card.Shown, group)
+			} else {
+				card.More = append(card.More, group)
 			}
 		}
+		if len(card.Shown) == 0 {
+			card.Shown, card.More = card.More, nil
+		}
+		out[cardID] = card
 	}
 	return out
 }

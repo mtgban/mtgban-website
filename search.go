@@ -860,9 +860,9 @@ type SearchVars struct {
 	// BuylistSecondary is what a buyer row prints beside its price, from
 	// SearchBuylistSecondary: "creditPrice", "marketCredit", or else the ratio.
 	BuylistSecondary string
-	// The Graded page's Last Sold column, per card: its listed grades' sales,
+	// The Graded page's Last Sold column, per card: its sold grades' sales,
 	// drawn as the Sales pane draws the recent orders.
-	GradedSales map[string][]salesvelocity.Group
+	GradedSales map[string]SlabSales
 	// FoundAuctions is the Graded page's Live Auctions column: each card's
 	// open auction lots by slab, bids that never join FoundSellers; nil
 	// where no card shown has one.
@@ -1242,7 +1242,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	graded := gradedSalesStore.Snapshot()
-	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, pageVars.CondKeys, slabFilters(config), pageVars.Currency)
+	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), pageVars.Currency)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

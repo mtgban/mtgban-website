@@ -274,18 +274,22 @@
 .sales-more {
     order: 1;
 }
-.sales-more > summary {
+.sales-more > summary,
+.sales-more-grades > summary {
     padding: 3px 12px;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
     cursor: pointer;
     list-style: none;
 }
-.sales-more > summary::-webkit-details-marker {
+.sales-more > summary::-webkit-details-marker,
+.sales-more-grades > summary::-webkit-details-marker {
     display: none;
 }
 .sales-more[open] > summary .sales-more-open,
 .sales-more:not([open]) > summary .sales-more-close,
+.sales-more-grades[open] > summary .sales-more-open,
+.sales-more-grades:not([open]) > summary .sales-more-close,
 .sales-more:not([open]) ~ .sales-row-more {
     display: none;
 }
