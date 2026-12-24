@@ -57,11 +57,9 @@ html {
 }
 
 /* Where this page's two columns sit, declared once on the element both the
-   layout and the site footer inherit from. .search-sidebar is fixed, so it
-   cannot take its left edge from the grid, and the footer is not inside the
-   grid at all - before this, each carried its own copy of the same centring
-   arithmetic and they could drift apart silently. The landing takes the
-   same width. */
+   layout and the landing inherit from. .search-sidebar is fixed, so it
+   cannot take its left edge from the grid, and a second copy of the centring
+   arithmetic could drift apart silently. */
 body:has(.search-layout, .search-landing) {
     --search-layout-padding: 16px;
     --search-sidebar-width: 322px;
@@ -309,19 +307,12 @@ button.search-sort-settings {
        sidebar still running past it. Floor the layout at the same edge the
        sidebar itself stops at. */
     .search-layout {
-        /* Two lines of 12px text plus the trimmed padding this page gives
-           the footer (see its rule at the end of this block), which is what
-           it takes at the narrow end of this layout - 38 + 10 + 12 + 1 is
-           61, and this is the next round number up. It has to cover the
-           worst case rather than the common one: under-reserve and the page
-           scrolls again, over-reserve and it only ends a few px early.
-           The floor is what this grid must reach, and the footer comes after
-           it: floor the grid at the whole viewport and the footer is pushed
-           past the bottom of it by its own height, every time, on a page
-           with room to spare. That is not the sidebar's old reserve, which
-           was this column keeping clear of a footer that crossed it - this
-           one is about where the document ends. */
-        --search-footer-reserve: 64px;
+        /* One line of 12px text plus the trimmed padding this page gives the
+           footer (see its rule at the end of this block): 19.2 + 10 + 12 + 1,
+           rounded up. Both columns end this far above the window's bottom:
+           the grid, so a short page fits its footer without scrolling, and
+           the fixed sidebar, so the footer never crosses it. */
+        --search-footer-reserve: 43px;
         /* Subtract only what is actually above this: the margin-top above
            starts it on the nav line, not one --content-padding-slack below
            it, so subtracting the slack here too ended the document a slack
@@ -353,21 +344,16 @@ button.search-sort-settings {
         left: var(--search-sidebar-left);
         width: var(--search-sidebar-width);
         box-sizing: border-box;
-        /* The full column, all the way down. This used to stop a reserved
-           90px short of the viewport bottom so the site footer could never
-           paint over Export/Upload once the page reached it - 90px given up
-           at every scroll position to protect one. The footer now starts
-           where the results column does (see its rule at the end of this
-           block) and no longer passes over this column at all, so the whole
-           height is this column's to use. */
-        height: calc(100dvh - var(--search-sidebar-top));
+        /* Down to where the footer sits at the end of the page. The footer
+           spans the window, so this column gives it that strip. */
+        height: calc(100dvh - var(--search-sidebar-top) - var(--search-footer-reserve));
         min-height: 0;
         max-height: none;
         z-index: 10;
         /* Level with the gap the stack inside is spaced by, not the 20px
-           the sides carry. This edge is the bottom of the window, so what
+           the sides carry. This edge is the bottom of the column, so what
            sits above it is the last row of buttons and what sits below it
-           is nothing - room spent here is room the Available In list is
+           is the footer's strip - room spent here is room the Available In list is
            scrolling for. The left is what .search-results keeps on its
            right, so the page is centred; the right adds to what it keeps on
            its left for the gap between the two. */
@@ -649,16 +635,9 @@ button.search-sort-settings {
         }
     }
 
-    /* Under the search results and nothing else. The sidebar is fixed and
-       reaches the viewport bottom, so a full-bleed footer crosses it at the
-       end of every page - which used to be answered by painting the footer
-       on top (a reserved strip the sidebar had to stop short of, and a
-       z-index to win where they still met). Indenting it past the sidebar
-       column means the two never meet at all, so neither is needed, and the
-       footer reads as belonging to the results it follows. */
+    /* Across the page, centred on the window like every other page's. The
+       fixed sidebar stops above it by --search-footer-reserve. */
     body:has(.search-layout) .site-footer {
-        margin-left: calc(var(--search-sidebar-left) + var(--search-sidebar-width));
-        margin-right: var(--search-sidebar-left);
         /* Tighter than the site default's 20/28. This one line of small
            print sits at the bottom of a column that is competing for height
            with a card image, an editions row and three boxes, and 48px of

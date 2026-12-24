@@ -85,31 +85,24 @@ The fixed sidebar sits exactly over its grid column. Its left padding is the
 right padding of `.search-results`, which is what centres the page: the card's
 left edge and the results' right edge are equally far from the window's.
 
-## The site footer runs under the results, not across them
+## The site footer runs across the page, and the sidebar stops above it
 
-The sidebar is `position: fixed` and reaches the viewport bottom, so a
-full-bleed footer crosses it at the end of every page. That used to be paid
-for by reserving a strip the sidebar stopped short of, plus a `z-index` to
-win where they still met — 90px of column given up at every scroll position
-to protect one.
+The footer is centred on the window, as on every other page. The sidebar is
+`position: fixed`, so at the end of the page the two would cross. The sidebar
+stops `--search-footer-reserve` short of the window's bottom instead, at every
+scroll position.
 
-The footer is indented past the sidebar column instead
-(`margin-left: calc(var(--search-sidebar-left) + var(--search-sidebar-width))`),
-so the two never meet and the sidebar takes its full height.
-
-`--search-footer-reserve` still exists, doing its *other* job: the grid's
-floor is what the document must reach, and the footer comes after it, so
-flooring the grid at the whole viewport pushes the footer below the fold by
-its own height on every page with room to spare. Its value covers the two-line
-case at the narrow end of this layout, where the indented column wraps the
-disclosure sooner. **If the footer ever goes full-bleed again, the sidebar's
-height has to give the strip back.**
+The grid's floor takes off the same reserve: the footer comes after the grid,
+so flooring it at the whole viewport pushes the footer below the fold by its
+own height on every page with room to spare. The value is the footer's one line
+and its padding. **If the footer grows, the reserve has to grow with it**, or it
+runs into the sidebar.
 
 `--search-sidebar-left` / `--search-sidebar-width` are declared once on
-`body:has(.search-layout, .search-landing)`, which the grid, the fixed
-sidebar and the footer all inherit from; the landing's panes take their
-`--search-page-width` there too. Separate copies of the same centring arithmetic could drift
-apart silently.
+`body:has(.search-layout, .search-landing)`, which the grid and the fixed
+sidebar inherit from; the landing's panes take their `--search-page-width`
+there too. Separate copies of the same centring arithmetic could drift apart
+silently.
 
 ## The sidebar is a stack that degrades in a stated order
 
