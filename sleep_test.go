@@ -236,9 +236,8 @@ func TestRisingSleepers(t *testing.T) {
 	b := backend()
 	cards := somePlainCardUUIDs(t, 2)
 	registerTestSeller(t, testSite, "TCGLow", cards)
-	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	fast := &salesvelocity.Sales{Copies: 600, Orders: 580, RecentOrders: 350, FirstSale: first}
-	steady := &salesvelocity.Sales{Copies: 300, Orders: 300, RecentOrders: 70, FirstSale: first}
+	fast := &salesvelocity.Sales{Copies: 600, Orders: 580, RecentOrders: 350, UsualOrders: 300}
+	steady := &salesvelocity.Sales{Copies: 300, Orders: 300, RecentOrders: 70, UsualOrders: 600}
 	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{cards[0]: fast, cards[1]: steady})
 	snap := salesVelocityStore.Snapshot()
 

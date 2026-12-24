@@ -40,6 +40,9 @@ type Sales struct {
 	New bool
 	// The orders in the window's last TrendDays.
 	RecentOrders int32
+	// The orders in the TrendBase days before those, and how many of the days
+	// they are counted over, 0 for all of them.
+	UsualOrders, UsualDays int32
 	// The first and last sale over the lookback.
 	FirstSale, LastSale time.Time
 	// The newest order's price per copy and its condition abbreviated, 0 and empty with none.
@@ -101,30 +104,41 @@ func (v Sales) PerDay(window int) float64 {
 const (
 	// TrendDays is the end of the window a trend compares with the days before it.
 	TrendDays = 7
+	// TrendBase is how many days before those show a card's usual pace.
+	TrendBase = 60
 	// The fewest orders in the window a trend is read from, and how many times
-	// the days before it the last TrendDays sell at to count as rising.
-	trendMinOrders = 30
-	trendFactor    = 2
+	// its usual pace a card sells at to count as rising. One under
+	// trendBusyOrders has to reach trendQuietFactor, as chance moves it further.
+	trendMinOrders   = 10
+	trendBusyOrders  = 30
+	trendFactor      = 2.5
+	trendQuietFactor = 4
 	// The most times faster the details print: past it the days before hold
-	// an order or two, and the ratio says more about them than the trend.
-	trendCap = 5
+	// few orders, and the ratio says more about them than the trend.
+	trendCap = 10
 )
 
-// Rising is how many times faster the last TrendDays sold than the days before
-// them in the window starting on start, in orders, or 0 when that is under
-// trendFactor or there are too few orders to tell from noise. A card first
-// sold in the window is new rather than rising, having no pace before it, and
-// one whose sales are not known over the whole window has no trend.
-func (v Sales) Rising(window int, start time.Time) float64 {
-	before := v.Orders - v.RecentOrders
-	if v.Span > 0 || v.Orders < trendMinOrders || before <= 0 || window <= TrendDays || !v.FirstSale.Before(start) {
+// Rising is how many times its usual pace a card sold at over the last
+// TrendDays, in orders, or 0 when that is too few times or too few orders to
+// tell from noise. A new card has no usual pace, and one whose sales are not
+// all known over the window has no trend.
+func (v Sales) Rising() float64 {
+	if v.Span > 0 || v.Orders < trendMinOrders || v.UsualOrders <= 0 {
 		return 0
 	}
-	ratio := float64(v.RecentOrders) / TrendDays / (float64(before) / float64(window-TrendDays))
-	if ratio < trendFactor {
+	ratio := float64(v.RecentOrders) / TrendDays / (float64(v.UsualOrders) / float64(v.usualDays()))
+	if ratio < trendFactor || v.Orders < trendBusyOrders && ratio < trendQuietFactor {
 		return 0
 	}
 	return ratio
+}
+
+// usualDays is the days UsualOrders are counted over.
+func (v Sales) usualDays() int {
+	if v.UsualDays > 0 {
+		return int(v.UsualDays)
+	}
+	return TrendBase
 }
 
 // Snapshot is one load of the sales, keyed by card uuid.
@@ -203,9 +217,11 @@ const WindowQuery = `
 	   AND product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $3)
 	 GROUP BY 1, 2`
 
-// LastQuery is the last and first sale per product and printing of one game over the lookback.
+// LastQuery is the last and first sale per product and printing of one game over
+// the lookback, and its orders from $4 to $5.
 const LastQuery = `
-	SELECT product_id, variant, max(sale_date), min(sale_date)
+	SELECT product_id, variant, max(sale_date), min(sale_date),
+	       coalesce(sum(num_orders) FILTER (WHERE sale_date BETWEEN $4::date AND $5::date), 0)
 	  FROM tcgplayersalesdata
 	 WHERE sale_date BETWEEN $1::date AND $2::date
 	   AND product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $3)
@@ -233,6 +249,8 @@ type lastRow struct {
 	Variant   string
 	Last      time.Time
 	First     time.Time
+	// The orders in the TrendBase days before the last TrendDays.
+	UsualOrders int32
 }
 
 // orderRow is a product and printing's newest order.
@@ -349,10 +367,19 @@ func readSalesRows(ctx context.Context, q salesQuerier, game string, day time.Ti
 	return all, rows.Err()
 }
 
+// usualRange is the first and last of the days showing how a card usually
+// sells, for a window ending on day.
+func usualRange(day time.Time) (from, to time.Time) {
+	to = day.AddDate(0, 0, -TrendDays)
+	return to.AddDate(0, 0, 1-TrendBase), to
+}
+
 // readLastRows reads game's last sale over the lookback ending on day, per product and printing.
 func readLastRows(ctx context.Context, q salesQuerier, game string, day time.Time) ([]lastRow, error) {
 	from := day.AddDate(0, 0, 1-lookback)
-	rows, err := q.QueryContext(ctx, LastQuery, from.Format(time.DateOnly), day.Format(time.DateOnly), game)
+	usualFrom, usualTo := usualRange(day)
+	rows, err := q.QueryContext(ctx, LastQuery, from.Format(time.DateOnly), day.Format(time.DateOnly), game,
+		usualFrom.Format(time.DateOnly), usualTo.Format(time.DateOnly))
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +388,7 @@ func readLastRows(ctx context.Context, q salesQuerier, game string, day time.Tim
 	var all []lastRow
 	for rows.Next() {
 		var row lastRow
-		err := rows.Scan(&row.ProductID, &row.Variant, &row.Last, &row.First)
+		err := rows.Scan(&row.ProductID, &row.Variant, &row.Last, &row.First, &row.UsualOrders)
 		if err != nil {
 			return nil, err
 		}
@@ -544,6 +571,7 @@ func build(rows []salesRow, last []lastRow, orders []orderRow, match func(produc
 		if v.FirstSale.IsZero() || row.First.Before(v.FirstSale) {
 			v.FirstSale = row.First
 		}
+		v.UsualOrders += row.UsualOrders
 	}
 	// The newest order per card, picked before any date moves; a pair with no
 	// card entry is not a sales pair, so it neither makes one nor counts.
@@ -596,19 +624,27 @@ const (
 	newMinOrders = 5
 )
 
-// countFromFirstSale has a new card's sales counted from the day it first sold,
-// rather than over days it was not yet out, in the window ending on day. A card
-// whose sales are not all known over the window keeps its span, as its first
-// known sale may not be its first.
+// countFromFirstSale has a card's sales counted from the day it first sold,
+// rather than over days it was not yet out: a new card's over the window ending
+// on day, any other's over the days showing its usual pace. A card whose sales
+// are not all known over the window keeps its span, as its first known sale may
+// not be its first.
 func countFromFirstSale(cards map[string]*Sales, day time.Time) {
 	start := day.AddDate(0, 0, 1-Window)
 	for _, v := range cards {
-		if v.Span > 0 || v.Orders < newMinOrders || !v.FirstSale.After(start) {
+		if v.Span > 0 {
 			continue
 		}
 		out := int(day.Sub(v.FirstSale)/(24*time.Hour)) + 1
-		v.Span = int32(max(out, minSpan))
-		v.New = true
+		if v.Orders >= newMinOrders && v.FirstSale.After(start) {
+			v.Span = int32(max(out, minSpan))
+			v.New = true
+			continue
+		}
+		before := out - TrendDays
+		if before > 0 && before < v.usualDays() {
+			v.UsualDays = int32(before)
+		}
 	}
 }
 
@@ -888,19 +924,14 @@ func (s *Snapshot) View(cardID string, d currency.Display) (rate, detail string,
 	if !found {
 		return "", "", false
 	}
-	rate, detail = text(v, Window, s.Day, trendCells(s.rising(v)), d)
+	rate, detail = text(v, Window, s.Day, trendCells(v.Rising()), d)
 	return rate, detail, v.PerDay(Window) >= notableFloor
-}
-
-// rising is v.Rising over the snapshot's window.
-func (s *Snapshot) rising(v Sales) float64 {
-	return v.Rising(Window, s.Day.AddDate(0, 0, 1-Window))
 }
 
 // Rising reports whether a card sells markedly faster in the last TrendDays.
 func (s *Snapshot) Rising(cardID string) bool {
 	v, found := s.For(cardID)
-	return found && s.rising(v) > 0
+	return found && v.Rising() > 0
 }
 
 // RisingTiers ranks the cards Rising reports from 1 to tiers, tiers holding
@@ -911,7 +942,7 @@ func (s *Snapshot) RisingTiers(tiers int) map[string]int {
 	}
 	ranked := map[string]int{}
 	for cardID, v := range s.Cards {
-		times := s.rising(*v)
+		times := v.Rising()
 		if times == 0 {
 			continue
 		}
@@ -921,14 +952,14 @@ func (s *Snapshot) RisingTiers(tiers int) map[string]int {
 	return ranked
 }
 
-// TrendText is how many times faster than before a rising card sells, and its
+// TrendText is how many times faster than usual a rising card sells, and its
 // copies a day, empty for a card not rising.
 func (s *Snapshot) TrendText(cardID string) string {
 	v, found := s.For(cardID)
 	if !found {
 		return ""
 	}
-	times := s.rising(v)
+	times := v.Rising()
 	if times == 0 {
 		return ""
 	}

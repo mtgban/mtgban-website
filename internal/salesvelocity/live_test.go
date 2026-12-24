@@ -129,24 +129,7 @@ func TestSalesVelocityLive(t *testing.T) {
 
 	printBands(cards, bands)
 
-	// The cards rising, against those chance alone would flag were each card's
-	// orders spread evenly over the window. Cards first sold in the window
-	// have no pace before it, so are left out.
-	windowStart := day.AddDate(0, 0, 1-Window)
-	eligible, rising, chance := 0, 0, 0.0
-	for _, v := range cards {
-		if v.Orders < trendMinOrders || !v.FirstSale.Before(windowStart) {
-			continue
-		}
-		eligible++
-		if v.Rising(Window, windowStart) > 0 {
-			rising++
-		}
-		chance += risingByChance(v.Orders, windowStart)
-	}
-	fmt.Print("\n| cards with enough orders | rising | by chance |\n|---:|---:|---:|\n")
-	fmt.Printf("| %d | %d (%.1f%%) | %.0f (%.1f%%) |\n", eligible, rising, 100*float64(rising)/float64(eligible),
-		chance, 100*chance/float64(eligible))
+	printRising(cards)
 }
 
 // TestManaPoolVelocityLive is TestSalesVelocityLive for Mana Pool's sales,
@@ -217,6 +200,7 @@ func TestManaPoolVelocityLive(t *testing.T) {
 	fmt.Print("| entries | zero | on fewer days | unmatched pairs | products with too few days | heap |\n|---:|---:|---:|---:|---:|---:|\n")
 	fmt.Printf("| %d | %d | %d | %d | %d | %.1f MB |\n\n", len(cards), zero, short, unmatched, unrated, float64(held)/1e6)
 	printBands(cards, bands)
+	printRising(cards)
 	runtime.KeepAlive(cards)
 }
 
@@ -243,14 +227,41 @@ func printBands(cards map[string]*Sales, bands []Band) {
 	}
 }
 
-// risingByChance is the odds a card with orders spread evenly over the window
-// has enough of them in its last TrendDays to read as rising.
-func risingByChance(orders int32, start time.Time) float64 {
-	n := float64(orders)
-	p := float64(TrendDays) / float64(Window)
+// printRising prints the cards rising, against those chance alone would flag
+// were each card's orders spread evenly over the week and the days before it.
+func printRising(cards map[string]*Sales) {
+	fmt.Print("\n| orders in the window | cards | rising | by chance |\n|---|---:|---:|---:|\n")
+	for _, quiet := range []bool{false, true} {
+		eligible, rising, chance := 0, 0, 0.0
+		for _, v := range cards {
+			if v.Span > 0 || v.Orders < trendMinOrders || v.Orders < trendBusyOrders != quiet || v.UsualOrders == 0 {
+				continue
+			}
+			eligible++
+			if v.Rising() > 0 {
+				rising++
+			}
+			chance += risingByChance(*v)
+		}
+		band := fmt.Sprintf("%d or more", trendBusyOrders)
+		if quiet {
+			band = fmt.Sprintf("%d to %d", trendMinOrders, trendBusyOrders-1)
+		}
+		fmt.Printf("| %s | %d | %d (%.1f%%) | %.0f (%.1f%%) |\n", band, eligible, rising, 100*float64(rising)/float64(eligible),
+			chance, 100*chance/float64(eligible))
+	}
+}
+
+// risingByChance is the odds v's orders, spread evenly, leave enough of them in
+// the last TrendDays to read as rising.
+func risingByChance(v Sales) float64 {
+	all := v.RecentOrders + v.UsualOrders
+	n := float64(all)
+	p := TrendDays / float64(TrendDays+v.usualDays())
 	odds := 0.0
-	for k := range orders + 1 {
-		if (Sales{Orders: orders, RecentOrders: k, FirstSale: start.AddDate(0, 0, -1)}).Rising(Window, start) == 0 {
+	for k := range all {
+		v.RecentOrders, v.UsualOrders = k, all-k
+		if v.Rising() == 0 {
 			continue
 		}
 		lnN, _ := math.Lgamma(n + 1)

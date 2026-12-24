@@ -159,8 +159,8 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 				{co.UUID, "single", int64(0), "{EN}", day.AddDate(0, 0, -11), day},
 			}}, nil
 		}
-		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent"}, vals: [][]driver.Value{
-			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13)},
+		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent", "usual"}, vals: [][]driver.Value{
+			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13), int64(5)},
 		}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
@@ -169,7 +169,7 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 	s.loadManaPoolVelocity()
 	got, found := manaPoolVelocityStore.Snapshot().For(cardID)
 	want := salesvelocity.Sales{
-		Copies: 24, Orders: 20, Days: 9, Span: 12, RecentOrders: 13, FirstSale: day.AddDate(0, 0, -12), LastSale: day,
+		Copies: 24, Orders: 20, Days: 9, Span: 12, RecentOrders: 13, UsualOrders: 5, FirstSale: day.AddDate(0, 0, -12), LastSale: day,
 		LastPrice: 1.23, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow,
 	}
 	if !found || got != want {
@@ -350,7 +350,7 @@ func TestLoadSalesVelocityReadsInOneSnapshot(t *testing.T) {
 		case salesvelocity.WindowQuery:
 			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent"}}, nil
 		}
-		return &fakeRows{cols: []string{"p", "v", "l", "f"}}, nil
+		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
 	s.loadSalesVelocity()
@@ -358,7 +358,7 @@ func TestLoadSalesVelocityReadsInOneSnapshot(t *testing.T) {
 	queries := f.seen()
 	want := []salesQuery{
 		{sql: salesvelocity.WindowQuery, args: []driver.Value{"2026-09-13", "2026-10-12", "Magic: The Gathering", int64(salesvelocity.TrendDays)}, inTx: true},
-		{sql: salesvelocity.LastQuery, args: []driver.Value{"2025-10-13", "2026-10-12", "Magic: The Gathering"}, inTx: true},
+		{sql: salesvelocity.LastQuery, args: []driver.Value{"2025-10-13", "2026-10-12", "Magic: The Gathering", "2026-08-07", "2026-10-05"}, inTx: true},
 		{sql: salesvelocity.LastOrderQuery, args: []driver.Value{"Magic: The Gathering"}},
 	}
 	if len(queries) != len(want)+2 {
@@ -407,7 +407,7 @@ func TestLoadSalesVelocityReadsOneGame(t *testing.T) {
 		if query == salesvelocity.DayQuery || query == salesvelocity.GlobalDayQuery {
 			return &fakeRows{cols: []string{"sale_date"}, vals: [][]driver.Value{{day}}}, nil
 		}
-		return &fakeRows{cols: []string{"p", "v", "l", "f"}}, nil
+		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
 	setTestJobs(t)
@@ -468,7 +468,7 @@ func TestLoadSalesVelocityEndsOnEveryGamesCompleteDay(t *testing.T) {
 		case salesvelocity.LastOrderQuery:
 			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
 		}
-		return &fakeRows{cols: []string{"p", "v", "l", "f"}, vals: [][]driver.Value{{productID, "Normal", gameNewest, gameNewest}}}, nil
+		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", gameNewest, gameNewest, int64(3)}}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
 	s.ds.Store(testSite.datastore())
@@ -484,7 +484,7 @@ func TestLoadSalesVelocityEndsOnEveryGamesCompleteDay(t *testing.T) {
 	}
 	want := map[string][]driver.Value{
 		salesvelocity.WindowQuery: {"2026-10-05", "2026-11-03", "Magic: The Gathering", int64(salesvelocity.TrendDays)},
-		salesvelocity.LastQuery:   {"2025-11-04", "2026-11-03", "Magic: The Gathering"},
+		salesvelocity.LastQuery:   {"2025-11-04", "2026-11-03", "Magic: The Gathering", "2026-08-29", "2026-10-27"},
 	}
 	for _, q := range f.seen() {
 		w, bounded := want[q.sql]
@@ -515,7 +515,7 @@ func TestLoadSalesVelocityAfterADatastoreReload(t *testing.T) {
 		case salesvelocity.LastOrderQuery:
 			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
 		}
-		return &fakeRows{cols: []string{"p", "v", "l", "f"}, vals: [][]driver.Value{{productID, "Normal", newest, newest}}}, nil
+		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", newest, newest, int64(3)}}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
 	s.ds.Store(testSite.datastore())
@@ -703,7 +703,7 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 				{productID, "Normal", time.Date(2026, 10, 11, 23, 30, 0, 0, time.FixedZone("EST", -5*3600)), "Lightly Played", 12.34},
 			}}, nil
 		}
-		return &fakeRows{cols: []string{"p", "v", "l", "f"}, vals: [][]driver.Value{{productID, "Normal", lastSale, lastSale}}}, nil
+		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", lastSale, lastSale, int64(3)}}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
 	s.ds.Store(testSite.datastore())
@@ -715,7 +715,7 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 	got, found := salesVelocityStore.Snapshot().For(cardID)
 	// The only card outsells none of its band. First sold on the window's last
 	// day, it is counted over the fewest days a rate takes.
-	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 7, New: true, RecentOrders: 6, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
+	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 7, New: true, RecentOrders: 6, UsualOrders: 3, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
 	if !found || got != want {
 		t.Errorf("%s: got %+v, %v; want %+v", cardID, got, found, want)
 	}
@@ -857,8 +857,7 @@ func TestSearchColorsSalesVelocity(t *testing.T) {
 			t.Errorf("%s: a card not rising has the arrow", name)
 		}
 	}
-	sold := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{"velocity-card": {Copies: 69, Orders: 37, RecentOrders: 14, FirstSale: sold}})
+	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{"velocity-card": {Copies: 69, Orders: 50, RecentOrders: 35, UsualOrders: 120}})
 	for name, page := range velocityPages(t, velocityPageVars(true, true)) {
 		if !strings.Contains(page, `&#8593;</span>2.3/day</span>`) && !strings.Contains(page, `↑</span>2.3/day</span>`) {
 			t.Errorf("%s: no arrow before a rising rate, rendered:\n%s", name, page)

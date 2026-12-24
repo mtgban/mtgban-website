@@ -22,7 +22,7 @@ func poolListing(product string, days int, languages ...string) manaPoolListing 
 func poolSold(product, language, finish string, copies int32) manaPoolSold {
 	return manaPoolSold{
 		Product: product, Language: language, Finish: finish, First: poolDay.AddDate(0, 0, -200), Last: poolDay,
-		Newest: []int64{364, -2, -123}, Copies: copies, Orders: copies, Days: 0b10111, Price: 1.5, RecentOrders: 2,
+		Newest: []int64{364, -2, -123}, Copies: copies, Orders: copies, Days: 0b10111, Price: 1.5, RecentOrders: 2, UsualOrders: 3,
 	}
 }
 
@@ -72,7 +72,7 @@ func TestBuildManaPoolSales(t *testing.T) {
 	}
 	want := map[string]Sales{
 		"opt": {
-			Copies: 24, Orders: 24, Days: 4, Span: 12, RecentOrders: 2, Price: 1.5,
+			Copies: 24, Orders: 24, Days: 4, Span: 12, RecentOrders: 2, UsualOrders: 3, Price: 1.5,
 			FirstSale: poolDay.AddDate(0, 0, -200), LastSale: poolDay, LastPrice: 1.23, LastCondition: "LP",
 		},
 		"opt-ja": {Span: 12},
@@ -103,11 +103,21 @@ func TestBuildManaPoolSalesAddsProducts(t *testing.T) {
 	for _, sold := range [][]manaPoolSold{{first, second}, {second, first}} {
 		cards, _ := buildManaPoolSales(map[string]manaPoolListing{"mp-3": listing, "token": listing}, sold, poolDay, m)
 		want := Sales{
-			Copies: 14, Orders: 14, Days: 5, Span: 12, RecentOrders: 4, Price: 2.5,
+			Copies: 14, Orders: 14, Days: 5, Span: 12, RecentOrders: 4, UsualOrders: 6, Price: 2.5,
 			FirstSale: poolDay.AddDate(0, 0, -300), LastSale: poolDay, LastPrice: 9, LastCondition: "NM",
 		}
 		if cards["token"] == nil || *cards["token"] != want {
 			t.Errorf("got %+v, want %+v", cards["token"], want)
+		}
+	}
+
+	// Known over the window but not all the days before it, the pace is over the fewer
+	for _, days := range [][2]int{{0, 50}, {50, 0}, {58, 50}} {
+		cards, _ := buildManaPoolSales(map[string]manaPoolListing{
+			"mp-3": poolListing("mp-3", days[0], "EN"), "token": poolListing("mp-3", days[1], "EN"),
+		}, []manaPoolSold{first, second}, poolDay, m)
+		if cards["token"] == nil || cards["token"].Span != 0 || cards["token"].UsualDays != 43 {
+			t.Errorf("%v days: got %+v, want a usual pace over 43", days, cards["token"])
 		}
 	}
 
