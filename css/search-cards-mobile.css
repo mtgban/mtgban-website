@@ -91,7 +91,8 @@ html:has(.m-landing) {
     display: flex;
 }
 
-.m-layout-cards .sales-more > summary {
+.m-layout-cards .sales-more > summary,
+.m-layout-cards .sales-more-grades > summary {
     display: flex;
     align-items: center;
     flex: 1;

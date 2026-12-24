@@ -78,14 +78,14 @@ the sales and days with one, each marketplace's share, and the last
 sale with its grade. On desktop it sits in the sidebar, in place of the
 products a card comes in, which no slab does, and follows the card on show;
 where the sidebar is hidden, on a narrow window and on the phone, it opens
-Last Sold. Last Sold lists the grades a store lists the card in, and those
-an auction house has a live lot of, in the page's order. Both need a signature carrying
-`SearchSales`; a reader without one gets an upsell where the card has
+Last Sold. Last Sold opens with the grades a store lists the card in or an
+auction house has a live lot of, and folds the others it sold in under "N
+more grades", each part in the page's order; where none on offer sold, every
+grade is open. Both need a signature carrying `SearchSales`; a reader without one gets an upsell where the card has
 either, and "No sales on record" where it has neither.
 
 For a reader with `SearchSales`, the Graded page also lists a card no store
-has for sale where a slab of it sold, and its Last Sold lists every grade it
-sold in. `is:lastsold` keeps the cards a slab of sold, and `not:lastsold`
+has for sale where a slab of it sold. `is:lastsold` keeps the cards a slab of sold, and `not:lastsold`
 the others. It reads the sales only on the Graded page and only for those
 readers; for anyone else it matches nothing and the page says why.
 

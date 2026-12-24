@@ -472,7 +472,7 @@ func TestGradedPageLastSold(t *testing.T) {
 					{At: at(3), Cents: 70000, ListingID: "222", BestOffer: true},
 				}},
 				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Source: salesvelocity.SourceFanatics, ListingID: "fanatics:W1"}}},
-				// No store lists a PSA 10 of it.
+				// No store lists a PSA 10 of it, so it is folded.
 				{Grader: "PSA", Score: 10}: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 123400, ListingID: "333"}}},
 			},
 			Sales: 3, Days: 2,
@@ -500,12 +500,13 @@ func TestGradedPageLastSold(t *testing.T) {
 			t.Errorf("Last Sold: %q is missing", want)
 		}
 	}
-	if strings.Contains(body, "ebay.com/itm/333") {
-		t.Error("Last Sold lists a grade no store lists the card in")
+	psa, cgc, unlisted := strings.Index(body, "ebay.com/itm/111"), strings.Index(body, "items/W1"), strings.Index(body, "ebay.com/itm/333")
+	if psa < 0 || cgc < 0 || psa > cgc || cgc > unlisted {
+		t.Error("Last Sold does not list the grades on offer in the page's order, then the other sold ones")
 	}
-	psa, cgc := strings.Index(body, "ebay.com/itm/111"), strings.Index(body, "items/W1")
-	if psa < 0 || cgc < 0 || psa > cgc {
-		t.Error("Last Sold does not follow the page's order of grades")
+	fold := strings.Index(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">1 more grade (show)</span>`)
+	if fold < cgc || fold > unlisted {
+		t.Error("Last Sold does not fold the one grade not on offer")
 	}
 	if strings.Contains(body, "No sales on record") || strings.Contains(body, "Condition: PSA") {
 		t.Error("Last Sold says there are no sales, or heads a grade as a condition")
@@ -524,7 +525,7 @@ func TestGradedPageLastSold(t *testing.T) {
 		t.Error("the sidebar does not carry the velocity, always open, in place of the products")
 	}
 
-	// A grade only a house's lot has gets its sales too.
+	// A grade only a house's lot has is on offer too, ahead of one nobody has.
 	withPrices(t, []mtgban.Seller{
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
 			cards[0]: {{Conditions: "NM", Price: 40, URL: "u", Slab: &psa9}},
@@ -535,8 +536,11 @@ func TestGradedPageLastSold(t *testing.T) {
 	}, nil)
 	rec = httptest.NewRecorder()
 	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
-	if body = rec.Body.String(); !strings.Contains(body, "ebay.com/itm/333") || strings.Contains(body, "items/W1") {
-		t.Error("Last Sold leaves out the grade of a lot, or keeps one no store or lot has")
+	body = rec.Body.String()
+	inLot, listed, neither := strings.Index(body, "ebay.com/itm/333"), strings.Index(body, "ebay.com/itm/111"), strings.Index(body, "items/W1")
+	fold = strings.Index(body, `<details class="sales-more-grades">`)
+	if inLot < 0 || inLot > listed || listed > fold || fold > neither {
+		t.Error("Last Sold does not list the grade of a lot among those on offer, or folds one")
 	}
 
 	// Without the sales, the column says how to get them.
@@ -779,7 +783,7 @@ func TestGradedLastSoldCards(t *testing.T) {
 		return &salesvelocity.GradeSales{Sales: []salesvelocity.GradedSale{{At: at, Cents: 5000, ListingID: listing}}}
 	}
 	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{
-		cards[0]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{psa9: sold("100")}},
+		cards[0]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{psa9: sold("100"), {Grader: "CGC", Score: 9}: sold("103")}},
 		cards[1]: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{psa9: sold("101"), bgs10: sold("102")}},
 	}})
 
@@ -800,6 +804,9 @@ func TestGradedLastSoldCards(t *testing.T) {
 	if psa < 0 || bgs < 0 || psa > bgs {
 		t.Error("Last Sold does not list every grade sold, in the page's order")
 	}
+	if strings.Contains(body, "sales-more-grades") {
+		t.Error("Last Sold folds grades of a card with none on offer")
+	}
 
 	body = search("/graded?q=" + url.QueryEscape("is:lastsold"))
 	if !shows(body, cards[0]) || !shows(body, cards[1]) || shows(body, cards[2]) {
@@ -817,6 +824,12 @@ func TestGradedLastSoldCards(t *testing.T) {
 	}
 	if !strings.Contains(body, "ebay.com/itm/102") || strings.Contains(body, "ebay.com/itm/101") {
 		t.Error("Last Sold lists a sale the slab filters leave out")
+	}
+
+	// It also judges the grades sold of a card a store lists.
+	body = search("/graded?q=" + url.QueryEscape("grader:PSA"))
+	if !strings.Contains(body, "ebay.com/itm/100") || strings.Contains(body, "ebay.com/itm/103") {
+		t.Error("Last Sold of a card a store lists has a sale the slab filters leave out, or lacks one they keep")
 	}
 
 	// Without the sales, neither the card nor the filter reads them.

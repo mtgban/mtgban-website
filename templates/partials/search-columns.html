@@ -256,8 +256,8 @@
 
 {{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 {{/* No store buys slabs, so the Graded page shows what they last sold for,
-     never the raw copies' sales: each listed grade's sales on eBay and
-     auction houses (docs/adr/0012-graded-sales.md,
+     never the raw copies' sales: each sold grade's sales on eBay and
+     auction houses, those not on offer folded (docs/adr/0012-graded-sales.md,
      docs/adr/0013-auction-sales.md). The slabs' Sales Velocity heads them
      where the desktop sidebar is hidden, and sits in that sidebar elsewhere */}}
 {{if $page.IsGraded}}
@@ -265,8 +265,10 @@
     <div class="result-col-header">Last Sold</div>
     {{if $page.CanSales}}
         {{if $card.Velocity}}<div class="graded-velocity-col">{{template "sales-velocity" dict "Row" $card.VelocityRow "Open" $page.VelocityOpen}}</div>{{end}}
-        <div class="sales-pane">{{template "sales-pane" (index $page.GradedSales $cardId)}}</div>
-    {{else if and $page.ShowUpsell (or $card.Velocity (index $page.GradedSales $cardId))}}
+        {{with index $page.GradedSales $cardId}}<div class="sales-pane">{{template "sales-pane" .Shown}}
+        {{- with .More}}<details class="sales-more-grades"><summary><span class="sales-more-open">{{plural (len .) "more grade"}} (show)</span><span class="sales-more-close">Hide</span></summary>
+        {{template "sales-pane" .}}</details>{{end}}</div>{{end}}
+    {{else if and $page.ShowUpsell (or $card.Velocity (index $page.GradedSales $cardId).Shown)}}
         <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="sales_upsell">Increase your tier to unlock graded sales</a>
     {{else}}
         <div class="no-offers"><i>No sales on record</i></div>
