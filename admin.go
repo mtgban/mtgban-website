@@ -127,10 +127,12 @@ func adminResume(w http.ResponseWriter, r *http.Request) (done bool) {
 		return false
 	}
 	to := ""
-	if tab := readCookie(r, "AdminTab"); r.URL.RawQuery == "" && tab != "" {
+	tab := readCookie(r, "AdminTab")
+	if r.URL.RawQuery == "" && tab != "" {
 		to = "page=" + tab
 	}
-	if last := readCookie(r, "AdminMetricsView"); (to == "page=metrics" || r.URL.RawQuery == "page=metrics") && last != "" {
+	last := readCookie(r, "AdminMetricsView")
+	if (to == "page=metrics" || r.URL.RawQuery == "page=metrics") && last != "" {
 		to = "page=metrics&" + last
 	}
 	values, err := url.ParseQuery(to)
