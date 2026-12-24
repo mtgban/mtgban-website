@@ -33,7 +33,6 @@ func TestEntryFilterParses(t *testing.T) {
 		{"ratio<12.5", "ratio_less_than", nil, []float64{12.5}, false},
 		{"qty>=5", "qty_at_least", []int{5}, nil, false},
 		{"qty<=5", "qty_at_most", []int{5}, nil, false},
-		{"qty=5", "qty_equal", []int{5}, nil, false},
 		{"ratio>=50", "ratio_at_least", nil, []float64{50}, false},
 		{"ratio<=50", "ratio_at_most", nil, []float64{50}, false},
 		{"-ratio=50", "ratio_equal", nil, []float64{50}, true},
@@ -124,7 +123,7 @@ func TestComparisons(t *testing.T) {
 			{"ratio", "50", ratio(49.99), ratio(50.004), ratio(50.01)},
 			{"buy_price", "10", price(9.99), price(9.996), price(10.01)},
 		} {
-			// A price takes no =
+			// A price or a quantity takes no =
 			if !slices.Contains(FilterOperations[entry.key], tc.op) {
 				continue
 			}
@@ -148,7 +147,7 @@ func TestComparisons(t *testing.T) {
 		}
 	}
 	// Only a key that compares takes an =, and an operator needs a value.
-	for _, query := range []string{"vendor=CK", "s=MH2", "price=5", "-buy_price=TCGLow", "cn>", "cn>=", "price<=", "-date>=", "r="} {
+	for _, query := range []string{"vendor=CK", "s=MH2", "price=5", "-buy_price=TCGLow", "qty=4", "-quantity=4", "cn>", "cn>=", "price<=", "-date>=", "r="} {
 		config := parseSearchOptionsNG(b, p, query, nil, nil, nil)
 		if len(config.AppliedFilters) != 0 {
 			t.Errorf("%s read as %q", query, config.AppliedFilters)

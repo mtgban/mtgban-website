@@ -991,7 +991,7 @@ func compareCents(a, b float64) int {
 var (
 	valueOperations = []string{":", "=", ">", ">=", "<", "<="}
 	limitOperations = []string{">", ">=", "<", "<=", "="}
-	priceOperations = []string{">", ">=", "<", "<="}
+	boundOperations = []string{">", ">=", "<", "<="}
 )
 
 var FilterOperations = map[string][]string{
@@ -1035,17 +1035,17 @@ var FilterOperations = map[string][]string{
 	"is":        {":"},
 	"not":       {":"},
 	"on":        {":"},
-	"price":     priceOperations,
-	"buy_price": priceOperations,
-	"arb_price": priceOperations,
-	"rev_price": priceOperations,
+	"price":     boundOperations,
+	"buy_price": boundOperations,
+	"arb_price": boundOperations,
+	"rev_price": boundOperations,
 	"ratio":     limitOperations,
 	"store":     {":"},
 	"seller":    {":"},
 	"vendor":    {":"},
 	"region":    {":"},
-	"quantity":  limitOperations,
-	"qty":       limitOperations,
+	"quantity":  boundOperations,
+	"qty":       boundOperations,
 	"v":         limitOperations,
 	"velocity":  limitOperations,
 }
@@ -3566,7 +3566,7 @@ func applyEntryFilter[T mtgban.GenericEntry](filter *FilterEntryElem, entry T) b
 		return entryFilterCondition(filter.Values, entry)
 	case "condition_greater_than", "condition_at_least", "condition_less_than", "condition_at_most":
 		return entryFilterConditionCompare(filter.Name, filter.Values, entry)
-	case "qty_greater_than", "qty_at_least", "qty_less_than", "qty_at_most", "qty_equal":
+	case "qty_greater_than", "qty_at_least", "qty_less_than", "qty_at_most":
 		return entryFilterQty(filter.Name, filter.ValuesInt, entry)
 	case "ratio_greater_than", "ratio_at_least", "ratio_less_than", "ratio_at_most", "ratio_equal":
 		return entryFilterRatio(filter.Name, filter.ValuesFloat64, entry)
