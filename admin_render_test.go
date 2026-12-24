@@ -261,7 +261,7 @@ func TestAdminServerActionsPost(t *testing.T) {
 		if strings.Contains(out, `href="?tool=`) {
 			t.Errorf("mobile %v: a server action is still a link", mobile)
 		}
-		for _, tool := range []string{"datastore", "config", "checkpoints", "snapshot", "metricsfold", "server", "newKey", "demokey"} {
+		for _, tool := range []string{"datastore", "config", "checkpoints", "snapshot", "metricsfold", "server", "newKey", "demokey", "endlogins"} {
 			if !strings.Contains(out, `name="tool" value="`+tool+`"`) {
 				t.Errorf("mobile %v: no %s button or field", mobile, tool)
 			}

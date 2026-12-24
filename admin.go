@@ -36,6 +36,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
 	"github.com/mtgban/mtgban-website/observability"
+	"github.com/mtgban/mtgban-website/userstate"
 	"github.com/mtgban/simplecloud"
 
 	"github.com/mackerelio/go-osstat/memory"
@@ -500,6 +501,25 @@ func (s *site) adminTools(w http.ResponseWriter, r *http.Request, p *prices, pag
 		redirect = true
 
 		go restartServer()
+
+	case "endlogins":
+		// Answered on the page, so the email is in no URL
+		email := strings.TrimSpace(r.PostFormValue("email"))
+		if email == "" || UserStateDB == nil {
+			pageVars.InfoMessage = "error: missing email or user_state database"
+			break
+		}
+		hash, now := userstate.HashEmail(email), time.Now()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer cancel()
+		sessions, err := UserStateDB.EndLogins(ctx, hash, now)
+		if err != nil {
+			pageVars.InfoMessage = "error: " + err.Error()
+			break
+		}
+		loginsEnded(ctx, hash, now)
+		LogPages["Admin"].Printf("logout: email=%q ended by an admin, sessions=%d", email, sessions)
+		pageVars.InfoMessage = fmt.Sprintf("Logged out %s on every site, saved logins removed: %d", email, sessions)
 
 	case "newKey", "demokey":
 		user := r.PostFormValue("user")

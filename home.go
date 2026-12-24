@@ -20,6 +20,8 @@ func (s *site) Home(w http.ResponseWriter, r *http.Request) {
 		message = "There was a problem authenticating you with Patreon."
 	case "UserNotFound", "TierNotFound":
 		message = ErrMsg
+	case "LogoutHere":
+		message = "You're logged out here, but your other devices are not. Log in and try again."
 	case "logout":
 		// Drop the renewal session this browser holds. With the database
 		// down the cookie goes anyway and the row waits for the prune.

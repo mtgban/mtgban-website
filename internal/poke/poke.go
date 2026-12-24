@@ -2,7 +2,8 @@
 // each poked reader was poked, when the access table last changed, and when
 // each grantee's grant did. A signature issued before any of them renews or is
 // re-signed on its next request; one issued after is left alone, so each of a
-// reader's devices renews once.
+// reader's devices renews once. It also keeps when each reader's logins were
+// ended, which no signature issued before outlives.
 package poke
 
 import (
@@ -26,6 +27,8 @@ type Set struct {
 	// the instant: rounded up only against an issue time, so a re-sign in
 	// the edit's own second still answers it.
 	grants map[string]time.Time
+	// ended is when each reader's logins were last ended, by email hash.
+	ended map[string]time.Time
 	// reminted is the signatures re-signed here since the access table last
 	// changed, by the HMAC each carries, with when each was re-signed and
 	// when it runs out: a re-signed signature keeps its Expires, so its age
@@ -39,7 +42,7 @@ type remint struct {
 
 // New returns an empty Set.
 func New() *Set {
-	return &Set{at: map[string]time.Time{}, grants: map[string]time.Time{}, reminted: map[string]remint{}}
+	return &Set{at: map[string]time.Time{}, grants: map[string]time.Time{}, ended: map[string]time.Time{}, reminted: map[string]remint{}}
 }
 
 // ceilSecond is t rounded up to the second.
@@ -100,6 +103,32 @@ func (s *Set) StampGrant(hash string, now time.Time, keep time.Duration) {
 		}
 	}
 	s.grants[hash] = now
+}
+
+// EndLogins records that the logins of the reader with the given email hash
+// were ended at at, unless they were ended later still, and forgets the ends
+// older than keep, the longest a signature lasts.
+func (s *Set) EndLogins(hash string, at time.Time, keep time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for other, when := range s.ended {
+		if time.Since(when) >= keep {
+			delete(s.ended, other)
+		}
+	}
+	at = ceilSecond(at)
+	if at.After(s.ended[hash]) {
+		s.ended[hash] = at
+	}
+}
+
+// LoginEnded says whether a signature of the reader with the given email hash,
+// issued at issued, was ended since. One issued in the same second as the end
+// reads as issued before it.
+func (s *Set) LoginEnded(hash string, issued time.Time) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return issued.Before(s.ended[hash])
 }
 
 // Reminted records that the signature carrying the HMAC signature was

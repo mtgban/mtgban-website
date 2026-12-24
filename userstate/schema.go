@@ -55,6 +55,14 @@ CREATE INDEX IF NOT EXISTS patreon_sessions_email ON patreon_sessions (email_has
 CREATE INDEX IF NOT EXISTS patreon_sessions_account ON patreon_sessions (patreon_user, client_id);
 CREATE INDEX IF NOT EXISTS patreon_sessions_expires ON patreon_sessions (expires_at)`
 
+// createEndedLoginsSQL is when each reader's logins were last ended, one row
+// per email hash; additive like the tables above.
+const createEndedLoginsSQL = `
+CREATE TABLE IF NOT EXISTS ended_logins (
+    email_hash  TEXT PRIMARY KEY,
+    ended_at    TIMESTAMPTZ NOT NULL
+)`
+
 // The table predates the backpack where this runs, so the column is added
 // to an existing one too; ALTER needs the table owner, so NewClient runs it
 // only when backpackColumnSQL finds no column.

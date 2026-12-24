@@ -1146,10 +1146,12 @@ func TestAccountPageOffersRefreshNowToABrowserWithASession(t *testing.T) {
 }
 
 // Log out everywhere deletes every session of the reader's email, none
-// of anyone else's, and clears this browser's cookies. The signatures already
-// issued elsewhere run to their own end and cannot renew.
-func TestLogOutEverywhereEndsEverySessionOfTheEmail(t *testing.T) {
+// of anyone else's, and clears this browser's cookies. A signature issued
+// elsewhere before it is refused from then on and cannot renew, on this site
+// and, once it has read the ended logins, on a peer; one issued after works.
+func TestLogOutEverywhereEndsEveryLoginOfTheEmail(t *testing.T) {
 	rig := newRenewalRig(t, renewalBlock)
+	freshPokes(t)
 	here := rig.session("")
 	rig.session("")
 	young := rig.sig("Legacy", 1*day)
@@ -1175,22 +1177,52 @@ func TestLogOutEverywhereEndsEverySessionOfTheEmail(t *testing.T) {
 		t.Errorf("the stranger holds %d sessions, want their one", len(rows))
 	}
 
-	// Another device carries on to its own end, and cannot renew: its
-	// session cookie names nothing now and goes, and without it the
-	// device asks nothing more
-	old := rig.sig("Legacy", 9*day)
-	req = rig.request(http.MethodGet, "/limited", browser(old, "the-other-devices-session")...)
-	rig.wantSessionDropped(rig.serve(req, false), req, old)
-	rig.wantUntouched(rig.page(browser(old, "")...), old)
+	theirs := sign("Legacy", stranger, nil, DefaultSignatureDuration-day)
+	later := rig.sig("Legacy", -2*time.Second)
+	check := func(where string) {
+		t.Helper()
+		for name, cookies := range map[string][]*http.Cookie{
+			"young":          browser(young, ""),
+			"due":            browser(rig.sig("Legacy", 9*day), "the-other-devices-session"),
+			"in grace":       browser(rig.sig("Legacy", 12*day), "the-other-devices-session"),
+			"in grace, bare": browser(rig.sig("Legacy", 12*day), ""),
+		} {
+			got := rig.page(cookies...)
+			if got.reached || len(got.rec.Result().Cookies()) != 0 {
+				t.Errorf("%s, %s: handler reached %v, Set-Cookie %q; want it refused and nothing set", where, name, got.reached, got.rec.Header().Values("Set-Cookie"))
+			}
+		}
+		if rig.serve(rig.request(http.MethodGet, "/limited?sig="+url.QueryEscape(young)), false).reached {
+			t.Errorf("%s: a ?sig= issued before is still served", where)
+		}
+		rig.wantUntouched(rig.page(browser(later, "")...), later)
+		rig.wantUntouched(rig.page(browser(theirs, "")...), theirs)
+	}
+	check("here")
+
+	// An edit of the access table re-signs no ended login
+	Pokes.StampACL(time.Now())
+	if rig.page(browser(young, "")...).reached {
+		t.Error("an access table edit brought an ended login back")
+	}
+
+	freshPokes(t)
+	rig.wantUntouched(rig.page(browser(young, "")...), young)
+	err = reloadEndedLogins(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("on a peer")
 	if rig.stub.calls() != 0 {
 		t.Errorf("%d refreshes after Log out everywhere, want none", rig.stub.calls())
 	}
 }
 
-// Log out everywhere deletes the rows of the reader the browser's signature
-// names and no other: not one a ?sig= names, and nothing at all for a
+// Log out everywhere ends the logins of the reader the browser's signature
+// names and no other's: not one a ?sig= names, and nothing at all for a
 // signature that does not check out, or one that comes without a session of
-// its reader, as a signature leaked through a link or a log would.
+// its reader, as a signature leaked through a link or a log would. The page
+// it lands on says the other devices are still logged in.
 func TestLogOutEverywhereNamesTheReaderBySignatureCookieAlone(t *testing.T) {
 	rig := newRenewalRig(t, renewalBlock)
 	session := rig.session("")
@@ -1199,7 +1231,7 @@ func TestLogOutEverywhereNamesTheReaderBySignatureCookieAlone(t *testing.T) {
 	t.Run("a ?sig= with no cookie", func(t *testing.T) {
 		req := rig.form("/user?sig="+url.QueryEscape(young), url.Values{"action": {"logout-everywhere"}})
 		rec := rig.accountFrom(req)
-		wantRedirect(t, rec, "/")
+		wantRedirect(t, rec, "/?errmsg=LogoutHere")
 		if rows := rig.rows(); len(rows) != 1 {
 			t.Errorf("rows %+v, want the reader's session kept", rows)
 		}
@@ -1207,7 +1239,7 @@ func TestLogOutEverywhereNamesTheReaderBySignatureCookieAlone(t *testing.T) {
 	t.Run("a signature that does not check out", func(t *testing.T) {
 		forged := tampered(young)
 		rec := rig.account("logout-everywhere", browser(forged, session)...)
-		wantRedirect(t, rec, "/")
+		wantRedirect(t, rec, "/?errmsg=LogoutHere")
 		if rows := rig.rows(); len(rows) != 1 {
 			t.Errorf("rows %+v, want the reader's session kept", rows)
 		}
@@ -1226,7 +1258,10 @@ func TestLogOutEverywhereNamesTheReaderBySignatureCookieAlone(t *testing.T) {
 		"a signature with a session unknown": browser(young, "not-a-session-id"),
 	} {
 		rec := rig.account("logout-everywhere", cookies...)
-		wantRedirect(t, rec, "/")
+		wantRedirect(t, rec, "/?errmsg=LogoutHere")
+		if !rig.page(browser(young, "")...).reached {
+			t.Errorf("%s: the reader's other devices were logged out", name)
+		}
 		if rows := rig.rows(); len(rows) != 1 {
 			t.Errorf("%s: rows %+v, want the reader's session kept", name, rows)
 		}
@@ -1240,7 +1275,8 @@ func TestLogOutEverywhereNamesTheReaderBySignatureCookieAlone(t *testing.T) {
 }
 
 // With the database down the browser is logged out all the same, and the
-// failure is logged; the sessions wait for the prune or the next press.
+// failure is logged; the other logins wait for the next press, and the page it
+// lands on says so.
 func TestLogOutEverywhereWithTheDatabaseDown(t *testing.T) {
 	rig := newRenewalRig(t, renewalBlock)
 	spare := openUserStateClient(t)
@@ -1250,12 +1286,17 @@ func TestLogOutEverywhereWithTheDatabaseDown(t *testing.T) {
 
 	req := rig.form("/user", url.Values{"action": {"logout-everywhere"}}, browser(young, session)...)
 	rec := rig.accountFrom(req)
-	wantRedirect(t, rec, "/")
+	wantRedirect(t, rec, "/?errmsg=LogoutHere")
+	home := httptest.NewRecorder()
+	rig.site.Home(home, rig.request(http.MethodGet, "/?errmsg=LogoutHere"))
+	if !strings.Contains(home.Body.String(), "your other devices are not") {
+		t.Error("the home page does not say the other devices are still logged in")
+	}
 	checkLogoutClears(t, rec, map[string]*http.Cookie{
 		signatureCookie: signatureCookieFor(req, "x", time.Now()),
 		sessionCookie:   sessionCookieFor(req, "x", 1),
 	})
-	if !strings.Contains(rig.logged.String(), "DeletePatreonSessions") {
+	if !strings.Contains(rig.logged.String(), "EndLoginsFrom") {
 		t.Errorf("admin log %q does not name the failure", rig.logged.String())
 	}
 	if rows := sessionRowsOf(t, spare, rig.hash); len(rows) != 1 {

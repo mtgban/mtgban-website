@@ -589,7 +589,8 @@ Saving one sends a Postgres NOTIFY on that file's channel, and the peers
 sharing the price database re-read it (access_notify.go). The same listener
 hears `patreon_poke`, whose payload is the email hash of a reader to poke
 (§3.2), a space and the sender's instance name. The sender skips its own,
-as its delivery already poked its set; a reconnect pokes nothing.
+as its delivery already poked its set; a reconnect pokes nothing. It also
+hears `ended_logins`, on which it re-reads that table (§3.2).
 
 `instance_name` labels this deployment's telemetry and turns the feature
 counts on (none is recorded without it, and `shared` is reserved for the
@@ -653,8 +654,13 @@ logs `cause=due|grace|poke|acl|grant|refresh` beside its verdict. The Account
 page (`user.go`) POSTs its actions to itself, each ending in a redirect:
 Refresh now runs the same renewal without the age check and says on the
 page whether it renewed, and Log out everywhere, offered to a browser
-holding a session, deletes every session of the signature cookie's email
-when that session is one of them, and clears this browser's cookies.
+holding a session, ends every login of the signature cookie's email when
+that session is one of them, and clears this browser's cookies. Ending a
+login deletes its sessions and files the moment in `ended_logins`
+(`EndLoginsFrom`; `EndLogins` for the admin's `endlogins` tool, by email).
+Every site keeps those moments in the poke set, read at start-up and on the
+`ended_logins` NOTIFY, and refuses a signature of that email issued before
+(`loginEnded`), its age read off `Expires`.
 `GetParamFromSig()` extracts individual grants, read off
 `verifiedSignature()` (cookie first) or `verifiedRequestSignature()` (`?sig=`
 first); `enforceSigning` hands the handler the `?sig=` it checked as the
@@ -1785,7 +1791,8 @@ config plus the files it names, §2.4), `checkpoints`
 (the fold of feature minutes, now: `foldMetricsNow`), `server` (process exit
 only), `newKey`/`demokey` (API-key
 generation, `user` and `duration`, which has a default; `demokey` also
-takes `package` and `store`, scoped by `demoKeyScope`). Every
+takes `package` and `store`, scoped by `demoKeyScope`) and `endlogins`
+(ends every login of `email`, §3.2). Every
 command but `logs` changes state, so it runs only from a POST
 (below; the Tools tab's buttons and the scraper names are small forms).
 `?download=variantmap` (`serveVariantMap`, admin_variantmap.go) downloads
@@ -2063,7 +2070,7 @@ backpacks follow them across devices. §7 has the browser side
 - **Tables** (`userstate/schema.go`): `user_state` (`email_hash`, the
   JSONB sections, `version`) and `favorites_shares`, beside the
   tables other features keep there: `upload_shares` (§5.2),
-  `patreon_sessions` (§3.2), `invites` and `invite_redemptions` (§5.17).
+  `patreon_sessions` and `ended_logins` (§3.2), `invites` and `invite_redemptions` (§5.17).
   `backpack_history` holds the backpacks a write replaced, an account's
   newest five and the earliest of each hour in the last week, filed by
   a trigger on `user_state` that its owner installs where the site's
@@ -2622,7 +2629,7 @@ Plumbing:
 1. **Immutable snapshot swapping** over locking for all hot data
    (scrapers, newspaper cache, editions) — readers never block.
 2. **Stateless authorisation**: a request is authorised from the signed
-   cookie alone. What the server stores per reader (the synced state, the
+   cookie, less the logins ended since, held in memory. What the server stores per reader (the synced state, the
    alerts, the `patreon_sessions` row only the renewal reads, ADR-0008)
    never decides access.
 3. **Capability-based auth**: the HMAC signature *is* the permission set;

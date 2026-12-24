@@ -15,9 +15,11 @@ func freshSessionOwner(t *testing.T, c *Client, label string) string {
 	t.Helper()
 	h := HashEmail(t.Name() + label + "@example.com")
 	wipe := func() {
-		_, err := c.db.Exec(`DELETE FROM patreon_sessions WHERE email_hash = $1`, h)
-		if err != nil {
-			t.Fatalf("cleanup patreon sessions: %v", err)
+		for _, table := range []string{"patreon_sessions", "ended_logins"} {
+			_, err := c.db.Exec(`DELETE FROM `+table+` WHERE email_hash = $1`, h)
+			if err != nil {
+				t.Fatalf("cleanup %s: %v", table, err)
+			}
 		}
 	}
 	wipe()
@@ -535,28 +537,71 @@ func TestDeletePatreonSessionsRemovesOneEmailsRows(t *testing.T) {
 	wantLease(t, c, kept, other, "token-c", true)
 }
 
-// A reader ends every session of their email only through one of them.
-func TestDeletePatreonSessionsForNeedsOneOfThem(t *testing.T) {
+// A reader ends every login of their email only through one of its sessions.
+func TestEndLoginsFromNeedsOneOfThem(t *testing.T) {
 	c := testClient(t)
 	h := freshSessionOwner(t, c, "")
 	other := freshSessionOwner(t, c, "-other")
 	ctx := context.Background()
+	at := time.Now().Truncate(time.Microsecond)
 
 	a := mustCreatePatreonSession(t, c, h, "token-a", time.Hour)
-	mustCreatePatreonSession(t, c, h, "token-b", time.Hour)
+	b := mustCreatePatreonSession(t, c, h, "token-b", time.Hour)
 	foreign := mustCreatePatreonSession(t, c, other, "token-c", time.Hour)
 
 	for name, id := range map[string]string{"an unknown session": "no-such-session", "another email's": foreign} {
-		n, err := c.DeletePatreonSessionsFor(ctx, id, h)
-		if err != nil || n != 0 {
-			t.Errorf("%s: deleted %d, %v; want none", name, n, err)
+		ended, err := c.EndLoginsFrom(ctx, id, h, at)
+		if err != nil || ended || !endedAt(t, c, h).IsZero() {
+			t.Errorf("%s: ended %v, %v; want nothing", name, ended, err)
 		}
 	}
-	n, err := c.DeletePatreonSessionsFor(ctx, a, h)
-	if err != nil || n != 2 {
-		t.Fatalf("DeletePatreonSessionsFor = %d, %v; want 2, nil", n, err)
+	ended, err := c.EndLoginsFrom(ctx, a, h, at)
+	if err != nil || !ended {
+		t.Fatalf("EndLoginsFrom = %v, %v; want true, nil", ended, err)
 	}
+	wantLease(t, c, b, h, "", false)
 	wantLease(t, c, foreign, other, "token-c", true)
+	if got := endedAt(t, c, h); !got.Equal(at) || !endedAt(t, c, other).IsZero() {
+		t.Errorf("ended at %v, want %v, and nobody else's", got, at)
+	}
+}
+
+// EndLogins needs no session, says how many went, and never moves the end
+// back; a read skips the ends before the time it is given.
+func TestEndLoginsKeepsTheLatestEnd(t *testing.T) {
+	c := testClient(t)
+	h := freshSessionOwner(t, c, "")
+	ctx := context.Background()
+	at := time.Now().Truncate(time.Microsecond)
+
+	mustCreatePatreonSession(t, c, h, "token-a", time.Hour)
+	mustCreatePatreonSession(t, c, h, "token-b", time.Hour)
+	for _, step := range []struct {
+		at       time.Time
+		sessions int
+	}{{at, 2}, {at.Add(-time.Hour), 0}} {
+		n, err := c.EndLogins(ctx, h, step.at)
+		if err != nil || n != step.sessions {
+			t.Fatalf("EndLogins = %d, %v; want %d, nil", n, err, step.sessions)
+		}
+		if got := endedAt(t, c, h); !got.Equal(at) {
+			t.Errorf("ended at %v, want %v", got, at)
+		}
+	}
+	ended, err := c.EndedLogins(ctx, at)
+	if err != nil || !ended[h].IsZero() {
+		t.Errorf("EndedLogins = %v, %v; want no end that old", ended[h], err)
+	}
+}
+
+// endedAt is when h's logins were last ended, zero for never.
+func endedAt(t *testing.T, c *Client, h string) time.Time {
+	t.Helper()
+	ended, err := c.EndedLogins(context.Background(), time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ended[h]
 }
 
 // A Patreon account whose email changed takes all its sessions along when

@@ -379,9 +379,13 @@ func TestSaveGrantsRefusedPokesThePeersGrantee(t *testing.T) {
 }
 
 // A deployment subscribes to the reload of each value it reads from a file of
-// its own, and to nothing for a value with no path.
+// its own, and to nothing for a value with no path, and to the ended logins
+// where it has the database they are in.
 func TestAccessReloads(t *testing.T) {
 	withConfigCopy(t)
+	savedDB := UserStateDB
+	t.Cleanup(func() { UserStateDB = savedDB })
+	UserStateDB = nil
 	for _, tc := range []struct {
 		name  string
 		paths func(c *ConfigType)
@@ -401,6 +405,10 @@ func TestAccessReloads(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: subscribes to %v, want %v", tc.name, got, tc.want)
 		}
+	}
+	UserStateDB = &userstate.Client{}
+	if accessReloads()[endedLoginsChannel] == nil {
+		t.Error("with a user-state database the ended logins are not listened for")
 	}
 }
 

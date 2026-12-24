@@ -506,11 +506,12 @@ func (s *site) User(w http.ResponseWriter, r *http.Request) {
 // the session its BAN_SESSION cookie names, as a due signature would be, only
 // without waiting for its age, rests the sessions for renewalRefreshRest so
 // that a second press asks Patreon nothing, and says on the page whether it
-// renewed. Log out everywhere ends every session of the reader's email when
-// this browser holds one of them, and clears this browser's cookies either
-// way: a signature alone, which links and logs can leak, ends nobody else's
-// sessions. Both act on the reader the signature cookie names, never on a
-// ?sig= or a form field.
+// renewed. Log out everywhere ends every login of the reader's email, copies of
+// their signatures included, when this browser holds one of their sessions, and
+// clears this browser's cookies either way: a signature alone, which links and
+// logs can leak, ends nobody's logins. Where it ended only this browser's, the
+// home page says so. Both act on the reader the signature cookie names, never
+// on a ?sig= or a form field.
 func (s *site) writeAccountAction(w http.ResponseWriter, r *http.Request) {
 	// A form on another site's page is refused before it is read
 	if crossSitePost(r) {
@@ -540,20 +541,27 @@ func (s *site) writeAccountAction(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, where, http.StatusSeeOther)
 	case "logout-everywhere":
-		// With the database down the cookies go anyway, and the sessions
-		// wait for the prune or the next press
+		// With the database down the cookies go anyway, and the other
+		// logins wait for the next press
+		where := "/?errmsg=LogoutHere"
 		session := readCookie(r, sessionCookie)
 		if email != "" && session != "" && UserStateDB != nil {
-			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-			_, err := UserStateDB.DeletePatreonSessionsFor(ctx, session, userstate.HashEmail(email))
-			cancel()
+			// The peers are told even if the reader has navigated away
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+			hash, now := userstate.HashEmail(email), time.Now()
+			ended, err := UserStateDB.EndLoginsFrom(ctx, session, hash, now)
 			if err != nil {
-				LogPages["Admin"].Println("DeletePatreonSessionsFor", err)
+				LogPages["Admin"].Println("EndLoginsFrom", err)
 			}
+			if ended {
+				loginsEnded(ctx, hash, now)
+				where = "/"
+			}
+			cancel()
 		}
 		clearLoginCookies(w, r)
 		observe(r, "auth.logout", "everywhere")
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, where, http.StatusSeeOther)
 	default:
 		http.Redirect(w, r, "/user", http.StatusSeeOther)
 	}
