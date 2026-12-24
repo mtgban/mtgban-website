@@ -2250,20 +2250,10 @@
     //  Open / close
     // ════════════════════════════════════════════════════════════════
 
-    // A page with no icons of its own does not load lucide (see the "icons"
-    // block in the base templates), but every palette row is an icon. Fetch it
-    // on first open, the way card names are fetched below. The URL matches the
-    // one the base templates and sw.js use, so the cached copy is reused.
+    // Every palette row is an icon, on the pages that skip lucide too.
     function ensureLucide() {
-        if (S.lucideRequested || typeof lucide !== 'undefined') return;
-        S.lucideRequested = true;
-        var tag = document.createElement('script');
-        tag.src = 'https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js';
-        tag.onload = function () {
-            if (typeof lucide === 'undefined' || !lucide.createIcons) return;
-            lucide.createIcons({ root: DOM.overlay });
-        };
-        document.head.appendChild(tag);
+        if (typeof lucide !== 'undefined') return;
+        loadLucide().then(function () { lucide.createIcons({ root: DOM.overlay }); }, function () {});
     }
 
     function openPalette() {

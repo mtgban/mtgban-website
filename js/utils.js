@@ -120,3 +120,23 @@ function loadScript(path) {
         document.head.appendChild(s);
     });
 }
+
+// The icon library, for a dialog opened on a page that skips it (the "icons"
+// block in the base templates). The URL is the one the base templates and
+// sw.js use, so the cached copy is reused.
+var lucideLoading = null;
+function loadLucide() {
+    if (window.lucide) return Promise.resolve();
+    if (lucideLoading) return lucideLoading;
+    lucideLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://unpkg.com/lucide@1.47.0/dist/umd/lucide.js';
+        s.onload = function () { resolve(); };
+        s.onerror = function () {
+            lucideLoading = null;
+            reject(new Error('lucide did not load'));
+        };
+        document.head.appendChild(s);
+    });
+    return lucideLoading;
+}
