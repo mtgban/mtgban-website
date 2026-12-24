@@ -3048,7 +3048,13 @@ func TestStoreQuerySeeds(t *testing.T) {
 		}
 	}
 
-	seeded, ok := storeSeedUUIDs(ds.backend, p, parseSearchOptionsNG(ds.backend, p, `-vendor:TEST`, nil, nil, nil))
+	// In the datastore's order, whichever store names the card first
+	seeded, ok := storeSeedUUIDs(ds.backend, p, parseSearchOptionsNG(ds.backend, p, `vendor:STOREB,STOREA`, nil, nil, nil))
+	if !ok || !slices.Equal(seeded, stocked) {
+		t.Errorf("storeSeedUUIDs(vendor:STOREB,STOREA) = (%v, %v), want %v", seeded, ok, stocked)
+	}
+
+	seeded, ok = storeSeedUUIDs(ds.backend, p, parseSearchOptionsNG(ds.backend, p, `-vendor:TEST`, nil, nil, nil))
 	if ok || seeded != nil {
 		t.Errorf("storeSeedUUIDs(-vendor:TEST) = (%v, %v), want (nil, false)", seeded, ok)
 	}
