@@ -637,6 +637,8 @@ type Group struct {
 	Approx bool
 	// Slab is a graded sale's grade, which names no condition.
 	Slab bool
+	// Link is where a slab's grade links to, empty for nowhere.
+	Link string
 }
 
 // setMedian heads g with m in d, nothing for no median.

@@ -1099,7 +1099,8 @@ build, 403 otherwise.
   and lists each card's offers
   under their slabs' grades (`gradedGroups`: "PSA 10", "CGC 10 Pristine",
   a grader's unscored labels, then the other slabs) in place of the
-  conditions. The Buyers column is Last Sold, which shows no buylist and
+  conditions, each scored grade's heading a link to the same search with
+  its `grader:` and `score:` added (`gradeSearch`). The Buyers column is Last Sold, which shows no buylist and
   none of the raw copies' sales: for a signature carrying `SearchSales`,
   each grade's newest sales on eBay and auction houses, the grades a store
   lists or a house has a live lot of open and the others folded, drawn as the

@@ -532,6 +532,21 @@
     border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
 }
 
+/* A grade that narrows the search to itself: the whole height of its header
+   takes the tap */
+.grade-link {
+    display: inline-block;
+    line-height: calc(var(--price-row-h, 42px) / 2);
+    color: inherit;
+    text-decoration: underline dotted;
+    text-decoration-thickness: 0.06em;
+    text-underline-offset: 0.2em;
+}
+.grade-link:hover {
+    color: var(--search-link);
+    text-decoration-style: solid;
+}
+
 /* Hide Poor offers when both NM and SP are available (display policy: the
    data stays in the DOM, and the sellers walk no longer filters it). Only
    seller rows carry cond-* classes, so the buyers column is unaffected.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -485,12 +487,12 @@ func TestGradedPageLastSold(t *testing.T) {
 	testSite.Search(rec, req)
 	body := rec.Body.String()
 	for _, want := range []string{
-		"<span>PSA 9</span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 515.00</b>",
+		">PSA 9</a></span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 515.00</b>",
 		`href="https://www.ebay.com/itm/111?nordt=true"`,
 		`data-track="ui.graded.sale" data-track-value="eBay"`,
 		`data-track="ui.graded.sale" data-track-value="Fanatics"`,
 		`<span class="sales-qty">B.O.</span>`,
-		"<span>CGC 10 Pristine</span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 999.00</b>",
+		">CGC 10 Pristine</a></span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 999.00</b>",
 		`href="https://sales-history.fanaticscollect.com/items/W1"`,
 		`<span class="store-name dim">Sales Velocity</span>`,
 		">0.1/day<",
@@ -832,6 +834,26 @@ func TestGradedLastSoldCards(t *testing.T) {
 		t.Error("Last Sold of a card a store lists has a sale the slab filters leave out, or lacks one they keep")
 	}
 
+	// A grade's heading leads to a page with that grade alone.
+	body = search("/graded?q=" + url.QueryEscape("is:lastsold"))
+	link := regexp.MustCompile(`<a class="grade-link" href="(\?q=[^"]*)"[^>]*>BGS 10</a>`).FindStringSubmatch(body)
+	if link == nil {
+		t.Fatal("no heading links to the BGS 10s")
+	}
+	body = search("/graded" + html.UnescapeString(link[1]))
+	if !shows(body, cards[1]) || !strings.Contains(body, "ebay.com/itm/102") || strings.Contains(body, "ebay.com/itm/101") || shows(body, cards[0]) {
+		t.Error("the BGS 10 heading does not lead to the BGS 10s alone")
+	}
+	if strings.Contains(body, `class="grade-link"`) {
+		t.Error("a page narrowed to one grade links its heading to itself")
+	}
+
+	// So does one on a store's own page, whose search has no query.
+	body = search("/graded?store=SLABSHOP")
+	if !strings.Contains(body, `href="?q=grader%3APSA&#43;score%3A9&amp;`) || !strings.Contains(body, "store=SLABSHOP") {
+		t.Error("a store's page does not link its PSA 9 heading")
+	}
+
 	// Without the sales, neither the card nor the filter reads them.
 	withSigMode(t, true, true)
 	if shows(search("/graded?q="+cards[1]), cards[1]) {
@@ -1063,7 +1085,7 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 		bid("HOUSEA", 5, psa10, 48*time.Hour), bid("HOUSEB", 7, psa9, 3*time.Hour), bid("HOUSEB", 6, psa10, time.Hour),
 	}}}
 
-	keys := gradedGroups(sellers, lots, true)
+	keys := gradedGroups(sellers, lots, true).keys()
 	if want := []mtgban.Condition{"PSA 10", "PSA 9", "CGC 10"}; !slices.Equal(keys, want) {
 		t.Errorf("grades = %q, want %q: a slab with lots alone keeps its place", keys, want)
 	}
@@ -1092,7 +1114,7 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 	}
 	for _, byPrice := range []bool{false, true} {
 		got, want := fresh(), fresh()
-		gotKeys, wantKeys := gradedGroups(got, nil, byPrice), regroupBySlab(want, offerOrder(byPrice)).keys()
+		gotKeys, wantKeys := gradedGroups(got, nil, byPrice).keys(), regroupBySlab(want, offerOrder(byPrice)).keys()
 		if !slices.Equal(gotKeys, wantKeys) || groupsText(got) != groupsText(want) {
 			t.Errorf("byPrice %v: without lots the grades are %q and %v, regroupBySlab gives %q and %v", byPrice, gotKeys, got, wantKeys, want)
 		}
@@ -1104,7 +1126,7 @@ func TestGradedGroupsKeepLotsApart(t *testing.T) {
 func TestGradedGroupsFileUnlistedEbayGradersUnderOtherSlabs(t *testing.T) {
 	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
 	sellers := map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {{Shorthand: "SHOPA", Price: 900, Slab: &psa10}}}}
-	keys := gradedGroups(sellers, nil, true, mtgban.Slab{Grader: "CGC", Score: 10}, mtgban.Slab{})
+	keys := gradedGroups(sellers, nil, true, mtgban.Slab{Grader: "CGC", Score: 10}, mtgban.Slab{}).keys()
 	want := []mtgban.Condition{"PSA 10", "CGC 10", otherSlabs}
 	if !slices.Equal(keys, want) {
 		t.Errorf("grades = %q, want %q", keys, want)
@@ -1113,7 +1135,7 @@ func TestGradedGroupsFileUnlistedEbayGradersUnderOtherSlabs(t *testing.T) {
 	sellers = map[string]map[mtgban.Condition][]SearchEntry{"card": {"NM": {
 		{Shorthand: "SHOPA", Price: 900, Slab: &psa10}, {Shorthand: "SHOPB", Price: 5, Slab: &other},
 	}}}
-	keys = gradedGroups(sellers, nil, true, mtgban.Slab{})
+	keys = gradedGroups(sellers, nil, true, mtgban.Slab{}).keys()
 	want = []mtgban.Condition{"PSA 10", otherSlabs}
 	if !slices.Equal(keys, want) {
 		t.Errorf("with a store's other slab too, grades = %q, want %q", keys, want)
@@ -1247,5 +1269,39 @@ func TestGradedCapKeepsStoreCardsOverLots(t *testing.T) {
 	got := gradedKeys(stores, keys, nil, lots, 1)
 	if len(got) != 2 || got[0] != cards[0] {
 		t.Errorf("over the cap the cards are %q, want the store's %s first", got, cards[0])
+	}
+}
+
+// A grade's heading adds what the search lacks of its grader and score, keeps
+// the page's other parameters and links nowhere once both are asked for.
+func TestGradeSearchLink(t *testing.T) {
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	sorted := PageVars{ReverseMode: true, SearchVars: SearchVars{SearchSort: "alpha", SearchScope: "f:foil"}}
+	cases := []struct {
+		name   string
+		vars   PageVars
+		config SearchConfig
+		query  string
+		slab   mtgban.Slab
+		want   string
+	}{
+		{name: "plain", query: "bayou s:3ED", slab: psa10, want: "?q=bayou+s%3A3ED+grader%3APSA+score%3A10"},
+		{name: "half step and label", query: "bayou", slab: mtgban.Slab{Grader: "BGS", Score: 9.5, Label: "Gem Mint"}, want: "?q=bayou+grader%3ABGS+score%3A9.5"},
+		{name: "parameters", vars: sorted, query: "bayou", slab: psa10, want: "?q=bayou+grader%3APSA+score%3A10&reverse=true&scope=f%3Afoil&sort=alpha"},
+		{name: "store alone", vars: PageVars{SearchVars: SearchVars{SearchStore: searchStore{Shorthand: "SLABSHOP"}}}, slab: psa10, want: "?q=grader%3APSA+score%3A10&store=SLABSHOP"},
+		{name: "scope alone", vars: PageVars{SearchVars: SearchVars{SearchScope: "f:foil"}}, slab: psa10, want: "?q=grader%3APSA+score%3A10&scope=f%3Afoil"},
+		{name: "grader asked", query: "bayou grader:psa", slab: psa10, want: "?q=bayou+grader%3Apsa+score%3A10"},
+		{name: "both asked", query: "bayou score:10 grader:PSA", slab: psa10},
+		{name: "no score", query: "bayou", slab: mtgban.Slab{Grader: "PSA", Label: "Authentic"}},
+		{name: "a card by id", config: SearchConfig{SearchMode: "hashing", FullQuery: "Bayou s:3ED"}, query: "some-id", slab: psa10, want: "?q=Bayou+s%3A3ED+grader%3APSA+score%3A10"},
+		{name: "cards by id", config: SearchConfig{SearchMode: "hashing"}, query: "id-1,id-2", slab: psa10},
+		{name: "scryfall", config: SearchConfig{SearchMode: "scryfall", FullQuery: "bayou sm:scryfall"}, query: "bayou sm:scryfall", slab: psa10},
+		{name: "too long", query: strings.Repeat("a", MaxSearchQueryLen), slab: psa10},
+	}
+	for _, c := range cases {
+		got := newGradeSearch(&c.vars, c.config, c.query).link(c.slab)
+		if got != c.want {
+			t.Errorf("%s: link = %q, want %q", c.name, got, c.want)
+		}
 	}
 }
