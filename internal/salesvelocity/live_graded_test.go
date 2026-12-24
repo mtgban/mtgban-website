@@ -54,6 +54,17 @@ func TestGradedSalesLive(t *testing.T) {
 	slices.Sort(catchAll)
 	snap := gb.snapshot()
 	numbers, st := gb.catalog, gb.st
+	var doubtful []string
+	for cardID, card := range snap.Cards {
+		for slab, grade := range card.Grades {
+			for _, sold := range grade.Sales {
+				if sold.Doubtful {
+					co, _ := b.GetUUID(cardID)
+					doubtful = append(doubtful, fmt.Sprintf("%s [%s] %s 10: $%d", co.Name, co.Edition, slab.Grader, sold.Cents/100))
+				}
+			}
+		}
+	}
 	gb = nil
 	after := heap()
 
@@ -131,6 +142,7 @@ func TestGradedSalesLive(t *testing.T) {
 	sample("lots", len(lots), lots)
 	sample("against their guessed printing", len(guessed), guessed)
 	sample("the card's reprint", len(reprints), reprints)
+	sample("doubtful", len(doubtful), doubtful)
 	sample("same digits, another total", totalOnlyCount, totalOnly)
 	sample("other digits", otherDigitsCount, otherDigits)
 	if unavailable == "" {

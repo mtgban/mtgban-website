@@ -27,6 +27,10 @@ right and wrong in repeatable ways on eBay; Fanatics was clean:
   Charizard 4/130 filed under Base Set's 4/102, Hidden Fates SV49 under 9/68.
 - A reprint that keeps its original's number passes that check: 30th
   Celebration and Celebrations both print Base Set's Charizard as 4/102.
+- A few titles name the right card at a price no real one sells for: Base
+  Set's Charizard as a PSA 10 for $182, four of them in one day, beside one
+  at $30,000. They are fakes, raffle entries or other cards, and the title
+  does not say which.
 
 ## Decision
 
@@ -67,8 +71,11 @@ datastore load, one that met a load running at the job's next run
    (`reprintSets`). The title's year is no test: promo sets run for years,
    and sellers misdate real cards.
 
-Outliers stay: about 0.24% of sales are ten times off their median, and
-dropping one would mean deciding a real sale is wrong.
+Outliers stay listed: about 0.24% of sales are ten times off their median,
+and dropping one would mean deciding a real sale is wrong. A 10 sold for
+under half the card's median 8 under the same grader is marked and left out
+of the median (`markDoubtful`), where the 8s have `medianMin` sales to judge
+by. A card with fewer 8s, or a grade other than 10, is not judged.
 
 Each card and grade keeps its newest sales, as many as the recent TCGplayer
 orders keep of a condition (ADR-0009), and Last Sold draws them with the same
@@ -111,6 +118,10 @@ readers; for anyone else it matches nothing and the page says why.
   The number check costs some sound sales whose seller mistyped the total,
   the price of catching look-alikes; a look-alike whose title carries no
   number still gets through, as does a lot that only says "bundle".
+- Of the sales kept, about 200 are marked too cheap for a 10, in about 110
+  grades. Base Set's Charizard goes from a $182 median as a PSA 10 to
+  $30,000, and its Shadowless 1st Edition from $1,000 to $480,000. A grade
+  with no other sale shows no median.
 - The snapshot holds about 67 MB on the Pokemon site, read in about 30 s.
   The listing titles are read for the filters and not kept: they would add
   62 MB.

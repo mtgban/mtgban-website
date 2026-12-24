@@ -28,6 +28,11 @@ const (
 	// number, is one the source files unrelated sales under.
 	catchAllSales = 20
 	catchAllShare = 0.2
+	// A sale at topScore for under 1/doubtShare of the card's median at
+	// doubtScore is not believed: a fake slab, a raffle entry, another card.
+	topScore   = 10
+	doubtScore = 8
+	doubtShare = 2
 )
 
 // SaleSource is the marketplace or auction house a slab sold on.
@@ -89,6 +94,9 @@ type GradedSale struct {
 	BestOffer bool
 	// BasisUnknown is a price the house does not say includes its premium.
 	BasisUnknown bool
+	// Doubtful is a price too low for the grade, by what the card's lower
+	// grade sells for (markDoubtful).
+	Doubtful bool
 	// ListingID is the source's id for the listing, and its page on Mana Pool.
 	ListingID string
 }
@@ -105,6 +113,18 @@ type GradeSales struct {
 	Sales []GradedSale
 }
 
+// median is the median, as of now, of the sales that paid their price and are
+// not doubtful.
+func (g *GradeSales) median(now time.Time) Median {
+	counted := make([]sale, 0, recentDepth)
+	for _, sold := range g.Sales {
+		if sold.Paid() && !sold.Doubtful {
+			counted = append(counted, sale{sold.At, sold.Cents})
+		}
+	}
+	return medianOf(counted, now)
+}
+
 // GradedCard is one card's graded sales: the newest per slab, and its
 // velocity over Window days, every slab together.
 type GradedCard struct {
@@ -116,6 +136,28 @@ type GradedCard struct {
 	// The newest sale, of any age and slab, and its slab.
 	Last     GradedSale
 	LastSlab mtgban.Slab
+}
+
+// markDoubtful marks the card's sales at topScore that went for under
+// 1/doubtShare of its median at doubtScore under the same grader, where that
+// is of medianMin sales.
+func (c *GradedCard) markDoubtful(now time.Time) {
+	for slab, grade := range c.Grades {
+		if slab.Score != topScore {
+			continue
+		}
+		lower := c.Grades[mtgban.Slab{Grader: slab.Grader, Score: doubtScore}]
+		if lower == nil {
+			continue
+		}
+		usual := lower.median(now)
+		if usual.Orders < medianMin {
+			continue
+		}
+		for i := range grade.Sales {
+			grade.Sales[i].Doubtful = grade.Sales[i].Cents < usual.Cents/doubtShare
+		}
+	}
 }
 
 // GradedSnapshot is the loaded sales, by card uuid.
@@ -666,7 +708,7 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 			}
 		}
 		if len(grades) > 0 {
-			snap.Cards[cardID] = &GradedCard{
+			graded := &GradedCard{
 				Grades:   grades,
 				Sales:    kept.window,
 				Days:     len(kept.days),
@@ -674,6 +716,8 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 				Last:     kept.last,
 				LastSlab: kept.lastSlab,
 			}
+			graded.markDoubtful(gb.now)
+			snap.Cards[cardID] = graded
 			gb.st.kept += kept.count()
 		}
 	}
@@ -744,16 +788,12 @@ func sourceCounts(bySource [sourceCount]int, sources SaleSources) string {
 }
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the
-// slab's grade: the median of the paid ones as of now, the newest RecentShown,
+// slab's grade: their median as of now, the newest RecentShown,
 // then the rest, each linking to its listing. The links carry the affiliate
 // codes there are: EBAY, the eBay Partner Network campaign id, and MP.
 func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, codes map[string]string) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
-	paid := make([]sale, 0, recentDepth)
 	for i, sold := range g.Sales {
-		if sold.Paid() {
-			paid = append(paid, sale{sold.At, sold.Cents})
-		}
 		line := gradedLine(sold, d, codes)
 		if i < RecentShown {
 			group.Shown = append(group.Shown, line)
@@ -761,14 +801,14 @@ func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, code
 			group.More = append(group.More, line)
 		}
 	}
-	group.setMedian(medianOf(paid, now), d)
+	group.setMedian(g.median(now), d)
 	return group
 }
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
 // on a best offer, whose price is the ask, a hammer price, before the buyer's
-// premium, or a price whose basis the house does not state. Only eBay,
-// Fanatics and Mana Pool sales link to their listing.
+// premium, a price whose basis the house does not state, or one too low for
+// the grade. Only eBay, Fanatics and Mana Pool sales link to their listing.
 func gradedLine(sale GradedSale, d currency.Display, codes map[string]string) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
@@ -807,6 +847,9 @@ func gradedLine(sale GradedSale, d currency.Display, codes map[string]string) Li
 	case sale.BasisUnknown:
 		line.Icon = "circle-help"
 		line.Note = "The house does not say whether this includes its buyer's premium"
+	case sale.Doubtful:
+		line.Icon = "triangle-alert"
+		line.Note = fmt.Sprintf("Far below what the card's %ds sell for, so not in the median: it may be a fake or another card", doubtScore)
 	}
 	return line
 }

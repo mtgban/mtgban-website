@@ -370,6 +370,10 @@ func TestGradeSalesGroup(t *testing.T) {
 }
 
 func TestGradedLineMarks(t *testing.T) {
+	doubtful := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Doubtful: true, ListingID: "1"}, currency.Display{}, nil)
+	if doubtful.Icon != "triangle-alert" || !strings.Contains(doubtful.Note, "not in the median") {
+		t.Errorf("doubtful price marked %q, %q; want triangle-alert, not in the median", doubtful.Icon, doubtful.Note)
+	}
 	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{}, nil)
 	if hammer.Icon != "gavel" || !strings.Contains(hammer.Note, "before buyer's premium") {
 		t.Errorf("hammer price marked %q, %q; want gavel, before buyer's premium", hammer.Icon, hammer.Note)
@@ -702,6 +706,46 @@ func TestCardFactsReprinted(t *testing.T) {
 		got := facts(id).reprinted
 		if got != want {
 			t.Errorf("%s reprinted %v, want %v", id, got, want)
+		}
+	}
+}
+
+// A 10 sold under half the card's median 8 under the same grader stays listed
+// and out of the median, where enough 8s sold to judge by.
+func TestGradedBuilderDoubtsCheapTens(t *testing.T) {
+	const title = "Charizard 4/102 Base Set"
+	for _, c := range []struct {
+		name     string
+		eights   int
+		grader   string
+		doubtful int
+		median   string
+	}{
+		{"enough eights", medianMin, "PSA", 2, "5300.00"},
+		{"too few eights", medianMin - 1, "PSA", 0, "600.00"},
+		{"another grader's eights", medianMin, "CGC", 0, "600.00"},
+	} {
+		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
+		for i := range c.eights {
+			gb.add(gradedSale(1, c.grader, 8, "", i, 120000, title))
+		}
+		// Half the 8s' price is believed, a cent less is not.
+		for i, cents := range []int64{15000, 59999, 60000, 1000000} {
+			gb.add(gradedSale(1, "PSA", 10, "", i, cents, title))
+		}
+		sales := gb.snapshot().For("charizard").Grades[psa10]
+		doubtful := 0
+		for _, sold := range sales.Sales {
+			if sold.Doubtful {
+				doubtful++
+			}
+		}
+		if len(sales.Sales) != 4 || doubtful != c.doubtful {
+			t.Errorf("%s: %d sales, %d doubtful; want 4, %d", c.name, len(sales.Sales), doubtful, c.doubtful)
+		}
+		got := sales.Group("PSA 10", gradedNow, currency.Display{}, nil).Median
+		if got != c.median {
+			t.Errorf("%s: median %s, want %s", c.name, got, c.median)
 		}
 	}
 }
