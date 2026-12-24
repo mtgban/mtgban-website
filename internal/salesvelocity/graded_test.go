@@ -319,7 +319,7 @@ func TestGradeSalesGroup(t *testing.T) {
 	// A hammer price is before the buyer's premium: listed, not in the median.
 	sales[3].Hammer, sales[3].Cents = true, 100
 
-	group := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	group := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, nil)
 	if group.Grade != "PSA 10" || !group.Slab {
 		t.Errorf("group %+v", group)
 	}
@@ -340,15 +340,15 @@ func TestGradeSalesGroup(t *testing.T) {
 		t.Errorf("best offer marked %q, plain sale marked %q", offer.Qty, ebay.Qty)
 	}
 
-	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", gradedNow, currency.Display{}, "")
+	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", gradedNow, currency.Display{}, nil)
 	if allOffers.Median != "" {
 		t.Errorf("median of best offers alone %q, want none", allOffers.Median)
 	}
-	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", gradedNow, currency.Display{}, nil)
 	if allHammer.Median != "" {
 		t.Errorf("median of hammer prices alone %q, want none", allHammer.Median)
 	}
-	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", gradedNow, currency.Display{}, nil)
 	if allUnknown.Median != "" {
 		t.Errorf("median of prices of unknown basis alone %q, want none", allUnknown.Median)
 	}
@@ -362,22 +362,22 @@ func TestGradeSalesGroup(t *testing.T) {
 	for i, cents := range []uint32{35000, 10000, 10000} {
 		few = append(few, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -91-i).Unix()), Cents: cents})
 	}
-	thin := (&GradeSales{Sales: few}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	thin := (&GradeSales{Sales: few}).Group("PSA 10", gradedNow, currency.Display{}, nil)
 	if thin.Median != "400.00" || thin.MedianNote != "Median of the newest 5 paid sales" {
 		t.Errorf("%q, %q, want 400.00 of the newest 5 paid sales", thin.Median, thin.MedianNote)
 	}
 }
 
 func TestGradedLineMarks(t *testing.T) {
-	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{}, "")
+	hammer := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, Hammer: true, ListingID: "1"}, currency.Display{}, nil)
 	if hammer.Icon != "gavel" || !strings.Contains(hammer.Note, "before buyer's premium") {
 		t.Errorf("hammer price marked %q, %q; want gavel, before buyer's premium", hammer.Icon, hammer.Note)
 	}
-	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{}, "")
+	unknown := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceAlt, Ours: true, BasisUnknown: true, ListingID: "1"}, currency.Display{}, nil)
 	if unknown.Icon != "circle-help" || !strings.Contains(unknown.Note, "does not say") {
 		t.Errorf("price of unknown basis marked %q, %q; want circle-help, the house does not say", unknown.Icon, unknown.Note)
 	}
-	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{}, "")
+	plain := gradedLine(GradedSale{At: uint32(gradedNow.Unix()), Cents: 100, Source: SourceGoldin, Ours: true, ListingID: "1"}, currency.Display{}, nil)
 	if plain.Qty != "" || plain.Icon != "" || plain.Note != "" {
 		t.Errorf("price with the premium marked %q, %q, %q", plain.Qty, plain.Icon, plain.Note)
 	}
@@ -400,25 +400,32 @@ func TestGradedLineLinks(t *testing.T) {
 		{GradedSale{Source: SourceHeritage, Ours: true, ListingID: "h1"}, ""},
 	}
 	for _, c := range cases {
-		line := gradedLine(c.sale, currency.Display{}, "")
+		line := gradedLine(c.sale, currency.Display{}, nil)
 		if line.Link != c.want || line.Source != c.sale.Source.String() || line.Source == "" {
 			t.Errorf("%v %q: source %q, link %q; want %q", c.sale.Source, c.sale.ListingID, line.Source, line.Link, c.want)
 		}
 	}
 
 	// A campaign id tags the eBay link alone.
-	tagged := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, "1234567890")
+	tagged := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, map[string]string{"EBAY": "1234567890", "MP": "ban"})
 	want := "https://www.ebay.com/itm/357409617632?nordt=true&mkevt=1&mkcid=1&mkrid=711-53200-19255-0&campid=1234567890&toolid=10001"
 	if tagged.Link != want || !tagged.Sponsored {
 		t.Errorf("tagged eBay link %q, sponsored %v; want %q, sponsored", tagged.Link, tagged.Sponsored, want)
 	}
-	plain := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, "")
+	plain := gradedLine(GradedSale{Source: SourceEBay, ListingID: "357409617632"}, currency.Display{}, nil)
 	if plain.Sponsored {
 		t.Error("an untagged eBay link is sponsored")
 	}
-	fanatics := gradedLine(GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, currency.Display{}, "1234567890")
+	fanatics := gradedLine(GradedSale{Source: SourceFanatics, Ours: true, ListingID: "WEEKLY6917095"}, currency.Display{}, map[string]string{"EBAY": "1234567890", "MP": "ban"})
 	if fanatics.Link != "https://sales-history.fanaticscollect.com/items/WEEKLY6917095" || fanatics.Sponsored {
 		t.Errorf("Fanatics link tagged: %q, sponsored %v", fanatics.Link, fanatics.Sponsored)
+	}
+	page := "https://manapool.com/card/leb/162/1"
+	for ref, want := range map[string]string{"ban": page + "?ref=ban", "": page} {
+		pool := gradedLine(GradedSale{Source: SourceManaPool, Ours: true, ListingID: page}, currency.Display{}, map[string]string{"MP": ref})
+		if pool.Link != want || pool.Sponsored {
+			t.Errorf("Mana Pool link with ref %q: %q, sponsored %v; want %q", ref, pool.Link, pool.Sponsored, want)
+		}
 	}
 }
 
@@ -462,7 +469,7 @@ func TestSourceCounts(t *testing.T) {
 
 func TestSaleSource(t *testing.T) {
 	for raw, want := range map[string]SaleSource{
-		"ebay": SourceEBay, "fanatics": SourceFanatics, "goldin": SourceGoldin, "alt": SourceAlt, "heritage": SourceHeritage,
+		"ebay": SourceEBay, "fanatics": SourceFanatics, "goldin": SourceGoldin, "alt": SourceAlt, "heritage": SourceHeritage, "manapool": SourceManaPool,
 	} {
 		got, ok := saleSource(raw)
 		if got != want || !ok {
@@ -475,8 +482,8 @@ func TestSaleSource(t *testing.T) {
 			t.Errorf("saleSource(%q) found a source, want none", raw)
 		}
 	}
-	names := []string{SourceEBay.String(), SourceFanatics.String(), SourceGoldin.String(), SourceAlt.String(), SourceHeritage.String()}
-	if !slices.Equal(names, []string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage"}) {
+	names := []string{SourceEBay.String(), SourceFanatics.String(), SourceGoldin.String(), SourceAlt.String(), SourceHeritage.String(), SourceManaPool.String()}
+	if !slices.Equal(names, []string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage", "Mana Pool"}) {
 		t.Errorf("source names %q", names)
 	}
 }
@@ -692,7 +699,7 @@ func TestGradedBuilderBothOrigins(t *testing.T) {
 	if gb.st.ungraded != 1 {
 		t.Errorf("dropped %d of other graders, want the ACE auction sale", gb.st.ungraded)
 	}
-	if median := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, "").Median; median != "550.00" {
+	if median := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, nil).Median; median != "550.00" {
 		t.Errorf("median %q, want 550.00 without the hammer price", median)
 	}
 }

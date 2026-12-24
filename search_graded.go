@@ -303,7 +303,7 @@ type SlabSales struct {
 // sold. Each grade's heading links to search narrowed to it.
 func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, search gradeSearch, d currency.Display) map[string]SlabSales {
 	out := map[string]SlabSales{}
-	campaign := Affiliates().Codes["EBAY"]
+	codes := Affiliates().Codes
 	for _, cardID := range cardIDs {
 		sales := snap.For(cardID)
 		if sales == nil {
@@ -318,7 +318,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		slices.SortFunc(sold, slabOrder)
 		var card SlabSales
 		for _, slab := range sold {
-			group := sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, campaign)
+			group := sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, codes)
 			group.Link = search.link(slab)
 			grade, _ := slabGroup(&slab)
 			if len(found[cardID][grade]) > 0 || len(lots[cardID][grade]) > 0 {
