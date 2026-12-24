@@ -207,8 +207,6 @@ body:has(.with-auctions) {
     z-index: 1;
 }
 .sidebar-search .search-sort-row {
-    /* Six sort pills and the three extras fill the 300px column at this gap */
-    gap: 4px;
     padding-bottom: 8px;
 }
 .search-sort-actions {
@@ -218,8 +216,8 @@ body:has(.with-auctions) {
     align-items: center;
     gap: 2px;
 }
-/* The chart and random links take what the sort pills leave on their line.
-   One that no longer fits wraps to a second line, which the fixed height
+/* The grid button and chart link take what the sort pills leave on their
+   line. One that no longer fits wraps to a second line, which the fixed height
    clips away (and search-sidebar.js makes inert), so they drop out rather
    than crowd the pills. The empty ::before lets the first of them wrap too.
    hidden is the fallback for Safari before 16, which has no clip. */

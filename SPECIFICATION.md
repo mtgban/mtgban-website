@@ -1127,8 +1127,8 @@ build, 403 otherwise.
   Last
   Sold. Charts,
   alerts, exports and the price, buylist and velocity sorts are all of raw
-  copies, and left off; its random card (`/randomgraded`) is one a graded
-  store the reader sees there lists. The page hides the sellers of its own
+  copies, and left off. `/randomgraded` opens it on a card a graded store
+  the reader sees there lists. The page hides the sellers of its own
   list, `SearchGradedSellersList` (Settings → Search → Graded Page Stores, and the
   phone drawer's Graded Page Sellers), in place of `SearchSellersList`, so a
   seller of slabs hidden from search still shows here, and one hidden here
