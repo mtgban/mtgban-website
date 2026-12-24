@@ -116,17 +116,26 @@ const (
 	// The most times faster the details print: past it the days before hold
 	// few orders, and the ratio says more about them than the trend.
 	trendCap = 10
+	// The fewest cards with a trend that show their market's.
+	minTrends = 200
 )
 
-// Rising is how many times its usual pace a card sold at over the last
-// TrendDays, in orders, or 0 when that is too few times or too few orders to
-// tell from noise. A new card has no usual pace, and one whose sales are not
-// all known over the window has no trend.
-func (v Sales) Rising() float64 {
+// trend is how many times its usual pace a card sold at over the last
+// TrendDays, in orders, false with too few of them to tell from noise. A new
+// card has no usual pace, and one whose sales are not all known over the window
+// has no trend.
+func (v Sales) trend() (float64, bool) {
 	if v.Span > 0 || v.Orders < trendMinOrders || v.UsualOrders <= 0 {
-		return 0
+		return 0, false
 	}
-	ratio := float64(v.RecentOrders) / TrendDays / (float64(v.UsualOrders) / float64(v.usualDays()))
+	return float64(v.RecentOrders) / TrendDays / (float64(v.UsualOrders) / float64(v.usualDays())), true
+}
+
+// Rising is v's trend against its market's, busy, or 0 when that is too few
+// times to tell from noise. A quiet market does not make a card rising.
+func (v Sales) Rising(busy float64) float64 {
+	ratio, _ := v.trend()
+	ratio /= max(busy, 1)
 	if ratio < trendFactor || v.Orders < trendBusyOrders && ratio < trendQuietFactor {
 		return 0
 	}
@@ -141,6 +150,22 @@ func (v Sales) usualDays() int {
 	return TrendBase
 }
 
+// marketTrend is the middle card's trend, so that a sale week, when every card
+// sells more, does not have them all rising: 0 with too few cards to tell.
+func marketTrend(cards map[string]*Sales) float64 {
+	var trends []float64
+	for _, v := range cards {
+		if trend, ok := v.trend(); ok {
+			trends = append(trends, trend)
+		}
+	}
+	if len(trends) < minTrends {
+		return 0
+	}
+	slices.Sort(trends)
+	return trends[len(trends)/2]
+}
+
 // Snapshot is one load of the sales, keyed by card uuid.
 type Snapshot struct {
 	Market Market
@@ -150,6 +175,8 @@ type Snapshot struct {
 	Window int
 	// The price bands each card's pace is judged within.
 	Bands []Band
+	// The market's own trend, which each card's is judged against.
+	Busy float64
 	// The cards with a last sale price, and why there are none when the
 	// order table could not be read.
 	Priced int
@@ -518,7 +545,7 @@ func query(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, day
 	}
 	countFromFirstSale(cards, day)
 	snap := &Snapshot{
-		Day: day, Cards: cards, Window: Window, Bands: grade(cards),
+		Day: day, Cards: cards, Window: Window, Bands: grade(cards), Busy: marketTrend(cards),
 		Priced: pricedCount(cards), Note: read.note, Backend: weak.Make(b),
 	}
 	return snap, unmatched, nil
@@ -924,14 +951,14 @@ func (s *Snapshot) View(cardID string, d currency.Display) (rate, detail string,
 	if !found {
 		return "", "", false
 	}
-	rate, detail = text(v, Window, s.Day, trendCells(v.Rising()), d)
+	rate, detail = text(v, Window, s.Day, trendCells(v.Rising(s.Busy)), d)
 	return rate, detail, v.PerDay(Window) >= notableFloor
 }
 
 // Rising reports whether a card sells markedly faster in the last TrendDays.
 func (s *Snapshot) Rising(cardID string) bool {
 	v, found := s.For(cardID)
-	return found && v.Rising() > 0
+	return found && v.Rising(s.Busy) > 0
 }
 
 // RisingTiers ranks the cards Rising reports from 1 to tiers, tiers holding
@@ -942,7 +969,7 @@ func (s *Snapshot) RisingTiers(tiers int) map[string]int {
 	}
 	ranked := map[string]int{}
 	for cardID, v := range s.Cards {
-		times := v.Rising()
+		times := v.Rising(s.Busy)
 		if times == 0 {
 			continue
 		}
@@ -959,7 +986,7 @@ func (s *Snapshot) TrendText(cardID string) string {
 	if !found {
 		return ""
 	}
-	times := v.Rising()
+	times := v.Rising(s.Busy)
 	if times == 0 {
 		return ""
 	}

@@ -148,29 +148,39 @@ rather than all marked. Past `trendCap`× the line reads `over 10×`: by then th
 days before hold few orders, and a figure like 95× measures them rather than the
 trend.
 
-Only a rise is marked. A card slowing to half its pace is mostly chance at
-these counts, and every set's cards slow as they age.
+**In a week when every card sells more, it takes more.** Around Black Friday one
+card in ten with a trend, over every game, sold that far above its usual pace. So a card's trend is
+divided by its market's, the middle card's (`marketTrend`), when that is above 1,
+and the details print it so divided. A quiet market lowers nothing. Each game is
+its own market, as is Mana Pool, and one with under `minTrends` such cards is left
+undivided.
 
-The rule was picked on what cards sold in the week after six dates from
-November 3 to December 8 2026, every game. Against the 23 days before instead of
-60, at twice the pace, much of what is marked is ordinary ups and downs:
+Only a rise is marked. A card slowing to half its pace is mostly ordinary ups and
+downs at these counts, and every set's cards slow as they age.
 
-| | next week over the usual pace | at the usual pace or under |
+Tested on what cards sold in the week after nine dates from October 30 to December
+9 2026, every game, against the pace of 68 to 90 days before each date, which the
+rule does not read. The rule's numbers were chosen on some of the same weeks, so
+expect a little less:
+
+| | at 1.5× its pace or more | at its pace or under |
 |---|---:|---:|
-| twice the 23 days before, 30 orders | 1.4× | 40% |
-| the rule | 2.1× | 32% |
-| Mana Pool, twice the 23 days before, 30 orders | 1.4× | 34% |
-| Mana Pool, the rule | 2.0× | 26% |
+| any card with 30 orders | 19% | 49% |
+| twice the 23 days before, 30 orders | 32% | 38% |
+| the rule, undivided | 49% | 31% |
+| the rule | 57% | 27% |
+| Mana Pool, any card with 30 orders | 27% | 47% |
+| Mana Pool, twice the 23 days before, 30 orders | 35% | 40% |
+| Mana Pool, the rule | 50% | 35% |
 
-The cards with enough orders and a usual pace, those marked, and those chance
-alone would mark were each card's orders spread evenly, from
-`TestSalesVelocityLive`:
+So about one marked card in three is back to its pace a week later.
 
-| orders in the window | cards | rising | by chance |
-|---|---:|---:|---:|
-| 30 or more | 38128 | 433 (1.1%) | 26 (0.1%) |
-| 10 to 29 | 41774 | 298 (0.7%) | 71 (0.2%) |
+The cards with a trend and those marked, from `TestSalesVelocityLive`:
 
+| orders in the window | cards | rising |
+|---|---:|---:|
+| 30 or more | 38224 | 422 (1.1%) |
+| 10 to 29 | 41655 | 305 (0.7%) |
 ## Who sees it
 
 `newspaperTier` (news.go) decides, by the rule the Newspaper page and the
@@ -267,8 +277,7 @@ priciest cards, so a tier is the most valuable of what sells that fast.
 sell, each with that figure and its rate under it. `RisingTiers` sets fixed
 steps, even on a log scale from `trendFactor` in F to `trendCap` in S, rather
 than stretching them over the cards found: a small game has two or three
-rising cards in a week, and they may share a tier. Those that chance alone
-would mark sit mostly in the low tiers.
+rising cards in a week, and they may share a tier.
 
 Every tier with Sleepers also has the Newspaper, so the pages check no tier. With no
 sales loaded, their cards are not on the index.
