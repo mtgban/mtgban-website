@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -219,6 +220,71 @@ func (c GenericCard) GradedURL() string {
 	return strings.Replace(c.SearchURL, "/search?", "/graded?", 1)
 }
 
+// gradeSearch is a Graded page's search, for its grades' headings to narrow.
+type gradeSearch struct {
+	// query is empty for a store's or a scope's page.
+	query string
+	// params is nil for a search that takes no filter.
+	params url.Values
+}
+
+// newGradeSearch is the search pageVars shows the results of, read as config
+// from query.
+func newGradeSearch(pageVars *PageVars, config SearchConfig, query string) gradeSearch {
+	// Several cards asked for by id, and Scryfall's own syntax, are read whole.
+	if config.SearchMode == "scryfall" || (config.SearchMode == "hashing" && config.FullQuery == "") {
+		return gradeSearch{}
+	}
+	params := url.Values{}
+	for name, value := range map[string]string{
+		"scope": pageVars.SearchScope,
+		"store": pageVars.SearchStore.Shorthand,
+		"sort":  pageVars.SearchSort,
+	} {
+		if value != "" {
+			params.Set(name, value)
+		}
+	}
+	if pageVars.ReverseMode {
+		params.Set("reverse", "true")
+	}
+	return gradeSearch{query: cmp.Or(config.FullQuery, query), params: params}
+}
+
+// link is the search narrowed to slab's grader and score, empty where it has
+// neither to ask for or the search asks for both already.
+func (g gradeSearch) link(slab mtgban.Slab) string {
+	if g.params == nil || slab.Grader == "" || slab.Score == 0 {
+		return ""
+	}
+	asked := strings.Fields(strings.ToLower(g.query))
+	query := g.query
+	for _, filter := range []string{"grader:" + slab.Grader, "score:" + strconv.FormatFloat(slab.Score, 'f', -1, 64)} {
+		if !slices.Contains(asked, strings.ToLower(filter)) {
+			query += " " + filter
+		}
+	}
+	query = strings.TrimSpace(query)
+	if query == strings.TrimSpace(g.query) || len(query) > MaxSearchQueryLen {
+		return ""
+	}
+	params := maps.Clone(g.params)
+	params.Set("q", query)
+	return "?" + params.Encode()
+}
+
+// links is each of set's grades' link, for those with one.
+func (g gradeSearch) links(set slabSet) map[mtgban.Condition]string {
+	out := map[mtgban.Condition]string{}
+	for group, slab := range set.slabs {
+		link := g.link(slab)
+		if link != "" {
+			out[group] = link
+		}
+	}
+	return out
+}
+
 // SlabSales is a card's Last Sold: the grades it opens with, and the rest,
 // held under "N more grades".
 type SlabSales struct {
@@ -228,8 +294,8 @@ type SlabSales struct {
 // gradedSales is each card's Last Sold, the sales of every grade it sold in
 // that passes filters, in slabOrder. It opens with the grades a store lists
 // the card in or a house has a lot of, or with every one where none of those
-// sold.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, d currency.Display) map[string]SlabSales {
+// sold. Each grade's heading links to search narrowed to it.
+func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, search gradeSearch, d currency.Display) map[string]SlabSales {
 	out := map[string]SlabSales{}
 	campaign := Affiliates().Codes["EBAY"]
 	for _, cardID := range cardIDs {
@@ -247,6 +313,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		var card SlabSales
 		for _, slab := range sold {
 			group := sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, campaign)
+			group.Link = search.link(slab)
 			grade, _ := slabGroup(&slab)
 			if len(found[cardID][grade]) > 0 || len(lots[cardID][grade]) > 0 {
 				card.Shown = append(card.Shown, group)
@@ -353,11 +420,11 @@ func offerOrder(byPrice bool) func(a, b SearchEntry) int {
 
 // gradedGroups lists each card's offers under their slabs' grades rather
 // than the conditions they fold to, the stores' offers and the lots each kept
-// in its own map, and returns the grades of both in the page's order, with
-// the slabs of ebay among them, which have eBay listings and maybe nothing
-// else. A grade's offers are cheapest first with byPrice, else in the order
-// they came in; its lots end soonest first.
-func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool, ebay ...mtgban.Slab) []mtgban.Condition {
+// in its own map, and returns the slabs of both, with those of ebay among
+// them, which have eBay listings and maybe nothing else. A grade's offers are
+// cheapest first with byPrice, else in the order they came in; its lots end
+// soonest first.
+func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, byPrice bool, ebay ...mtgban.Slab) slabSet {
 	set := regroupBySlab(sellers, offerOrder(byPrice))
 	if len(lots) > 0 {
 		bids := regroupBySlab(lots, func(a, b SearchEntry) int {
@@ -376,7 +443,7 @@ func gradedGroups(sellers, lots map[string]map[mtgban.Condition][]SearchEntry, b
 			set.slabs[group] = slab
 		}
 	}
-	return set.keys()
+	return set
 }
 
 // ebayShown is how many of a slab's eBay listings are drawn before "N more".

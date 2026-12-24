@@ -79,7 +79,7 @@
         {{if not (and (eq $conditions "INDEX") $card.Sealed)}}
             {{$entries := (index $condsEntry $conditions)}}
             {{if and $entries (ne $conditions "INDEX")}}
-                <div class="price-cond-header{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}">{{if $card.Sealed}}Purchase from{{else if $page.IsGraded}}{{$conditions}}{{else}}Condition: {{$conditions}}{{end}}</div>
+                <div class="price-cond-header{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}">{{if $card.Sealed}}Purchase from{{else if $page.IsGraded}}{{template "grade-heading" dict "Page" $page "Grade" $conditions}}{{else}}Condition: {{$conditions}}{{end}}</div>
             {{end}}
             {{range $entries}}
                 <div class="price-row{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{end}}>
@@ -165,7 +165,7 @@
     {{range $slab := $page.CondKeys}}
         {{$entries := (index $lots $slab)}}
         {{if $entries}}
-            <div class="price-cond-header auction-group">{{$slab}}</div>
+            <div class="price-cond-header auction-group">{{template "grade-heading" dict "Page" $page "Grade" $slab}}</div>
         {{end}}
         {{range $entries}}
             <div class="price-row auction-row" data-ends="{{.EndsISO}}">
@@ -201,7 +201,7 @@
     {{range $slab := $page.CondKeys}}{{$block := (index $blocks $slab)}}{{if $block.Shown}}
         {{if $phone}}<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>{{$slab}}</span> <span class="ebay-count">{{$block.TotalText}}</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>
         {{else}}<div class="ebay-slab">
-            <div class="price-cond-header ebay-group">{{$slab}}</div>
+            <div class="price-cond-header ebay-group">{{template "grade-heading" dict "Page" $page "Grade" $slab}}</div>
         {{end}}
             {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
             {{if $block.More}}<details class="ebay-more"><summary>{{$block.MoreCount}} more</summary>
@@ -253,6 +253,11 @@
 <span class="store-name dim">{{.VelocityLabel}}</span>
 <span class="price"><span class="amt{{with .VelocityPace}} velocity-{{.}}{{end}}"{{with .VelocityNote}} title="{{.}}"{{end}}>{{if .VelocityRising}}<span class="velocity-rising" title="Selling much faster than usual this week">&#8593;</span>{{end}}{{.Velocity}}</span></span>
 {{end}}
+
+{{/* A grade over its offers, linking to the search narrowed to it. A phone's
+     closed eBay slab names its grade without it, since a tap there opens the slab. Called
+     with dict "Page" $ "Grade" $slab. */}}
+{{define "grade-heading"}}{{$grade := .Grade}}{{with index .Page.GradeLinks $grade}}<a class="grade-link" href="{{.}}" rel="nofollow" title="Show only this grade" data-track="ui.graded.grade">{{$grade}}</a>{{else}}{{$grade}}{{end}}{{end}}
 
 {{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 {{/* No store buys slabs, so the Graded page shows what they last sold for,

@@ -17,7 +17,7 @@
 
 {{define "sales-pane"}}
 {{range $group := .}}
-<div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{.Grade}}</span>{{else if ne .Grade "Unopened"}}<span><span class="sales-cond-word">Condition: </span>{{.Grade}}</span>{{end}}{{with .Median}}<span class="sales-median" title="{{$group.MedianNote}}">{{$group.MedianLabel}} <b>{{if $group.Approx}}~{{end}}{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
+<div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{with .Link}}<a class="grade-link" href="{{.}}" rel="nofollow" title="Show only this grade" data-track="ui.graded.grade">{{$group.Grade}}</a>{{else}}{{.Grade}}{{end}}</span>{{else if ne .Grade "Unopened"}}<span><span class="sales-cond-word">Condition: </span>{{.Grade}}</span>{{end}}{{with .Median}}<span class="sales-median" title="{{$group.MedianNote}}">{{$group.MedianLabel}} <b>{{if $group.Approx}}~{{end}}{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
 <div class="sales-rows{{if .Slab}} sales-slab-rows{{end}}">
 {{range .Shown}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol}}{{end}}
 {{with .More}}<details class="sales-more"><summary><span class="sales-more-open">{{len .}} more (show)</span><span class="sales-more-close">Hide</span></summary></details>

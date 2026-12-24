@@ -863,6 +863,9 @@ type SearchVars struct {
 	// The Graded page's Last Sold column, per card: its sold grades' sales,
 	// drawn as the Sales pane draws the recent orders.
 	GradedSales map[string]SlabSales
+	// GradeLinks is the search narrowed to each of the Graded page's CondKeys,
+	// for its heading; a grade it cannot narrow to has none.
+	GradeLinks map[mtgban.Condition]string
 	// FoundAuctions is the Graded page's Live Auctions column: each card's
 	// open auction lots by slab, bids that never join FoundSellers; nil
 	// where no card shown has one.
@@ -1089,7 +1092,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	fillEmbed(&pageVars.SearchVars, pageVars.Metadata, b, p, preview, shown.keys)
 
 	if pageVars.IsGraded {
-		fillGradedResults(&pageVars, p, config, result, shown, byPrice, sig)
+		fillGradedResults(&pageVars, p, query, config, result, shown, byPrice, sig)
 	} else {
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
@@ -1210,7 +1213,7 @@ func fillResultLinks(pageVars *PageVars, ds *datastore, config SearchConfig, res
 
 // fillGradedResults fills the Graded page's results: its offers grouped by
 // slab beside the auction houses' open lots, and their sales and velocity.
-func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, result searchResults, shown searchPage, byPrice bool, sig string) {
+func fillGradedResults(pageVars *PageVars, p *prices, query string, config SearchConfig, result searchResults, shown searchPage, byPrice bool, sig string) {
 	// The auction houses' open lots, in a column of their own beside the
 	// stores' asks and never among them, for the readers the ACL shows them to
 	drawn := time.Now()
@@ -1234,7 +1237,9 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
 		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
 	}
-	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice, ebayFound...)
+	grades := gradedGroups(result.sellers, lots, byPrice, ebayFound...)
+	search := newGradeSearch(pageVars, config, query)
+	pageVars.CondKeys, pageVars.GradeLinks = grades.keys(), search.links(grades)
 	pageVars.FoundAuctions = lots
 	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
@@ -1242,7 +1247,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	graded := gradedSalesStore.Snapshot()
-	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), pageVars.Currency)
+	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), search, pageVars.Currency)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

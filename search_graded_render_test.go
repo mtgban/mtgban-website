@@ -309,7 +309,7 @@ func TestGradedLiveAuctionsColumn(t *testing.T) {
 			t.Errorf("%q: a house with no premium shows one: %s", agent, altRow)
 		}
 		// The slab headers of the Sellers, in their order, the PSA 9 no store has among them; a slab's lots end soonest first
-		heads := regexp.MustCompile(`auction-group">([^<]*)<`).FindAllStringSubmatch(lots, -1)
+		heads := regexp.MustCompile(`auction-group"><a class="grade-link"[^>]*>([^<]*)<`).FindAllStringSubmatch(lots, -1)
 		var names []string
 		for _, h := range heads {
 			names = append(names, h[1])
