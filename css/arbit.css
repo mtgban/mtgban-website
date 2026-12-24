@@ -519,7 +519,7 @@ button.arb-filter-reset:disabled {
     font-size: var(--text-base);
     font-weight: 600;
     text-decoration: none;
-    border: none;
+    border: 1px solid transparent; /* as tall as .csv, which shows one */
     cursor: pointer;
     font-family: inherit;
     transition: all 0.12s;
