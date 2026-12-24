@@ -25,15 +25,16 @@ func searchOpened(r *http.Request) string {
 }
 
 // retried says r, about to get the browser check, opens a search another
-// address failed that check on, with no Referer to say where it came from: a
-// scraper sends a refused search again from an address of another kind. A
-// search it does not refuse stands as failed until passedCheck.
-func (s *site) retried(r *http.Request) bool {
-	search, addr, now := searchOpened(r), limitedAddress(r), time.Now()
-	if search == "" || addr == "" {
+// address failed that check on, neither with a Referer to say where it came
+// from: a scraper sends a refused search again from an address of another
+// kind. Failures that carry a Referer are other scrapers', on searches people
+// open too. A search it does not refuse stands as failed until passedCheck.
+func (s *site) retried(r *http.Request, now time.Time) bool {
+	search, addr := searchOpened(r), limitedAddress(r)
+	if search == "" || addr == "" || r.Referer() != "" {
 		return false
 	}
-	if r.Referer() == "" && s.retries.Retry(search, addr, now) {
+	if s.retries.Retry(search, addr, now) {
 		return true
 	}
 	s.retries.Fail(search, addr, now)
