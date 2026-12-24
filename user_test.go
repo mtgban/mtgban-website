@@ -28,7 +28,7 @@ import (
 func fixtureACL() access.Table {
 	return access.Table{
 		"Any":     {"Search": {"SearchBackpackMax": "10"}, "API": {}},
-		"Pioneer": {"Search": {"SearchBackpackMax": "100", "SearchChartLoopback": "720"}, "Upload": {}},
+		"Pioneer": {"Search": {"SearchBackpackMax": "100", "SearchChartLoopback": "720", "SearchSales": "true"}, "Upload": {}},
 		"Modern": {
 			"Search":    {},
 			"Upload":    {"UploadChangeStoresEnabled": "true"},
@@ -36,7 +36,7 @@ func fixtureACL() access.Table {
 			"Global":    {},
 		},
 		"Legacy": {
-			"Search":    {"SearchBackpackMax": "250", "SearchBackpackTabs": "3", "SearchChartLoopback": "3650"},
+			"Search":    {"SearchBackpackMax": "250", "SearchBackpackTabs": "3", "SearchChartLoopback": "3650", "SearchSales": "true"},
 			"Upload":    {"UploadOptimizer": "true", "UploadBuylistEnabled": "true", "UploadChangeStoresEnabled": "true", "SomethingNew": "true"},
 			"Newspaper": {"NewsEnabled": "1day"},
 			"Sleepers":  {},
@@ -85,9 +85,16 @@ func TestTierSummariesFollowTheACL(t *testing.T) {
 	if !slices.Equal(perkLabels(everyone.Pages[0].Perks), defaults) {
 		t.Fatalf("Everyone Search perks %v, want %v", perkLabels(everyone.Pages[0].Perks), defaults)
 	}
-	// Modern sets none of Search's flags and gets the same defaults
-	if !slices.Equal(perkLabels(tiers[2].Pages[0].Perks), defaults) {
-		t.Fatalf("Modern Search perks %v, want %v", perkLabels(tiers[2].Pages[0].Perks), defaults)
+	// Pioneer has the sales by their own flag, and no Newspaper
+	wantPioneer := []string{"Backpack of 100 cards", "Price charts back 2 years", "Last sales"}
+	if !slices.Equal(perkLabels(tiers[1].Pages[0].Perks), wantPioneer) {
+		t.Fatalf("Pioneer Search perks %v, want %v", perkLabels(tiers[1].Pages[0].Perks), wantPioneer)
+	}
+	// Modern sets none of Search's flags and gets the same defaults, with the
+	// velocity its Newspaper brings
+	wantModern := append(slices.Clone(defaults), "Sales velocity")
+	if !slices.Equal(perkLabels(tiers[2].Pages[0].Perks), wantModern) {
+		t.Fatalf("Modern Search perks %v, want %v", perkLabels(tiers[2].Pages[0].Perks), wantModern)
 	}
 
 	legacy := tiers[3]
@@ -107,7 +114,7 @@ func TestTierSummariesFollowTheACL(t *testing.T) {
 	if !slices.Equal(perkLabels(upload.Perks), wantPerks) {
 		t.Fatalf("Upload perks %v, want %v", perkLabels(upload.Perks), wantPerks)
 	}
-	wantSearch := []string{"Backpack of 250 cards", "Up to 3 backpacks", "Price charts back 10 years"}
+	wantSearch := []string{"Backpack of 250 cards", "Up to 3 backpacks", "Price charts back 10 years", "Last sales", "Sales velocity"}
 	if !slices.Equal(perkLabels(legacy.Pages[0].Perks), wantSearch) {
 		t.Fatalf("Legacy Search perks %v, want %v", perkLabels(legacy.Pages[0].Perks), wantSearch)
 	}
@@ -204,6 +211,9 @@ func TestACLFlagLabels(t *testing.T) {
 		{"SearchChartLoopback", "0", "", false},
 		{"SearchChartLoopback", "lots", "", false},
 		{"SearchOfflineMode", "true", "Offline mode", true},
+		{"SearchSales", "true", "Last sales", true},
+		{"SearchSales", "false", "", false},
+		{"SearchVelocity", "true", "Sales velocity", true},
 		{"SearchDisabled", "NONE", "Every retail store shown", true},
 		{"SearchDisabled", "CK,SCG", "Some retail stores hidden", true},
 		{"SearchDisabled", "", "", false},
@@ -340,6 +350,12 @@ func TestTierComparisonLinesUpTheCards(t *testing.T) {
 	}
 	if want := []string{"1", "1", "1", "3", "1"}; !slices.Equal(search["Number of available backpacks"], want) {
 		t.Errorf("backpacks cells %v, want %v", search["Number of available backpacks"], want)
+	}
+	if want := []string{"", "✓", "", "✓", ""}; !slices.Equal(search["Last sales"], want) {
+		t.Errorf("last sales cells %v, want %v", search["Last sales"], want)
+	}
+	if want := []string{"", "", "✓", "✓", "✓"}; !slices.Equal(search["Sales velocity"], want) {
+		t.Errorf("velocity cells %v, want %v", search["Sales velocity"], want)
 	}
 	// Every tier with Global shows its spread floor, the grant's lower one
 	global := groups[4]
