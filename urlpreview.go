@@ -110,10 +110,6 @@ func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.URL.Path == "/graded" {
 		gradedSearch(&config)
-		// The cards the page lists for a reader with no signature, a card with
-		// only a lot among them; the preview reads the stores' offers alone,
-		// so it names such a card and never quotes its bid
-		config.GradedLots = !SigCheck || !Config().SearchHideNonAffiliates
 	}
 
 	result := runSearch(page, ds, p, config)

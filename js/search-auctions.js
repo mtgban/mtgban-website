@@ -2,9 +2,8 @@
 // docs/adr/0015-auction-lots-seller.md). The server writes each lot's end as
 // an absolute UTC time, which is what shows with scripts off; this turns it
 // into the time left and keeps it current, so a page held open or served from
-// a cache stays right. A lot whose end passes is hidden, locked rows too (they
-// carry their end and nothing else), a slab left with no open lot loses its
-// header, and a column left with none says so.
+// a cache stays right. A lot whose end passes is hidden, a slab left with no
+// open lot loses its header, and a column left with none says so.
 //
 // The Graded page's eBay block too: each listing's time element says how
 // long ago it was last seen ("seen 3 h ago"), and this keeps it current in

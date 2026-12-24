@@ -51,9 +51,6 @@ function lot(end) {
     return node(['price-row', 'auction-row'], { 'data-ends': end }, { time, querySelector: (sel) => (sel === 'time' ? time : null) });
 }
 
-// locked is a locked row: its end and nothing else.
-const locked = (end) => node(['price-row', 'price-row-locked', 'auction-locked'], { 'data-ends': end });
-
 const head = (name) => node(['price-cond-header', 'auction-group'], {}, { textContent: name });
 
 // column is a Live Auctions column drawn at now, holding rows, headers among them.
@@ -117,18 +114,6 @@ test('each lot shows its time left, and a lot whose end passed hides with a head
     api.tick(page([col]), at + 6 * day);
     expect([later, soon, over].every((r) => r.hidden)).toBe(true);
     expect(psa10.hidden && psa9.hidden).toBe(true);
-    expect(col.none.hidden).toBe(false);
-});
-
-test('a locked row hides at its end like any other, and then the note says none is left', () => {
-    const row = locked(iso(10 * minute));
-    const col = column([head('PSA 10'), row]);
-    const { api } = load(page([]));
-    api.tick(page([col]), at);
-    expect(row.hidden).toBe(false);
-    expect(col.none.hidden).toBe(true);
-    api.tick(page([col]), at + 10 * minute);
-    expect(row.hidden).toBe(true);
     expect(col.none.hidden).toBe(false);
 });
 

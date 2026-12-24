@@ -13,7 +13,6 @@ import (
 
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
-	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/ebaylistings"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
@@ -44,30 +43,12 @@ func slabLabelRank(label string) int {
 	return rank
 }
 
-// hasGradedStores says whether the Graded page has slabs to list: a seller of
-// slabs, or a house with a lot still open. The menu asks it on every page, so
-// it never walks an inventory, and cannot see the reader (ADR-0015, 7).
+// hasGradedStores says whether a store sells slabs, which puts the Graded page
+// in the menu.
 func (p *prices) hasGradedStores() bool {
-	return p.lotsEnd.After(time.Now()) || slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
+	return slices.ContainsFunc(p.storeSellers(), func(seller mtgban.Seller) bool {
 		return seller.Info().GradedMode
 	})
-}
-
-// lastLotEnd is the latest end among the auction houses' lots, the zero time
-// where there is none: worked out once per published snapshot.
-func lastLotEnd(auctions []mtgban.Seller) time.Time {
-	var last time.Time
-	for _, seller := range auctions {
-		for _, entries := range seller.Inventory() {
-			for _, entry := range entries {
-				end := time.Unix(int64(entry.ExtraValues[auctionlots.ExtraEndsAt]), 0)
-				if end.After(last) {
-					last = end
-				}
-			}
-		}
-	}
-	return last
 }
 
 // liveLots is the auction houses' lots of cardIDs open at now, by card and
@@ -105,17 +86,6 @@ func liveLots(p *prices, cardIDs []string, config SearchConfig, now time.Time) m
 		}
 	}
 	return lots
-}
-
-// gateLots locks or leaves out each card's lots as gateNonAffiliates does a
-// store's offers for an open-mode reader, and drops the cards left with none.
-func gateLots(lots map[string]map[mtgban.Condition][]SearchEntry, affiliates []string, hide bool) {
-	for cardID, conds := range lots {
-		gateNonAffiliates(conds, affiliates, hide)
-		if len(conds) == 0 {
-			delete(lots, cardID)
-		}
-	}
 }
 
 // BidWord says what a lot's amount is: its current bid, or the opening bid
@@ -157,6 +127,13 @@ func (e SearchEntry) EndsText() string {
 	return "ends " + e.EndsAt.UTC().Format("Jan 2, 15:04 UTC")
 }
 
+// canSeeLiveAuctions says whether the reader's signature carries
+// SearchLiveAuctions, the ACL flag that shows the Graded page's Live Auctions.
+func canSeeLiveAuctions(sig string) bool {
+	canLots, _ := strconv.ParseBool(GetParamFromSig(sig, "SearchLiveAuctions"))
+	return canLots || (DevMode && !SigCheck)
+}
+
 // gradedSearch makes a search the Graded page's: of slabs alone, which no
 // store has a buylist for. It replaces a not:graded asked before it.
 func gradedSearch(config *SearchConfig) {
@@ -167,11 +144,9 @@ func gradedSearch(config *SearchConfig) {
 
 // gateGradedSearch is gradedSearch with the lots and the sales the reader may
 // see.
-func gateGradedSearch(config *SearchConfig, listingLocked bool, sig string) {
+func gateGradedSearch(config *SearchConfig, sig string) {
 	gradedSearch(config)
-	// A reader the stores' gating hides the houses from is not shown a
-	// card for its lots alone
-	config.GradedLots = !listingLocked || !Config().SearchHideNonAffiliates
+	config.GradedLots = canSeeLiveAuctions(sig)
 	if canSeeSales(sig) {
 		config.GradedSales = gradedSalesStore.Snapshot()
 		unlockLastSold(config.CardFilters, config.GradedSales)
@@ -232,7 +207,7 @@ func fillGradedSwitch(pageVars *PageVars, r *http.Request, ds *datastore, p *pri
 	}
 	retail, buylist := gradedBlocklists(r, sig)
 	config := parseSearchPage(ds, p, "", false, false, retail, buylist, miscSearchOpts)
-	gateGradedSearch(&config, pageVars.ListingLocked, sig)
+	gateGradedSearch(&config, sig)
 	pageVars.HasGraded = map[string]bool{}
 	for _, cardID := range withGraded(ds.backend, p, r, keys, config, len(keys)) {
 		pageVars.HasGraded[cardID] = true
