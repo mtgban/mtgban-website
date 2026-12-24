@@ -10,6 +10,8 @@
    on the offline page the banner sits above it, so cancel the pull to avoid overlap. */
 .offline-shell .search-layout {
     margin-top: 0;
+    /* The online floor counts only the navbar above it, not the banner */
+    min-height: 0;
 }
 
 /* The online sidebar is fixed from the navbar down, which here is where the

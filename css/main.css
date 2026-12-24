@@ -600,7 +600,7 @@ body:has(> .site-footer) > .page-content {
 }
 /* The footer's margin is the gap under the page. The pages' own bottom
    padding is for the phone, which has no footer. */
-body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changelog-page, .user-page, .alerts-page, .guide-container, .sealed-main) {
+body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changelog-page, .user-page, .alerts-page, .invite-page, .guide-container, .sealed-main) {
     padding-bottom: 0;
 }
 
