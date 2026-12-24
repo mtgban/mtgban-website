@@ -412,8 +412,8 @@ function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasW
     }
 }
 
-// The sort row's grid button and its chart and random links that do not fit
-// wrap onto a line search.css clips away. Make those inert as well, so a
+// The sort row's grid button and chart link wrap, when they do not fit,
+// onto a line search.css clips away. Make those inert as well, so a
 // clipped one also leaves the tab order and the accessibility tree.
 function markClippedSortExtras(extras) {
     const line = extras.getBoundingClientRect();

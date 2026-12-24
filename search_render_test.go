@@ -325,10 +325,7 @@ func TestSortBarTracks(t *testing.T) {
 			`data-track-value="hybrid"`:                        0,
 		}
 		if mobile {
-			want[`data-track="ui.search.random"`] = 0
 			want[`data-track="ui.search.chart_top"`] = 0
-		} else {
-			want[track("ui.search.random", "card", "")] = 1
 		}
 		wantTracks(t, fmt.Sprintf("mobile=%v", mobile), out, want)
 	}
@@ -362,8 +359,7 @@ func TestSidebarTracks(t *testing.T) {
 	v.AllKeys = []string{"card", "card2"}
 	v.Metadata["card2"] = GenericCard{UUID: "card2", ChartID: "card2", Name: "B Card", SetCode: "TST"}
 	want := map[string]int{
-		track("ui.search.chart_top", "", ""):  1,
-		track("ui.search.random", "card", ""): 1,
+		track("ui.search.chart_top", "", ""): 1,
 	}
 	for _, l := range []string{"show_all_versions", "switch_foil", "switch_etched", "mtgstocks"} {
 		want[track("ui.sidebar.link", l, "")] = 1
@@ -382,12 +378,6 @@ func TestSidebarTracks(t *testing.T) {
 	} else if tag := out[strings.LastIndex(out[:i], "<") : i+strings.Index(out[i:], ">")]; strings.Contains(tag, "data-track") {
 		t.Errorf("the products toggle is marked: %s", tag)
 	}
-
-	v.IsSealed = true
-	wantTracks(t, "sealed", renderPage(t, "search.html", false, v), map[string]int{
-		track("ui.search.random", "sealed", ""): 1,
-		track("ui.search.random", "card", ""):   0,
-	})
 }
 
 // rowsPage is trackPage with offers: a store with a link, a fallback row with a link and no

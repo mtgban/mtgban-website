@@ -27,7 +27,6 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.search.sort", "", "retail", "", "", false},
 		{"ui.search.sort_locked", "", "velocity", "", "velocity", true},
 		{"ui.search.chart_top", "", "", "", "", true},
-		{"ui.search.random", "", "sealed", "", "sealed", true},
 		{"ui.search.contents_mode", "", "fixed", "", "fixed", true},
 		{"ui.sidebar.printing", "", "overflow", "", "overflow", true},
 		{"ui.sidebar.printings_more", "", "filter_used", "", "filter_used", true},
@@ -133,7 +132,7 @@ func TestSearchUINames(t *testing.T) {
 // /search, /sealed, /graded, /search/shared, /sets and /.
 func TestSearchUIPages(t *testing.T) {
 	// Every name not listed is on the search template; the landing panes never render on /sealed.
-	// /graded has no charts, exports, random card, buyers or sales.
+	// /graded has no charts, exports, buyers or sales.
 	other := map[string]string{
 		"ui.searchbar.submit": "*", "ui.autocomplete.pick": "*",
 		"ui.scope.toggle": "*", "ui.scope.apply": "*", "ui.scope.clear": "*", "ui.scope.store": "*",
@@ -144,8 +143,8 @@ func TestSearchUIPages(t *testing.T) {
 		"ui.fav.chart": "search", "ui.fav.upload": "search,graded", "ui.fav.share": "search,graded",
 		"ui.search.key":         "search,sealed,graded,offline",
 		"ui.search.sort_locked": "search,sealed", "ui.search.chart_top": "search,sealed",
-		"ui.search.random": "search,sealed,graded", "ui.search.buyers_mode": "search,sealed",
-		"ui.sidebar.export": "search,sealed", "ui.sidebar.upload": "search,sealed",
+		"ui.search.buyers_mode": "search,sealed",
+		"ui.sidebar.export":     "search,sealed", "ui.sidebar.upload": "search,sealed",
 		"ui.row.velocity": "search,sealed,graded",
 	}
 	denoms := map[string]string{
@@ -173,7 +172,7 @@ func TestSearchUIPages(t *testing.T) {
 			t.Errorf("%s: denom %q, want %q", n.Name, n.Denom, denoms[n.Name])
 		}
 	}
-	if seen != 55 {
-		t.Errorf("%d names under this phase's prefixes, want 55", seen)
+	if seen != 54 {
+		t.Errorf("%d names under this phase's prefixes, want 54", seen)
 	}
 }
