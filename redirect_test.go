@@ -472,6 +472,8 @@ func TestGoClickIsCounted(t *testing.T) {
 		{"/go/i/TEST/FIXTUREA-1", "https://store.example/sell"},
 		{"/go/b/TEST/FIXTUREA-1", "https://store.example/buy"},
 		{"/go/TEST/FIXTUREA-1", "https://store.example/sell"},
+		{"/go/r/test%20store/FIXTUREA-1", "https://store.example/sell"},
+		{"/go/b/test%20store/FIXTUREA-1", "https://store.example/buy"},
 	} {
 		rec := httptest.NewRecorder()
 		s.Redirect(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
@@ -485,13 +487,13 @@ func TestGoClickIsCounted(t *testing.T) {
 		t.Errorf("unknown store = %d, want 404", rec.Code)
 	}
 	got := rows.rows()
-	wantRow(t, got, "TEST", "go.click", "r", 2)
+	wantRow(t, got, "TEST", "go.click", "r", 3)
 	wantRow(t, got, "TEST", "go.click", "i", 1)
-	wantRow(t, got, "TEST", "go.click", "b", 1)
-	wantRow(t, got, "TEST", "click.priced", "link_retail", 3)
-	wantRow(t, got, "TEST", "click.cents", "link_retail", 375)
-	wantRow(t, got, "TEST", "click.priced", "link_buylist", 1)
-	wantRow(t, got, "TEST", "click.cents", "link_buylist", 80)
+	wantRow(t, got, "TEST", "go.click", "b", 2)
+	wantRow(t, got, "TEST", "click.priced", "link_retail", 4)
+	wantRow(t, got, "TEST", "click.cents", "link_retail", 500)
+	wantRow(t, got, "TEST", "click.priced", "link_buylist", 2)
+	wantRow(t, got, "TEST", "click.cents", "link_buylist", 160)
 	if n := len(find(got, "go.click")); n != 3 {
 		t.Errorf("go.click rows = %d, want 3", n)
 	}

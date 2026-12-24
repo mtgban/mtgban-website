@@ -827,9 +827,9 @@ func TestGradedStoreSharingAName(t *testing.T) {
 		t.Errorf("store factors offer %s, want the slab seller marked", got)
 	}
 
-	inv, err := findSellerInventoryByName(p, "same store", false)
-	if err != nil || inv["card"][0].Price != 5 {
-		t.Errorf("the name finds %v, %v; want the raw store", inv, err)
+	seller, err := findSellerByName(p, "same store", false)
+	if err != nil || seller.Inventory()["card"][0].Price != 5 {
+		t.Errorf("the name finds %v, %v; want the raw store", seller, err)
 	}
 }
 

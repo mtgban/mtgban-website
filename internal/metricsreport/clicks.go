@@ -59,6 +59,10 @@ var clickPlaces = map[string]clickPlace{
 	"graded_sale":      {label: "Graded sales", side: SideRetail, kind: KindGraded},
 	"graded_lot":       {label: "Live auctions", side: SideRetail, kind: KindGraded, priced: true},
 	"graded_ebay":      {label: "eBay listings", side: SideRetail, kind: KindGraded, store: "eBay"},
+	"result_deck_tcg":  {label: "Decklist links", side: SideRetail, store: "TCG"},
+	"result_deck_mkm":  {label: "Decklist links", side: SideRetail, store: "MKM"},
+	"result_restock":   {label: "Restock notices", side: SideRetail, store: "CK"},
+	"upload_bulk":      {label: "Bulk offers", side: SideBuylist, store: "CSI"},
 	"syp":              {label: "SYP list", side: SideRetail, store: "TCG", priced: true},
 }
 
@@ -71,6 +75,8 @@ var clickNames = map[string]map[string]string{
 	"ui.arbit.quick_link": {"buy": "arbit_retail", "buy_reference": "arbit_retail", "sell": "arbit_buylist"},
 	"ui.arbit.send":       {"deck_builder": "arbit_buy_list", "mass_entry": "arbit_buy_list", "load_at": "arbit_buy_list", "sellcart": "arbit_sell_list"},
 	"ui.optimizer.send":   {"deck_builder": "upload_buy_list", "mass_entry": "upload_buy_list", "load_at": "upload_buy_list", "sellcart": "upload_sell_list"},
+	"ui.optimizer":        {"bulk_link": "upload_bulk"},
+	"ui.result.icon":      {"decklist_tcg": "result_deck_tcg", "decklist_mkm": "result_deck_mkm", "ck_restock": "result_restock"},
 	"ui.cart":             {"open": "cart", "prompt_skip": "cart"},
 	"ui.graded.sale":      {"": "graded_sale"},
 	"ui.graded.lot":       {"": "graded_lot"},

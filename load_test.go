@@ -1544,7 +1544,7 @@ var gradedModeReaders = map[string]string{
 	"search.go":          "searchSellers' GradedOnly and SkipGraded, over p.storeSellers()",
 	"search_graded.go":   "hasGradedStores over p.storeSellers(), and the lots' latest end (lastLotEnd, once per snapshot) for the menu alone; slabShowcase reads the stores alone",
 	"search_presence.go": "the post filters, over p.storeSellers()",
-	"utils.go":           "findSellerInventoryByName and randomGradedUUID, over p.storeSellers()",
+	"utils.go":           "findSellerByName and randomGradedUUID, over p.storeSellers()",
 }
 
 func TestEveryGradedModeReaderDecidesAboutAuctionSellers(t *testing.T) {

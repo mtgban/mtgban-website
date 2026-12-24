@@ -46,11 +46,12 @@ func (s *site) Redirect(w http.ResponseWriter, r *http.Request) {
 		if kind == "r" || kind == "i" {
 			inv, err := p.sellerInventory(store)
 			if err != nil {
-				inv, err = findSellerInventoryByName(p, store, co.Sealed)
+				seller, err := findSellerByName(p, store, co.Sealed)
 				if err != nil {
 					http.NotFound(w, r)
 					return
 				}
+				inv, store = seller.Inventory(), seller.Info().Shorthand
 			}
 
 			entries := inv[co.UUID]
@@ -63,11 +64,12 @@ func (s *site) Redirect(w http.ResponseWriter, r *http.Request) {
 		} else if kind == "b" {
 			bl, err := p.vendorBuylist(store)
 			if err != nil {
-				bl, err = findVendorBuylistByName(p, store, co.Sealed)
+				vendor, err := findVendorByName(p, store, co.Sealed)
 				if err != nil {
 					http.NotFound(w, r)
 					return
 				}
+				bl, store = vendor.Buylist(), vendor.Info().Shorthand
 			}
 
 			entries := bl[co.UUID]
