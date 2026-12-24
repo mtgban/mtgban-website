@@ -394,6 +394,7 @@
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
+    .m-news-filter-form select,
     .m-news-filter-range input {
         font-size: 16px;
     }

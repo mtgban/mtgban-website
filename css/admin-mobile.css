@@ -737,7 +737,10 @@
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
-    .m-admin-tool input[type="text"] {
+    .m-admin-tool input[type="text"],
+    .m-admin-tool select,
+    .m-admin .admin-metrics-picker select,
+    .m-admin .admin-metrics-review select {
         font-size: 16px;
     }
 }

@@ -2119,6 +2119,8 @@ tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
     .upload-preset-name,
+    .upload-preset-select,
+    .opt-toc-add,
     .ures-edit-input,
     .store-prompt-field input {
         font-size: 16px;
