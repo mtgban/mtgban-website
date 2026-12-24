@@ -25,6 +25,8 @@ right and wrong in repeatable ways on eBay; Fanatics was clean:
   Pikachu (Portuguese) PW 9's 3,663 sales, 45 titles say Portuguese.
 - A title can spell a collector number that is not the card's: Base Set 2's
   Charizard 4/130 filed under Base Set's 4/102, Hidden Fates SV49 under 9/68.
+- A reprint that keeps its original's number passes that check: 30th
+  Celebration and Celebrations both print Base Set's Charizard as 4/102.
 
 ## Decision
 
@@ -60,6 +62,10 @@ datastore load, one that met a load running at the job's next run
 7. A card with `catchAllSales` sales or more, under `catchAllShare` of whose
    titles carry its number outside the grade, is dropped whole.
 8. A grader the Graded page has no group for (ACE) is left out.
+9. A title naming Celebrations or 30th, filed under a card of another set
+   whose number that set's Classic Collection reprints, is dropped
+   (`reprintSets`). The title's year is no test: promo sets run for years,
+   and sellers misdate real cards.
 
 Outliers stay: about 0.24% of sales are ten times off their median, and
 dropping one would mean deciding a real sale is wrong.

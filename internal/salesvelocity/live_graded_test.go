@@ -67,7 +67,7 @@ func TestGradedSalesLive(t *testing.T) {
 	}
 	defer rows.Close()
 	match := CardMatcher(b)
-	var totalOnly, otherDigits, foreign, lots, guessed []string
+	var totalOnly, otherDigits, foreign, lots, guessed, reprints []string
 	var totalOnlyCount, otherDigitsCount int
 	for rows.Next() {
 		var row gradedRow
@@ -90,6 +90,10 @@ func TestGradedSalesLive(t *testing.T) {
 			continue
 		case row.PrintingSource == "default" && contradicts(title, row.Printing):
 			guessed = append(guessed, row.Printing+" | "+title)
+			continue
+		case n.namesReprint(title):
+			co, _ := b.GetUUID(cardID)
+			reprints = append(reprints, fmt.Sprintf("%s [%s] | %s", co.Name, co.Edition, title))
 			continue
 		}
 		found := titleNumbers(row.Title)
@@ -126,6 +130,7 @@ func TestGradedSalesLive(t *testing.T) {
 	sample("another language", len(foreign), foreign)
 	sample("lots", len(lots), lots)
 	sample("against their guessed printing", len(guessed), guessed)
+	sample("the card's reprint", len(reprints), reprints)
 	sample("same digits, another total", totalOnlyCount, totalOnly)
 	sample("other digits", otherDigitsCount, otherDigits)
 	if unavailable == "" {

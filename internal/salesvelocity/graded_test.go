@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
 )
@@ -35,7 +36,7 @@ func gradedMatch(productID int64, printing string) string {
 func gradedNumbers(cardID string) catalogCard {
 	switch cardID {
 	case "charizard":
-		return catalogCard{printedNumber: printedNumber{number: "4", total: "102"}}
+		return catalogCard{printedNumber: printedNumber{number: "4", total: "102"}, reprinted: [len(reprintSets)]bool{true, true}}
 	case "pikachu":
 		return catalogCard{printedNumber: printedNumber{number: "9"}}
 	case "pikachu5":
@@ -647,6 +648,12 @@ func TestGradedBuilderDropsByTitle(t *testing.T) {
 	named := gradedSale(1, "PSA", 9, "", 4, 10000, "Charizard 4/102 1st Edition PSA 9")
 	named.PrintingSource = "per_printing"
 	gb.add(named)
+	// The reprints print the original's number; a card they lack keeps its
+	// sales, and so does our own match.
+	gb.add(gradedSale(1, "PSA", 9, "", 5, 10000, "2026 Pokemon 30th Classic Base Set Charizard 4/102 PSA 9"))
+	gb.add(gradedSale(1, "PSA", 9, "", 6, 10000, "POKEMON CHARIZARD 2021 CELEB CLAS COLL-BASE SET #4 PSA 9"))
+	gb.add(gradedSale(6, "PSA", 9, "", 5, 10000, "Pokemon 30th Celebration Promo #107 PSA 9"))
+	gb.add(auctionSale(1, "CGC", 9, 6, 10000, "30th Celebration Charizard 4/102 CGC 9", "with_premium"))
 
 	grade := gb.snapshot().For("charizard").Grades[mtgban.Slab{Grader: "PSA", Score: 9}]
 	if grade == nil || len(grade.Sales) != 1 {
@@ -655,8 +662,47 @@ func TestGradedBuilderDropsByTitle(t *testing.T) {
 	if gb.snapshot().For("hoopa") == nil {
 		t.Error("dropped a Japanese card's Japanese sale")
 	}
-	if gb.st.foreign != 1 || gb.st.lots != 1 || gb.st.guessed != 1 {
-		t.Errorf("foreign %d, lots %d, guessed %d; want 1 each", gb.st.foreign, gb.st.lots, gb.st.guessed)
+	if gb.snapshot().For("sheoldred") == nil {
+		t.Error("dropped a sale of a card no set reprints")
+	}
+	if gb.snapshot().For("charizard").Grades[mtgban.Slab{Grader: "CGC", Score: 9}] == nil {
+		t.Error("dropped our own match by its title")
+	}
+	if gb.st.foreign != 1 || gb.st.lots != 1 || gb.st.guessed != 1 || gb.st.reprints != 2 {
+		t.Errorf("foreign %d, lots %d, guessed %d, reprints %d; want 1, 1, 1, 2", gb.st.foreign, gb.st.lots, gb.st.guessed, gb.st.reprints)
+	}
+}
+
+// A card is reprinted by a set that prints another card of its number, and a
+// set's own cards are not their own reprints.
+func TestCardFactsReprinted(t *testing.T) {
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{}}
+	for _, c := range []struct{ id, edition, watermark, number, total string }{
+		{"base", "Base Set", "", "004", "102"},
+		{"other", "Base Set", "", "012", "102"},
+		{"base2", "Base Set 2", "", "004", "130"},
+		{"25th", "Celebrations: Classic Collection", "", "4", "102"},
+		{"30th", "ME: 30th Celebration Classic Collection", "", "4", "102"},
+		{"metal", "Miscellaneous Cards & Products", "celebrations", "004", "102"},
+	} {
+		co := &matcher.CardObject{Edition: c.edition}
+		co.Watermark, co.Number, co.SetTotal, co.Language = c.watermark, c.number, c.total, "English"
+		b.UUIDs[c.id] = co
+		b.AllUUIDs = append(b.AllUUIDs, c.id)
+	}
+	facts := cardFacts(b)
+	for id, want := range map[string][len(reprintSets)]bool{
+		"base":  {true, true},
+		"other": {},
+		"base2": {},
+		"25th":  {false, true},
+		"30th":  {},
+		"metal": {false, true},
+	} {
+		got := facts(id).reprinted
+		if got != want {
+			t.Errorf("%s reprinted %v, want %v", id, got, want)
+		}
 	}
 }
 
