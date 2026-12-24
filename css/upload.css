@@ -819,8 +819,8 @@
 }
 
 /* -- Results page width --
-   page-standard's viewport-scaled cap (min(80vw, 1600px), no side padding)
-   leaves a wide dead margin once the store table needs its own scrollbar -
+   page-standard's fixed cap leaves a wide dead margin once the store table
+   needs its own scrollbar -
    the table stays capped at the same width as the header text above it
    instead of using the room a store-per-column table actually wants. This
    still leaves a real, fixed gutter rather than running the table to the
@@ -1481,15 +1481,18 @@
 /* The store header and the column labels stick as one block, so the labels
    stay under the header however tall it wraps */
 .opt-table thead { position: sticky; top: var(--nav-height); z-index: 5; }
-/* Widths on the cols: the first row is the store header, spanning them all */
-.opt-table col:nth-child(1) { width: 25%; }
-.opt-table col:nth-child(2) { width: 13%; }
+/* Widths on the cols: the first row is the store header, spanning them all.
+   The name takes what the others leave */
+.opt-table col:nth-child(2) { width: 15%; }
 .opt-table col:nth-child(3) { width: 11%; }
-.opt-table col:nth-child(4) { width: 11%; }
+/* Room for a five-figure price, which would lose its last digits to less */
+.opt-table col:nth-child(4) { width: max(100px, 9.4vw); }
 .opt-table col:nth-child(5) { width: 19%; }
 .opt-table col:nth-child(6) { width: 14%; }
-/* Wide enough for a row's Move to button beside its box */
-.opt-table col:nth-child(7) { width: 7%; }
+/* A fixed width, as a cell too narrow for a row's Move to button beside its
+   box shows an ellipsis in the box's place; a bell needs its own room too */
+.opt-table col:nth-child(7) { width: 64px; }
+.opt-table:has(.opt-alert-btn) col:nth-child(7) { width: 90px; }
 .opt-table td { padding: 7px 12px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-base); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
 .opt-table td:nth-child(3) { text-align: left; }
 /* The box and the Move to button keep fixed slots from the right, so rows
@@ -1806,6 +1809,12 @@ body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 }
 
 /* ── Upload results responsive ── */
+@media (max-width: 960px) {
+    .opt-table td, .opt-table th { padding-left: 8px; padding-right: 8px; }
+    .opt-table col:nth-child(4) { width: 92px; }
+    .opt-table col:nth-child(7) { width: 56px; }
+    .opt-table:has(.opt-alert-btn) col:nth-child(7) { width: 82px; }
+}
 @media (max-width: 900px) {
     .res-header { gap: 12px; }
     .res-summary { gap: 12px; }

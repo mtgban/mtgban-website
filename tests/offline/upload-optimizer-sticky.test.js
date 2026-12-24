@@ -116,3 +116,13 @@ test('a tablet scrolls the results in a box, their labels at its top', () => {
     expect(declarations('.ures-wrap', 'max-height', inside)).toEqual(['80vh']);
     expect(declarations('.ures-table thead', 'top', inside)).toEqual(['0']);
 });
+
+// A cell too narrow for the Move to button beside its checkbox shows an
+// ellipsis in the checkbox's place, so the column cannot scale with the window.
+test('the checkbox column keeps a fixed width', () => {
+    for (const selector of ['.opt-table col:nth-child(7)', '.opt-table:has(.opt-alert-btn) col:nth-child(7)']) {
+        const widths = declarations(selector, 'width');
+        expect(widths.length, selector).toBeGreaterThan(0);
+        for (const width of widths) expect(width, selector).toMatch(/^\d+px$/);
+    }
+});
