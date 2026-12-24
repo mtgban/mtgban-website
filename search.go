@@ -121,6 +121,9 @@ type SearchEntry struct {
 	OrigCredit float64
 	// DiscountPct is the percent a store discount took off Price; zero otherwise.
 	DiscountPct int
+	// OddAgainst is the middle of the other stores' prices when this one
+	// looks off beside it and TCG Market (odd_price.go); zero otherwise.
+	OddAgainst float64
 
 	// Grade is the entry's own condition, which an index row's INDEX
 	// bucket does not show.
@@ -1074,8 +1077,9 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	applyStoreFactors(result, readStoreFactors(r))
 
 	pageVars.Metadata, pageVars.Printings = searchMetadata(ds, p, config.Sales, otherSales, pageVars.Currency, shown.keys, preferFlavor)
-	// The recent sales are of raw copies
+	// The recent sales and the odd prices are of raw copies
 	if !pageVars.IsGraded {
+		markOddPrices(p, result.sellers, pageVars.Metadata)
 		fillRecentSales(&pageVars.SearchVars, recentSales.Markets(), r, sig, shown.keys)
 	}
 

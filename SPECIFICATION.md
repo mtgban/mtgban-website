@@ -953,6 +953,12 @@ build, 403 otherwise.
   synced preference: a retail discount and a credit value per store,
   each within its bounds, after the price filters judged the quoted price and
   before `sortOfferRows`; the quoted number stays beside the adjusted one.
+- **Odd prices**: `markOddPrices()` (odd_price.go) marks a raw near-mint
+  offer far over or under both TCG Market and the middle price of the other
+  stores, by the rule in `internal/oddprice`. A store counts once however
+  many shorthands it publishes, and TCGplayer's own do not count as other
+  stores. The row shows its price in red with a tooltip saying why; a card
+  too few other stores sell is not judged.
 - **CK buylist signals** (ckbuylist.go, ckodds.go, ADR-0004): a card CK
   buys at `ckMinBuyPrice` or more can carry a Wait or Sell now pill
   (`ckRuleFor`), a 90d high or New high pill, and a pause label when CK

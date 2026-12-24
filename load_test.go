@@ -1335,7 +1335,7 @@ var sellerReads = map[string]sellerRead{
 	"search.go|fillSearchResults":                         {1, searchResultsField},
 	"search.go|rebuildIndexRows":                          {5, searchResultsField},
 	"search.go|fillGradedResults":                         {3, searchResultsField},
-	"search.go|site.Search":                               {1, searchResultsField},
+	"search.go|site.Search":                               {2, searchResultsField},
 	"search.go|sortOfferRows":                             {5, searchResultsField},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
 	"search_presence.go|postStores.withoutSellerListings": {1, postStoresMap},

@@ -115,7 +115,12 @@
                         {{$warnTip := ""}}
                         {{if $priceWarn}}
                             {{$warnTip = price_warning_tip $page.Currency $checkPrice $card.TCGMarketPrice}}
-                            {{if .Adjusted}}{{$warnTip = printf "%s\n%s" $warnTip (.AdjustTip $page.Currency)}}{{end}}
+                        {{else if .OddAgainst}}
+                            {{$priceWarn = true}}
+                            {{$warnTip = .OddTip $page.Currency $card.TCGMarketPrice}}
+                        {{end}}
+                        {{- if and $priceWarn .Adjusted}}
+                            {{$warnTip = printf "%s\n%s" $warnTip (.AdjustTip $page.Currency)}}
                         {{end}}
                         {{if .Secondary}}
                         <span class="price-right has-secondary">
