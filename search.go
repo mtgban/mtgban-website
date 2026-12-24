@@ -3332,36 +3332,31 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 		return nil, false
 	}
 
-	// Callers only reach this for card-scoped modes (see searchAndFilter),
-	// so a sealed listing - most stores carry only one or the other, but
-	// nothing here can assume that of an arbitrary shorthand - is dropped
-	// rather than handed to a mode that otherwise never returns one.
-	var uuids []string
-	addCard := func(cardID string) {
-		co, err := b.GetUUID(cardID)
-		if err != nil || co.Sealed {
-			return
-		}
-		uuids = append(uuids, cardID)
-	}
+	var inventories []mtgban.InventoryRecord
 	if !f.OnlyForVendor {
 		for _, seller := range p.storeSellers() {
-			if !slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) {
-				continue
-			}
-			for cardID := range seller.Inventory() {
-				addCard(cardID)
+			if slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) {
+				inventories = append(inventories, seller.Inventory())
 			}
 		}
 	}
+	var buylists []mtgban.BuylistRecord
 	if !f.OnlyForSeller {
 		for _, vendor := range p.vendors {
-			if !slices.Contains(f.Values, strings.ToLower(vendor.Info().Shorthand)) {
-				continue
+			if slices.Contains(f.Values, strings.ToLower(vendor.Info().Shorthand)) {
+				buylists = append(buylists, vendor.Buylist())
 			}
-			for cardID := range vendor.Buylist() {
-				addCard(cardID)
-			}
+		}
+	}
+
+	// Walked in the datastore's order and not the stores' own, which are maps:
+	// a search past the result cap keeps the same cards on every page. The
+	// walk holds no sealed product, which is what the modes that reach this
+	// (see searchAndFilter) return.
+	var uuids []string
+	for _, cardID := range b.GetUUIDs() {
+		if listedInAny(inventories, cardID) || listedInAny(buylists, cardID) {
+			uuids = append(uuids, cardID)
 		}
 	}
 	// A store filter is applicable the moment it names a shorthand to seed
@@ -3370,7 +3365,18 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 	// number seeds above, seeded-but-empty answers "found nothing" directly
 	// rather than falling back to the whole pool to rediscover the same
 	// emptiness the slow way.
-	return dedupeKeys(uuids), true
+	return uuids, true
+}
+
+// listedInAny reports whether one of the stores' records lists the card.
+func listedInAny[R ~map[string][]E, E any](records []R, cardID string) bool {
+	for _, record := range records {
+		_, found := record[cardID]
+		if found {
+			return true
+		}
+	}
+	return false
 }
 
 // errEmptyPool is the answer of a search inside a pool that holds nothing:
