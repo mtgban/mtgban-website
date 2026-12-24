@@ -3420,6 +3420,26 @@ func unpriced(p float64) bool {
 	return p == 0 || math.IsNaN(p) || math.IsInf(p, 0)
 }
 
+// appendPrices appends to out the prices the filter compares a card's offers
+// with: its set value, or what its stores price the card at, a store with no
+// price left out.
+func (f *FilterPriceElem) appendPrices(out []float64, p *prices, cardID string) []float64 {
+	if f.Value != 0 {
+		return append(out, f.Value)
+	}
+	for _, store := range f.Stores {
+		price := f.Price4Store(p, cardID, store)
+		if price == 0 {
+			continue
+		}
+		if f.Multiplier != 0 {
+			price *= f.Multiplier
+		}
+		out = append(out, price)
+	}
+	return out
+}
+
 func shouldSkipPrice[T mtgban.GenericEntry](p *prices, cardID string, entry T, filters []*FilterPriceElem, shorthand string) bool {
 	if unpriced(entry.Pricing()) {
 		return true
@@ -3441,24 +3461,8 @@ func shouldSkipPrice[T mtgban.GenericEntry](p *prices, cardID string, entry T, f
 			continue
 		}
 
-		// The filter's set value, or what its stores price the card at
 		var buf [4]float64
-		prices := buf[:0]
-		if filters[i].Value != 0 {
-			prices = append(prices, filters[i].Value)
-		} else {
-			for _, store := range filters[i].Stores {
-				price := filters[i].Price4Store(p, cardID, store)
-				// In case a store lacks a price
-				if price == 0 {
-					continue
-				}
-				if filters[i].Multiplier != 0 {
-					price *= filters[i].Multiplier
-				}
-				prices = append(prices, price)
-			}
-		}
+		prices := filters[i].appendPrices(buf[:0], p, cardID)
 
 		res := applyPriceFilter(filters[i].Name, prices, entry.Pricing())
 		if filters[i].Negate {
