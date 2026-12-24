@@ -693,7 +693,7 @@ body.has-scope .nav2-scope { display: flex; justify-content: center; }
     gap: 8px;
 }
 .nav2-scope-autocomplete {
-    /* Sized to leave the rest of the row for the examples. */
+    /* Gives way to the store list, which keeps its width. */
     position: relative;
     flex: 0 1 400px;
     min-width: 0;
@@ -721,6 +721,7 @@ body.has-scope .nav2-scope { display: flex; justify-content: center; }
     font-family: inherit;
     font-size: var(--text-sm, 13px);
 }
+.nav2-scope-box:placeholder-shown { text-overflow: ellipsis; }
 .nav2-scope-box::placeholder { color: var(--subtle, #6d6d6d); }
 /* Something is pinned that the search passes over: none of it is a
    filter, or its finish gave way to the one the main bar named. Said on
@@ -728,9 +729,9 @@ body.has-scope .nav2-scope { display: flex; justify-content: center; }
    
    Warning rather than danger, and dashed rather than solid: nothing has
    gone wrong and nothing failed - the field is simply not in effect, which
-   is what the dashed border says on the examples beside it too. The verdict
-   also arrives a search late, and a colour that shouts would be shouting
-   about a bar that may already have been corrected. */
+   is what the dashed border says. The verdict also arrives a search late,
+   and a colour that shouts would be shouting about a bar that may already
+   have been corrected. */
 .nav2-scope-box.is-ignored,
 .nav2-scope-box.is-ignored:focus {
     border-style: dashed;
@@ -782,48 +783,42 @@ body.has-scope .nav2-scope { display: flex; justify-content: center; }
 
 .nav2-scope-go:hover { background: rgba(91,141,239,0.22); color: var(--normal); }
 
-/* The examples fill the slack the box no longer takes, and double as the
-   only place the bar's syntax is written down. */
-.nav2-scope-examples {
+/* The store list, set clear of CLEAR so it reads as its own group. */
+.nav2-scope .store-list {
     display: flex;
     align-items: center;
-    gap: 6px;
-    /* Set well clear of the x, so the list reads as its own group rather
-       than as more buttons attached to the box. */
-    margin-left: 40px;
-    margin-right: auto;
-    min-width: 0;
-    overflow: hidden;
-}
-.nav2-scope-chip {
     flex-shrink: 0;
-    height: 20px;
-    padding: 0 8px;
-    border: 1px dashed var(--border-subtle, rgba(255,255,255,0.12));
-    border-radius: 999px;
-    background: transparent;
-    color: var(--subtle, #8b8b8b);
-    font-family: var(--font-mono);
+    gap: 8px;
+    margin-left: 40px;
     font-size: var(--text-xs, 11px);
-    line-height: 1;
-    cursor: pointer;
-    transition: border-color 0.12s, color 0.12s, background 0.12s;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--subtle, #8b8b8b);
 }
-.nav2-scope-chip:hover {
-    border-style: solid;
+.nav2-scope .store-list select {
+    box-sizing: border-box;
+    width: 180px;
+    height: 24px;
+    margin: 0;
+    padding: 0 6px;
+    border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+    border-radius: var(--radius-sm, 6px);
+    background: var(--background);
     color: var(--normal);
-    background: var(--surface-3, rgba(255,255,255,0.06));
+    font-family: inherit;
+    font-size: var(--text-sm, 13px);
 }
-/* Below the band the box and the chips cannot both fit; the box is the
-   control and the examples are the hint, so the hint goes. */
+/* Below the band the box takes the slack the row has left. */
 @media (max-width: 860px) {
-    .nav2-scope-examples { display: none; }
     .nav2-scope-autocomplete { flex: 1 1 auto; }
+    .nav2-scope .store-list { margin-left: 8px; }
 }
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
-    .nav2-scope-box {
+    .nav2-scope-box,
+    .nav2-scope .store-list select {
         font-size: 16px;
     }
 }

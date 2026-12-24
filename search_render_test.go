@@ -494,11 +494,13 @@ func TestEmptyResultSuggestionsTrack(t *testing.T) {
 		v.IsMobile = mobile
 		v.AllKeys = nil
 		v.SearchScope = "f:foil"
+		v.SearchStore = searchStore{"Shop", "SHOP"}
 		v.DidYouMean = []string{"bolt"}
 		v.AltSearches = []suggest.AltSearch{{Label: "x", Query: "y"}}
 		v.PopularSearches = []PopularSearch{{Label: "p", URL: "/search?q=p"}}
 		want := map[string]int{
 			track("ui.search.suggestion", "unpin_scope", ""):  1,
+			track("ui.search.suggestion", "any_store", ""):    1,
 			track("ui.search.suggestion", "did_you_mean", ""): 1,
 			track("ui.search.suggestion", "try_one_of", ""):   1,
 			track("ui.search.suggestion", "popular", ""):      1,
@@ -549,9 +551,6 @@ func TestSearchBarsTrack(t *testing.T) {
 		{"desktop results", "search.html", false, scoped(trackPage()), map[string]int{
 			track("ui.searchbar.submit", "nav", ""): 1,
 			`data-track="ui.scope.clear"`:           1,
-			track("ui.scope.chip", "nonfoil", ""):   1,
-			track("ui.scope.chip", "foil", ""):      1,
-			track("ui.scope.chip", "altfoil", ""):   1,
 		}},
 		{"desktop home", "home.html", false, PageVars{UserNav: &NavElem{Short: "b"}}, map[string]int{
 			track("ui.searchbar.submit", "home", ""): 1,
@@ -565,7 +564,6 @@ func TestSearchBarsTrack(t *testing.T) {
 			track("ui.searchbar.submit", "nav", ""):     1,
 			`data-track="ui.scope.clear"`:               1,
 			`data-track="ui.mfilter.open"`:              2,
-			`data-track="ui.scope.chip"`:                0,
 		}},
 		{"mobile landing", "search.html", true, PageVars{UserNav: &NavElem{Short: "b"}, IsMobile: true}, map[string]int{
 			track("ui.searchbar.submit", "landing", ""): 1,
@@ -969,23 +967,6 @@ func TestScopeGoIsDrawnOnlyWithTheBar(t *testing.T) {
 
 	if strings.Contains(out, `id="nav-scope-go"`) {
 		t.Error("the GO button is drawn on a page that has no pinned bar to run")
-	}
-}
-
-// The shortcuts under the bar are finishes, and are labelled so.
-func TestScopeChipsAreLabelledForWhatTheyAre(t *testing.T) {
-	out := renderPage(t, "search.html", false, PageVars{
-		UserNav: &NavElem{Short: "b"},
-		SearchVars: SearchVars{
-			CanScope: true,
-		},
-	})
-
-	if !strings.Contains(out, `<span class="nav2-scope-label">Fill</span>`) {
-		t.Error("the chip row is not labelled Fill")
-	}
-	if strings.Contains(out, `<span class="nav2-scope-label">Common</span>`) {
-		t.Error("the chip row still carries the label that said how often they are used")
 	}
 }
 

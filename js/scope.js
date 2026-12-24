@@ -15,9 +15,8 @@
     var clear = document.getElementById('nav-scope-clear');
     var go = document.getElementById('nav-scope-go');
     var field = document.getElementById('nav-scopefield');
+    var store = document.getElementById('nav-store-list');
     if (!btn || !row || !box) return;
-
-    var chips = row.querySelectorAll('.nav2-scope-chip');
 
     // The visible bar is not part of the search form - two text fields and
     // no submit button would cost the main bar its Enter - so what is typed
@@ -35,10 +34,11 @@
     var ignoredTitle = box.title;
 
     function markState() {
-        // The icon fills while the bar holds something. This one needs no
-        // parser: whether the bar is empty is a question the box can answer
-        // for itself, so it answers per keystroke rather than per search.
-        btn.classList.toggle('is-active', box.value.trim() !== '');
+        // The icon fills while the bar holds something or a store is picked.
+        // This one needs no parser: whether the bar is empty is a question
+        // the box can answer for itself, so it answers per keystroke rather
+        // than per search.
+        btn.classList.toggle('is-active', box.value.trim() !== '' || !!(store && store.value));
 
         var on = ignoredValue !== null && box.value.trim() === ignoredValue;
         box.classList.toggle('is-ignored', on);
@@ -92,15 +92,42 @@
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
+    // The next page of this session draws the bar as this one leaves it
+    // (scope-state in partials/base-shared.html).
+    function remember() {
+        try { sessionStorage.setItem('scopeBar', isOpen() ? 'open' : 'closed'); } catch (e) {}
+    }
+
+    setOpen(isOpen());
+    window.addEventListener('pageshow', function(e) {
+        if (!e.persisted) return;
+        var left = null;
+        try { left = sessionStorage.getItem('scopeBar'); } catch (err) {}
+        if (left) setOpen(left === 'open');
+    });
+
     // Reload with a different scope rather than submitting the form: the
     // sort, the page and everything else the reader already chose live in
     // the url, and a GET form would drop all of it on the floor.
     function apply(value) {
+        reload('scope', value);
+    }
+
+    function reload(param, value) {
         var url = new URL(window.location.href);
         if (value) {
-            url.searchParams.set('scope', value);
+            url.searchParams.set(param, value);
         } else {
-            url.searchParams.delete('scope');
+            url.searchParams.delete(param);
+        }
+        if (param === 'store') {
+            // Another store's results have pages of their own, and the sets
+            // tree lists no store's cards: Search does.
+            url.searchParams.delete('p');
+            if (url.pathname === '/sets') {
+                url.pathname = '/search';
+                url.searchParams.delete('sort');
+            }
         }
         // A search run again under another bar is one the recents list keeps
         // under that bar, as it does one submitted from the form.
@@ -108,6 +135,7 @@
         if (q && typeof window.notePendingSearch === 'function') {
             window.notePendingSearch(q);
         }
+        remember();
         window.location.assign(url.toString());
     }
 
@@ -120,6 +148,7 @@
     btn.addEventListener('click', function() {
         var open = !isOpen();
         setOpen(open);
+        remember();
         if (window.BAN && window.BAN.track) window.BAN.track('ui.scope.toggle', open ? 'open' : 'close');
         if (open) {
             box.focus();
@@ -147,14 +176,18 @@
         });
     }
 
-    // A shortcut writes itself into the bar, and that is all it does: CLEAR
-    // is what empties it, and GO or Enter is what runs the search, so a
-    // click meant as the first half of typing something else costs nothing.
-    for (var i = 0; i < chips.length; i++) {
-        chips[i].addEventListener('click', function() {
-            write(this.getAttribute('data-scope'));
-            box.focus();
-            box.setSelectionRange(box.value.length, box.value.length);
+    // The store list is a setting beside the bar's, and runs as soon as one
+    // is picked.
+    if (store) {
+        store.addEventListener('change', function() {
+            if (window.BAN && window.BAN.track) window.BAN.track('ui.scope.store');
+            reload('store', store.value);
+        });
+        // Back to a page the browser kept shows the store that page is under.
+        window.addEventListener('pageshow', function(e) {
+            if (!e.persisted) return;
+            store.value = new URL(window.location.href).searchParams.get('store') || '';
+            markState();
         });
     }
 
@@ -172,6 +205,7 @@
             // is in it alone. Emptying it is what CLEAR is for.
             e.preventDefault();
             setOpen(false);
+            remember();
             btn.focus();
         }
     });

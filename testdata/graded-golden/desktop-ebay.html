@@ -92,6 +92,14 @@
 <body class="light-theme" data-game="magic">
 <script>(function(){try{var v=localStorage.getItem('theme');var pref=(v==='light'||v==='dark'||v==='system')?v:'system';var dark=pref==='dark'||(pref==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.body.setAttribute('data-theme-pref',pref);if(dark){document.body.classList.remove('light-theme');document.body.classList.add('dark-theme');}}catch(e){}})();</script>
 
+<script>
+    try {
+        var scopeBar = sessionStorage.getItem('scopeBar');
+        if (scopeBar) document.body.classList.toggle('has-scope', scopeBar === 'open');
+    } catch (e) {}
+</script>
+
+
 <nav class="navbar-v2">
 <div class="nav2-inner">
 <a class="nav2-brand" href="/" data-track="ui.nav.link" data-track-value="brand">
@@ -109,6 +117,7 @@
 <input id="nav-searchbox" type="text" name="q" placeholder="Search cards, sets, products…" value="FIXTUREG-1,FIXTUREG-2" maxlength="1000" autocapitalize="none" autocorrect="off" autofocus onFocus="this.setSelectionRange(0, this.value.length)">
 
 <input id="nav-scopefield" type="hidden" name="scope" value="" disabled>
+
 </form>
 
 <button class="nav2-pin-btn" id="nav-pin-btn" type="button" title="Pinned filters" aria-controls="nav-scope" aria-expanded="false">
@@ -342,12 +351,14 @@ maxlength="500" autocapitalize="none" autocomplete="off" spellcheck="false">
 <button class="nav2-scope-go" id="nav-scope-go" type="button" title="Search with these pinned filters" aria-label="Search with these pinned filters">GO</button>
 <button class="nav2-scope-clear" id="nav-scope-clear" type="button" title="Clear pinned filters" aria-label="Clear pinned filters" data-track="ui.scope.clear">CLEAR</button>
 
-<span class="nav2-scope-examples">
-<span class="nav2-scope-label">Fill</span>
-<button class="nav2-scope-chip" type="button" data-scope="f:nonfoil" title="Pin non-foil printings" data-track="ui.scope.chip" data-track-value="nonfoil">f:nonfoil</button>
-<button class="nav2-scope-chip" type="button" data-scope="f:foil" title="Pin foil printings" data-track="ui.scope.chip" data-track-value="foil">f:foil</button>
-<button class="nav2-scope-chip" type="button" data-scope="is:altfoil" title="Pin the alternative foiling treatments" data-track="ui.scope.chip" data-track-value="altfoil">is:altfoil</button>
-</span>
+<label class="store-list">Store
+<select id="nav-store-list" autocomplete="off">
+<option value="">Any</option>
+<option value="SLABSHOP">Slab Shop</option>
+
+</select>
+</label>
+
 </div>
 </div>
 

@@ -585,6 +585,35 @@ body:has(.search-landing) > .site-footer {
 .fav-sort-pill .fav-sort-dir.desc { color: var(--ainfo, #5b8def); }
 
 /* ═══ Graded page landing: the slabs in stock, on the home page's carousel ═══ */
+.slab-stores {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 1.5em;
+}
+.slab-store {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--surface-1);
+    color: var(--activetext);
+    font-size: var(--text-base);
+    font-weight: 600;
+    text-decoration: none;
+}
+.slab-store:hover {
+    background: var(--surface-3);
+    text-decoration: none;
+}
+@media (pointer: coarse) {
+    .slab-store {
+        min-height: 44px;
+    }
+}
 .slab-showcase {
     margin: 1.5em 0 0.5em;
 }

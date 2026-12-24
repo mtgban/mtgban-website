@@ -17,7 +17,6 @@ function element(extra = {}) {
         setAttribute: () => {},
         focus: () => {},
         setSelectionRange: () => {},
-        querySelectorAll: () => [],
         classList: { contains: () => false, toggle: () => {}, add: () => {}, remove: () => {} },
         ...extra,
     };
@@ -26,7 +25,7 @@ function element(extra = {}) {
 // Runs scope.js over a bar holding `pinned`, and hands back the pieces plus
 // wherever the page was sent. autocomplete stands in for the shared one, and
 // BAN, when given, records what the bar counts.
-function loadBar(pinned, extra = {}, autocomplete = undefined, query = 'bolt', BAN = undefined) {
+function loadBar(pinned, extra = {}, autocomplete = undefined, query = 'bolt', BAN = undefined, page = '/search', session = undefined) {
     const nodes = {
         'nav-pin-btn': element(),
         'nav-scope': element(),
@@ -37,7 +36,7 @@ function loadBar(pinned, extra = {}, autocomplete = undefined, query = 'bolt', B
         ...extra,
     };
     const navigated = [];
-    let open = false;
+    let open = session ? session.open : false;
     const document = {
         getElementById: id => nodes[id] || null,
         body: { classList: { contains: () => open, toggle: (name, on) => { open = on; }, add: () => {}, remove: () => {} } },
@@ -45,18 +44,19 @@ function loadBar(pinned, extra = {}, autocomplete = undefined, query = 'bolt', B
         set cookie(value) { throw new Error('the bar stored a cookie: ' + value); },
     };
     const window = {
+        addEventListener: () => {},
         location: {
-            href: 'https://example.test/search?q=' + query + '&sort=alpha' +
+            href: 'https://example.test' + page + '?q=' + query + '&sort=alpha' +
                 (pinned ? '&scope=' + encodeURIComponent(pinned) : ''),
-            pathname: '/search',
+            pathname: page,
             assign: url => navigated.push(url),
         },
     };
     if (BAN) window.BAN = BAN;
     const pending = [];
     window.notePendingSearch = q => pending.push(q);
-    new Function('window', 'document', 'URL', 'autocomplete', 'location', source)(
-        window, document, URL, autocomplete, window.location);
+    new Function('window', 'document', 'URL', 'autocomplete', 'location', 'sessionStorage', source)(
+        window, document, URL, autocomplete, window.location, session);
     return { nodes, navigated, pending };
 }
 
@@ -110,9 +110,9 @@ test('GO takes what is in the box now, not what was pinned before', () => {
     expect(new URL(navigated[0]).searchParams.get('scope')).toBe('s:M19');
 });
 
-// The bar lives in the url alone. Putting the row away or clearing it leaves
-// nothing behind for the next page, or the next visit, to read back.
-test('closing and clearing the bar store nothing', () => {
+// The bar's text lives in the url alone. Putting the row away or clearing it
+// leaves none behind for the next page, or the next visit, to read back.
+test('closing and clearing the bar store none of its text', () => {
     const { nodes } = loadBar('f:nonfoil');
 
     // With no setCookie in scope and document.cookie throwing, either way of
@@ -144,7 +144,7 @@ test('a bar with no GO button still loads', () => {
         'nav-scopefield': element(),
     };
     const run = () => new Function('window', 'document', 'URL', source)(
-        { location: { href: 'https://example.test/search', assign: () => {} } },
+        { addEventListener: () => {}, location: { href: 'https://example.test/search', assign: () => {} } },
         {
             getElementById: id => nodes[id] || null,
             body: { classList: { contains: () => false, toggle: () => {} } },
@@ -278,14 +278,65 @@ test('Enter that picks a suggestion is not a run', () => {
     expect(calls).toEqual([]);
 });
 
-test('CLEAR and the chips count nothing from the script; their marks do', () => {
+test('CLEAR counts nothing from the script; its mark does', () => {
     const { calls, BAN } = recorder();
-    const chip = element({ getAttribute: () => 'f:foil' });
-    const { nodes } = loadBar('s:LEA', { 'nav-scope': element({ querySelectorAll: () => [chip] }) }, undefined, 'bolt', BAN);
+    const { nodes } = loadBar('s:LEA', {}, undefined, 'bolt', BAN);
 
     nodes['nav-scope-clear'].handlers.click();
-    chip.handlers.click.call(chip);
 
     expect(calls).toEqual([]);
+});
+
+test('picking a store reloads under it and leaves the bar alone', () => {
+    const calls = [];
+    const store = element({ value: 'CKGraded' });
+    const { nodes, navigated, pending } = loadBar('f:foil', { 'nav-store-list': store }, undefined, 'bolt&p=3',
+        { track: (...args) => calls.push(args) });
+
+    store.handlers.change();
+    const url = new URL(navigated[0]);
+    expect(url.searchParams.get('store')).toBe('CKGraded');
+    expect(url.searchParams.get('scope')).toBe('f:foil');
+    expect(url.searchParams.get('q')).toBe('bolt');
+    expect(url.searchParams.has('p')).toBe(false);
     expect(nodes['nav-scopebox'].value).toBe('f:foil');
+    expect(pending).toEqual(['bolt']);
+    expect(calls).toEqual([['ui.scope.store']]);
+
+    store.value = '';
+    store.handlers.change();
+    expect(new URL(navigated[1]).searchParams.has('store')).toBe(false);
+});
+
+test('a store picked on the sets page is searched on Search', () => {
+    const store = element({ value: 'CK' });
+    const { navigated } = loadBar('f:foil', { 'nav-store-list': store }, undefined, '', undefined, '/sets');
+    store.handlers.change();
+    expect(navigated[0]).toBe('https://example.test/search?q=&scope=f%3Afoil&store=CK');
+});
+
+test('the icon stays lit for a picked store with the bar empty', () => {
+    const lit = [];
+    const btn = element({ classList: { contains: () => false, toggle: (name, on) => lit.push([name, on]) } });
+    loadBar('', { 'nav-pin-btn': btn, 'nav-store-list': element({ value: 'CK' }) });
+    expect(lit.pop()).toEqual(['is-active', true]);
+    loadBar('', { 'nav-pin-btn': btn, 'nav-store-list': element({ value: '' }) });
+    expect(lit.pop()).toEqual(['is-active', false]);
+});
+
+test('the bar stays as it was left on the next page', () => {
+    const run = (open, act) => {
+        const kept = {};
+        const store = element({ value: 'CK' });
+        const session = { open, setItem: (key, value) => { kept[key] = value; }, getItem: key => kept[key] || null };
+        const { nodes } = loadBar('', { 'nav-store-list': store }, undefined, 'bolt', undefined, '/search', session);
+        expect(kept).toEqual({});
+        act(nodes, store);
+        return kept.scopeBar;
+    };
+    expect(run(true, (nodes, store) => store.handlers.change())).toBe('open');
+    expect(run(true, nodes => nodes['nav-scope-go'].handlers.click())).toBe('open');
+    expect(run(false, nodes => nodes['nav-pin-btn'].handlers.click())).toBe('open');
+    expect(run(true, nodes => nodes['nav-pin-btn'].handlers.click())).toBe('closed');
+    expect(run(true, nodes => nodes['nav-scopebox'].handlers.keydown({ key: 'Escape', preventDefault: () => {} }))).toBe('closed');
 });

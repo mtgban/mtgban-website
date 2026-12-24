@@ -63,11 +63,12 @@
     <div class="m-search-bar-sticky">
     <div class="m-search-wrap">
         {{if .CanScope}}
-        <button class="m-pin-btn{{if .SearchScope}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else}}Pinned filters{{end}}"><i data-lucide="filter"></i></button>
+        <button class="m-pin-btn{{if or .SearchScope .SearchStore.Shorthand}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else if .SearchStore.Shorthand}}Store: {{.SearchStore.Name}}{{else}}Pinned filters{{end}}"><i data-lucide="filter"></i></button>
         {{end}}
         <form class="autocomplete" action="" autocomplete="off" spellcheck="false" id="searchform" data-track="ui.searchbar.submit" data-track-value="landing">
             <input id="searchbox" class="m-search-input" onFocus="this.setSelectionRange(0, this.value.length)" type="text" name="q" placeholder="Search for a card or product..." value="{{if not .IsMultiChart}}{{.SearchQuery}}{{end}}" maxlength="1000" autofocus autocapitalize="none" autocorrect="off" spellcheck="false" data-autocomplete="{{if .IsSealed}}true{{else}}false{{end}}">
             {{if .CanScope}}<input id="nav-scopefield" type="hidden" name="scope" value="{{.SearchScope}}"{{if not .SearchScope}} disabled{{end}}>{{end}}
+            {{with .SearchStore.Shorthand}}<input type="hidden" name="store" value="{{.}}">{{end}}
         </form>
         <button class="m-search-btn" type="submit" form="searchform" title="Search"><i data-lucide="search"></i></button>
     </div>
@@ -83,6 +84,7 @@
         </div>
         <button class="m-scope-go" id="nav-scope-go" type="button" title="Search with these pinned filters" aria-label="Search with these pinned filters">GO</button>
         <button class="m-scope-clear" id="nav-scope-clear" type="button" title="Clear pinned filters" aria-label="Clear pinned filters" data-track="ui.scope.clear">CLEAR</button>
+        {{template "store-list" .}}
     </div>
     <script type="text/javascript" src="/js/scope.js?hash={{.Hash}}" defer></script>
     {{end}}
@@ -167,11 +169,12 @@
         <div class="m-search-wrap">
             <button class="m-search-btn m-filter-btn" type="button" title="Filters" onclick="document.getElementById('m-filter-overlay').classList.add('open'); document.getElementById('m-filter-sheet').classList.add('open');" data-track="ui.mfilter.open"><i data-lucide="sliders-horizontal"></i></button>
             {{if .CanScope}}
-            <button class="m-pin-btn{{if .SearchScope}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else}}Pinned filters{{end}}"><i data-lucide="filter"></i></button>
+            <button class="m-pin-btn{{if or .SearchScope .SearchStore.Shorthand}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else if .SearchStore.Shorthand}}Store: {{.SearchStore.Name}}{{else}}Pinned filters{{end}}"><i data-lucide="filter"></i></button>
             {{end}}
             <form class="autocomplete" action="" autocomplete="off" spellcheck="false" id="searchform" data-track="ui.searchbar.submit" data-track-value="results">
                 <input id="searchbox" class="m-search-input" onFocus="this.setSelectionRange(0, this.value.length)" type="text" name="q" placeholder="Search..." value="{{if not .IsMultiChart}}{{.SearchQuery}}{{end}}" maxlength="1000" autocapitalize="none" autocorrect="off" spellcheck="false" data-autocomplete="{{if .IsSealed}}true{{else}}false{{end}}">
                 {{if .CanScope}}<input id="nav-scopefield" type="hidden" name="scope" value="{{.SearchScope}}"{{if not .SearchScope}} disabled{{end}}>{{end}}
+            {{with .SearchStore.Shorthand}}<input type="hidden" name="store" value="{{.}}">{{end}}
             </form>
             <button class="m-search-btn" type="submit" form="searchform" title="Search"><i data-lucide="search"></i></button>
             <button class="m-search-btn m-settings-btn" type="button" title="Settings" onclick="window.openSettings && openSettings()" data-track="ui.settings.open" data-track-value="gear"><i data-lucide="settings"></i></button>
@@ -185,6 +188,7 @@
             </div>
             <button class="m-scope-go" id="nav-scope-go" type="button" title="Search with these pinned filters" aria-label="Search with these pinned filters">GO</button>
             <button class="m-scope-clear" id="nav-scope-clear" type="button" title="Clear pinned filters" aria-label="Clear pinned filters" data-track="ui.scope.clear">CLEAR</button>
+            {{template "store-list" .}}
         </div>
         <script type="text/javascript" src="/js/scope.js?hash={{.Hash}}" defer></script>
         {{end}}
@@ -201,12 +205,12 @@
         <div class="m-sort-pills">
             {{$isChronoSorted := or (eq .SearchSort "chrono") (not .SearchSort)}}
             {{$isAlphaSorted := or (eq .SearchSort "alpha") (eq .SearchSort "hybrid")}}
-            <a class="m-sort-pill{{if $isChronoSorted}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=chrono{{if and $isChronoSorted (not .ReverseMode)}}&reverse=true{{end}}" title="Chronological" data-track="ui.search.sort" data-track-value="chrono" {{if $isChronoSorted}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="clock"></i>{{if $isChronoSorted}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
-            <a class="m-sort-pill{{if $isAlphaSorted}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort={{if $isAlphaSorted}}{{.SearchSort}}{{else}}{{.AlphaSort}}{{end}}{{if and $isAlphaSorted (not .ReverseMode)}}&reverse=true{{end}}" title="Alphabetical" data-track="ui.search.sort" data-track-value="alpha" {{if $isAlphaSorted}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="a-large-small"></i>{{if $isAlphaSorted}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
-            <a class="m-sort-pill{{if eq .SearchSort "number"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=number{{if and (eq .SearchSort "number") (not .ReverseMode)}}&reverse=true{{end}}" title="Collector Number" data-track="ui.search.sort" data-track-value="number" {{if eq .SearchSort "number"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="hash"></i>{{if eq .SearchSort "number"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
-            {{if not .IsGraded}}<a class="m-sort-pill{{if eq .SearchSort "retail"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=retail{{if and (eq .SearchSort "retail") (not .ReverseMode)}}&reverse=true{{end}}" title="Retail Price" data-track="ui.search.sort" data-track-value="retail" {{if eq .SearchSort "retail"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="tag"></i>{{if eq .SearchSort "retail"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{end}}
-            {{if not .IsGraded}}<a class="m-sort-pill{{if eq .SearchSort "buylist"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=buylist{{if and (eq .SearchSort "buylist") (not .ReverseMode)}}&reverse=true{{end}}" title="Buylist Price" data-track="ui.search.sort" data-track-value="buylist" {{if eq .SearchSort "buylist"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="shopping-cart"></i>{{if eq .SearchSort "buylist"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{end}}
-            {{if and .HasVelocity (not .IsGraded)}}{{if .CanVelocity}}<a class="m-sort-pill{{if eq .SearchSort "velocity"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=velocity{{if and (eq .SearchSort "velocity") (not .ReverseMode)}}&reverse=true{{end}}" title="Sales Velocity" data-track="ui.search.sort" data-track-value="velocity" {{if eq .SearchSort "velocity"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="gauge"></i>{{if eq .SearchSort "velocity"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{else}}<span class="m-sort-pill sort-pill-locked" title="Increase your tier to sort by sales velocity" data-track="ui.search.sort_locked" data-track-value="velocity"><i data-lucide="gauge"></i></span>{{end}}{{end}}
+            <a class="m-sort-pill{{if $isChronoSorted}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=chrono{{if and $isChronoSorted (not .ReverseMode)}}&reverse=true{{end}}" title="Chronological" data-track="ui.search.sort" data-track-value="chrono" {{if $isChronoSorted}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="clock"></i>{{if $isChronoSorted}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
+            <a class="m-sort-pill{{if $isAlphaSorted}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort={{if $isAlphaSorted}}{{.SearchSort}}{{else}}{{.AlphaSort}}{{end}}{{if and $isAlphaSorted (not .ReverseMode)}}&reverse=true{{end}}" title="Alphabetical" data-track="ui.search.sort" data-track-value="alpha" {{if $isAlphaSorted}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="a-large-small"></i>{{if $isAlphaSorted}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
+            <a class="m-sort-pill{{if eq .SearchSort "number"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=number{{if and (eq .SearchSort "number") (not .ReverseMode)}}&reverse=true{{end}}" title="Collector Number" data-track="ui.search.sort" data-track-value="number" {{if eq .SearchSort "number"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="hash"></i>{{if eq .SearchSort "number"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
+            {{if not .IsGraded}}<a class="m-sort-pill{{if eq .SearchSort "retail"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=retail{{if and (eq .SearchSort "retail") (not .ReverseMode)}}&reverse=true{{end}}" title="Retail Price" data-track="ui.search.sort" data-track-value="retail" {{if eq .SearchSort "retail"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="tag"></i>{{if eq .SearchSort "retail"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{end}}
+            {{if not .IsGraded}}<a class="m-sort-pill{{if eq .SearchSort "buylist"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=buylist{{if and (eq .SearchSort "buylist") (not .ReverseMode)}}&reverse=true{{end}}" title="Buylist Price" data-track="ui.search.sort" data-track-value="buylist" {{if eq .SearchSort "buylist"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="shopping-cart"></i>{{if eq .SearchSort "buylist"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{end}}
+            {{if and .HasVelocity (not .IsGraded)}}{{if .CanVelocity}}<a class="m-sort-pill{{if eq .SearchSort "velocity"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=velocity{{if and (eq .SearchSort "velocity") (not .ReverseMode)}}&reverse=true{{end}}" title="Sales Velocity" data-track="ui.search.sort" data-track-value="velocity" {{if eq .SearchSort "velocity"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="gauge"></i>{{if eq .SearchSort "velocity"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>{{else}}<span class="m-sort-pill sort-pill-locked" title="Increase your tier to sort by sales velocity" data-track="ui.search.sort_locked" data-track-value="velocity"><i data-lucide="gauge"></i></span>{{end}}{{end}}
         </div>
         {{end}}
     </div>
@@ -219,13 +223,13 @@
     <div class="m-result-meta m-result-meta-contents">
         <span>Contents</span>
         <div class="m-sort-pills">
-            <a class="m-sort-pill{{if eq .Contents.Mode "contents"}} active{{end}}" href="?q={{.Contents.All}}{{with .SearchScope}}&scope={{.}}{{end}}" title="Everything {{.Contents.Product}} can hold" data-track="ui.search.contents_mode" data-track-value="everything"><i data-lucide="boxes"></i></a>
-            <a class="m-sort-pill{{if eq .Contents.Mode "decklist"}} active{{end}}" href="?q={{.Contents.Fixed}}{{with .SearchScope}}&scope={{.}}{{end}}" title="Only what {{.Contents.Product}} always holds" data-track="ui.search.contents_mode" data-track-value="fixed"><i data-lucide="package-check"></i></a>
-            <a class="m-sort-pill{{if eq .Contents.Mode "variable"}} active{{end}}" href="?q={{.Contents.Variable}}{{with .SearchScope}}&scope={{.}}{{end}}" title="Only the cards {{.Contents.Product}} might hold" data-track="ui.search.contents_mode" data-track-value="variable"><i data-lucide="dices"></i></a>
+            <a class="m-sort-pill{{if eq .Contents.Mode "contents"}} active{{end}}" href="?q={{.Contents.All}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" title="Everything {{.Contents.Product}} can hold" data-track="ui.search.contents_mode" data-track-value="everything"><i data-lucide="boxes"></i></a>
+            <a class="m-sort-pill{{if eq .Contents.Mode "decklist"}} active{{end}}" href="?q={{.Contents.Fixed}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" title="Only what {{.Contents.Product}} always holds" data-track="ui.search.contents_mode" data-track-value="fixed"><i data-lucide="package-check"></i></a>
+            <a class="m-sort-pill{{if eq .Contents.Mode "variable"}} active{{end}}" href="?q={{.Contents.Variable}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" title="Only the cards {{.Contents.Product}} might hold" data-track="ui.search.contents_mode" data-track-value="variable"><i data-lucide="dices"></i></a>
             {{/* Over the cards it might hold, how likely each is: a sort of
                  its own, to the right of the three readings. */}}
             {{if eq .Contents.Mode "variable"}}
-            <a class="m-sort-pill m-sort-pill-odds{{if eq .SearchSort "odds"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&sort=odds{{if and (eq .SearchSort "odds") (not .ReverseMode)}}&reverse=true{{end}}" title="Expected copies" data-track="ui.search.sort" data-track-value="odds" {{if eq .SearchSort "odds"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="copy"></i>{{if eq .SearchSort "odds"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
+            <a class="m-sort-pill m-sort-pill-odds{{if eq .SearchSort "odds"}} active{{if .ReverseMode}} reversed{{end}}{{end}}" href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&sort=odds{{if and (eq .SearchSort "odds") (not .ReverseMode)}}&reverse=true{{end}}" title="Expected copies" data-track="ui.search.sort" data-track-value="odds" {{if eq .SearchSort "odds"}}data-track-scope="reverse"{{else}}data-track-scope="sort"{{end}}><i data-lucide="copy"></i>{{if eq .SearchSort "odds"}}<i class="m-sort-dir" data-lucide="{{if .ReverseMode}}arrow-down{{else}}arrow-up{{end}}"></i>{{end}}</a>
             {{end}}
         </div>
     </div>
@@ -421,18 +425,24 @@
             {{if and .SearchScope (not .ScopeIgnored) (not .ScopeAllOverridden)}}
                 <p class="m-no-results-hint">Pinned filters are narrowing this search:</p>
                 <ul class="m-no-results-suggestions">
-                    <li><a href="?q={{.SearchQuery}}" data-track="ui.search.suggestion" data-track-value="unpin_scope">Search again without <code>{{.SearchScope}}</code></a></li>
+                    <li><a href="?q={{.SearchQuery}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="unpin_scope">Search again without <code>{{.SearchScope}}</code></a></li>
+                </ul>
+            {{end}}
+            {{if .SearchStore.Shorthand}}
+                <p class="m-no-results-hint">Only cards listed at {{.SearchStore.Name}} were searched:</p>
+                <ul class="m-no-results-suggestions">
+                    <li><a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="any_store">Search again at any store</a></li>
                 </ul>
             {{end}}
             {{if or .DidYouMean .AltSearches}}
                 {{if .DidYouMean}}
-                    <p class="m-no-results-hint">Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with $.SearchScope}}&scope={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}</a>{{end}}?</p>
+                    <p class="m-no-results-hint">Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}</a>{{end}}?</p>
                 {{end}}
                 {{if .AltSearches}}
                     <p class="m-no-results-hint">Try one of these:</p>
                     <ul class="m-no-results-suggestions">
                         {{range .AltSearches}}
-                            <li><a href="?q={{.Query}}{{with $.SearchScope}}&scope={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="try_one_of">{{.Label}}</a></li>
+                            <li><a href="?q={{.Query}}{{with $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="try_one_of">{{.Label}}</a></li>
                         {{end}}
                     </ul>
                 {{end}}
@@ -785,16 +795,16 @@
     <div class="m-pagination">
         <span class="m-pg-back">
         {{if ne .CurrentIndex 1}}
-            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&p=1{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="first">&laquo;</a>
-            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&p={{.PrevIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="prev">&lsaquo;</a>
+            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&p=1{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="first">&laquo;</a>
+            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&p={{.PrevIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="prev">&lsaquo;</a>
         {{end}}
         </span>
         <span class="m-pg-at"><span class="m-pg-cur">{{.CurrentIndex}}</span>
         <span class="m-pg-info">/ {{.TotalIndex}}</span></span>
         <span class="m-pg-fwd">
         {{if ne .CurrentIndex .TotalIndex}}
-            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&p={{.NextIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="next">&rsaquo;</a>
-            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}&p={{.TotalIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="last">&raquo;</a>
+            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&p={{.NextIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="next">&rsaquo;</a>
+            <a href="?q={{.SearchQuery}}{{with .SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}&p={{.TotalIndex}}{{with .PageSize}}&ps={{.}}{{end}}&sort={{.SearchSort}}&reverse={{.ReverseMode}}" data-track="ui.search.pager" data-track-value="last">&raquo;</a>
         {{end}}
         </span>
     </div>

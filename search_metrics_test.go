@@ -298,7 +298,7 @@ func TestSearchFactsPassTheRegistry(t *testing.T) {
 	if got := factValues(t, facts, "search.pool", "sets"); !slices.Contains(got, "backpack_name") {
 		t.Errorf("search.pool = %v, want backpack_name among them", got)
 	}
-	facts = append(facts, searchResultFacts("sets", searchOutcome{DidYouMean: true, TryOneOf: true, Popular: true, Unpin: true, Took: time.Minute})...)
+	facts = append(facts, searchResultFacts("sets", searchOutcome{DidYouMean: true, TryOneOf: true, Popular: true, Unpin: true, AnyStore: true, Took: time.Minute})...)
 	facts = append(facts, searchResultFacts("sealed", searchOutcome{Unique: 9999, Total: 10000})...)
 	facts = append(facts, searchLandingFacts("sets", "size", "modal")...)
 	for _, f := range facts {
@@ -414,9 +414,9 @@ func TestSearchResultFacts(t *testing.T) {
 		out  searchOutcome
 		want map[string][]string
 	}{
-		{"nothing found", searchOutcome{DidYouMean: true, Popular: true, Unpin: true, Took: 30 * time.Millisecond}, map[string][]string{
+		{"nothing found", searchOutcome{DidYouMean: true, Popular: true, Unpin: true, AnyStore: true, Took: 30 * time.Millisecond}, map[string][]string{
 			"search.result": {"empty"}, "search.results": {"0"},
-			"search.suggestion_shown": {"did_you_mean", "popular", "unpin_scope"},
+			"search.suggestion_shown": {"any_store", "did_you_mean", "popular", "unpin_scope"},
 			"search.duration":         {"<50ms"},
 		}},
 		{"one card", searchOutcome{Unique: 1, Took: 120 * time.Millisecond}, map[string][]string{

@@ -31,6 +31,34 @@
 <meta name="theme-color">
 {{- end}}
 
+{{/* The pinned bar as the reader left it this session, open or closed,
+     before the page draws; js/scope.js writes it. With nothing left, the bar
+     is open while it holds a filter. */}}
+{{define "scope-state" -}}
+{{if and .CanScope (not .ModalMode)}}
+<script>
+    try {
+        var scopeBar = sessionStorage.getItem('scopeBar');
+        if (scopeBar) document.body.classList.toggle('has-scope', scopeBar === 'open');
+    } catch (e) {}
+</script>
+{{end}}
+{{- end}}
+
+{{/* The store list beside the pinned filters, desktop and phone alike: a
+     setting of its own in the url, store=, that neither search bar holds. */}}
+{{define "store-list" -}}
+{{if .SearchStores}}
+<label class="store-list">Store
+    <select id="nav-store-list" autocomplete="off">
+        <option value="">Any</option>
+        {{range .SearchStores}}<option value="{{.Shorthand}}"{{if eq .Shorthand $.SearchStore.Shorthand}} selected{{end}}>{{.Name}}</option>
+        {{end}}
+    </select>
+</label>
+{{end}}
+{{- end}}
+
 {{/* The display currency's rates and the script that applies them. The
      offline shell reads the copy an online page kept in localStorage. */}}
 {{define "base-currency" -}}

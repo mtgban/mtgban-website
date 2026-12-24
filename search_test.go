@@ -6141,3 +6141,62 @@ func TestSortOfferRowsPutsTheNamedStoresPoorOffersFirst(t *testing.T) {
 		t.Errorf("Poor offers in order %v, want the named D first, then C and E as they came", got)
 	}
 }
+
+// Each search page lists the stores it shows offers of: singles with slabs on
+// Search and Sets, sealed on Sealed, slabs alone on Graded. A store shows
+// where one of the sides it trades on does.
+func TestPageStores(t *testing.T) {
+	withConfigCopy(t)
+	info := func(name string, sealed, graded, index bool) mtgban.ScraperInfo {
+		return mtgban.ScraperInfo{Name: name, Shorthand: name, SealedMode: sealed, GradedMode: graded, MetadataOnly: index}
+	}
+	shop, crates, slabs, index := info("SHOP", false, false, false), info("CRATES", true, false, false), info("SLABS", false, true, false), info("INDEX", false, false, true)
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(nil, shop),
+		mtgban.NewSellerFromInventory(nil, crates),
+		mtgban.NewSellerFromInventory(nil, slabs),
+		mtgban.NewSellerFromInventory(nil, index),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(nil, shop),
+		mtgban.NewVendorFromBuylist(nil, info("BUYER", false, false, false)),
+		mtgban.NewVendorFromBuylist(nil, mtgban.ScraperInfo{Name: "CRATES", Shorthand: "CRATESBUY", SealedMode: true}),
+	})
+	p := testSite.prices()
+
+	Config().SearchHideNonAffiliates = true
+	for _, tt := range []struct {
+		name, path      string
+		retail, buylist []string
+		locked          bool
+		want            []string
+	}{
+		{"search", "/search", nil, nil, false, []string{"BUYER", "INDEX", "SHOP", "SLABS"}},
+		{"sets", "/sets", nil, nil, false, []string{"BUYER", "INDEX", "SHOP", "SLABS"}},
+		{"one name under two shorthands", "/sealed", nil, nil, false, []string{"CRATES,CRATESBUY"}},
+		{"its other side blocked", "/sealed", []string{"CRATES"}, nil, false, []string{"CRATESBUY"}},
+		{"graded", "/graded", nil, nil, false, []string{"SLABS"}},
+		{"blocked on one side", "/search", []string{"SHOP"}, nil, false, []string{"BUYER", "INDEX", "SHOP", "SLABS"}},
+		{"blocked on both", "/search", []string{"SHOP"}, []string{"SHOP"}, false, []string{"BUYER", "INDEX", "SLABS"}},
+		{"locked listings", "/search", nil, nil, true, []string{"BUYER", "INDEX", "SHOP"}},
+	} {
+		var got []string
+		for _, store := range pageStores(p, tt.path, tt.retail, tt.buylist, tt.locked) {
+			got = append(got, store.Shorthand)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+
+	sealed := pageStores(p, "/sealed", nil, nil, false)
+	for pick, want := range map[string]string{
+		"CRATES,CRATESBUY": "CRATES,CRATESBUY",
+		"CRATESBUY":        "CRATES,CRATESBUY",
+		"SHOP":             "",
+		"":                 "",
+	} {
+		if got := pickedStore(sealed, pick).Shorthand; got != want {
+			t.Errorf("store=%s picks %q, want %q", pick, got, want)
+		}
+	}
+}

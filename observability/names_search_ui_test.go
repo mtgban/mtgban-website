@@ -53,6 +53,7 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.row.velocity", "", "open", "", "open", true},
 		{"ui.search.pager", "", "last", "", "last", true},
 		{"ui.search.suggestion", "", "unpin_scope", "", "unpin_scope", true},
+		{"ui.search.suggestion", "", "any_store", "", "any_store", true},
 		{"ui.chart.roster", "page", "add", "page", "add", true},
 		{"ui.chart.roster", "", "add", "", "", false},
 		{"ui.searchbar.submit", "", "results", "", "results", true},
@@ -67,8 +68,6 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.scope.toggle", "", "close", "", "close", true},
 		{"ui.scope.apply", "", "enter", "", "enter", true},
 		{"ui.scope.clear", "", "", "", "", true},
-		{"ui.scope.chip", "", "altfoil", "", "altfoil", true},
-		{"ui.scope.chip", "", "f:foil", "", "", false},
 		{"ui.mfilter.open", "", "", "", "", true},
 		{"ui.mfilter.apply", "", "none", "", "none", true},
 		{"ui.chart.range", "", "1825", "", "1825", true},
@@ -134,7 +133,7 @@ func TestSearchUIPages(t *testing.T) {
 	// /graded has no charts, exports, random card, buyers or sales.
 	other := map[string]string{
 		"ui.searchbar.submit": "*", "ui.autocomplete.pick": "*",
-		"ui.scope.toggle": "*", "ui.scope.apply": "*", "ui.scope.clear": "*", "ui.scope.chip": "*",
+		"ui.scope.toggle": "*", "ui.scope.apply": "*", "ui.scope.clear": "*", "ui.scope.store": "*",
 		"ui.sealed.toc": "sealed", "ui.sealed.edition": "sealed",
 		"ui.sets": "sets", "ui.home": "home",
 		"ui.fav.merge": "search/shared", "ui.fav.shared_open": "search/shared",

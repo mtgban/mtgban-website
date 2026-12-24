@@ -32,6 +32,7 @@
 
 <body class="light-theme{{if .ModalMode}} modal-embed{{end}}{{if .SearchScope}} has-scope{{end}}" data-game="{{game}}">
 {{template "base-theme"}}
+{{template "scope-state" .}}
 {{if not .ModalMode}}{{template "navbar" .}}{{end}}
 
 {{template "set-symbol-defs"}}
