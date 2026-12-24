@@ -641,3 +641,15 @@ func TestSleepersShaped(t *testing.T) {
 		}
 	}
 }
+
+// Rising Sales says how many days it compares with, in both views.
+func TestRisingSubtitleNamesTheTrendBase(t *testing.T) {
+	want := fmt.Sprintf("than in the %d days before", salesvelocity.TrendBase)
+	for _, mobile := range []bool{false, true} {
+		pv := PageVars{Subtitle: "Rising Sales", UserNav: &NavElem{}}
+		pv.SleepersNotes = map[string]string{"card": "2x"}
+		if !strings.Contains(renderPage(t, "sleep.html", mobile, pv), want) {
+			t.Errorf("mobile %v: the subtitle does not say %q", mobile, want)
+		}
+	}
+}
