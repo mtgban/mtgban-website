@@ -2407,7 +2407,8 @@ Alerts, metrics and jobs:
 - `dailycap`: the fixed-size sketches capping what one client address adds to
   the feature metrics a UTC day.
 - `addresscount`: how many client addresses each login and API key is used
-  from in a 12-hour window, held as hashes in memory.
+  from, and how many browsers each login is used in, in a 12-hour window,
+  held as hashes in memory.
 - `jobs`: what each background job last did, for the admin dashboard and the
   staleness alarm.
 - `notify`: Discord webhook one-liners.

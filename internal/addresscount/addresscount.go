@@ -1,7 +1,8 @@
 // Package addresscount counts how many client addresses each signed identity
 // is used from in a window of time, to show how widely logins and API keys
 // are shared. It keeps no address and no identity, only hashes of them under
-// a seed made for the window and dropped with it, in memory alone.
+// a seed made for the window and dropped with it, in memory alone. A login's
+// browsers are counted the same way, a session id standing for the address.
 package addresscount
 
 import (

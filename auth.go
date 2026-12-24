@@ -913,7 +913,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI, named: limiter == OpenUserRateLimiter}.write(w, r, s, unverifiedSignature(r), script)
 				return
 			}
-			observeReaderAddress(r, reader)
+			observeReader(r, reader)
 			recordHit(r)
 			noSigning(next).ServeHTTP(w, r)
 			return
@@ -1075,7 +1075,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 			}
 		}
 
-		observeReaderAddress(r, dimsFrom)
+		observeReader(r, dimsFrom)
 		recordHit(r)
 		next.ServeHTTP(w, r)
 	})
