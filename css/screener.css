@@ -1,5 +1,8 @@
 /* Editions dropdown and Apply button; other controls inherit news.css. */
 
+/* The reports' top padding clears their pill bar, which this page has not. */
+#screenerPage { padding-top: 28px; }
+
 /* Match the editions summary, reset, and apply controls to the shared pills. */
 .screener-editions > summary,
 .screener-apply,
