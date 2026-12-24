@@ -239,7 +239,10 @@ body:has(.with-auctions) {
     color: var(--search-text-dim);
     padding: 4px;
 }
+/* No min-height: main.css's 44px touch target outgrows the 24px strip above,
+   which clips it. */
 button.search-sort-settings {
+    min-height: 0;
     border: 0;
     background: none;
     cursor: pointer;
