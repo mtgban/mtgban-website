@@ -2273,6 +2273,7 @@ func TestSealedOverridesTheGameDefault(t *testing.T) {
 // A store's price can carry a multiplier, quoted store names and lists of
 // stores included, and the offers are judged against the scaled price. What
 // is no multiplier above zero leaves no store of the list, so nothing passes.
+// A 0 typed as the price is one to compare with, not a missing one.
 func TestPriceFilterMultiplier(t *testing.T) {
 	const cardID = "card"
 	withPrices(t, []mtgban.Seller{
@@ -2317,6 +2318,11 @@ func TestPriceFilterMultiplier(t *testing.T) {
 		{query: `price<"Card Kingdom"*-1`, price: 1},
 		{query: `price<"Card Kingdom"*x`, price: 1},
 		{query: `price<"Card Kingdom"*5e-1`, price: 9.99, want: true},
+		{query: "price>0", price: 5, want: true},
+		{query: "price>=0", price: 5, want: true},
+		{query: "-price>0", price: 5},
+		{query: "price<0", price: 5},
+		{query: "buy_price>0", price: 5, vendor: true, want: true},
 	} {
 		config := parseSearchOptionsWrapper(tc.query)
 		if len(config.PriceFilters) != 1 || config.CleanQuery != "" {
