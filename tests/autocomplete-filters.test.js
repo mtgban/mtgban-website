@@ -43,6 +43,6 @@ test("the token list knows in:", () => {
 test("a comparison is a filter, an = only on a key that compares", () => {
     const src = require("fs").readFileSync(new URL("../js/autocomplete.js", import.meta.url), "utf8");
     const token = eval(src.match(/__acFilterToken = (\/.*\/i);/)[1]);
-    for (const word of ["price>10", "price>=10", "-year<=2004", "r=rare", "cn=12"]) expect(token.test(word)).toBe(true);
-    for (const word of ["s=NEO", "vendor=CK", "E=mc2"]) expect(token.test(word)).toBe(false);
+    for (const word of ["price>10", "price>=10", "-year<=2004", "r=rare", "cn=12", "score=9.5", "variable:foil"]) expect(token.test(word)).toBe(true);
+    for (const word of ["s=NEO", "vendor=CK", "E=mc2", "price=10", "qty=4", "ratio=50", "v=1"]) expect(token.test(word)).toBe(false);
 });
