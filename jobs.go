@@ -160,8 +160,8 @@ func (s *site) scheduleCrons() *cron.Cron {
 		addJob(ebayListingsSchedule, jobEbayListings, job.run)
 	}
 
-	// Build the live lots of the auction houses auction_lots_live names into
-	// sellers, where the newspaper is read (auctionlots_job.go).
+	// Build the auction houses' live lots into sellers, where the newspaper
+	// is read (auctionlots_job.go).
 	lots := s.auctionLots()
 	if lots != nil {
 		addJob(auctionLotsSchedule, jobAuctionLots, lots.run)

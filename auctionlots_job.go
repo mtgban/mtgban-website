@@ -32,18 +32,15 @@ const (
 type auctionLotsLoad func(ctx context.Context, src auctionlots.Source, b *matcher.Backend, game matcher.Game,
 	gameName string, house auctionlots.House, now time.Time) (mtgban.Seller, time.Time, map[string]int, error)
 
-// auctionLotsJob builds the live lots of each house auction_lots_live names
-// for the site's game into a seller, and takes down any other house's. It only
-// reads the newspaper, so it runs in dev mode too (ADR-0015).
+// auctionLotsJob builds the live lots of the site's game at each house of
+// auctionlots.Houses into a seller. It only reads the newspaper, so it runs in
+// dev mode too (ADR-0015).
 type auctionLotsJob struct {
 	src      auctionlots.Source
 	game     matcher.Game
 	gameName string
-	// datastore is the live backend; live the houses switched on for the game
-	// as this build knows them, named the ones the file names, known or not.
+	// datastore is the live backend.
 	datastore func() *matcher.Backend
-	live      func() []string
-	named     func() []string
 	// heldAt is when the crawl last saw an open lot of the seller served under
 	// shorthand, as of its build.
 	heldAt  func(shorthand string) (time.Time, bool)
@@ -58,9 +55,6 @@ type auctionLotsJob struct {
 	note   func(result string)
 	// running is held for a whole run: one at a time.
 	running sync.Mutex
-	// reported is the problem the last report named, which a pass with nothing
-	// else to say reports again only once it changed; held under running.
-	reported string
 }
 
 // newAuctionLotsJob is the site's lots job, nil, and logging nothing, where
@@ -81,18 +75,14 @@ func (s *site) newAuctionLotsJob() *auctionLotsJob {
 		game:      game,
 		gameName:  gameName,
 		datastore: s.backend,
-		live:      func() []string { return Infrastructure().AuctionLotsLive[gameName] },
-		named: func() []string {
-			return Config().Config.Over(infrastructureFile()).AuctionLotsLive[gameName]
-		},
-		heldAt:  s.auctionSellerTime,
-		load:    auctionlots.LoadFrom,
-		install: s.installAuctionSeller,
-		remove:  s.removeAuctionSeller,
-		now:     time.Now,
-		ctx:     ServerContext,
-		report:  func(result, problem string) { backgroundJobs.Report(jobAuctionLots, result, problem) },
-		note:    func(result string) { backgroundJobs.Note(jobAuctionLots, result) },
+		heldAt:    s.auctionSellerTime,
+		load:      auctionlots.LoadFrom,
+		install:   s.installAuctionSeller,
+		remove:    s.removeAuctionSeller,
+		now:       time.Now,
+		ctx:       ServerContext,
+		report:    func(result, problem string) { backgroundJobs.Report(jobAuctionLots, result, problem) },
+		note:      func(result string) { backgroundJobs.Note(jobAuctionLots, result) },
 	}
 }
 
@@ -111,35 +101,18 @@ func (j *auctionLotsJob) run() {
 	}
 }
 
-// pass refreshes each house the setting names and takes down the others, on
-// the datastore as it is now, reporting once and only when it had a house to
-// read or take down, or a problem reported before to clear. It answers whether
-// the datastore was replaced meanwhile.
+// pass refreshes each house on the datastore as it is now, reporting once. It
+// answers whether the datastore was replaced meanwhile.
 func (j *auctionLotsJob) pass() (replaced bool) {
 	b := j.datastore()
 	if len(b.GetUUIDs()) == 0 {
 		// No datastore yet: its load runs this once it is in.
 		return false
 	}
-	live := j.live()
 	var results, problems []string
-	named := j.named()
-	if len(live) == 0 && len(named) > 0 {
-		// The file names houses, none of them known to this build: the
-		// drop note says which, but rides on a report only.
-		problems = append(problems, fmt.Sprintf("%s names no house this build builds lots for under %s: %s",
-			auctionlots.Setting, j.gameName, strings.Join(named, ", ")))
-	}
 	houses := auctionlots.Houses()
 	for _, source := range slices.Sorted(maps.Keys(houses)) {
-		house := houses[source]
-		if !slices.Contains(live, source) {
-			if j.remove(house.Shorthand) {
-				results = append(results, house.Name+": taken down, not switched on for "+j.gameName)
-			}
-			continue
-		}
-		result, problem := j.refresh(b, house)
+		result, problem := j.refresh(b, houses[source])
 		if result != "" {
 			results = append(results, result)
 		}
@@ -152,15 +125,7 @@ func (j *auctionLotsJob) pass() (replaced bool) {
 		// The server is stopping: the reads cut short are no problem of the job's.
 		return replaced
 	}
-	problem := auctionLotsLive.withDropped(strings.Join(problems, "; "))
-	if len(results) == 0 && len(problems) == 0 {
-		if problem == j.reported {
-			return replaced
-		}
-		results = append(results, "no house switched on for "+j.gameName)
-	}
-	j.report(strings.Join(results, "; "), problem)
-	j.reported = problem
+	j.report(strings.Join(results, "; "), strings.Join(problems, "; "))
 	return replaced
 }
 

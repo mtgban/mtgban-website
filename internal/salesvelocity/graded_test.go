@@ -427,9 +427,10 @@ func TestSourceCounts(t *testing.T) {
 		want     string
 	}{
 		{[sourceCount]int{}, "|eBay|0|Fanatics|0"},
-		{[sourceCount]int{SourceEBay: 1, SourceGoldin: 2}, "|eBay|1|Fanatics|0|Goldin|2"},
+		{[sourceCount]int{SourceEBay: 1, SourceGoldin: 2}, "|eBay|1|Fanatics|0\n|Goldin|2"},
 		// Alt and Goldin at zero write nothing; Heritage sold.
-		{[sourceCount]int{SourceFanatics: 3, SourceHeritage: 1}, "|eBay|0|Fanatics|3|Heritage|1"},
+		{[sourceCount]int{SourceFanatics: 3, SourceHeritage: 1}, "|eBay|0|Fanatics|3\n|Heritage|1"},
+		{[sourceCount]int{1, 2, 3, 4, 5}, "|eBay|1|Fanatics|2\n|Goldin|3|Alt|4\n|Heritage|5"},
 	}
 	for _, c := range cases {
 		got := sourceCounts(c.bySource)
@@ -529,7 +530,7 @@ func TestGradedVelocity(t *testing.T) {
 	}
 	_, detail = houses.Velocity(gradedNow, name, currency.Display{})
 	// A hammer price is marked in words.
-	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
+	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0\n|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
 		t.Errorf("detail %q, want %q", detail, want)
 	}
 
@@ -759,141 +760,5 @@ func TestGradedBuilderCatchAllTheirsOnly(t *testing.T) {
 	}
 	if want := 2 + catchAllSales - 1 + 5; gb.st.kept != want {
 		t.Errorf("kept %d, want %d", gb.st.kept, want)
-	}
-}
-
-// TestKnownAuctionSalesLive keeps what SalesLive().Check accepts of a
-// setting and drops the rest, naming each entry dropped as the check would.
-func TestKnownAuctionSalesLive(t *testing.T) {
-	live := map[string][]string{
-		"Pokemon":        {"fanatics", "sothebys", "fanatics", "goldin"},
-		"Disney Lorcana": {"ebay"},
-		"Star Wars":      {"fanatics"},
-	}
-	kept, dropped := SalesLive().Known(live, pokemonGames)
-	want := map[string][]string{"Pokemon": {"fanatics", "goldin"}}
-	if len(kept) != len(want) || !slices.Equal(kept["Pokemon"], want["Pokemon"]) {
-		t.Errorf("kept %v, want %v", kept, want)
-	}
-	if len(dropped) != 4 {
-		t.Fatalf("dropped %q, want four entries", dropped)
-	}
-	for i, part := range []string{`"ebay"`, `"sothebys"`, "twice", `"Star Wars"`} {
-		if !strings.Contains(dropped[i], part) || !strings.HasPrefix(dropped[i], "auction_sales_live: ") {
-			t.Errorf("dropped[%d] %q, want it to name %s", i, dropped[i], part)
-		}
-	}
-	if live["Pokemon"][1] != "sothebys" {
-		t.Error("changed the setting it was passed")
-	}
-	kept, dropped = SalesLive().Known(nil, pokemonGames)
-	if kept != nil || dropped != nil {
-		t.Errorf("nothing set: kept %v, dropped %q", kept, dropped)
-	}
-}
-
-// TestCheckAddedAuctionSalesLive keeps an entry the site does not know when
-// the setting replaced already held it, as often, and refuses one added.
-func TestCheckAddedAuctionSalesLive(t *testing.T) {
-	running := map[string][]string{"Pokemon": {"fanatics", "sothebys"}, "Star Wars": {"goldin"}}
-	for _, ok := range []map[string][]string{
-		running,
-		{"Pokemon": {"sothebys", "fanatics", "goldin"}, "Star Wars": {"goldin"}},
-		{"Pokemon": {"fanatics"}},
-		nil,
-	} {
-		err := SalesLive().CheckAdded(ok, running, pokemonGames)
-		if err != nil {
-			t.Errorf("%v: %v", ok, err)
-		}
-	}
-	for _, c := range []struct {
-		live map[string][]string
-		want string
-	}{
-		{map[string][]string{"Pokemon": {"fanatics", "sothebys", "christies"}}, `"christies"`},
-		{map[string][]string{"Pokemon": {"fanatics", "sothebys", "sothebys"}}, `"sothebys"`},
-		{map[string][]string{"Pokemon": {"fanatics", "fanatics", "sothebys"}}, "twice"},
-		{map[string][]string{"Pokemon": {"fanatics"}, "Star Trek": {"goldin"}}, `"Star Trek"`},
-		{map[string][]string{"Pokemon": {"ebay"}}, `"ebay"`},
-	} {
-		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
-		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%v: err %v, want one naming %s", c.live, err, c.want)
-		}
-	}
-
-	// Under a game this build does not know, the houses saved must be ones
-	// the file held under that game, as often: reordered or fewer, never
-	// added, repeated or moved in from another game.
-	for _, c := range []struct {
-		live map[string][]string
-		want string
-	}{
-		{map[string][]string{"Star Wars": {"goldin", "christies"}}, `"christies"`},
-		{map[string][]string{"Star Wars": {"ebay"}}, `"ebay"`},
-		{map[string][]string{"Star Wars": {"goldin", "goldin"}}, `"goldin"`},
-		{map[string][]string{"Pokemon": {"fanatics"}, "Star Wars": {"sothebys"}}, `"sothebys"`},
-	} {
-		err := SalesLive().CheckAdded(c.live, running, pokemonGames)
-		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), `"Star Wars"`) {
-			t.Errorf("%v: err %v, want one naming %s under Star Wars", c.live, err, c.want)
-		}
-	}
-	two := map[string][]string{"Star Wars": {"goldin", "alt"}}
-	for _, ok := range []map[string][]string{
-		{"Star Wars": {"alt", "goldin"}}, {"Star Wars": {"alt"}}, {"Star Wars": {}}, {},
-	} {
-		err := SalesLive().CheckAdded(ok, two, pokemonGames)
-		if err != nil {
-			t.Errorf("%v over %v: %v", ok, two, err)
-		}
-	}
-}
-
-// pokemonGames stands for the site's game names, gameMap's values.
-var pokemonGames = []string{"Pokemon", "Disney Lorcana"}
-
-// TestCheckAuctionSalesLive refuses, naming it and its game, a house the site
-// does not know, eBay, a house listed twice, and a game the site has no such
-// name for.
-func TestCheckAuctionSalesLive(t *testing.T) {
-	for _, ok := range []map[string][]string{
-		nil, {}, {"Pokemon": {"fanatics", "goldin"}, "Disney Lorcana": {}},
-	} {
-		err := SalesLive().Check(ok, pokemonGames)
-		if err != nil {
-			t.Errorf("%v: %v", ok, err)
-		}
-	}
-	for _, c := range []struct {
-		live map[string][]string
-		want []string
-	}{
-		{map[string][]string{"Pokemon": {"fanatics", "sothebys"}}, []string{`"sothebys"`, `"Pokemon"`, `["fanatics" "goldin" "alt" "heritage"]`}},
-		{map[string][]string{"Pokemon": {"Fanatics"}}, []string{`"Fanatics"`, `"Pokemon"`}},
-		{map[string][]string{"Pokemon": {"ebay"}}, []string{`"ebay"`, `"Pokemon"`}},
-		{map[string][]string{"Pokemon": {""}}, []string{`""`, `"Pokemon"`}},
-		{map[string][]string{"Pokemon": {"fanatics", "fanatics"}}, []string{`"fanatics"`, `"Pokemon"`, "twice"}},
-		{map[string][]string{"pokemon": {"fanatics"}}, []string{`"pokemon"`, `["Disney Lorcana" "Pokemon"]`}},
-	} {
-		err := SalesLive().Check(c.live, pokemonGames)
-		if err == nil {
-			t.Errorf("%v: accepted", c.live)
-			continue
-		}
-		for _, want := range append(c.want, "auction_sales_live") {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("%v: err %q, want it to say %s", c.live, err, want)
-			}
-		}
-	}
-
-	// A site game the newspaper has no name for, whose auction sales the
-	// load could not read, is refused rather than reading nothing.
-	unnamed := map[string][]string{"Star Wars": {"fanatics"}}
-	err := SalesLive().Check(unnamed, append([]string{"Star Wars"}, pokemonGames...))
-	if err == nil || !strings.Contains(err.Error(), `"Star Wars"`) || !strings.Contains(err.Error(), "no newspaper name") {
-		t.Errorf("%v: err %v, want one naming the game and the missing newspaper name", unnamed, err)
 	}
 }

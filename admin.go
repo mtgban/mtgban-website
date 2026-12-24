@@ -1453,15 +1453,7 @@ func storeConfigFile(ctx context.Context, config ConfigType) error {
 // saveConfig writes config to the config file and, once it is there, makes
 // it the live one: the admin editor's save.
 func saveConfig(ctx context.Context, config ConfigType) error {
-	err := auctionSalesLive.check(config.AuctionSalesLive)
-	if err != nil {
-		return err
-	}
-	err = auctionLotsLive.check(config.AuctionLotsLive)
-	if err != nil {
-		return err
-	}
-	err = checkEbayMaxAge(config.EbayListingMaxAgeHours)
+	err := checkEbayMaxAge(config.EbayListingMaxAgeHours)
 	if err != nil {
 		return err
 	}

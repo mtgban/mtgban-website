@@ -32,38 +32,31 @@ different prices.
    median, as a best offer is. So is a price whose basis the house does not
    state (`unknown`: every Alt sale, Fanatics' sales outside its auctions),
    marked `premium?`, since it may be either.
-4. Where our crawl covers a house for a game, pokemonpricetracker's rows for
-   that house are dropped for that game, by configuration, so a sale is not
-   listed twice and the house's sales come from one origin.
+4. Every house of our crawl is loaded for every game, with nothing to
+   configure. A sale both origins have is listed once, from our crawl: both
+   keep the house's own listing id, which pokemonpricetracker writes with the
+   house in front (`fanatics:WEEKLY1`). pokemonpricetracker's other sales of a
+   house stay, since its Fanatics history starts years before our crawl's.
+   Who sees the sales is the ACL's `SearchSales`, as for the rest of the
+   column (ADR-0012).
 5. A row whose source the site does not know is dropped, and the load's
    problem counts it, so a new house reaches the page only once the site
-   names it. This holds for pokemonpricetracker's rows too, with nothing
-   configured: a row whose source is neither `ebay` nor `fanatics` used to
-   be shown as an eBay sale and is now dropped and counted. It is the one
-   difference from before this change with `auction_sales_live` unset, and
-   the live check looks for it in the graded sales job's problem.
-6. If the auction read fails for any reason, every house is read from
-   pokemonpricetracker for that load and the job's problem says so; a house
-   still comes from one origin. After a fallback the auction side is tried
-   again at the next load, or at once when `auction_sales_live`
-   changes. The job's result gives each live house's newest matched sale on
-   every load, as a note rather than a problem: no one window fits every
-   house and game, and a house that sells a game seldom would stay flagged.
-   An `auction_sales_live` entry this build does not know is left
-   out of the settings in effect when the shared infrastructure file loads,
-   and reported, rather than stopping the site; the file keeps it as
-   written, so an older build's editor does not erase what a newer build
-   added, and a save refuses only such an entry it adds or changes.
+   names it. This holds for pokemonpricetracker's rows too.
+6. If the auction read fails for any reason, the load has
+   pokemonpricetracker's sales alone and the job's problem says so; the
+   auction side is tried again at the next load. The job's result gives each
+   house's newest matched sale on every load, as a note rather than a problem:
+   no one window fits every house and game, and a house that sells a game
+   seldom would stay flagged.
 7. Our auction sales go through ADR-0012's filters but the collector number
    (its item 6): the matcher already filed each under one card, and a title
    fraction need not be the card's number, a Magic serial ("045/500") for one.
 8. The auction read looks a game up under the newspaper's name for it, the
    `cli_name` `auctionsalemodel.game` stores ("Magic", "One-Piece"), through
    `auctionGames` in `internal/salesvelocity/graded_load.go`; the site's own
-   name, the TCGplayer product line, is what pokemonpricetracker's read and
-   `auction_sales_live` use. A game added to `gameMap` needs an entry there,
-   checked by hand against the newspaper's `games.py`. A game without one is
-   refused under `auction_sales_live` at config load and on an admin save.
+   name, the TCGplayer product line, is what pokemonpricetracker's read uses.
+   A game added to `gameMap` needs an entry there, checked by hand against the
+   newspaper's `games.py`; `TestEveryGameHasAnAuctionName` fails without one.
 
 ## Consequences
 
@@ -75,5 +68,5 @@ different prices.
   houses, before any hammer price is loaded.
 - ADR-0012's rule that pokemonpricetracker's sales never leave the page is
   unchanged; it now holds per sale rather than for the whole store.
-- Which origin serves a house for a game is configuration, so switching a
-  house to our crawl, or back, needs no code change.
+- A new house in the crawl needs its source named in `sourceKeys`, and no
+  setting on any deployment.

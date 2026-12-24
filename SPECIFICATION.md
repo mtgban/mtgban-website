@@ -77,9 +77,7 @@ Boot sequence (`main()`):
    infrastructure file first, since its bucket keys may be what the others
    are read with, then the ACL/grants table, the affiliates and the chart
    datasets (§2.4). `loadRarityBadges()` (no-op for the default game).
-   `loadVars()` also runs `checkLiveSettings`: a config whose
-   `auction_sales_live` or `auction_lots_live` names an unknown game or
-   house stops the load. Outside `-dev` a config that cannot be read, or a
+   Outside `-dev` a config that cannot be read, or a
    `loadCommonConfig()` error, ends the process; in `-dev` both are logged.
    `acl_path`, `patreon_grants_path` and `affiliates_path` are required;
    `infrastructure_path` and `datasets_path` may be empty.
@@ -207,8 +205,7 @@ Boot sequence (`main()`):
    - `s.loadGradedSales()` (salesvelocity.go): reads the
      slabs' sales the newspaper pulls, filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
-     load has aged, was matched against another datastore or read with
-     other `auction_sales_live` houses; every
+     load has aged or was matched against another datastore; every
      datastore load also runs it. A game with no slab sales is found out by
      one existence check (`GradedAnyQuery`) instead of the full read
    - `ebayListingsJob.run()` (ebaylistings_job.go), and
@@ -258,20 +255,19 @@ Boot sequence (`main()`):
    - `auctionLotsJob.run()` (auctionlots_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
-     a newspaper name): for each house `auction_lots_live` names for the
-     game (`internal/auctionlots.Houses()`: Fanatics, Goldin and Alt) reads the live,
+     a newspaper name): for each house of
+     `internal/auctionlots.Houses()` (Fanatics, Goldin and Alt) reads the game's live,
      freshly matched lots and installs them as an in-memory seller whose
      prices are bids (`AuctionMode`), through `installAuctionSeller`, each slab
      graded as the verdict says, the title's grade where the house's field
      differs, as Last Sold's auction sales are. The verdicts are read from
      `auctionmatchmodel`, which the newspaper's runner writes; the site
-     matches nothing (ADR-0017). Any other house has its seller taken down.
+     matches nothing (ADR-0017).
      A house with no live lots has its seller removed, not emptied, and that
      is no problem; so is one whose lots come back with a newest sighting
      older than `auctionLotsStaleAfter`, with a problem. A read that fails
      keeps the seller only while its lots were read within that time. A run
-     that ends on a replaced datastore goes round once more. The setting is
-     checked and filtered like `auction_sales_live`
+     that ends on a replaced datastore goes round once more
      (`docs/adr/0015-auction-lots-seller.md`)
    - `s.offline.RequestRefresh()` (backstop; normal
      refreshes are event-driven; under `recovered()`, and the refresh it
@@ -564,14 +560,9 @@ save, and each has an admin tab that edits it (§5.9):
   listed here is headed like any pasted list),
   `sql_config`, `user_state_config`, `observability_config`,
   `new_newspaper_sql_config` (the newspaper login, which only reads),
-  `auction_sales_live` and
-  `auction_lots_live` (by game, the auction houses whose sales come from
-  our crawl and whose live lots become a seller), and
   `ebay_listing_max_age_hours` (how old an eBay listing may be shown),
   and `offline_bucket` (where the image mirror keeps every game's offline
   images, the file's alone: a config that sets it is not read).
-  An entry of the live settings this build
-  does not know is left out of the file in effect and logged, not refused.
   The database settings and `google_credentials` are read at startup
   only; bucket keys, Patreon, the uploader and `offline_bucket` apply as
   soon as the file is published. The config may set any of the others itself, and its
@@ -1114,10 +1105,9 @@ build, 403 otherwise.
   Sales pane draws the recent orders (`gradedSales`), under the slabs' Sales
   Velocity row (`gradedVelocity`, both from `gradedSalesStore`; ADR-0012).
   eBay's come from the newspaper's pokemonpricetracker pull; a house's come
-  from that pull too, unless the infrastructure file's `auction_sales_live`
-  names the house for the game, when they come from our own auction crawl
-  instead, never from both (ADR-0013); if that read fails, every house comes
-  from pokemonpricetracker for the load and the job's problem says so. A
+  from that pull and our own auction crawl, a sale both have from the crawl
+  alone (ADR-0013); if the crawl's read fails, the load has
+  pokemonpricetracker's alone and the job's problem says so. A
   sale whose source the site does not know is dropped and counted in the
   graded sales job's problem: the known ones are `ebay`, `fanatics`,
   `goldin`, `alt` and `heritage` (`sourceKeys`). Each line is labelled with
@@ -2390,11 +2380,11 @@ Prices from the newspaper and the catalog:
   grade, Mana Pool's among them, the last loads, the median sale Arbitrage compares with,
   and the check on the pull behind them; and the slabs' sales on eBay and
   auction houses for the Graded page, from the newspaper's pokemonpricetracker
-  pull or, for a house `auction_sales_live` names, our own auction crawl
+  pull and our own auction crawl
   (ADR-0009, ADR-0012, ADR-0013, ADR-0018).
 - `auctionlots`: the auction houses' live, freshly matched lots of a game,
-  read from the newspaper into the in-memory seller the lots job installs, the
-  houses' table and the `auction_lots_live` check (ADR-0015).
+  read from the newspaper into the in-memory seller the lots job installs, and
+  the houses' table (ADR-0015).
 - `ebaylistings`: the matched fixed-price eBay listings of a game, held per
   card and slab in a snapshot with one reader, `Store.For`, the loader's
   checks and counts, and the `ebay_listing_max_age_hours` age (ADR-0016).

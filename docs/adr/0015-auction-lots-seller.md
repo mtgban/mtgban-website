@@ -17,7 +17,7 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
 ## Decision
 
 1. `auctionLotsJob` (`auctionlots_job.go`, "Auction lots") builds the lots of
-   each house `auction_lots_live` names for the site's game into a seller
+   the site's game at each house of `auctionlots.Houses()` into a seller
    (`internal/auctionlots`) with `ScraperInfo.AuctionMode` set, one entry per lot
    (the lot id is the instance, so two slabs of one card and grade stay two).
    It reads the newspaper through `NewNewspaperDB`, which only reads, and never
@@ -27,7 +27,7 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
    whole each run and go from hundreds to none between two auctions, so the
    empty and half-size refusals of `buildNextSellers` do not apply; the refusals
    of a seller with no time or older than the one held do.
-3. A house with no live lots, one taken out of the setting, and one whose
+3. A house with no live lots and one whose
    open lots (`live`, ending after now) the crawl last saw over
    `auctionLotsStaleAfter` ago has its seller removed, not emptied.
    An empty seller would still be listed, aged and walked by the places that
@@ -77,21 +77,18 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
    scheduler does not: a datastore load starts it once, as it does the graded
    sales. A dev server's seller is that one build: never refreshed, never
    aged out, and its lots hidden by the page as they end.
-6. `auction_lots_live` (infrastructure file, by game, a list of house source
-   names) switches it on. It is checked at config load and on the admin saves,
-   and filtered from the shared file, as `auction_sales_live` is, by
-   `internal/auctionlots`; the setting is off by default. The houses are the
+6. Every house is built for every game, with nothing to configure; the ACL
+   says who sees the lots (decision 7). The houses are the
    rows of `auctionlots.Houses()`: Fanatics Collect (`fanatics`, `FCAuction`),
-   Goldin (`goldin`, `GDAuction`) and Alt (`alt`, `ALTAuction`); the setting, the
-   job and the checks all follow that table, and no two houses share a
+   Goldin (`goldin`, `GDAuction`) and Alt (`alt`, `ALTAuction`); the job
+   follows that table, and no two houses share a
    shorthand in any letter case. The houses differ only in data, which the one
    loader handles for all: Goldin's `Preview` lots are stored live with a
    `starts_at` in the future and are held back by the `starts_at` rule; Goldin
    states its buyer's premium (22) per lot, Alt states none, so an Alt entry has
    no `premiumPct`; Alt has no starting bid, so an Alt lot with no bids and no
    current bid is counted under `price`; a label outside the stores' wording
-   is counted under `label` for every house. A binary without the
-   exclusion of `load_test.go`'s walking test must not name a house in it.
+   is counted under `label` for every house.
 7. The Graded page shows the lots in a column of their own, Live Auctions,
    between Sellers and Last Sold (a pane of its own between the picture and
    Last Sold on a phone), under the slab headers the Sellers use, a slab's

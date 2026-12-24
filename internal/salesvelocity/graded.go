@@ -1,7 +1,6 @@
 package salesvelocity
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -69,113 +68,6 @@ func saleSource(raw string) (SaleSource, bool) {
 	return SaleSource(at), true
 }
 
-// LiveSetting is an infrastructure setting that names, by game, the auction
-// houses a site reads from: auction_sales_live and auction_lots_live share
-// its rules.
-type LiveSetting struct {
-	// Name is the setting's key, which every message names.
-	Name string
-	// Houses are the houses it may name, as the tables spell them.
-	Houses []string
-	// Read finishes "has no newspaper name to read its ..." ("auction sales"),
-	// and HouseKind "is not ..." ("an auction house our crawl reads").
-	Read, HouseKind string
-}
-
-// SalesLive is auction_sales_live: by game, the houses whose sales come from
-// our crawl rather than pokemonpricetracker, any the tables spell but eBay,
-// which our crawl does not read.
-func SalesLive() LiveSetting {
-	var houses []string
-	for source, key := range sourceKeys {
-		if SaleSource(source) != SourceEBay {
-			houses = append(houses, key)
-		}
-	}
-	return LiveSetting{Name: "auction_sales_live", Houses: houses, Read: "auction sales", HouseKind: "an auction house our crawl reads"}
-}
-
-// Check refuses what Known drops, naming the first.
-func (l LiveSetting) Check(live map[string][]string, games []string) error {
-	_, dropped := l.Known(live, games)
-	if len(dropped) > 0 {
-		return errors.New(dropped[0])
-	}
-	return nil
-}
-
-// CheckAdded refuses what Check refuses in live unless running, the setting
-// live replaces, holds it as often. Under a game not one of games, live may
-// only reorder or drop the houses running holds there.
-func (l LiveSetting) CheckAdded(live, running map[string][]string, games []string) error {
-	known := map[string][]string{}
-	for _, game := range slices.Sorted(maps.Keys(live)) {
-		if slices.Contains(games, game) {
-			known[game] = live[game]
-			continue
-		}
-		stored, found := running[game]
-		if !found {
-			return fmt.Errorf("%s: game %q is not one of the site's games %q", l.Name, game, slices.Sorted(slices.Values(games)))
-		}
-		left := slices.Clone(stored)
-		for _, house := range live[game] {
-			at := slices.Index(left, house)
-			if at < 0 {
-				return fmt.Errorf("%s: %q under %q, a game this build does not know, is not one the file already held there", l.Name, house, game)
-			}
-			left = slices.Delete(left, at, at+1)
-		}
-	}
-	_, had := l.Known(running, games)
-	held := map[string]int{}
-	for _, line := range had {
-		held[line]++
-	}
-	_, refused := l.Known(known, games)
-	for _, line := range refused {
-		if held[line] == 0 {
-			return errors.New(line)
-		}
-		held[line]--
-	}
-	return nil
-}
-
-// Known is the part of live Check accepts, and a line for each entry it drops:
-// an unknown game or one with no newspaper name, an unknown house, a repeat.
-// A game left with no house is dropped too; live is not changed.
-func (l LiveSetting) Known(live map[string][]string, games []string) (kept map[string][]string, dropped []string) {
-	for _, game := range slices.Sorted(maps.Keys(live)) {
-		if !slices.Contains(games, game) {
-			dropped = append(dropped, fmt.Sprintf("%s: game %q is not one of the site's games %q", l.Name, game, slices.Sorted(slices.Values(games))))
-			continue
-		}
-		if _, named := AuctionGame(game); !named {
-			dropped = append(dropped, fmt.Sprintf("%s: game %q has no newspaper name to read its %s under", l.Name, game, l.Read))
-			continue
-		}
-		var known []string
-		for i, house := range live[game] {
-			switch {
-			case !slices.Contains(l.Houses, house):
-				dropped = append(dropped, fmt.Sprintf("%s: %q under %q is not %s, one of %q", l.Name, house, game, l.HouseKind, l.Houses))
-			case slices.Contains(live[game][:i], house):
-				dropped = append(dropped, fmt.Sprintf("%s: %q is listed twice under %q", l.Name, house, game))
-			default:
-				known = append(known, house)
-			}
-		}
-		if len(known) > 0 {
-			if kept == nil {
-				kept = map[string][]string{}
-			}
-			kept[game] = known
-		}
-	}
-	return kept, dropped
-}
-
 // GradedSale is one sold slab.
 type GradedSale struct {
 	// Seconds since the epoch, UTC.
@@ -227,8 +119,6 @@ type GradedSnapshot struct {
 	Day     time.Time
 	Loaded  time.Time
 	Backend weak.Pointer[matcher.Backend]
-	// The houses live it was read with, sorted.
-	Live []string
 }
 
 // For is the card's sales, nil when none were loaded.
@@ -416,7 +306,7 @@ type gradedStats struct {
 	foreign, lots, guessed                 int
 	catchAllCards, catchAllSales           int
 	kept, unknownSource, unpriced          int
-	// crawled is crawledLine's, empty with no house live or our read failed.
+	// crawled is crawledLine's, empty with no sale of ours read.
 	crawled string
 }
 
@@ -751,17 +641,23 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 	return rate, strings.Join(lines, "\n")
 }
 
-// sourceCounts is the drawer's line of sales by source: eBay's and Fanatics's
-// always, as before other houses were read, and another's where it sold.
+// sourceCounts is the drawer's sales by source, two to a line as its table
+// is laid out: eBay's and Fanatics's always, and another's where it sold.
 func sourceCounts(bySource [sourceCount]int) string {
-	var line strings.Builder
+	var lines strings.Builder
+	shown := 0
 	for source, count := range bySource {
 		s := SaleSource(source)
-		if count > 0 || s == SourceEBay || s == SourceFanatics {
-			fmt.Fprintf(&line, "|%s|%d", s, count)
+		if count == 0 && s != SourceEBay && s != SourceFanatics {
+			continue
 		}
+		if shown > 0 && shown%2 == 0 {
+			lines.WriteString("\n")
+		}
+		fmt.Fprintf(&lines, "|%s|%d", s, count)
+		shown++
 	}
-	return line.String()
+	return lines.String()
 }
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the

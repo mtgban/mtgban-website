@@ -13,7 +13,6 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
-	"github.com/mtgban/mtgban-website/internal/infrastructure"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
 )
 
@@ -47,9 +46,8 @@ func lotsSellerOf(house auctionlots.House, n int, ts time.Time) mtgban.Seller {
 type lotsRig struct {
 	job     *auctionLotsJob
 	reads   []string // the houses read, in order
+	only    string   // the house answer is for, the others having no lots; every house where empty
 	answer  func(house auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error)
-	live    []string
-	named   []string // what the file names for the game, known houses or not
 	backend *matcher.Backend
 	result  string
 	problem string
@@ -64,24 +62,20 @@ func loadedLotsBackend() *matcher.Backend {
 func newLotsRig(t *testing.T, stores ...mtgban.Seller) *lotsRig {
 	t.Helper()
 	withPrices(t, stores, nil)
-	rig := &lotsRig{live: []string{"fanatics"}, backend: loadedLotsBackend()}
+	rig := &lotsRig{only: "fanatics", backend: loadedLotsBackend()}
 	rig.job = &auctionLotsJob{
 		game:      matcher.GamePokemon,
 		gameName:  "Pokemon",
 		datastore: func() *matcher.Backend { return rig.backend },
-		live:      func() []string { return rig.live },
-		named: func() []string {
-			if rig.named != nil {
-				return rig.named
-			}
-			return rig.live
-		},
-		heldAt: testSite.auctionSellerTime,
+		heldAt:    testSite.auctionSellerTime,
 		load: func(_ context.Context, _ auctionlots.Source, _ *matcher.Backend, _ matcher.Game, _ string,
 			house auctionlots.House, _ time.Time) (mtgban.Seller, time.Time, map[string]int, error) {
 			rig.reads = append(rig.reads, house.Source)
 			if rig.during != nil {
 				rig.during()
+			}
+			if house.Source != rig.only && rig.only != "" {
+				return lotsSellerOf(house, 0, time.Time{}), time.Time{}, nil, nil
 			}
 			return rig.answer(house)
 		},
@@ -118,24 +112,6 @@ func lotsServedCount() int {
 	return len(seller.Inventory())
 }
 
-// A house the setting does not name is never read, and a site with the setting
-// empty reports nothing.
-func TestAuctionLotsJobNeverReadsAHouseNotSwitchedOn(t *testing.T) {
-	rig := newLotsRig(t)
-	rig.live = nil
-	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		t.Error("read a house that is not switched on")
-		return nil, time.Time{}, nil, nil
-	}
-	rig.job.run()
-	if len(rig.reads) != 0 || rig.result != "" || rig.problem != "" || len(rig.noted) != 0 {
-		t.Errorf("reads %v, reported %q %q %q", rig.reads, rig.result, rig.problem, rig.noted)
-	}
-	if lotsServedCount() != -1 {
-		t.Error("a seller appeared")
-	}
-}
-
 func TestAuctionLotsJobInstallsTheSeller(t *testing.T) {
 	rig := newLotsRig(t)
 	read := lotsNow.Add(-10 * time.Minute)
@@ -146,10 +122,10 @@ func TestAuctionLotsJobInstallsTheSeller(t *testing.T) {
 	if lotsServedCount() != 3 {
 		t.Fatalf("served %d lots, want 3", lotsServedCount())
 	}
-	if want := "Fanatics Collect: 3 lots, skipped 1 card, 2 grader"; rig.result != want || rig.problem != "" {
+	if want := "Alt: no live lots; Fanatics Collect: 3 lots, skipped 1 card, 2 grader; Goldin: no live lots"; rig.result != want || rig.problem != "" {
 		t.Errorf("reported %q, %q, want %q", rig.result, rig.problem, want)
 	}
-	if !slices.Equal(rig.reads, []string{"fanatics"}) {
+	if !slices.Equal(rig.reads, []string{"alt", "fanatics", "goldin"}) {
 		t.Errorf("reads %v", rig.reads)
 	}
 }
@@ -262,44 +238,6 @@ func TestAuctionLotsJobAFailedReadKeepsOnlyAFreshSeller(t *testing.T) {
 	}
 }
 
-// A setting that names only houses this build does not know builds nothing; the
-// run says so, with what the file dropped.
-func TestAuctionLotsJobReportsASettingOfUnknownHousesOnly(t *testing.T) {
-	rig := newLotsRig(t)
-	rig.live = nil
-	rig.named = []string{"sothebys"}
-	note := "infrastructure x: dropped what this build does not know: auction_lots_live: nope"
-	auctionLotsLive.dropped.Store(&note)
-	t.Cleanup(func() { auctionLotsLive.dropped.Store(nil) })
-	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		t.Error("read a house")
-		return nil, time.Time{}, nil, nil
-	}
-	rig.job.run()
-	if !strings.Contains(rig.problem, "sothebys") || !strings.Contains(rig.problem, "Pokemon") || !strings.Contains(rig.problem, "infrastructure x") {
-		t.Errorf("problem %q, want the unknown house, the game and the file's note", rig.problem)
-	}
-	// With nothing named at all the run clears the houses' problem once,
-	// keeping the file's note, and then says nothing.
-	rig.named = []string{}
-	rig.job.run()
-	if strings.Contains(rig.problem, "sothebys") || rig.problem != note {
-		t.Errorf("problem %q for an empty setting, want the file's note alone", rig.problem)
-	}
-	rig.result, rig.problem = "", ""
-	rig.job.run()
-	if rig.result != "" || rig.problem != "" {
-		t.Errorf("a run after the clearing one reported %q, %q", rig.result, rig.problem)
-	}
-	// The file fixed, the note it left is cleared once.
-	auctionLotsLive.dropped.Store(nil)
-	rig.problem = note
-	rig.job.run()
-	if rig.result == "" || rig.problem != "" {
-		t.Errorf("reported %q, %q once the file dropped nothing, want the note cleared", rig.result, rig.problem)
-	}
-}
-
 // A datastore that reloads while a run is going is gone round once more on the
 // new one before the guard is released, and no more than once.
 func TestAuctionLotsJobGoesRoundAgainOnAReplacedDatastore(t *testing.T) {
@@ -316,8 +254,9 @@ func TestAuctionLotsJobGoesRoundAgainOnAReplacedDatastore(t *testing.T) {
 	}
 	first := rig.backend
 	rig.job.run()
-	if len(seen) != 2 || seen[0] != first || seen[1] == first {
-		t.Errorf("read on %d backends, want 2, the second a new one", len(seen))
+	houses := len(auctionlots.Houses())
+	if len(seen) != 2*houses || seen[houses-1] != first || seen[houses] == first {
+		t.Errorf("%d reads, want each house read twice, the second time on a new backend", len(seen))
 	}
 
 	// No second pass for a server that is stopping.
@@ -330,8 +269,8 @@ func TestAuctionLotsJobGoesRoundAgainOnAReplacedDatastore(t *testing.T) {
 		return lotsSeller(2, lotsNow), lotsNow, nil, nil
 	}
 	rig2.job.run()
-	if len(rig2.reads) != 1 {
-		t.Errorf("read %d times with the server stopping, want 1", len(rig2.reads))
+	if len(rig2.reads) != houses {
+		t.Errorf("read %d times with the server stopping, want each house once", len(rig2.reads))
 	}
 }
 
@@ -359,101 +298,54 @@ func TestUpdateSellersRefusesAStoreDumpOnAnAuctionShorthand(t *testing.T) {
 	}
 }
 
-// Two houses switched on for one game have a seller each, built from their own
-// read, and neither overwrites the other; switching one off takes down that
-// one alone.
+// Every house is read and has a seller of its own, and one left with no lots
+// loses its seller alone.
 func TestAuctionLotsJobKeepsEachHousesSellerApart(t *testing.T) {
 	rig := newLotsRig(t)
-	rig.live = []string{"fanatics", "goldin"}
+	rig.only = ""
 	read := lotsNow.Add(-10 * time.Minute)
 	counts := map[string]int{"fanatics": 3, "goldin": 5, "alt": 7}
 	rig.answer = func(house auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
 		return lotsSellerOf(house, counts[house.Source], read), read, nil, nil
 	}
-	rig.job.run()
-	for source, shorthand := range map[string]string{"fanatics": "FCAuction", "goldin": "GDAuction"} {
-		seller, found := lotsServedUnder(shorthand)
-		if !found || len(seller.Inventory()) != counts[source] || seller.Info().Name != auctionlots.Houses()[source].Name {
-			t.Errorf("%s: served %v (%v), want %d lots of its own", source, seller, found, counts[source])
+	served := func() {
+		t.Helper()
+		for source, house := range auctionlots.Houses() {
+			seller, found := lotsServedUnder(house.Shorthand)
+			if found != (counts[source] > 0) {
+				t.Errorf("%s: served %v with %d lots", source, found, counts[source])
+				continue
+			}
+			if found && (len(seller.Inventory()) != counts[source] || seller.Info().Name != house.Name) {
+				t.Errorf("%s: served %d lots of %s, want its own %d", source, len(seller.Inventory()), seller.Info().Name, counts[source])
+			}
 		}
 	}
-	if _, found := lotsServedUnder("ALTAuction"); found {
-		t.Error("alt is not switched on and has a seller")
-	}
-	if !slices.Equal(rig.reads, []string{"fanatics", "goldin"}) {
-		t.Errorf("reads %v", rig.reads)
+	rig.job.run()
+	served()
+	if !slices.Equal(rig.reads, []string{"alt", "fanatics", "goldin"}) {
+		t.Errorf("reads %v, want every house", rig.reads)
 	}
 
-	// Alt joins, Fanatics leaves: only Fanatics goes.
-	rig.live = []string{"goldin", "alt"}
+	counts["fanatics"] = 0
 	rig.job.run()
-	if _, found := lotsServedUnder("FCAuction"); found {
-		t.Error("fanatics was switched off and is still served")
-	}
-	for _, shorthand := range []string{"GDAuction", "ALTAuction"} {
-		if _, found := lotsServedUnder(shorthand); !found {
-			t.Errorf("%s is missing after fanatics was switched off", shorthand)
-		}
-	}
-	if seller, _ := lotsServedUnder("GDAuction"); len(seller.Inventory()) != 5 {
-		t.Errorf("goldin's seller holds %d lots, want its own 5", len(seller.Inventory()))
-	}
-	if !strings.Contains(rig.result, "Fanatics Collect: taken down") {
-		t.Errorf("reported %q", rig.result)
-	}
-}
-
-// A house taken out of the setting is taken down on the next run, and read no
-// more.
-func TestAuctionLotsJobTakesDownAHouseSwitchedOff(t *testing.T) {
-	rig := newLotsRig(t, lotsSeller(10, lotsNow.Add(-time.Hour)))
-	rig.live = nil
-	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		t.Error("read a house that is switched off")
-		return nil, time.Time{}, nil, nil
-	}
-	rig.job.run()
-	if lotsServedCount() != -1 {
-		t.Errorf("served %d lots of a house switched off", lotsServedCount())
-	}
-	if rig.problem != "" || !strings.Contains(rig.result, "taken down") {
-		t.Errorf("reported %q, %q", rig.result, rig.problem)
-	}
-	rig.result = ""
-	rig.job.run()
-	if rig.result != "" {
-		t.Errorf("a second run reported %q", rig.result)
-	}
-
-	// A house that failed to read, switched off, clears its problem once.
-	rig.live = []string{"fanatics"}
-	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		return nil, time.Time{}, nil, errors.New("the read broke")
-	}
-	rig.job.run()
-	if !strings.Contains(rig.problem, "the read broke") {
-		t.Fatalf("a failed read reported %q", rig.problem)
-	}
-	rig.live = nil
-	rig.job.run()
-	if rig.problem != "" || rig.result == "" {
-		t.Errorf("switching the house off left %q, %q", rig.result, rig.problem)
-	}
-	rig.result = ""
-	rig.job.run()
-	if rig.result != "" {
-		t.Errorf("a run after the clearing one reported %q", rig.result)
+	served()
+	want := "Alt: 7 lots; Fanatics Collect: no live lots; Goldin: 5 lots"
+	if rig.result != want || rig.problem != "" {
+		t.Errorf("reported %q, %q, want %q", rig.result, rig.problem, want)
 	}
 }
 
 // A store that happens to carry the shorthand is never taken down by a house
-// switched off.
+// with no lots.
 func TestAuctionLotsJobLeavesAStoreOfTheSameShorthand(t *testing.T) {
 	rig := newLotsRig(t, inventoryOf(fanatics, 3, lotsNow))
-	rig.live = nil
+	rig.answer = func(house auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
+		return lotsSellerOf(house, 0, time.Time{}), time.Time{}, nil, nil
+	}
 	rig.job.run()
-	if lotsServedCount() != 3 || rig.result != "" {
-		t.Errorf("served %d, reported %q", lotsServedCount(), rig.result)
+	if lotsServedCount() != 3 {
+		t.Errorf("served %d, want the store's 3", lotsServedCount())
 	}
 }
 
@@ -489,20 +381,6 @@ func TestAuctionLotsJobKeepsTheSellerOnARefusalOrAFailedRead(t *testing.T) {
 	}
 }
 
-func TestAuctionLotsJobReportsWhatTheInfrastructureFileDropped(t *testing.T) {
-	rig := newLotsRig(t)
-	rig.answer = func(auctionlots.House) (mtgban.Seller, time.Time, map[string]int, error) {
-		return nil, time.Time{}, nil, errors.New("boom")
-	}
-	note := "infrastructure x: dropped what this build does not know: auction_lots_live: nope"
-	auctionLotsLive.dropped.Store(&note)
-	t.Cleanup(func() { auctionLotsLive.dropped.Store(nil) })
-	rig.job.run()
-	if !strings.Contains(rig.problem, "boom; infrastructure x") {
-		t.Errorf("problem %q, want the failure then the note", rig.problem)
-	}
-}
-
 func TestAuctionLotsJobWaitsForTheDatastore(t *testing.T) {
 	rig := newLotsRig(t)
 	rig.backend = &matcher.Backend{Game: matcher.GamePokemon}
@@ -526,7 +404,7 @@ func TestAuctionLotsJobRunsOneAtATime(t *testing.T) {
 		rig.job.run()
 	}
 	rig.job.run()
-	if len(rig.reads) != 1 || !slices.Equal(rig.noted, []string{"still running"}) {
+	if len(rig.reads) != len(auctionlots.Houses()) || !slices.Equal(rig.noted, []string{"still running"}) {
 		t.Errorf("reads %v, noted %q", rig.reads, rig.noted)
 	}
 }
@@ -575,21 +453,6 @@ func TestAuctionLotsJobExistsWhereTheNewspaperIsRead(t *testing.T) {
 	Config().Game = "nonesuch"
 	if testSite.newAuctionLotsJob() != nil {
 		t.Error("a job for a game the site does not know")
-	}
-}
-
-// auctionLotsJob.live reads the setting under the site's game name, from the
-// infrastructure in effect.
-func TestAuctionLotsJobReadsTheInfrastructureSetting(t *testing.T) {
-	withConfigCopy(t)
-	Config().Game = matcher.GamePokemon
-	savedRead, savedSkip := NewNewspaperDB, SkipNewspaper
-	t.Cleanup(func() { NewNewspaperDB, SkipNewspaper = savedRead, savedSkip })
-	SkipNewspaper, NewNewspaperDB = false, new(sql.DB)
-	Config().AuctionLotsLive = map[string][]string{"Pokemon": {"fanatics"}, "Disney Lorcana": {"goldin"}}
-	job := testSite.newAuctionLotsJob()
-	if got := job.live(); !slices.Equal(got, []string{"fanatics"}) {
-		t.Errorf("live %v, want Pokemon's fanatics", got)
 	}
 }
 
@@ -660,34 +523,5 @@ func TestRemoveAuctionSellerLeavesStores(t *testing.T) {
 	testSite.dropSessionScraper(sessionstore.Retail, fanatics)
 	if _, found := lotsServed(); !found {
 		t.Error("dropping a session store removed the auction seller")
-	}
-}
-
-// The deployment's own config is checked when it is read, and a bad
-// auction_lots_live stops the load naming the house; in dev mode only the key is
-// dropped, as auction_sales_live's is, and the rest of the file still loads.
-func TestAuctionLotsLiveSettingAtLoad(t *testing.T) {
-	savedDev := DevMode
-	t.Cleanup(func() { DevMode = savedDev })
-
-	bad := ConfigType{Port: "8099", Config: infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"sothebys"}}}}
-	DevMode = false
-	config := bad
-	err := checkLiveSettings(&config)
-	if err == nil || !strings.Contains(err.Error(), `"sothebys"`) || config.AuctionLotsLive == nil {
-		t.Errorf("err %v, setting %v: want the load refused naming sothebys", err, config.AuctionLotsLive)
-	}
-
-	DevMode = true
-	config = bad
-	err = checkLiveSettings(&config)
-	if err != nil || config.AuctionLotsLive != nil || config.Port != "8099" {
-		t.Errorf("dev mode: err %v, setting %v, port %q: want the key dropped and nothing else", err, config.AuctionLotsLive, config.Port)
-	}
-
-	config = ConfigType{Config: infrastructure.Config{AuctionLotsLive: map[string][]string{"Pokemon": {"fanatics"}}}}
-	err = checkLiveSettings(&config)
-	if err != nil || len(config.AuctionLotsLive["Pokemon"]) != 1 {
-		t.Errorf("a good setting: err %v, setting %v", err, config.AuctionLotsLive)
 	}
 }

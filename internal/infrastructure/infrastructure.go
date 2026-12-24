@@ -33,14 +33,6 @@ type Config struct {
 	UserStateConfig       *userstate.SQLConfig     `json:"user_state_config,omitempty"`
 	ObservabilityConfig   *timeseries.SQLConfig    `json:"observability_config,omitempty"`
 	NewNewspaperSQLConfig *timeseries.SQLConfig    `json:"new_newspaper_sql_config,omitempty"`
-	// AuctionSalesLive names, by game, the auction houses ("fanatics") whose
-	// graded sales come from our crawl instead of pokemonpricetracker, by
-	// salesvelocity.SalesLive's rules (docs/adr/0013-auction-sales.md).
-	AuctionSalesLive map[string][]string `json:"auction_sales_live,omitempty"`
-	// AuctionLotsLive names, by game, the auction houses whose live lots the
-	// site builds into a seller of bids, by auctionlots.Live's rules. Empty
-	// builds none, and removes any built.
-	AuctionLotsLive map[string][]string `json:"auction_lots_live,omitempty"`
 	// EbayListingMaxAgeHours is how old a listing may be and still be shown; zero or
 	// less means ebaylistings.DefaultMaxAge.
 	EbayListingMaxAgeHours int `json:"ebay_listing_max_age_hours,omitempty"`
@@ -161,12 +153,6 @@ func (own Config) Over(base Config) Config {
 	base.UserStateConfig = cmp.Or(own.UserStateConfig, base.UserStateConfig)
 	base.ObservabilityConfig = cmp.Or(own.ObservabilityConfig, base.ObservabilityConfig)
 	base.NewNewspaperSQLConfig = cmp.Or(own.NewNewspaperSQLConfig, base.NewNewspaperSQLConfig)
-	if own.AuctionSalesLive != nil {
-		base.AuctionSalesLive = own.AuctionSalesLive
-	}
-	if own.AuctionLotsLive != nil {
-		base.AuctionLotsLive = own.AuctionLotsLive
-	}
 	if own.EbayListingMaxAgeHours != 0 {
 		base.EbayListingMaxAgeHours = own.EbayListingMaxAgeHours
 	}
