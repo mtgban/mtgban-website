@@ -46,7 +46,7 @@
 {{if $.Metrics.AllSites}}{{template "admin-metrics-clicks" (dict "Title" "By site" "Part" "Site" "Rows" .Sites "Total" .Total "Mobile" $.IsMobile)}}{{end}}
 {{template "admin-metrics-clicks" (dict "Title" "By reader tier" "Part" "Tier" "Rows" .Tiers "Total" .Total "Mobile" $.IsMobile)}}
 {{template "admin-metrics-clicks" (dict "Title" "By device" "Part" "Device" "Rows" .Devices "Total" .Total "Mobile" $.IsMobile)}}
-{{if .Total.Unsorted}}<p class="admin-metrics-dim">Unspecified: cart buttons and unnamed stores don't say what was bought.</p>{{end}}
+{{if .Total.Unsorted}}<p class="admin-metrics-dim">Unspecified: cart buttons and stores listed as Not named don't say what kind of product it was.</p>{{end}}
 {{end}}
 {{end}}
 {{end}}

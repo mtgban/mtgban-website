@@ -1169,6 +1169,7 @@ func TestAdminResume(t *testing.T) {
 		{"last tab was Metrics", http.MethodGet, "", "metrics", view, "/admin?days=30&instance=all&page=metrics&view=stores"},
 		{"Metrics never opened on a view", http.MethodGet, "", "metrics", "", "/admin?page=metrics"},
 		{"the Metrics tab", http.MethodGet, "page=metrics", "usage", view, "/admin?days=30&instance=all&page=metrics&view=stores"},
+		{"a view that says nothing", http.MethodGet, "page=metrics", "metrics", "&", ""},
 		{"a named view", http.MethodGet, "page=metrics&view=overview", "metrics", view, ""},
 		{"a named tab", http.MethodGet, "page=dashboard", "metrics", view, ""},
 		{"a message", http.MethodGet, "msg=done", "metrics", view, ""},

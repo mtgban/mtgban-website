@@ -51,6 +51,7 @@
         <h2>Metrics</h2>
         {{if eq .Page "metrics"}}
             {{template "admin-metrics" .}}
+            <a class="m-admin-tool-btn" href="?page=dashboard">Close metrics</a>
         {{else}}
             <a class="m-admin-tool-btn" href="?page=metrics">Open metrics</a>
         {{end}}
@@ -61,6 +62,7 @@
         <h2>Invites</h2>
         {{if eq .Page "invites"}}
             {{template "admin-invites" .}}
+            <a class="m-admin-tool-btn" href="?page=dashboard">Close invites</a>
         {{else}}
             <a class="m-admin-tool-btn" href="?page=invites">Open invites</a>
         {{end}}

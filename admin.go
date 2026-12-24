@@ -134,7 +134,8 @@ func adminResume(w http.ResponseWriter, r *http.Request) (done bool) {
 		to = "page=metrics&" + last
 	}
 	values, err := url.ParseQuery(to)
-	if to == "" || err != nil {
+	// a saved view that says nothing would come straight back here
+	if to == "" || err != nil || values.Encode() == r.URL.RawQuery {
 		return false
 	}
 	http.Redirect(w, r, "/admin?"+values.Encode(), http.StatusSeeOther)
@@ -287,8 +288,7 @@ func (s *site) Admin(w http.ResponseWriter, r *http.Request) {
 			cache := metricsCache(store)
 			params := readMetricsParams(r.FormValue, metricsInstances(ctx, store, cache, now))
 			if r.Method == http.MethodGet && r.FormValue("view") != "" {
-				_, view, _ := strings.Cut(params.link(params.View, params.keep()...), "&")
-				setForeverCookie(w, r, "AdminMetricsView", view)
+				setForeverCookie(w, r, "AdminMetricsView", params.resume())
 			}
 			lists := metricsListsFor(s, p, params.Instance)
 			warned := pageVars.WarningMessage

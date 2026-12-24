@@ -285,6 +285,14 @@ func (p metricsParams) keep() []string {
 	return out
 }
 
+// resume is the query the Metrics tab reopens the view with. Typed dates are
+// left out: reopened later they would show an old range as if it were current.
+func (p metricsParams) resume() string {
+	p.Clicks.From, p.Clicks.To = time.Time{}, time.Time{}
+	_, query, _ := strings.Cut(p.link(p.View, p.keep()...), "&")
+	return query
+}
+
 // rest is link's parameters after page and view.
 func (p metricsParams) rest(extra ...string) url.Values {
 	rest := url.Values{}
