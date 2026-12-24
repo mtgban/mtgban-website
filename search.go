@@ -1179,7 +1179,7 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, r *http.Request,
 		config.SearchMode = "sealed"
 	}
 	if pageVars.IsGraded {
-		gateGradedSearch(config, pageVars.ListingLocked, sig)
+		gateGradedSearch(config, sig)
 	}
 	if lockedLastSoldFilter(config.CardFilters) {
 		notice := LastSoldGradedMessage
@@ -1212,15 +1212,17 @@ func fillResultLinks(pageVars *PageVars, ds *datastore, config SearchConfig, res
 // slab beside the auction houses' open lots, and their sales and velocity.
 func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, result searchResults, shown searchPage, byPrice bool, sig string) {
 	// The auction houses' open lots, in a column of their own beside the
-	// stores' asks and never among them
+	// stores' asks and never among them, for the readers the ACL shows them to
 	drawn := time.Now()
-	lots := liveLots(p, shown.keys, config, drawn)
+	var lots map[string]map[mtgban.Condition][]SearchEntry
+	if config.GradedLots {
+		lots = liveLots(p, shown.keys, config, drawn)
+	}
 	// No index quotes a slab, so there are no index rows to rebuild
 	if pageVars.ListingLocked {
 		for _, cardID := range shown.keys {
 			gateNonAffiliates(result.sellers[cardID], Affiliates().List, Config().SearchHideNonAffiliates)
 		}
-		gateLots(lots, Affiliates().List, Config().SearchHideNonAffiliates)
 	}
 	// The eBay listings, in a block of their own, for the readers the ACL
 	// shows them to; a slab with listings has its group though no store or

@@ -106,18 +106,14 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
    the bid count, the end and the buyer's premium where the house states one.
    The end is an absolute UTC time in a `<time>` element, which
    `js/search-auctions.js` turns into the time left and keeps current, hiding
-   a lot once it ends. A card with an open lot is listed though no store
-   offers it, and the page is in the menu where a house has a lot open
-   (`hasGradedStores`, against the latest end among the lots, worked out
-   once per published snapshot so the menu never walks an inventory), but
-   the landing's showcase and random card stay the stores' alone, so a game
-   with only lots has a landing with no slab at a price. The menu entry
-   cannot see the reader: in a game with only lots and the config hiding
-   the stores that are no affiliates, a signed-out reader sees the entry
-   and every search empty. The page's unfurl (`SearchOEmbed`) finds the
-   cards the page lists for a reader with no signature, a card with only a
-   lot among them, and names it; its preview reads the stores' offers alone,
-   so it never quotes a bid. Lots follow the Sellers' gating (locked, or hidden, for an
-   open-mode reader where a store that is no affiliate is) and the store and
-   condition filters, not the price filters; a card with no open lot renders
-   as it did before the column.
+   a lot once it ends. The lots are shown to a signature carrying
+   `SearchLiveAuctions`, a flag under the ACL's Search page
+   (`canSeeLiveAuctions`); to any other reader, signed or not, the page is
+   the one drawn with no auction house. For a reader with the flag, a card
+   with an open lot is listed though no store offers it. The page is in the
+   menu where a store sells slabs (`hasGradedStores`), whatever lots are open,
+   since the menu cannot see who is shown them, and the landing's showcase and
+   random card are the stores' alone. The page's unfurl (`SearchOEmbed`) reads
+   no signature, so it never lists a card for its lot or quotes a bid. The
+   lots take the store and condition filters, not the price filters; a card
+   with no open lot renders as it did before the column.

@@ -962,13 +962,13 @@ func TestAuctionSellerLeftOutOfTheGradedLanding(t *testing.T) {
 	if _, err := findSellerByName(p, auctionName, false); err == nil {
 		t.Error("an inventory is found by the auction house's name")
 	}
-	// A game whose only slabs are bids has a Graded page to search for its
-	// lots, but no store: nothing to show on the landing at a price
+	// A game whose only slabs are bids has no store: the menu, which cannot
+	// see whether the reader is shown the lots, leaves the page out
 	now := time.Now()
 	withPrices(t, []mtgban.Seller{auctionSellerOf(cardID, now)}, nil)
 	p = currentPrices()
-	if !p.hasGradedStores() {
-		t.Error("an auction house with a lot open leaves the Graded page out of the menu")
+	if p.hasGradedStores() {
+		t.Error("an auction house alone puts the Graded page in the menu")
 	}
 	if len(p.showcase) != 0 || randomGradedUUID(p, nil) != "" || len(p.storeSellers()) != 0 {
 		t.Errorf("with only the auction house, showcase %+v, random %q", p.showcase, randomGradedUUID(p, nil))
@@ -1178,47 +1178,6 @@ func liveAuctionFixture(t *testing.T) []string {
 	return cards
 }
 
-// The Graded page is in the menu where an auction house has a lot open, though
-// no store lists slabs; the landing still never shows a bid as a slab's price.
-func TestGradedPageReachableWithLiveLotsAlone(t *testing.T) {
-	skipWithoutDatastore(t)
-	quietSearchLog(t)
-	withSigMode(t, true, false)
-	nav, found := ExtraNavs["Search"].pageAt("/graded")
-	if !found {
-		t.Fatal("no /graded page")
-	}
-	cardID := somePlainCardUUIDs(t, 1)[0]
-	now := time.Now()
-	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
-	withPrices(t, []mtgban.Seller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cardID: {
-		lot("https://lots.example/over", 6, 4, psa10, now.Add(-time.Minute), 20),
-	}})}, nil)
-	if !nav.hiddenOn(testSite) {
-		t.Error("the Graded page is in the menu for a house whose lots have all ended")
-	}
-	withPrices(t, []mtgban.Seller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cardID: {
-		lot("https://lots.example/open", 5, 3, psa10, now.Add(time.Hour), 20),
-	}})}, nil)
-	if nav.hiddenOn(testSite) {
-		t.Error("the Graded page is not in the menu for a house with a lot open")
-	}
-
-	rec := httptest.NewRecorder()
-	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded", nil))
-	for _, not := range []string{"lots.example", "Zz Fanatics", "ZZFAN", "5.00"} {
-		if strings.Contains(rec.Body.String(), not) {
-			t.Errorf("the landing shows %q", not)
-		}
-	}
-	if len(currentPrices().showcase) != 0 {
-		t.Errorf("the showcase holds %+v", currentPrices().showcase)
-	}
-	if body := serveGraded(t, cardID, ""); !strings.Contains(column(body, "Live Auctions"), "lots.example/open") {
-		t.Error("a search does not find the card for its lot")
-	}
-}
-
 // Every grader a button can name is a value ui.graded.grader registers, and is
 // in the palette's grader: menu.
 func TestGraderButtonsTracked(t *testing.T) {
@@ -1256,52 +1215,6 @@ func TestGradedLotTrackedByHouse(t *testing.T) {
 	pane, ok := observability.Lookup("ui.cards.pane")
 	if !ok || !slices.Contains(pane.Enum, "auctions") {
 		t.Error("ui.cards.pane does not take auctions")
-	}
-}
-
-// countedSeller counts the reads of its inventory.
-type countedSeller struct {
-	mtgban.Seller
-	reads *int
-}
-
-func (s countedSeller) Inventory() mtgban.InventoryRecord {
-	*s.reads++
-	return s.Seller.Inventory()
-}
-
-// The menu asks on every page whether the Graded page has slabs to list: the
-// latest end among the houses' lots is worked out once per published
-// snapshot, so the question never walks an inventory, and the answer turns
-// false once that end has passed.
-func TestGradedMenuNeverWalksTheLots(t *testing.T) {
-	now := time.Now()
-	ends := now.Add(2 * time.Hour)
-	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
-	reads := 0
-	withPrices(t, []mtgban.Seller{countedSeller{house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{"card": {
-		lot("https://lots.example/over", 6, 4, psa10, now.Add(-time.Hour), 20),
-		lot("https://lots.example/open", 5, 3, psa10, ends, 20),
-		lot("https://lots.example/never", 8, 2, psa10, time.Time{}, 20),
-	}}), &reads}}, nil)
-	p := currentPrices()
-	reads = 0
-	for range 100 {
-		if !p.hasGradedStores() {
-			t.Fatal("a house with a lot open leaves the Graded page out of the menu")
-		}
-	}
-	if reads != 0 {
-		t.Errorf("the menu read the inventory %d times", reads)
-	}
-	if want := ends.Truncate(time.Second); !p.lotsEnd.Equal(want) {
-		t.Errorf("the menu turns at %v, want the latest end %v", p.lotsEnd, want)
-	}
-	if !withVendors(p, nil).lotsEnd.Equal(p.lotsEnd) {
-		t.Error("a buylist publish forgets the lots' end")
-	}
-	if reads != 0 {
-		t.Errorf("the checks read the inventory %d times", reads)
 	}
 }
 

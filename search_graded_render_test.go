@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -240,10 +241,13 @@ func withoutLiveAuctions(body string) (string, error) {
 	return liveAuctionsScript.ReplaceAllString(body, ""), nil
 }
 
-func serveGraded(t *testing.T, query, agent string) string {
+func serveGraded(t *testing.T, query, agent string, cookies ...*http.Cookie) string {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/graded?q="+query, nil)
 	req.Header.Set("User-Agent", agent)
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
+	}
 	rec := httptest.NewRecorder()
 	testSite.Search(rec, req)
 	if rec.Code != http.StatusOK {
@@ -425,39 +429,41 @@ func TestGradedPageUnchangedByClosedLots(t *testing.T) {
 	}
 }
 
-// The column follows the Sellers' gating: an open-mode reader sees each lot
-// locked, as a store that is no affiliate, and nothing of it where the config
-// hides those stores, and no card is listed for a lot it cannot see.
-func TestGradedLiveAuctionsLocked(t *testing.T) {
+// The lots are shown to a reader whose signature carries SearchLiveAuctions; to
+// one without it, signed or not, the page is the one drawn with no auction
+// house at all, and no card is listed for its lot alone.
+func TestGradedLiveAuctionsOnlyWithTheACLFlag(t *testing.T) {
 	cards := liveAuctionFixture(t)
-	withSigMode(t, true, true)
-	saved := affiliatesPtr.Load()
-	t.Cleanup(func() { affiliatesPtr.Store(saved) })
-	affiliatesPtr.Store(&AffiliatesConfig{List: []string{"SLABSHOP"}})
-	withConfigCopy(t)
-
-	lots := column(serveGraded(t, cards[0], ""), "Live Auctions")
-	if !strings.Contains(lots, "price-row-locked") || !strings.Contains(lots, `<span class="store-name dim">Zz Fanatics`) {
-		t.Errorf("an open-mode reader does not see the lots locked: %s", lots)
-	}
-	// A locked row carries its end, for the script to hide it by, and
-	// nothing else of the lot: no bid, no link, no count
-	if !regexp.MustCompile(`<div class="price-row price-row-locked auction-locked" data-ends="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ" title=`).MatchString(lots) {
-		t.Errorf("a locked lot does not carry its end: %s", lots)
-	}
-	for _, not := range []string{"lots.example", "5.00", "7.00", "bid", "<time", "premium", "data-track=\"ui.graded.lot\""} {
-		if strings.Contains(lots, not) {
-			t.Errorf("a locked lot shows %q", not)
+	signingEnabled(t, true)
+	withHouses := currentPrices().sellers
+	stores := slices.Clone(currentPrices().storeSellers())
+	signed := func(granted bool) *http.Cookie {
+		fields := url.Values{"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}}
+		if granted {
+			fields.Set("SearchLiveAuctions", "true")
 		}
+		return &http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))}
 	}
-
-	Config().SearchHideNonAffiliates = true
-	body := serveGraded(t, cards[0], "")
-	if strings.Contains(body, "Live Auctions") || strings.Contains(body, "Zz Fanatics") {
-		t.Error("a hidden house's lots are on the page")
-	}
-	if strings.Contains(serveGraded(t, cards[1], ""), `data-card-id="`+cards[1]+`"`) {
-		t.Error("a card is listed for a lot the reader cannot see")
+	for _, agent := range []string{"", iPhone} {
+		for name, cookies := range map[string][]*http.Cookie{"no signature": nil, "no flag": {signed(false)}} {
+			for _, card := range cards[:2] {
+				withPrices(t, stores, nil)
+				want := serveGraded(t, card, agent, cookies...)
+				withPrices(t, withHouses, nil)
+				got := serveGraded(t, card, agent, cookies...)
+				if got != want {
+					t.Errorf("%q, %s: the auction houses change the page of %s", agent, name, card)
+				}
+			}
+		}
+		withPrices(t, withHouses, nil)
+		lots := column(serveGraded(t, cards[0], agent, signed(true)), "Live Auctions")
+		if !strings.Contains(lots, "lots.example/later") {
+			t.Errorf("%q: a reader with the flag has no lots: %s", agent, lots)
+		}
+		if !strings.Contains(serveGraded(t, cards[1], agent, signed(true)), "lots.example/alone") {
+			t.Errorf("%q: a reader with the flag is not shown a card with a lot alone", agent)
+		}
 	}
 }
 

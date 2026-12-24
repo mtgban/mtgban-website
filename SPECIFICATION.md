@@ -330,9 +330,9 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   `scraperIndex` and the Sleepers and arbitrage caches, built whole by
   `newPrices`. It also holds the sellers apart as `stores` (asks,
   `storeSellers()`) and `auctions` (bids), the Graded landing's `showcase`
-  and the auction lots' latest end (`lotsEnd`), and the prices each card is
-  offered between (`offerRanges()`), built in the background when a search
-  past `MaxSearchTotalResults` first asks. `s.prices()` answers
+  and the prices each card is offered between (`offerRanges()`), built in
+  the background when a search past `MaxSearchTotalResults` first asks.
+  `s.prices()` answers
   `emptyPrices` before the first publish, never nil. An entry point reads it
   once with `s.prices()` and hands
   `p *prices` down; the site's `updateSellers`/`updateVendors` validate a
@@ -1084,8 +1084,9 @@ build, 403 otherwise.
   them: that read is the one listed.
 - `/graded` (`search_graded.go`) is the search over the sellers of slabs
   alone (`SearchConfig.GradedOnly`), shown only where a `GradedMode` seller
-  is loaded or an auction house has a lot open. It finds only the cards one
-  offers, a house has a lot of open or, for a signature carrying
+  is loaded. It finds only the cards one
+  offers, for a signature carrying `SearchLiveAuctions` a house has a lot of
+  open (`SearchConfig.GradedLots`) or, for one carrying
   `SearchSales`, a slab of which has a sale on record
   (`SearchConfig.GradedSales`), the lots in a Live Auctions column of
   their own between Sellers and Last Sold, never among the offers

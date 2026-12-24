@@ -114,6 +114,7 @@ var OptionalFields = slices.Concat(identityFields, []string{
 	"SearchChartLoopback",
 	"SearchSales",
 	"SearchEbayListings",
+	"SearchLiveAuctions",
 	"ArbitEnabled",
 	"ArbitDisabledVendors",
 	"NewsEnabled",
