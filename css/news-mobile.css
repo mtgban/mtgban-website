@@ -231,6 +231,7 @@
     background: var(--background);
     color: var(--text);
     min-height: 36px;
+    min-width: 0;
     box-sizing: border-box;
 }
 
