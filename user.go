@@ -80,6 +80,10 @@ func tierPages(s *site, entry map[string]map[string]string) []TierPage {
 		switch key {
 		case "Search":
 			flags = searchFlags(flags)
+			// The page shows the velocity to the Newspaper's tiers, so no
+			// signature carries this flag
+			_, velocity := aclFlagPerk("NewsEnabled", entry["Newspaper"]["NewsEnabled"])
+			flags["SearchVelocity"] = strconv.FormatBool(velocity)
 		case "Global":
 			flags = globalFlags(flags)
 		case "Newspaper":
@@ -301,6 +305,10 @@ func aclFlagPerk(flag, value string) (TierPerk, bool) {
 		}
 	case "SearchOfflineMode":
 		return on("Offline mode")
+	case "SearchSales":
+		return on("Last sales")
+	case "SearchVelocity":
+		return on("Sales velocity")
 	case "SearchBackpackMax":
 		if n > 0 {
 			return perk("Backpack of "+plural(n, "card"), "Backpack size", plural(n, "card"))

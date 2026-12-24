@@ -159,9 +159,9 @@ What exists:
      date and the price, with no quantity. The fold takes the empty place
      beside the last one. A very narrow list goes back to one a line.
 8. **Sales shows to the tiers with `SearchSales`**, a flag on the ACL's
-   Search page, Admin's and Root's. A reader without it gets no switch, no
-   list on a phone and a 403 from `/data/sales/`. The velocity row keeps
-   its Newspaper-tier gate.
+   Search page. A reader without it gets no switch, no list on a phone and
+   a 403 from `/data/sales/`. The velocity row keeps its Newspaper-tier
+   gate. The Account page lists the two as perks of their own.
 9. **An API endpoint comes later**, reading the same snapshot. The snapshot
    is keyed by card id and made of plain values, so it needs no second
    cache. Nothing is built for it now.
