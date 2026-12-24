@@ -26,10 +26,10 @@ function fakeElement() {
     });
 }
 
-// Opens the palette's recent view over a stored list, and presses a key
-// (Enter by default) on its first row. Hands back the row's markup, where it
-// went, and the list.
-function runRecent(stored, key = { key: 'Enter' }) {
+// Opens the palette's recent view over a stored list, or types text there,
+// and presses a key (Enter by default) on its first row. Hands back the row's
+// markup, where it went, and the list.
+function runRecent(stored, key = { key: 'Enter' }, text = '<') {
     const values = new Map([['mtgban_recent_searches', JSON.stringify(stored)]]);
     const localStorage = {
         getItem: key => values.get(key) || null,
@@ -64,7 +64,7 @@ function runRecent(stored, key = { key: 'Enter' }) {
         window, document, localStorage, location, setTimeout, () => {});
 
     const input = overlay.querySelector('#cp-input');
-    input.value = '<';
+    input.value = text;
     input.handlers.input();
     const html = overlay.querySelector('#cp-results').innerHTML;
     input.handlers.keydown({ ...key, preventDefault() {} });
@@ -105,6 +105,28 @@ test('a recent search reads as its label', () => {
     const { html } = runRecent([{ q: '0a1b2c3d-uuid', d: 'Lightning Bolt [LEA] {161}', t: 1 }]);
     expect(html).toContain('Lightning Bolt [LEA] {161}');
     expect(html).not.toContain('0a1b2c3d-uuid');
+});
+
+test('a pinned search typed again keeps its pin', () => {
+    const { searches } = runRecent([{ q: 'forest', t: 2 }, { q: 'Swamp', pinned: 5, t: 1 }], undefined, 'swamp');
+    expect(searches).toHaveLength(2);
+    expect(searches[0]).toMatchObject({ q: 'swamp', pinned: 5 });
+});
+
+test('a new search past the limit drops the oldest unpinned one', () => {
+    const stored = Array.from({ length: 15 }, (_, i) => ({ q: 'card ' + i, t: 15 - i }));
+    stored[14].pinned = 5;
+    const { searches } = runRecent(stored, undefined, 'swamp');
+    expect(searches).toHaveLength(15);
+    expect(searches[0].q).toBe('swamp');
+    expect(searches.map(s => s.q)).toContain('card 14');
+    expect(searches.map(s => s.q)).not.toContain('card 13');
+});
+
+test('a new search leaves a list full of pins as it was', () => {
+    const stored = Array.from({ length: 15 }, (_, i) => ({ q: 'card ' + i, pinned: 15 - i, t: 15 - i }));
+    const { searches } = runRecent(stored, undefined, 'swamp');
+    expect(searches).toEqual(stored);
 });
 
 test('a removed search stays out of the list and stays removed', () => {
