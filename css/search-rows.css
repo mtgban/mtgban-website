@@ -178,6 +178,7 @@
 .sales-cond-header {
     display: flex;
     justify-content: space-between;
+    column-gap: 6px;
 }
 .sales-pane[data-pending]::before {
     content: "Loading recent sales…";
@@ -190,13 +191,13 @@
     font-style: italic;
     color: var(--search-text-dim);
 }
-.sales-avg {
+.sales-median {
     margin-left: auto;
     white-space: nowrap;
     font-style: normal;
     font-variant-numeric: tabular-nums;
 }
-.sales-avg b {
+.sales-median b {
     color: var(--normaltext);
     font-weight: 600;
 }
@@ -699,7 +700,9 @@
         .with-sales .buyers-switch { display: none; }
         .with-sales > .buyers-col > .rows-main { display: grid; }
         .with-sales > .buyers-col > .no-offers { display: block; }
-        /* Out of sight and still read out, as the icon alone names the store. */
+        /* Out of sight and still read out, as the icon alone names the store
+           and the grade alone the condition. */
+        .sales-col .sales-cond-word,
         .sales-col .sales-src-name {
             position: absolute;
             width: 1px;

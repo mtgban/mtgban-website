@@ -130,10 +130,10 @@ func TestBuildRecentGradesAndCuts(t *testing.T) {
 	if box == nil || len(box.Grades[5]) != 1 {
 		t.Fatalf("box orders = %+v, want one unopened", box)
 	}
-	groups := box.Groups(currency.Display{}, noLink)
-	avg := shownPrice(box.Grades[5][0])
-	if len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Avg != avg {
-		t.Errorf("box groups = %+v, want one Unopened averaging %s", groups, avg)
+	groups := box.Groups(box.medians(recentNow), currency.Display{}, noLink)
+	median := shownPrice(box.Grades[5][0])
+	if len(groups) != 1 || groups[0].Grade != "Unopened" || groups[0].Median != median {
+		t.Errorf("box groups = %+v, want one Unopened at %s", groups, median)
 	}
 	if st.unmatched != 1 || st.undated != 0 || st.dropped["Graded"] != 1 {
 		t.Errorf("stats = %+v, want 1 unmatched, 1 Graded dropped", st)
@@ -297,7 +297,7 @@ func TestRecentGroups(t *testing.T) {
 	}
 	r.Grades[3] = []Order{{At: uint32(time.Date(2025, 12, 30, 0, 0, 0, 0, time.UTC).Unix()), Cents: 5, Qty: 3}}
 
-	groups := r.Groups(currency.Display{}, noLink)
+	groups := r.Groups(r.medians(recentNow), currency.Display{}, noLink)
 	if len(groups) != 2 || groups[0].Grade != "NM" || groups[1].Grade != "HP" {
 		t.Fatalf("groups = %+v, want NM then HP", groups)
 	}
@@ -312,11 +312,11 @@ func TestRecentGroups(t *testing.T) {
 	if got := groups[1].Shown[0]; got != want {
 		t.Errorf("HP line = %+v, want %+v", got, want)
 	}
-	if groups[0].Avg != "12.34" || groups[1].Avg != "0.05" || !groups[0].Approx {
-		t.Errorf("averages = %q, %q, approximate %v", groups[0].Avg, groups[1].Avg, groups[0].Approx)
+	if groups[0].Median != "12.34" || groups[1].Median != "0.05" || !groups[0].Approx {
+		t.Errorf("medians = %q, %q, approximate %v", groups[0].Median, groups[1].Median, groups[0].Approx)
 	}
 	var none *Recent
-	if none.Groups(currency.Display{}, noLink) != nil {
+	if none.Groups(Medians{}, currency.Display{}, noLink) != nil {
 		t.Error("a card with no orders has groups")
 	}
 }
@@ -356,12 +356,33 @@ func TestFullLoad(t *testing.T) {
 	}
 }
 
-func TestAverageWeighsCopies(t *testing.T) {
-	orders := []Order{{Cents: 1000, Qty: 3}, {Cents: 2000, Qty: 1}}
-	if got := averageText(orders, currency.Display{}); got != "12.50" {
-		t.Errorf("averageText = %q, want 12.50: three copies at $10, one at $20", got)
+// The header says which orders its median is of, in the reader's currency.
+func TestGroupSetMedian(t *testing.T) {
+	rates, err := currency.FromFeed(map[string]float64{"cad": 0.8, "eur": 1 / 0.9, "gbp": 1.25, "jpy": 1 / 150.0}, nil, recentNow)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if averageText(nil, currency.Display{}) != "" {
-		t.Error("no orders has an average")
+	euros := currency.Resolve("EUR", rates)
+	tests := []struct {
+		m                   Median
+		slab                bool
+		d                   currency.Display
+		median, label, note string
+	}{
+		{Median{}, false, currency.Display{}, "", "", ""},
+		{Median{1234, 12, true}, false, currency.Display{}, "12.34", "90d median", "Median of the 12 orders in the last 90 days"},
+		{Median{1234, 3, false}, false, currency.Display{}, "12.34", "median", "Median of the 3 orders listed"},
+		{Median{1234, 1, false}, false, currency.Display{}, "12.34", "median", "The one order listed"},
+		{Median{0, 5, true}, false, currency.Display{}, "0.00", "90d median", "Median of the 5 orders in the last 90 days"},
+		{Median{1234, 5, true}, false, euros, "11.11", "90d median", "Median of the 5 orders in the last 90 days"},
+		{Median{1234, 12, true}, true, currency.Display{}, "12.34", "90d median", "Median of the 12 paid sales in the last 90 days"},
+		{Median{1234, 1, false}, true, currency.Display{}, "12.34", "median", "The one paid sale listed"},
+	}
+	for _, tt := range tests {
+		g := Group{Slab: tt.slab}
+		g.setMedian(tt.m, tt.d)
+		if g.Median != tt.median || g.MedianLabel != tt.label || g.MedianNote != tt.note {
+			t.Errorf("%+v slab %v: %q %q %q, want %q %q %q", tt.m, tt.slab, g.MedianLabel, g.Median, g.MedianNote, tt.label, tt.median, tt.note)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 {{/* The recent sales (docs/adr/0009-recent-sales.md,
      docs/adr/0018-mana-pool-sales.md):
-     each grade's newest orders, its average in the header. A sealed
+     each grade's newest orders, their median in the header. A sealed
      product's header names no condition, since it only sells unopened. The fold comes
      before the rest, so a reader goes on to them, and is drawn after them.
      /data/sales/ draws it. The Graded page draws its slabs' sales with it
@@ -17,7 +17,7 @@
 
 {{define "sales-pane"}}
 {{range $group := .}}
-<div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{.Grade}}</span>{{else if ne .Grade "Unopened"}}<span>Condition: {{.Grade}}</span>{{end}}{{with .Avg}}<span class="sales-avg">avg <b>{{if $group.Approx}}~{{end}}{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
+<div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{.Grade}}</span>{{else if ne .Grade "Unopened"}}<span><span class="sales-cond-word">Condition: </span>{{.Grade}}</span>{{end}}{{with .Median}}<span class="sales-median" title="{{$group.MedianNote}}">{{$group.MedianLabel}} <b>{{if $group.Approx}}~{{end}}{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
 <div class="sales-rows{{if .Slab}} sales-slab-rows{{end}}">
 {{range .Shown}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol}}{{end}}
 {{with .More}}<details class="sales-more"><summary><span class="sales-more-open">{{len .}} more (show)</span><span class="sales-more-close">Hide</span></summary></details>

@@ -605,25 +605,50 @@ type Line struct {
 	Sponsored bool
 }
 
-// Group is one grade's orders: the average price per copy over all of
-// them, the newest RecentShown, then the rest.
+// Group is one grade's orders: their median, the newest RecentShown, then the
+// rest.
 type Group struct {
 	Grade string
-	// Avg and each line's Price are amounts in the display currency whose
-	// sign is Symbol.
-	Avg         string
+	// Median, none where no order counts, and each line's Price are amounts in
+	// the display currency whose sign is Symbol.
+	Median string
+	// MedianLabel is "90d median" for one of the last medianDays days' orders
+	// alone, else "median", and MedianNote says how many it is of.
+	MedianLabel string
+	MedianNote  string
 	Symbol      string
 	Shown, More []Line
-	// Approx is an average that counts approximate prices.
+	// Approx is a group that lists approximate prices.
 	Approx bool
 	// Slab is a graded sale's grade, which names no condition.
 	Slab bool
 }
 
+// setMedian heads g with m in d, nothing for no median.
+func (g *Group) setMedian(m Median, d currency.Display) {
+	if m.Orders == 0 {
+		return
+	}
+	g.Median, g.MedianLabel = centsText(uint64(m.Cents), d), "median"
+	what := "order"
+	if g.Slab {
+		what = "paid sale"
+	}
+	switch {
+	case m.Recent:
+		g.MedianLabel = fmt.Sprintf("%dd median", medianDays)
+		g.MedianNote = fmt.Sprintf("Median of the %d %ss in the last %d days", m.Orders, what, medianDays)
+	case m.Orders == 1:
+		g.MedianNote = fmt.Sprintf("The one %s listed", what)
+	default:
+		g.MedianNote = fmt.Sprintf("Median of the %d %ss listed", m.Orders, what)
+	}
+}
+
 // Groups is r's orders per grade in Grades' order, priced in d; none for a
-// grade with no order. link is where a market sells the card in a grade, asked
+// grade with no order. medians are r's, as Markets holds them. link is where a market sells the card in a grade, asked
 // once for each pair on show.
-func (r *Recent) Groups(d currency.Display, link func(market Market, grade string) string) []Group {
+func (r *Recent) Groups(medians Medians, d currency.Display, link func(market Market, grade string) string) []Group {
 	if r == nil {
 		return nil
 	}
@@ -632,7 +657,8 @@ func (r *Recent) Groups(d currency.Display, link func(market Market, grade strin
 		if len(orders) == 0 {
 			continue
 		}
-		g := Group{Grade: Grades[i], Avg: averageText(orders, d), Symbol: d.Symbol()}
+		g := Group{Grade: Grades[i], Symbol: d.Symbol()}
+		g.setMedian(medians[i], d)
 		var links [marketCount]*string
 		for j, o := range orders {
 			if links[o.Market] == nil {
@@ -710,20 +736,6 @@ func approximate(o Order) uint32 {
 		return o.Cents - by
 	}
 	return o.Cents + by
-}
-
-// averageText is the average price of one copy over orders, weighted by
-// their copies.
-func averageText(orders []Order, d currency.Display) string {
-	var cents, copies uint64
-	for _, o := range orders {
-		cents += uint64(o.Cents) * uint64(o.Qty)
-		copies += uint64(o.Qty)
-	}
-	if copies == 0 {
-		return ""
-	}
-	return centsText((cents+copies/2)/copies, d)
 }
 
 // centsText is cents of a dollar as an amount in d, "12.34"; the page

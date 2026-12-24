@@ -313,17 +313,17 @@ func TestGradeSalesGroup(t *testing.T) {
 	}
 	sales[0] = GradedSale{At: uint32(gradedNow.Unix()), Cents: 51500, ListingID: "357409617632"}
 	sales[1].Source, sales[1].ListingID = SourceFanatics, "fanatics:WEEKLY5559473"
-	// A best offer's price is the ask: listed, not in the average.
+	// A best offer's price is the ask: listed, not in the median.
 	sales[2].BestOffer, sales[2].Cents = true, 999900
-	// A hammer price is before the buyer's premium: listed, not in the average.
+	// A hammer price is before the buyer's premium: listed, not in the median.
 	sales[3].Hammer, sales[3].Cents = true, 100
 
-	group := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}, "")
+	group := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, "")
 	if group.Grade != "PSA 10" || !group.Slab {
 		t.Errorf("group %+v", group)
 	}
-	if group.Avg != "503.00" {
-		t.Errorf("avg %q, want 503.00", group.Avg)
+	if group.Median != "500.00" || group.MedianLabel != "90d median" {
+		t.Errorf("%s %q, want the 90d median 500.00", group.MedianLabel, group.Median)
 	}
 	if len(group.Shown) != RecentShown || len(group.More) != 2 {
 		t.Errorf("shown %d, more %d; want %d, 2", len(group.Shown), len(group.More), RecentShown)
@@ -339,17 +339,29 @@ func TestGradeSalesGroup(t *testing.T) {
 		t.Errorf("best offer marked %q, plain sale marked %q", offer.Qty, ebay.Qty)
 	}
 
-	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", currency.Display{}, "")
-	if allOffers.Avg != "" {
-		t.Errorf("avg of best offers alone %q, want none", allOffers.Avg)
+	allOffers := (&GradeSales{Sales: []GradedSale{{Cents: 100, BestOffer: true}}}).Group("CGC 10 Pristine", gradedNow, currency.Display{}, "")
+	if allOffers.Median != "" {
+		t.Errorf("median of best offers alone %q, want none", allOffers.Median)
 	}
-	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", currency.Display{}, "")
-	if allHammer.Avg != "" {
-		t.Errorf("avg of hammer prices alone %q, want none", allHammer.Avg)
+	allHammer := (&GradeSales{Sales: []GradedSale{{Cents: 100, Hammer: true}}}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	if allHammer.Median != "" {
+		t.Errorf("median of hammer prices alone %q, want none", allHammer.Median)
 	}
-	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", currency.Display{}, "")
-	if allUnknown.Avg != "" {
-		t.Errorf("avg of prices of unknown basis alone %q, want none", allUnknown.Avg)
+	allUnknown := (&GradeSales{Sales: []GradedSale{{Cents: 100, BasisUnknown: true}}}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	if allUnknown.Median != "" {
+		t.Errorf("median of prices of unknown basis alone %q, want none", allUnknown.Median)
+	}
+
+	// Four paid sales in the last 90 days are too few for a median of their
+	// own, a fifth sale of them a best offer: the old one counts too.
+	var busy []GradedSale
+	for i, cents := range []uint32{60000, 50000, 99900, 40000, 30000} {
+		busy = append(busy, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -i).Unix()), Cents: cents, BestOffer: cents == 99900})
+	}
+	busy = append(busy, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -91).Unix()), Cents: 10000})
+	thin := (&GradeSales{Sales: busy}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	if thin.Median != "400.00" || thin.MedianNote != "Median of the 5 paid sales listed" {
+		t.Errorf("%q, %q, want 400.00 of the 5 paid sales listed", thin.Median, thin.MedianNote)
 	}
 }
 
@@ -646,8 +658,8 @@ func TestGradedBuilderBothOrigins(t *testing.T) {
 	if gb.st.ungraded != 1 {
 		t.Errorf("dropped %d of other graders, want the ACE auction sale", gb.st.ungraded)
 	}
-	if avg := (&GradeSales{Sales: sales}).Group("PSA 10", currency.Display{}, "").Avg; avg != "550.00" {
-		t.Errorf("avg %q, want 550.00 without the hammer price", avg)
+	if median := (&GradeSales{Sales: sales}).Group("PSA 10", gradedNow, currency.Display{}, "").Median; median != "550.00" {
+		t.Errorf("median %q, want 550.00 without the hammer price", median)
 	}
 }
 

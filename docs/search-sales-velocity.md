@@ -414,21 +414,43 @@ their medians and their heap, the same way the velocity's live test does:
 ### The median
 
 A card's sales in one grade have one median (`medianOf`), over the up to 20
-orders kept, both marketplaces' together on Magic:
+orders kept, both marketplaces' together on Magic. Search's Sales column, the
+Graded page's Last Sold and Median Sales on Arbitrage and Global all show it:
 
 - **Of the last `medianDays` days, 90**, where they hold `medianMin` orders, 5,
   or more. Otherwise **of all the orders kept**, however old.
 - **Each order once**, so one bulk order does not set the price.
+- **A slab's paid sales alone**: not a best offer's ask, a hammer price or a
+  price of unknown basis (ADR-0012, ADR-0013).
+
+The headers call the first `90d median` and the second `median`, and their
+tooltips say how many orders it is of.
 
 Both jobs work it out for every card at the end of each run
 (`RecentSales.refresh`) and publish it with the orders it is of (`Markets`), so
 no page reads the one without the other. The 90 days count back from that run,
-one that failed to load included. On 2026-12-23 Magic's 151,369 cards took 0.3
+one that failed to load included. A slab's is worked out as it is drawn, over at
+most 20 sales, with the days counted back from the graded sales' load. On 2026-12-23 Magic's 151,369 cards took 0.3
 seconds, and their medians held 19 MB.
 
 The median can move with no new sale, when a card's fifth recent order turns 91
 days old and the older ones count again. On that date 0.6% of Magic's cards and
 grades had 5 to 7 recent orders and more than 25% between the two medians.
+
+It is a median and not an average since one stray sale does not move it. How
+often each was within 25% of a card's next sale, on Magic's 435,502 cards and
+grades on 2026-12-23, those with three orders or more:
+
+| Median | Average, 5+ recent | Median, 5+ recent | Average, fewer | Median, fewer |
+|---|---|---|---|---|
+| under $1 | 41.7% | 44.9% | 42.1% | 43.4% |
+| $1 to $3 | 67.4% | 68.1% | 68.8% | 69.8% |
+| $3 to $10 | 78.9% | 79.3% | 75.3% | 75.4% |
+| $10 and up | 90.5% | 90.8% | 83.6% | 83.3% |
+
+On slabs, over 1.73 million Pokemon sales, it was 55.1% against the average's
+52.7% with 5 or more recent sales, and 43.5% against 43.9% with fewer. Without
+the 90 days the first would be 56.5%, which one rule for every page is worth.
 
 ### The median sale on Arbitrage and Global
 
