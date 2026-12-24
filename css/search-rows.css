@@ -852,6 +852,7 @@
     grid-column: 2;
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
     min-width: 0;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
