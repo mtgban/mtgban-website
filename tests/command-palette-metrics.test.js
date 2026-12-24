@@ -266,6 +266,20 @@ test('each command has a fixed slug, and Ctrl+S is the save command by hotkey', 
     expect(p.named('ui.palette.command')).toEqual([['save_search', 'hotkey']]);
 });
 
+test('the random slab is offered only beside the Graded page', () => {
+    let p = open({ nav: [{ name: 'Graded', link: '/graded' }] });
+    p.type('random graded');
+    p.key({ key: 'ArrowDown' }); // past the Search row
+    p.key({ key: 'Enter' });
+    expect(p.named('ui.palette.command')).toEqual([['random_graded', 'row']]);
+    expect(p.location.href).toBe('/randomgraded');
+
+    p = open();
+    p.type('random');
+    expect(p.html()).toContain('Random Sealed');
+    expect(p.html()).not.toContain('Random Graded');
+});
+
 test('a held Enter, Ctrl+Enter or Tab counts its pick once', async () => {
     const p = open();
     p.type('>sear');
@@ -400,7 +414,7 @@ const SENDABLE = {
     'ui.palette.mode': 'nav help saved recent sealed upload provider subview sealed_actions search prefix tile chip typed',
     'ui.palette.pick': 'enter shift_enter ctrl_enter tab click shortcut nav nav_sub card filter_candidate recent saved help command search sealed_suggestion sealed_fallback sealed_action upload_url upload_file upload_page_results upload_export',
     'ui.palette.composed_run': 'search nav',
-    'ui.palette.command': 'toggle_theme random_card random_sealed open_guide copy_url save_search row hotkey',
+    'ui.palette.command': 'toggle_theme random_card random_sealed random_graded open_guide copy_url save_search row hotkey',
     'ui.palette.filter': 'r f cond sm sort on format is not skip region c ci s e in store seller vendor -r -f -cond -sm -sort -on -format -is -not -skip -region -c -ci -s -e -in -store -seller -vendor',
     'ui.palette.chip': 'lock remove edit card filter sealed nav nav_sub',
     'ui.palette.saved': 'new updated overwrite cap run restore delete delete_silent',

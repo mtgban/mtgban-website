@@ -21,7 +21,7 @@ func TestPaletteNames(t *testing.T) {
 		{"ui.palette.mode", f("nav help saved recent sealed upload provider subview sealed_actions search"), f("prefix tile chip typed")},
 		{"ui.palette.pick", f("enter shift_enter ctrl_enter tab click"), f("shortcut nav nav_sub card filter_candidate recent saved help command search sealed_suggestion sealed_fallback sealed_action upload_url upload_file upload_page_results upload_export")},
 		{"ui.palette.composed_run", f("search nav"), nil},
-		{"ui.palette.command", f("toggle_theme random_card random_sealed open_guide copy_url save_search"), f("row hotkey")},
+		{"ui.palette.command", f("toggle_theme random_card random_sealed random_graded open_guide copy_url save_search"), f("row hotkey")},
 		{"ui.palette.filter", f("r f cond grader score sm sort on format is not skip region c ci s e in store seller vendor -r -f -cond -grader -score -sm -sort -on -format -is -not -skip -region -c -ci -s -e -in -store -seller -vendor"), nil},
 		{"ui.palette.chip", f("lock remove edit"), f("card filter sealed nav nav_sub")},
 		{"ui.palette.saved", f("new updated overwrite cap run restore delete delete_silent"), nil},
@@ -172,8 +172,8 @@ func TestPaletteModeValuesCoverTheModes(t *testing.T) {
 // Every slug in the palette is a registered command value or upload scope.
 func TestPaletteSlugsAreRegistered(t *testing.T) {
 	slugs := matches(`slug: '([a-z_]+)'`, jsSource(t, "command-palette.js"))
-	if len(slugs) != 13 {
-		t.Fatalf("command-palette.js: %d slugs found, want 13 (six commands, seven hosts); has the file's shape changed?", len(slugs))
+	if len(slugs) != 14 {
+		t.Fatalf("command-palette.js: %d slugs found, want 14 (seven commands, seven hosts); has the file's shape changed?", len(slugs))
 	}
 	commands := lookup(t, "ui.palette.command").Enum
 	var hosts []string
