@@ -1806,6 +1806,8 @@ body.modal-embed .page-content {
 body.modal-embed {
     --nav-height: 0px;
 }
+body.modal-embed > .site-footer { display: none; }
+body.modal-embed .search-layout { --search-footer-reserve: 0px; }
 body.modal-embed .ban-confirm-dialog-host,
 body.modal-embed .cp-overlay {
     display: none !important;
