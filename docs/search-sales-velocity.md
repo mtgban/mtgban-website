@@ -43,7 +43,7 @@ Per card uuid, a printing in one finish:
 - the price, each day's `median_price` over the window weighted by its
   orders (`total_revenue` is no price: it ignores each sale's quantity);
 - the orders in the window's last `TrendDays` days and in the `TrendBase` days
-  before those, for its trend;
+  before those, for its trend, and the copies in the first of those;
 - the days in that window with a sale;
 - the first and last sale over the `lookback` days ending on the same day;
 - the last sale's price and condition, from the newest order of the card's
@@ -53,25 +53,28 @@ Per card uuid, a printing in one finish:
 
 The rate is the copies over the window's days, to one decimal.
 
-**A new card's rate is over the days since its first sale**, and at least
-`minSpan` of them: over the whole window, a card out for ten days would show a
-third of its pace. The details then say `first sold Dec 12, counted over 10
-days`. A card is new when its first sale over the lookback falls in the window
-and it has `newMinOrders` orders since, as one with fewer may be an old card that
-seldom sells. A card whose sales are not known over the whole window
+**A new card's rate is over the last `TrendDays` days**, or the days since its
+first sale when fewer: over the whole window, a card out for ten days would show
+a third of its pace, and one out for four weeks still counts its release. The
+details then say `first sold Dec 12, rate over the last 7 days`, below the counts
+since that sale. A card is new when its first sale over the lookback falls in the
+window and it has `newMinOrders` orders since, as one with fewer may be an old
+card that seldom sells. A card whose sales are not known over the whole window
 ([Mana Pool's rate](#mana-pools-rate)) is never taken for new.
 
-Tested on what cards sold in the week after five dates from October to December
-2026, those first sold 7 to 23 days before at three copies or more in ten days:
+Tested on what new cards sold in the week after ten dates from October to
+December 2026, every game. The first figure is that week's sales over the rate
+shown, the second the typical miss, on a log scale:
 
-| | next week's sales over the rate shown | typical miss |
-|---|---:|---:|
-| over 30 days | 1.77× | 122% |
-| since the first sale | 0.84× | 71% |
-| Mana Pool, over 30 days | 1.78× | 80% |
-| Mana Pool, since the first sale | 0.87× | 64% |
+| days since the first sale | over 30 days | since the first sale | the rate |
+|---|---:|---:|---:|
+| 1 to 6 | 10.10×, 2.05 | 2.36×, 0.98 | 1.68×, 0.83 |
+| 7 to 14 | 2.54×, 1.00 | 0.91×, 0.63 | 0.80×, 0.61 |
+| 15 to 22 | 1.46×, 0.64 | 0.91×, 0.63 | 0.84×, 0.56 |
+| 23 to 29 | 0.79×, 0.58 | 0.69×, 0.64 | 0.73×, 0.57 |
 
-It now reads a little high, since cards slow after their release.
+On Mana Pool the rate and the days since the first sale miss by as much. Past the
+first week both read a little high, since cards slow after their release.
 
 ## Its states
 
@@ -79,6 +82,7 @@ It now reads a little high, since cards slow after their release.
 |---|---|---|---|
 | No data | no sale in the lookback | no row | none |
 | Zero | sales in the year, none in the window | `0/day` | `no sale in 30 days`, then the last sale with its price and condition when known |
+| Zero, new | a new card with none in the last `TrendDays` days | `0/day` | as for a rate |
 | A rate | copies in the window | `2.3/day`, or `<0.1/day` under a tenth | copies, days with a sale, orders, the trend when there is one, then the last sale with its price, condition and date |
 
 `text` (`internal/salesvelocity`) writes both. The counts sit in label and

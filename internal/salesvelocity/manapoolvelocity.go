@@ -41,8 +41,8 @@ const ManaPoolCatalogQuery = `
 // ManaPoolWindowQuery is, per product, language and finish with a sale since
 // $1, the first and last of those days, the best graded of the last day's
 // sales, and the copies, sales, days and median price from $2, or the
-// product's first complete day, to $3, with the sales in the last $4 days, then
-// those before them from $5 on. The days are a bit each, the last one's the
+// product's first complete day, to $3, with the sales in the last $4 days,
+// those before them from $5 on, and the copies in the last $4 days. The days are a bit each, the last one's the
 // lowest. A sale has no time, so the last day's sales have no order.
 const ManaPoolWindowQuery = `
 	SELECT s.product_key, s.language, s.finish, min(s.sale_date), max(s.sale_date),
@@ -55,7 +55,8 @@ const ManaPoolWindowQuery = `
 	       coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY s.price_cents)
 	                FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from)), 0) / 100,
 	       count(*) FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from) AND s.sale_date > $3::date - $4::int),
-	       count(*) FILTER (WHERE s.sale_date BETWEEN greatest($5::date, p.complete_from) AND $3::date - $4::int)
+	       count(*) FILTER (WHERE s.sale_date BETWEEN greatest($5::date, p.complete_from) AND $3::date - $4::int),
+	       coalesce(sum(s.quantity) FILTER (WHERE s.sale_date >= greatest($2::date, p.complete_from) AND s.sale_date > $3::date - $4::int), 0)
 	  FROM manapoolsalemodel s
 	  JOIN manapoolproductmodel p USING (product_key)
 	 WHERE s.sale_date BETWEEN $1::date AND $3::date
@@ -110,6 +111,7 @@ type manaPoolSold struct {
 	Price          float64
 	RecentOrders   int32
 	UsualOrders    int32
+	RecentCopies   int32
 }
 
 // LoadManaPool is Load for Mana Pool's sales, which are all Magic's: it reads
@@ -221,7 +223,7 @@ func readManaPoolSold(ctx context.Context, q salesQuerier, day time.Time) ([]man
 	for rows.Next() {
 		var row manaPoolSold
 		err := rows.Scan(&row.Product, &row.Language, &row.Finish, &row.First, &row.Last, pq.Array(&row.Newest),
-			&row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders, &row.UsualOrders)
+			&row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders, &row.UsualOrders, &row.RecentCopies)
 		if err != nil {
 			return nil, err
 		}
@@ -293,6 +295,7 @@ func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold,
 		v.Copies += row.Copies
 		v.Orders += row.Orders
 		v.RecentOrders += row.RecentOrders
+		v.RecentCopies += row.RecentCopies
 		v.UsualOrders += row.UsualOrders
 		days[cardID] |= row.Days
 		v.Days = int32(bits.OnesCount32(days[cardID]))

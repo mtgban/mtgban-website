@@ -159,8 +159,8 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 				{co.UUID, "single", int64(0), "{EN}", day.AddDate(0, 0, -11), day},
 			}}, nil
 		}
-		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent", "usual"}, vals: [][]driver.Value{
-			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13), int64(5)},
+		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent", "usual", "copies"}, vals: [][]driver.Value{
+			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13), int64(5), int64(15)},
 		}}, nil
 	}}
 	s := withFakeNewspaper(t, f)
@@ -169,7 +169,7 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 	s.loadManaPoolVelocity()
 	got, found := manaPoolVelocityStore.Snapshot().For(cardID)
 	want := salesvelocity.Sales{
-		Copies: 24, Orders: 20, Days: 9, Span: 12, RecentOrders: 13, UsualOrders: 5, FirstSale: day.AddDate(0, 0, -12), LastSale: day,
+		Copies: 24, Orders: 20, Days: 9, Span: 12, RecentOrders: 13, UsualOrders: 5, RecentCopies: 15, FirstSale: day.AddDate(0, 0, -12), LastSale: day,
 		LastPrice: 1.23, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow,
 	}
 	if !found || got != want {
@@ -348,7 +348,7 @@ func TestLoadSalesVelocityReadsInOneSnapshot(t *testing.T) {
 		case salesvelocity.DayQuery, salesvelocity.GlobalDayQuery:
 			return &fakeRows{cols: []string{"sale_date"}, vals: [][]driver.Value{{newest}}}, nil
 		case salesvelocity.WindowQuery:
-			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent"}}, nil
+			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent", "copies"}}, nil
 		}
 		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}}, nil
 	}}
@@ -462,8 +462,8 @@ func TestLoadSalesVelocityEndsOnEveryGamesCompleteDay(t *testing.T) {
 		case salesvelocity.GlobalDayQuery:
 			return &fakeRows{cols: []string{"sale_date"}, vals: [][]driver.Value{{globalNewest}}}, nil
 		case salesvelocity.WindowQuery:
-			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent"}, vals: [][]driver.Value{
-				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1)},
+			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent", "copies"}, vals: [][]driver.Value{
+				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1), int64(3)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
 			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
@@ -509,8 +509,8 @@ func TestLoadSalesVelocityAfterADatastoreReload(t *testing.T) {
 		case salesvelocity.DayQuery, salesvelocity.GlobalDayQuery:
 			return &fakeRows{cols: []string{"sale_date"}, vals: [][]driver.Value{{newest}}}, nil
 		case salesvelocity.WindowQuery:
-			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent"}, vals: [][]driver.Value{
-				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1)},
+			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent", "copies"}, vals: [][]driver.Value{
+				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1), int64(3)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
 			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
@@ -694,8 +694,8 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 		case salesvelocity.DayQuery, salesvelocity.GlobalDayQuery:
 			return &fakeRows{cols: []string{"sale_date"}, vals: [][]driver.Value{{day}}}, nil
 		case salesvelocity.WindowQuery:
-			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent"}, vals: [][]driver.Value{
-				{productID, "Normal", int64(69), int64(31), int64(18), 1.5, int64(6)},
+			return &fakeRows{cols: []string{"p", "v", "c", "o", "d", "price", "recent", "copies"}, vals: [][]driver.Value{
+				{productID, "Normal", int64(69), int64(31), int64(18), 1.5, int64(6), int64(9)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
 			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}, vals: [][]driver.Value{
@@ -714,8 +714,8 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 	}
 	got, found := salesVelocityStore.Snapshot().For(cardID)
 	// The only card outsells none of its band. First sold on the window's last
-	// day, it is counted over the fewest days a rate takes.
-	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 7, New: true, RecentOrders: 6, UsualOrders: 3, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
+	// day, it is counted over that one.
+	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 1, New: true, RecentOrders: 6, RecentCopies: 9, UsualOrders: 3, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
 	if !found || got != want {
 		t.Errorf("%s: got %+v, %v; want %+v", cardID, got, found, want)
 	}
