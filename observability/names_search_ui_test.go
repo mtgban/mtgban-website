@@ -49,6 +49,7 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.graded.sale", "", "Goldin", "", "Goldin", true},
 		{"ui.graded.sale", "", "Alt", "", "Alt", true},
 		{"ui.graded.sale", "", "Heritage", "", "Heritage", true},
+		{"ui.graded.sale", "", "Mana Pool", "", "Mana Pool", true},
 		{"ui.graded.sale", "", "TCGPlayer", "", "", false},
 		{"ui.graded.sale", "sales", "eBay", "", "", false},
 		{"ui.row.locked", "", "velocity_upsell", "", "velocity_upsell", true},

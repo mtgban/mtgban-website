@@ -59,6 +59,14 @@ const auctionGradedQuery = `
 const auctionGradedAnyQuery = `
 	SELECT EXISTS (SELECT 1` + auctionGradedSales + `)`
 
+// manaPoolGradedQuery is the slabs Mana Pool sold since $1, less those it has
+// since taken out of its list. The seller's description stands for a title.
+const manaPoolGradedQuery = `
+	SELECT u.product_key, coalesce(p.tcgplayer_product_id, 0), u.language, u.finish, u.grader, u.grade,
+	       u.price_cents, u.sold_at, coalesce(u.url, ''), u.description
+	  FROM manapooluniquesalemodel u LEFT JOIN manapoolproductmodel p ON p.product_key = u.product_key
+	 WHERE u.grader IS NOT NULL AND u.grade IS NOT NULL AND u.gone_at IS NULL AND u.sold_at >= $1`
+
 // auctionGames is the newspaper's name for each site game: the cli_name in
 // mtgban_newspaper/games.py, which no test here reads, so a game added to
 // gameMap needs it checked there by hand.
@@ -88,9 +96,9 @@ var GradedSince = time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC)
 // against another backend is read again at once.
 const GradedReload = 6 * time.Hour
 
-// Load reads game's graded sales, pokemonpricetracker's and our crawl's, into a
-// new snapshot, unless the last one is on b and younger than GradedReload. A
-// failure keeps the last one.
+// Load reads game's graded sales, pokemonpricetracker's, our crawl's and, for
+// Magic, Mana Pool's, into a new snapshot, unless the last one is on b and
+// younger than GradedReload. A failure keeps the last one.
 func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, now time.Time) (result, problem string) {
 	if !s.loading.CompareAndSwap(false, true) {
 		return "", ""
@@ -103,6 +111,9 @@ func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 	}
 
 	gb := newGradedBuilder(CardMatcher(b), cardFacts(b), now)
+	if b.Game == matcher.GameMagic {
+		gb.pool = &manaPoolMatcher{b: b}
+	}
 	found, unavailable, err := readGraded(ctx, db, game, gb)
 	if err != nil {
 		return gradedFailure(err)
@@ -133,7 +144,7 @@ func (s *GradedStore) Load(ctx context.Context, db *sql.DB, b *matcher.Backend, 
 }
 
 // gradedProblem is a load's problem: that it kept no card of the sales it
-// read, or else the builder's, and then unavailable, the auction tables' note.
+// read, or else the builder's, and then unavailable, the failed reads' note.
 func gradedProblem(st gradedStats, cards int, unavailable string) string {
 	problem := st.problem()
 	if cards == 0 && st.rows > 0 {
@@ -145,9 +156,10 @@ func gradedProblem(st gradedStats, cards int, unavailable string) string {
 	return problem + "; " + unavailable
 }
 
-// readGraded reads game's graded sales into gb, our crawl's and
-// pokemonpricetracker's, a sale both have from our crawl alone. Where our read
-// fails, unavailable says why and pokemonpricetracker's are read alone.
+// readGraded reads game's graded sales into gb, our crawl's, Mana Pool's and
+// pokemonpricetracker's, a sale both it and our crawl have from our crawl
+// alone. Where our crawl's read or Mana Pool's fails, unavailable says why and
+// the others are read without it.
 func readGraded(ctx context.Context, q salesQuerier, game string, gb *gradedBuilder) (found bool, unavailable string, err error) {
 	ours, err := readAuctionGraded(ctx, q, game)
 	if err != nil {
@@ -156,11 +168,22 @@ func readGraded(ctx context.Context, q salesQuerier, game string, gb *gradedBuil
 		}
 		unavailable = auctionsUnavailable(err)
 	}
+	pool, err := readManaPoolGraded(ctx, q, gb.pool)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, "", err
+		}
+		if unavailable != "" {
+			unavailable += "; "
+		}
+		unavailable += "Mana Pool's graded sales unavailable: " + errDetail(err)
+	}
 	gb.st.crawled = crawledLine(ours)
 	crawled := map[listingKey]bool{}
 	for _, row := range ours {
 		crawled[row.listing()] = true
 	}
+	ours = append(ours, pool...)
 
 	theirs, err := anyGraded(ctx, q, GradedAnyQuery, game)
 	if err != nil {
@@ -204,6 +227,39 @@ func readAuctionGraded(ctx context.Context, q salesQuerier, game string) ([]grad
 	return rows, nil
 }
 
+// readManaPoolGraded is the slabs Mana Pool sold, each under its card in pool,
+// none where pool is nil; on an error, none at all.
+func readManaPoolGraded(ctx context.Context, q salesQuerier, pool *manaPoolMatcher) ([]gradedRow, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	rows, err := q.QueryContext(ctx, manaPoolGradedQuery, naive(GradedSince))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var sales []gradedRow
+	for rows.Next() {
+		row := gradedRow{Source: sourceKeys[SourceManaPool], Ours: true}
+		var product manaPoolProduct
+		var key, language, finish string
+		err := rows.Scan(&key, &product.TCGplayerID, &language, &finish, &row.Company, &row.Grade,
+			&row.Cents, &row.At, &row.ListingID, &row.Title)
+		if err != nil {
+			return nil, err
+		}
+		row.At = asUTC(row.At)
+		row.CardID, _ = pool.match(product, key, language, finish)
+		sales = append(sales, row)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return sales, nil
+}
+
 // crawledLine is the result's word on the newest matched sale of each house in
 // ours, as "newest matched sale: alt 2026-12-04, fanatics 2026-12-07", empty for
 // none. It is a note, not a problem: a house may sell a game too seldom for any
@@ -229,12 +285,16 @@ func crawledLine(ours []gradedRow) string {
 // tables missing, as they are before the newspaper first creates them, or not
 // granted to the site, or any other error.
 func auctionsUnavailable(err error) string {
-	detail := err.Error()
+	return "auction sales unavailable, pokemonpricetracker's read without them: " + errDetail(err)
+}
+
+// errDetail is the database's own message for err, else err's.
+func errDetail(err error) string {
 	var pgErr *pq.Error
 	if errors.As(err, &pgErr) {
-		detail = pgErr.Message
+		return pgErr.Message
 	}
-	return "auction sales unavailable, only pokemonpricetracker's read: " + detail
+	return err.Error()
 }
 
 // gradedFailure is a load's result and problem for err: a note for the table
@@ -265,8 +325,12 @@ func anyGraded(ctx context.Context, q salesQuerier, query, game string) (bool, e
 	return found, rows.Err()
 }
 
-// gradedRow is one row of GradedQuery or auctionGradedQuery.
+// gradedRow is one row of GradedQuery, auctionGradedQuery or
+// manaPoolGradedQuery.
 type gradedRow struct {
+	// CardID is a Mana Pool sale's card, "" for none: the others are matched
+	// by ProductID and Printing.
+	CardID    string
 	ProductID int64
 	Printing  string
 	// How the source chose Printing: "default" is its guess at the card's

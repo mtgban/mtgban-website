@@ -8,8 +8,8 @@ Magic, a second row shows the same for Mana Pool ([below](#mana-pools-rate)).
 
 The row is labelled Sales Velocity, naming no marketplace: the Graded page
 shows the same row in its sidebar, or atop its Last Sold column where the
-sidebar is hidden, counted from the slabs' eBay and Fanatics Collect sales
-(`docs/adr/0012-graded-sales.md`). There it is
+sidebar is hidden, counted from the slabs' sales on eBay, auction houses
+and, on Magic, Mana Pool (`docs/adr/0012-graded-sales.md`). There it is
 shown for a signature carrying `SearchSales`, like the Sales pane, and has
 no colour or rising arrow, which compare against the marketplace's price bands.
 

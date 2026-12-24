@@ -13,15 +13,15 @@
 
 {{define "sales-source"}}{{if eq .Source "TCGplayer"}}<img class="sales-src-icon" src="/img/misc/market.svg" alt="" title="5% approximate" width="14" height="14"><span class="sales-src-name">5% approximate</span>{{else}}{{with .Logo}}<img class="sales-src-icon" src="/img/logo/{{.}}" alt="" title="{{$.Source}}" width="14" height="14">{{end}}<span class="sales-src-name">{{.Source}}</span>{{end}}{{end}}
 
-{{define "sales-row"}}{{$link := .Line.Link}}<div class="price-row sales-row{{if .More}} sales-row-more{{end}}">{{if $link}}{{if eq .Line.Source "Mana Pool"}}<a class="sales-src" href="{{$link}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales">{{else}}<a class="sales-src" href="{{$link}}" target="_blank" rel="{{if .Line.Sponsored}}sponsored {{end}}nofollow" data-track="ui.graded.sale" data-track-value="{{.Line.Source}}">{{end}}{{template "sales-source" .Line}}</a>{{else}}<span class="sales-src">{{template "sales-source" .Line}}</span>{{end}}{{with .Line}}<span class="sales-date">{{.Date}}</span><span class="sales-price"{{with .Note}} title="{{.}}"{{end}}><span class="price"><span class="cur">{{if .Approx}}~{{end}}{{$.Symbol}}</span><span class="amt">{{.Price}}</span></span><span class="sales-qty">{{with .Icon}}<i data-lucide="{{.}}"></i>{{else}}{{.Qty}}{{end}}</span></span>{{end}}</div>{{end}}
+{{define "sales-row"}}{{$link := .Line.Link}}<div class="price-row sales-row{{if .More}} sales-row-more{{end}}">{{if $link}}{{if and (eq .Line.Source "Mana Pool") (not .Slab)}}<a class="sales-src" href="{{$link}}" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales">{{else}}<a class="sales-src" href="{{$link}}" target="_blank" rel="{{if .Line.Sponsored}}sponsored {{end}}nofollow" data-track="ui.graded.sale" data-track-value="{{.Line.Source}}">{{end}}{{template "sales-source" .Line}}</a>{{else}}<span class="sales-src">{{template "sales-source" .Line}}</span>{{end}}{{with .Line}}<span class="sales-date">{{.Date}}</span><span class="sales-price"{{with .Note}} title="{{.}}"{{end}}><span class="price"><span class="cur">{{if .Approx}}~{{end}}{{$.Symbol}}</span><span class="amt">{{.Price}}</span></span><span class="sales-qty">{{with .Icon}}<i data-lucide="{{.}}"></i>{{else}}{{.Qty}}{{end}}</span></span>{{end}}</div>{{end}}
 
 {{define "sales-pane"}}
 {{range $group := .}}
 <div class="price-cond-header sales-cond-header">{{if .Slab}}<span>{{with .Link}}<a class="grade-link" href="{{.}}" rel="nofollow" title="Show only this grade" data-track="ui.graded.grade">{{$group.Grade}}</a>{{else}}{{.Grade}}{{end}}</span>{{else if ne .Grade "Unopened"}}<span><span class="sales-cond-word">Condition: </span>{{.Grade}}</span>{{end}}{{with .Median}}<span class="sales-median" title="{{$group.MedianNote}}">{{$group.MedianLabel}} <b>{{if $group.Approx}}~{{end}}{{$group.Symbol}} {{.}}</b></span>{{end}}</div>
 <div class="sales-rows{{if .Slab}} sales-slab-rows{{end}}">
-{{range .Shown}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol}}{{end}}
+{{range .Shown}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol "Slab" $group.Slab}}{{end}}
 {{with .More}}<details class="sales-more"><summary><span class="sales-more-open">{{len .}} more (show)</span><span class="sales-more-close">Hide</span></summary></details>
-{{range .}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol "More" true}}{{end}}{{end}}
+{{range .}}{{template "sales-row" dict "Line" . "Symbol" $group.Symbol "Slab" $group.Slab "More" true}}{{end}}{{end}}
 </div>
 {{else}}
 <div class="no-offers"><i>No sales on record</i></div>

@@ -203,7 +203,8 @@ Boot sequence (`main()`):
    - `s.loadManaPoolSales()` (salesvelocity.go), on Magic's site alone: the
      same for Mana Pool's sales, an hour after, for the same two (`docs/adr/0018-mana-pool-sales.md`)
    - `s.loadGradedSales()` (salesvelocity.go): reads the
-     slabs' sales the newspaper pulls, filtered, for the Graded page's Last
+     slabs' sales the newspaper pulls, on Magic's site Mana Pool's too,
+     filtered, for the Graded page's Last
      Sold and nothing else (`docs/adr/0012-graded-sales.md`), once the last
      load has aged or was matched against another datastore; every
      datastore load also runs it. A game with no slab sales is found out by
@@ -1104,19 +1105,21 @@ build, 403 otherwise.
   conditions, each scored grade's heading a link to the same search with
   its `grader:` and `score:` added (`gradeSearch`). The Buyers column is Last Sold, which shows no buylist and
   none of the raw copies' sales: for a signature carrying `SearchSales`,
-  each grade's newest sales on eBay and auction houses, the grades a store
+  each grade's newest sales on eBay, auction houses and Mana Pool, the grades a store
   lists or a house has a live lot of open and the others folded, drawn as the
   Sales pane draws the recent orders (`gradedSales`), under the slabs' Sales
   Velocity row (`gradedVelocity`, both from `gradedSalesStore`; ADR-0012).
   eBay's come from the newspaper's pokemonpricetracker pull; a house's come
   from that pull and our own auction crawl, a sale both have from the crawl
   alone (ADR-0013); if the crawl's read fails, the load has
-  pokemonpricetracker's alone and the job's problem says so. A
+  pokemonpricetracker's alone and the job's problem says so. Magic's also
+  has the slabs Mana Pool sold (`manaPoolGradedQuery`, ADR-0018). A
   sale whose source the site does not know is dropped and counted in the
   graded sales job's problem: the known ones are `ebay`, `fanatics`,
-  `goldin`, `alt` and `heritage` (`sourceKeys`). Each line is labelled with
+  `goldin`, `alt`, `heritage` and `manapool` (`sourceKeys`). Each line is labelled with
   its source
-  and links to its listing where the site can build one (eBay, Fanatics); a
+  and links to its listing where the site can build one (eBay, Fanatics,
+  Mana Pool); a
   hammer price, before the buyer's premium, is marked as one and left out of
   the grade's median, as a best offer is, and so is a price whose basis the
   house does not state, marked `premium?`. On desktop
@@ -2387,7 +2390,7 @@ Prices from the newspaper and the catalog:
   grade, Mana Pool's among them, the last loads, the median sale Arbitrage compares with,
   and the check on the pull behind them; and the slabs' sales on eBay and
   auction houses for the Graded page, from the newspaper's pokemonpricetracker
-  pull and our own auction crawl
+  pull and our own auction crawl, and on Mana Pool
   (ADR-0009, ADR-0012, ADR-0013, ADR-0018).
 - `auctionlots`: the auction houses' live, freshly matched lots of a game,
   read from the newspaper into the in-memory seller the lots job installs, and

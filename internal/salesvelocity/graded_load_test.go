@@ -16,6 +16,7 @@ import (
 
 	"github.com/lib/pq"
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
 )
 
 // The grade of an auction sale is the verdict's before the house's field: on a
@@ -441,5 +442,90 @@ func TestReadGradedAuctionGameName(t *testing.T) {
 func TestAuctionGameNames(t *testing.T) {
 	if got, found := AuctionGame("Star Wars"); found {
 		t.Errorf("Star Wars: %q, want none", got)
+	}
+}
+
+// TestReadGradedManaPool files Mana Pool's slabs under the card in their finish
+// and language, a two-sided token's by its TCGplayer id, and drops one the
+// datastore lacks or whose description names another language.
+func TestReadGradedManaPool(t *testing.T) {
+	sold := func(daysAgo int, product string, tcgplayer int64, language, finish string, grade float64, description string) []driver.Value {
+		return []driver.Value{product, tcgplayer, language, finish, "PSA", grade, int64(1000 + daysAgo),
+			gradedNow.AddDate(0, 0, -daysAgo), fmt.Sprintf("https://manapool.com/card/%d", daysAgo), description}
+	}
+	rows := [][]driver.Value{
+		sold(1, "opt", 0, "EN", "NF", 10, ""),
+		sold(2, "opt", 0, "EN", "NF", 10, "Please note the card is in Japanese."),
+		sold(3, "opt", 0, "JA", "NF", 10, "The Japanese one."),
+		sold(4, "mp-3", 20, "EN", "NF", 9.5, ""),
+		sold(5, "unknown", 0, "EN", "NF", 10, ""),
+	}
+	b := manaPoolBackend()
+	read := func(pool *manaPoolMatcher, answer func() (driver.Rows, error)) (*gradedBuilder, *gradedDB, bool, string) {
+		db := &gradedDB{answer: func(query string) (driver.Rows, error) {
+			switch query {
+			case GradedAnyQuery, auctionGradedAnyQuery:
+				return exists(false), nil
+			case manaPoolGradedQuery:
+				return answer()
+			}
+			return nil, fmt.Errorf("unexpected query %q", query)
+		}}
+		sqlDB := sql.OpenDB(db)
+		defer sqlDB.Close()
+		gb := newGradedBuilder(gradedMatch, cardFacts(b), gradedNow)
+		gb.pool = pool
+		found, problem, err := readGraded(context.Background(), sqlDB, "Magic: The Gathering", gb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gb, db, found, problem
+	}
+
+	gb, _, found, problem := read(&manaPoolMatcher{b: b}, func() (driver.Rows, error) {
+		return &gradedRows{cols: 10, vals: rows}, nil
+	})
+	if !found || problem != "" {
+		t.Fatalf("found %v, problem %q", found, problem)
+	}
+	snap := gb.snapshot()
+	for cardID, want := range map[string]struct {
+		grade float64
+		sale  GradedSale
+	}{
+		"opt":    {10, GradedSale{Cents: 1001, ListingID: "https://manapool.com/card/1"}},
+		"opt-ja": {10, GradedSale{Cents: 1003, ListingID: "https://manapool.com/card/3"}},
+		"token":  {9.5, GradedSale{Cents: 1004, ListingID: "https://manapool.com/card/4"}},
+	} {
+		card := snap.For(cardID)
+		if card == nil || card.Grades[mtgban.Slab{Grader: "PSA", Score: want.grade}] == nil {
+			t.Errorf("%s: no PSA %g sales", cardID, want.grade)
+			continue
+		}
+		sales := card.Grades[mtgban.Slab{Grader: "PSA", Score: want.grade}].Sales
+		if len(sales) != 1 {
+			t.Errorf("%s: %d sales, want 1", cardID, len(sales))
+			continue
+		}
+		got := sales[0]
+		if got.Cents != want.sale.Cents || got.ListingID != want.sale.ListingID || got.Source != SourceManaPool || !got.Ours || !got.Paid() {
+			t.Errorf("%s: %+v", cardID, got)
+		}
+	}
+	if len(snap.Cards) != 3 || gb.st.foreign != 1 || gb.st.unmatched != 1 {
+		t.Errorf("%d cards, %d in another language, %d unmatched; want 3, 1 and 1", len(snap.Cards), gb.st.foreign, gb.st.unmatched)
+	}
+
+	_, _, found, problem = read(&manaPoolMatcher{b: b}, func() (driver.Rows, error) {
+		return nil, &pq.Error{Code: "42P01", Message: `relation "manapooluniquesalemodel" does not exist`}
+	})
+	if found || problem != `Mana Pool's graded sales unavailable: relation "manapooluniquesalemodel" does not exist` {
+		t.Errorf("a failed read: found %v, problem %q", found, problem)
+	}
+
+	// A game Mana Pool does not sell.
+	_, db, _, _ := read(nil, nil)
+	if slices.Contains(db.seen, manaPoolGradedQuery) {
+		t.Error("read Mana Pool's sales without its matcher")
 	}
 }

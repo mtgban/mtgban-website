@@ -21,7 +21,7 @@ import (
 // of slabs, which the newspaper pulls. Its terms let the site show them on
 // its own pages and nowhere else: never through the API or an export
 // (docs/adr/0012-graded-sales.md). Beside them are the auction houses' sales
-// our own crawl reads, GradedSale.Ours.
+// our own crawl reads and, for Magic, Mana Pool's, GradedSale.Ours.
 
 const (
 	// A card with this many sales or more, few of whose titles carry its
@@ -40,14 +40,15 @@ const (
 	SourceGoldin
 	SourceAlt
 	SourceHeritage
+	SourceManaPool
 	sourceCount
 )
 
 // sourceNames are the sources as the page names them, and sourceKeys as the
 // tables spell them.
 var (
-	sourceNames = [sourceCount]string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage"}
-	sourceKeys  = [sourceCount]string{"ebay", "fanatics", "goldin", "alt", "heritage"}
+	sourceNames = [sourceCount]string{"eBay", "Fanatics", "Goldin", "Alt", "Heritage", "Mana Pool"}
+	sourceKeys  = [sourceCount]string{"ebay", "fanatics", "goldin", "alt", "heritage", "manapool"}
 )
 
 // SaleSources says which sources a load has sales of.
@@ -77,8 +78,9 @@ type GradedSale struct {
 	At     uint32
 	Cents  uint32
 	Source SaleSource
-	// Ours is a sale from our own auction crawl, which the API and exports
-	// may carry; pokemonpricetracker's are display only (ADR-0013).
+	// Ours is a sale from our own auction crawl or Mana Pool, which the API
+	// and exports may carry; pokemonpricetracker's are display only
+	// (ADR-0013, ADR-0018).
 	Ours bool
 	// Hammer is a price before the buyer's premium.
 	Hammer bool
@@ -87,7 +89,8 @@ type GradedSale struct {
 	BestOffer bool
 	// BasisUnknown is a price the house does not say includes its premium.
 	BasisUnknown bool
-	ListingID    string
+	// ListingID is the source's id for the listing, and its page on Mana Pool.
+	ListingID string
 }
 
 // Paid is whether Cents is what the buyer paid: not a best offer's ask, a
@@ -465,6 +468,8 @@ type gradedBuilder struct {
 	since   uint32
 	cards   map[string]*gradedCard
 	st      gradedStats
+	// pool finds Mana Pool's sales their cards, nil in a game it does not sell.
+	pool *manaPoolMatcher
 }
 
 func newGradedBuilder(match func(int64, string) string, catalog func(string) catalogCard, now time.Time) *gradedBuilder {
@@ -487,7 +492,10 @@ func (gb *gradedBuilder) add(row gradedRow) {
 		gb.st.unknownSource++
 		return
 	}
-	cardID := gb.match(row.ProductID, row.Printing)
+	cardID := row.CardID
+	if source != SourceManaPool {
+		cardID = gb.match(row.ProductID, row.Printing)
+	}
 	if cardID == "" {
 		gb.st.unmatched++
 		return
@@ -674,16 +682,16 @@ func sourceCounts(bySource [sourceCount]int, sources SaleSources) string {
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the
 // slab's grade: the median of the paid ones as of now, the newest RecentShown,
-// then the rest, each linking to its listing. An eBay link carries campaign, the eBay Partner Network
-// campaign id, where it is not empty.
-func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, campaign string) Group {
+// then the rest, each linking to its listing. The links carry the affiliate
+// codes there are: EBAY, the eBay Partner Network campaign id, and MP.
+func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, codes map[string]string) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	paid := make([]sale, 0, recentDepth)
 	for i, sold := range g.Sales {
 		if sold.Paid() {
 			paid = append(paid, sale{sold.At, sold.Cents})
 		}
-		line := gradedLine(sold, d, campaign)
+		line := gradedLine(sold, d, codes)
 		if i < RecentShown {
 			group.Shown = append(group.Shown, line)
 		} else {
@@ -696,9 +704,9 @@ func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, camp
 
 // gradedLine is one sale's marketplace, date, price and listing, and a mark
 // on a best offer, whose price is the ask, a hammer price, before the buyer's
-// premium, or a price whose basis the house does not state. Only eBay and
-// Fanatics sales link to their listing.
-func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
+// premium, or a price whose basis the house does not state. Only eBay,
+// Fanatics and Mana Pool sales link to their listing.
+func gradedLine(sale GradedSale, d currency.Display, codes map[string]string) Line {
 	at := time.Unix(int64(sale.At), 0).UTC()
 	line := Line{
 		Date:   at.Format(time.DateOnly),
@@ -710,6 +718,7 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 		// nordt keeps eBay on the sold item rather than redirecting an
 		// ended listing to similar live ones.
 		line.Link = "https://www.ebay.com/itm/" + sale.ListingID + "?nordt=true"
+		campaign := codes["EBAY"]
 		if campaign != "" {
 			// An eBay Partner Network click on ebay.com, in the order eBay's
 			// tracking-link reference gives.
@@ -718,6 +727,12 @@ func gradedLine(sale GradedSale, d currency.Display, campaign string) Line {
 		}
 	case SourceFanatics:
 		line.Link = "https://sales-history.fanaticscollect.com/items/" + strings.TrimPrefix(sale.ListingID, sourceKeys[SourceFanatics]+":")
+	case SourceManaPool:
+		line.Link = sale.ListingID
+		ref := codes["MP"]
+		if ref != "" && line.Link != "" {
+			line.Link += "?ref=" + url.QueryEscape(ref)
+		}
 	}
 	switch {
 	case sale.BestOffer:

@@ -52,6 +52,15 @@ A Mana Pool sale differs from one of ADR-0009's orders:
    load on.
 8. **A night's pull that stops halfway still shows**: each sale it stored is
    real.
+9. **Slabs go to the Graded page's Last Sold**, as one more source beside
+   ADR-0013's, and never to the Sales column. Mana Pool lists the copies it
+   sold one by one, a graded one with its grader and grade, apart from the
+   sales above; the newspaper keeps them in `manapooluniquesalemodel`. They
+   are `Ours`, like an auction house's: they may go through the API. The
+   seller's description is filtered as a title is, which drops a Japanese
+   slab listed as English. The price leaves out the buyer's 4.2% fee, as
+   every Mana Pool sale here does. A failed read is a note on the graded
+   sales job, and the other sources load without it.
 
 ## Options considered
 
