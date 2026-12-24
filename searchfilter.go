@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -3605,19 +3606,18 @@ func applyPostFilter(name string, filters []string, pending []string, stores *po
 }
 
 // postFilterSkips returns the cards in cardIDs filter drops: those its side
-// fails, or both sides for a filter bound to neither. Each half of the cards
-// is asked on a goroutine of its own; a half whose walk panics drops nothing.
+// fails, or both sides for a filter bound to neither. The cards are split
+// over a goroutine per core; a share whose walk panics drops nothing.
 func postFilterSkips(cardIDs []string, stores *postStores, filter FilterPostElem) []string {
-	pending := slices.Clone(cardIDs)
-	half := (len(pending) + 1) / 2
-	halves := [][]string{pending[:half], pending[half:]}
-	skips := make([][]string, len(halves))
+	size := len(cardIDs)/runtime.GOMAXPROCS(0) + 1
+	shares := slices.Collect(slices.Chunk(slices.Clone(cardIDs), size))
+	skips := make([][]string, len(shares))
 
 	var wg sync.WaitGroup
-	for i := range halves {
+	for i := range shares {
 		wg.Go(func() {
 			defer recoverJob("search post filter")
-			skips[i] = postFilterHalf(halves[i], stores, filter)
+			skips[i] = postFilterShare(shares[i], stores, filter)
 		})
 	}
 	wg.Wait()
@@ -3625,10 +3625,10 @@ func postFilterSkips(cardIDs []string, stores *postStores, filter FilterPostElem
 	return slices.Concat(skips...)
 }
 
-// postFilterHalf returns the cards in pending filter drops, asking the
+// postFilterShare returns the cards in pending filter drops, asking the
 // seller side first and the vendor side about what the sellers left.
 // pending is reused.
-func postFilterHalf(pending []string, stores *postStores, filter FilterPostElem) []string {
+func postFilterShare(pending []string, stores *postStores, filter FilterPostElem) []string {
 	if !filter.OnlyForVendor {
 		pending = applyPostFilter(filter.Name, filter.Values, pending, stores, true)
 	}
