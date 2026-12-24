@@ -13,6 +13,12 @@
         // settings.js wires the pickers and the shell as the body lands, so it goes last
         var scripts = ['/js/editions-picker.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js', '/js/settings-shell.js', '/js/settings-changes.js', '/js/settings.js'];
         scripts.forEach(preloadScript);
+        // settings.js paints the icons itself where the library is in already
+        if (!window.lucide) {
+            loadLucide().then(function () {
+                window.lucide.createIcons({ root: document.getElementById('settings-modal') });
+            }).catch(failed);
+        }
         // Sheets first: settings.js unhides the modal's shell as it runs
         loading = Promise.all([loadStylesheet('/css/settings-modal.css'), loadStylesheet('/css/editions-picker.css')])
             .then(function () {

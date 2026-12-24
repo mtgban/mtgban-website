@@ -8,7 +8,7 @@ const t = (f) => readFileSync(new URL('../templates/' + f, import.meta.url), 'ut
 
 // Runs the loader on a page already parsed, whose head records what is
 // appended to it; linked names the sheets the page carries itself.
-function page({ search = '', toast = false, activeTag = 'BODY', linked = [] } = {}) {
+function page({ search = '', toast = false, activeTag = 'BODY', linked = [], lucide = {} } = {}) {
     const head = [];
     const listeners = {};
     const errors = [];
@@ -22,12 +22,13 @@ function page({ search = '', toast = false, activeTag = 'BODY', linked = [] } = 
             const path = /href\^="([^"]+)"/.exec(sel)[1];
             return linked.includes(path) || head.some(el => el.rel === 'stylesheet' && el.href.startsWith(path)) ? {} : null;
         },
+        getElementById: (id) => ({ id }),
         addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
         removeEventListener(type, fn) { listeners[type] = (listeners[type] || []).filter(f => f !== fn); },
     };
     const sessionStorage = { getItem: (k) => (toast && k === 'settingsSavedToast' ? '1' : null) };
     const tracked = [];
-    const window = { location: { search }, console: { error(m) { errors.push(m); } }, BAN: { track: (...a) => tracked.push(a) } };
+    const window = { lucide, location: { search }, console: { error(m) { errors.push(m); } }, BAN: { track: (...a) => tracked.push(a) } };
     new Function('window', 'document', 'sessionStorage', utils + source)(window, document, sessionStorage);
     const press = (init) => {
         const e = Object.assign({ defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, init);
@@ -147,6 +148,33 @@ test('a sheet that fails to load is dropped and linked again on the next open', 
     expect(p.of('link', 'stylesheet').map(l => l.href)).toEqual([
         '/css/editions-picker.css?hash=abc123', '/css/settings-modal.css?hash=abc123',
     ]);
+});
+
+test('a page that skips lucide gets it with the modal, and the modal painted', async () => {
+    const p = page({ lucide: null });
+    p.window.openSettings();
+    const tags = p.of('script');
+    expect(tags.map(s => s.src)).toEqual([expect.stringMatching(/^https:\/\/unpkg\.com\/lucide@/)]);
+    const painted = [];
+    p.window.lucide = { createIcons: (o) => painted.push(o.root.id) };
+    tags[0].onload();
+    await p.settle();
+    expect(painted).toEqual(['settings-modal']);
+    expect(p.errors).toEqual([]);
+});
+
+test('lucide failing leaves the modal opening, and is asked for again', async () => {
+    const p = page({ lucide: null });
+    p.window.openSettings();
+    p.of('script')[0].onerror();
+    p.of('link', 'stylesheet').forEach(l => l.onload());
+    await p.settle();
+    expect(p.errors).toEqual(['settings: lucide did not load']);
+    expect(p.of('script')).toHaveLength(7);
+    p.of('script')[6].onerror();
+    await p.settle();
+    p.window.openSettings();
+    expect(p.of('script').filter(s => s.src.includes('/lucide@'))).toHaveLength(2);
 });
 
 test('the base hands the modal to the loader; the pages with the alert dialog keep its sheet', () => {
