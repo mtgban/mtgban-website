@@ -34,11 +34,12 @@ func readMetricsClicks(get func(string) string) metricsClicks {
 	if !c.From.IsZero() && !c.To.IsZero() && c.From.After(c.To) {
 		c.From, c.To = c.To, c.From
 	}
-	if v := get("side"); slices.Contains([]string{metricsreport.SideRetail, metricsreport.SideBuylist}, v) {
-		c.Side = v
+	side, kind := get("side"), get("kind")
+	if slices.Contains([]string{metricsreport.SideRetail, metricsreport.SideBuylist}, side) {
+		c.Side = side
 	}
-	if v := get("kind"); slices.Contains([]string{metricsreport.KindSingles, metricsreport.KindSealed, metricsreport.KindGraded}, v) {
-		c.Kind = v
+	if slices.Contains([]string{metricsreport.KindSingles, metricsreport.KindSealed, metricsreport.KindGraded}, kind) {
+		c.Kind = kind
 	}
 	return c
 }

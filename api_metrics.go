@@ -227,7 +227,8 @@ func countEntry(r *http.Request, d observability.Dims, p *prices, added map[beac
 		}
 	}
 	k := beaconKey{scope: scope, name: e.N, value: value, line: line, build: build}
-	if click, ok := metricsreport.StoreClick(e.N, scope, value); ok && click.TakesPrice() && e.P > 0 && e.P <= maxClickCents {
+	click, ok := metricsreport.StoreClick(e.N, scope, value)
+	if ok && click.TakesPrice() && e.P > 0 && e.P <= maxClickCents {
 		k.cents = e.P
 	}
 	if reason == "" && added[k] >= metricsMaxCount {
