@@ -38,8 +38,8 @@ type Sales struct {
 	Span int32
 	// Whether Span is that short because the card first sold in the window.
 	New bool
-	// The orders in the window's last TrendDays.
-	RecentOrders int32
+	// The copies and orders in the window's last TrendDays.
+	RecentCopies, RecentOrders int32
 	// The orders in the TrendBase days before those, and how many of the days
 	// they are counted over, 0 for all of them.
 	UsualOrders, UsualDays int32
@@ -96,8 +96,12 @@ func (v Sales) Over(window int) int {
 	return window
 }
 
-// PerDay is the copies sold a day over window days, or those of them counted.
+// PerDay is the copies sold a day over window days, or those of them counted. A
+// new card's is over its last TrendDays, as its sales change fast.
 func (v Sales) PerDay(window int) float64 {
+	if v.New {
+		return float64(v.RecentCopies) / float64(min(v.Over(window), TrendDays))
+	}
 	return float64(v.Copies) / float64(v.Over(window))
 }
 
@@ -233,12 +237,13 @@ const GlobalDayQuery = `
 	 LIMIT 1`
 
 // WindowQuery is the copies, orders, sale days and median sale price per
-// product and printing of one game, and the orders in its last $4 days.
+// product and printing of one game, and the orders and copies in its last $4 days.
 const WindowQuery = `
 	SELECT product_id, variant,
 	       coalesce(sum(sales_count), 0), coalesce(sum(num_orders), 0), count(*),
 	       coalesce(sum(median_price * num_orders) / nullif(sum(num_orders), 0), 0)::float8,
-	       coalesce(sum(num_orders) FILTER (WHERE sale_date > $2::date - $4::int), 0)
+	       coalesce(sum(num_orders) FILTER (WHERE sale_date > $2::date - $4::int), 0),
+	       coalesce(sum(sales_count) FILTER (WHERE sale_date > $2::date - $4::int), 0)
 	  FROM tcgplayersalesdata
 	 WHERE sale_date BETWEEN $1::date AND $2::date
 	   AND product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $3)
@@ -268,6 +273,7 @@ type salesRow struct {
 	Copies, Orders, Days int32
 	Price                float64
 	RecentOrders         int32
+	RecentCopies         int32
 }
 
 // lastRow is one row of LastQuery.
@@ -385,7 +391,7 @@ func readSalesRows(ctx context.Context, q salesQuerier, game string, day time.Ti
 	var all []salesRow
 	for rows.Next() {
 		var row salesRow
-		err := rows.Scan(&row.ProductID, &row.Variant, &row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders)
+		err := rows.Scan(&row.ProductID, &row.Variant, &row.Copies, &row.Orders, &row.Days, &row.Price, &row.RecentOrders, &row.RecentCopies)
 		if err != nil {
 			return nil, err
 		}
@@ -637,6 +643,7 @@ func build(rows []salesRow, last []lastRow, orders []orderRow, match func(produc
 		v.Copies += row.Copies
 		v.Orders += row.Orders
 		v.RecentOrders += row.RecentOrders
+		v.RecentCopies += row.RecentCopies
 		// The larger count, not the sum: the rows can't say which days overlap.
 		v.Days = max(v.Days, row.Days)
 	}
@@ -644,7 +651,7 @@ func build(rows []salesRow, last []lastRow, orders []orderRow, match func(produc
 }
 
 const (
-	// The fewest days a rate is taken over.
+	// The fewest days known that a rate is taken over.
 	minSpan = 7
 	// The fewest orders that show a card first sold in the window to be new:
 	// with fewer it may be an old one that seldom sells.
@@ -664,7 +671,7 @@ func countFromFirstSale(cards map[string]*Sales, day time.Time) {
 		}
 		out := int(day.Sub(v.FirstSale)/(24*time.Hour)) + 1
 		if v.Orders >= newMinOrders && v.FirstSale.After(start) {
-			v.Span = int32(max(out, minSpan))
+			v.Span = int32(out)
 			v.New = true
 			continue
 		}
@@ -920,7 +927,10 @@ func text(v Sales, window int, day time.Time, trend string, d currency.Display) 
 
 	perDay := v.PerDay(window)
 	rate = strconv.FormatFloat(perDay, 'f', 1, 64) + "/day"
-	if perDay < 0.1 {
+	switch {
+	case perDay == 0:
+		rate = "0/day"
+	case perDay < 0.1:
 		rate = "<0.1/day"
 	}
 
@@ -930,7 +940,11 @@ func text(v Sales, window int, day time.Time, trend string, d currency.Display) 
 	}
 	switch {
 	case v.New:
-		lines = append(lines, fmt.Sprintf("first sold %s, counted over %d days", v.FirstSale.Format("Jan 2"), over))
+		first := "first sold " + v.FirstSale.Format("Jan 2")
+		if over > TrendDays {
+			first += fmt.Sprintf(", rate over the last %d days", TrendDays)
+		}
+		lines = append(lines, first)
 	case over < window:
 		lines = append(lines, fmt.Sprintf("only %d days of sales on record", over))
 	}

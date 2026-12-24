@@ -29,8 +29,8 @@ func TestBuild(t *testing.T) {
 		{ProductID: 2, Variant: "Foil", Copies: 12, Orders: 9, Days: 4, Price: 40},
 		// Two products filed under one card: copies and orders add up, and
 		// the price is their mean weighted by orders.
-		{ProductID: 3, Variant: "Normal", Copies: 2, Orders: 2, Days: 2, Price: 2, RecentOrders: 1},
-		{ProductID: 4, Variant: "Normal", Copies: 3, Orders: 1, Days: 1, Price: 5, RecentOrders: 1},
+		{ProductID: 3, Variant: "Normal", Copies: 2, Orders: 2, Days: 2, Price: 2, RecentOrders: 1, RecentCopies: 2},
+		{ProductID: 4, Variant: "Normal", Copies: 3, Orders: 1, Days: 1, Price: 5, RecentOrders: 1, RecentCopies: 3},
 		// Their days keep the larger count, not the sum: the rows can't say which days overlap.
 		{ProductID: 7, Variant: "Normal", Copies: 40, Orders: 40, Days: 12, Price: 1},
 		{ProductID: 8, Variant: "Normal", Copies: 40, Orders: 40, Days: 20, Price: 1},
@@ -69,7 +69,7 @@ func TestBuild(t *testing.T) {
 	want := map[string]Sales{
 		"steady": {Copies: 69, Orders: 31, Days: 18, FirstSale: day(1, 5), LastSale: day(10, 11), Price: 1.5},
 		"foil":   {Copies: 12, Orders: 9, Days: 4, FirstSale: day(10, 1), LastSale: day(10, 12), Price: 40},
-		"merged": {Copies: 5, Orders: 3, Days: 2, FirstSale: day(3, 9), LastSale: day(10, 12), Price: 3, RecentOrders: 2, UsualOrders: 7},
+		"merged": {Copies: 5, Orders: 3, Days: 2, FirstSale: day(3, 9), LastSale: day(10, 12), Price: 3, RecentOrders: 2, RecentCopies: 5, UsualOrders: 7},
 		"busy":   {Copies: 80, Orders: 80, Days: 20, LastSale: day(10, 12), Price: 1},
 		"zero":   {LastSale: day(8, 2)},
 	}
@@ -321,7 +321,7 @@ func TestMarketTrend(t *testing.T) {
 	}
 }
 
-// TestCountFromFirstSale takes a new card's rate over the days since its first
+// TestCountFromFirstSale counts a new card's sales over the days since its first
 // sale, and any other's over the window, its usual pace over the days it was out.
 func TestCountFromFirstSale(t *testing.T) {
 	day := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
@@ -335,7 +335,7 @@ func TestCountFromFirstSale(t *testing.T) {
 		isNew  bool
 	}{
 		{"first sold in the window", 5, 9, 0, 10, 0, true},
-		{"out for less than a week", 5, 2, 0, minSpan, 0, true},
+		{"out for less than a week", 5, 2, 0, 3, 0, true},
 		{"first sold on the window's second day", 5, 28, 0, 29, 0, true},
 		{"first sold on the window's first day", 5, 29, 0, 0, 23, false},
 		{"out for part of the days before", 5, 65, 0, 0, 59, false},
@@ -351,10 +351,19 @@ func TestCountFromFirstSale(t *testing.T) {
 		}
 	}
 
-	v := Sales{Copies: 24, Orders: 20, Days: 9, FirstSale: day.AddDate(0, 0, -9), Span: 10, New: true}
+	v := Sales{Copies: 24, RecentCopies: 14, Orders: 20, Days: 9, FirstSale: day.AddDate(0, 0, -9), Span: 10, New: true}
 	rate, detail := text(v, Window, day, "", currency.Display{})
-	if rate != "2.4/day" || detail != "|copies|24|days|9/10\n|orders|20\nfirst sold Dec 12, counted over 10 days" {
+	if rate != "2.0/day" || detail != "|copies|24|days|9/10\n|orders|20\nfirst sold Dec 12, rate over the last 7 days" {
 		t.Errorf("got %q, %q", rate, detail)
+	}
+	v = Sales{Copies: 24, RecentCopies: 24, Orders: 20, Days: 3, FirstSale: day.AddDate(0, 0, -2), Span: 3, New: true}
+	rate, detail = text(v, Window, day, "", currency.Display{})
+	if rate != "8.0/day" || detail != "|copies|24|days|3/3\n|orders|20\nfirst sold Dec 19" {
+		t.Errorf("out for three days: got %q, %q", rate, detail)
+	}
+	rate, _ = text(Sales{Copies: 8, Orders: 6, Days: 2, FirstSale: day.AddDate(0, 0, -19), Span: 20, New: true}, Window, day, "", currency.Display{})
+	if rate != "0/day" {
+		t.Errorf("none in the last week: got %q, want 0/day", rate)
 	}
 }
 
