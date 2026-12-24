@@ -161,7 +161,7 @@
         {{$bgColor := index $.SleepersColors $i}}
         {{$cardIds := index $.Sleepers $letter}}
         <div class="m-sleep-tier" style="background-color: {{$bgColor}};">
-            <div class="m-sleep-tier-label">Tier {{$letter}}</div>
+            <div class="m-sleep-tier-label">Tier {{$letter}}{{with index $.SleepersFound $letter}} <span class="m-sleep-tier-cut">&middot; the {{len $cardIds}} priciest of {{thousands .}} cards</span>{{end}}</div>
             <div class="m-sleep-tier-cards">
                 {{range $cardIds}}
                     {{$card := index $.Metadata .}}

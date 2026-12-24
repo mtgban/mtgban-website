@@ -326,6 +326,8 @@
     padding: 0 0.15em 0.3em;
 }
 
+.m-sleep-tier-cut { font-weight: 500; }
+
 .m-sleep-tier-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));

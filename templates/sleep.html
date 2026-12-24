@@ -217,6 +217,7 @@
                             </a>
                         {{end}}
                     </div>
+                    {{with index $.SleepersFound $letter}}<p class="sleep-tier-cut">The {{len $cardIds}} priciest of {{thousands .}} cards</p>{{end}}
                 </td>
             </tr>
         {{end}}

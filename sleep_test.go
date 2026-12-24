@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -299,6 +300,34 @@ func TestSleepersVelocityNeedsSales(t *testing.T) {
 		page := get("/sleepers?page=" + name)
 		if strings.Contains(page, "Errors have been made") || !strings.Contains(page, "Sleepers - Index</title>") {
 			t.Errorf("the %s page with no sales loaded does not serve the index", name)
+		}
+	}
+}
+
+// A tier over MaxSleepers keeps its first ones and says how many it found, in
+// both views; one that fits says nothing.
+func TestSleepersSayWhatATierLeavesOut(t *testing.T) {
+	ids := make([]string, 1200)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i)
+	}
+	sleepers := map[string][]string{"S": slices.Clone(ids[:MaxSleepers]), "F": slices.Clone(ids)}
+	found := cutSleepers(sleepers)
+	if !maps.Equal(found, map[string]int{"F": 1200}) {
+		t.Errorf("found %v, want F's 1200 alone", found)
+	}
+	if !slices.Equal(sleepers["F"], ids[:MaxSleepers]) || len(sleepers["S"]) != MaxSleepers {
+		t.Errorf("kept %d in F and %d in S, want the first %d of each", len(sleepers["F"]), len(sleepers["S"]), MaxSleepers)
+	}
+
+	for _, mobile := range []bool{false, true} {
+		pv := PageVars{Subtitle: "Sales Velocity", UserNav: &NavElem{}}
+		pv.Sleepers, pv.SleepersFound = sleepers, found
+		pv.SleepersKeys, pv.SleepersColors = SleeperLetters, SleeperColors
+		page := strings.ToLower(renderPage(t, "sleep.html", mobile, pv))
+		want := fmt.Sprintf("the %d priciest of 1,200 cards", MaxSleepers)
+		if strings.Count(page, want) != 1 || strings.Count(page, "priciest of") != 1 {
+			t.Errorf("mobile %v: want %q once, on the F tier alone", mobile, want)
 		}
 	}
 }

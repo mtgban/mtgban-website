@@ -74,6 +74,8 @@ type SleepVars struct {
 	Sleepers       map[string][]string
 	SleepersKeys   []string
 	SleepersColors []string
+	// How many cards each tier found, for those that show only MaxSleepers
+	SleepersFound map[string]int
 	// Under each card of the rising page, how much faster it sells
 	SleepersNotes map[string]string
 }
@@ -197,6 +199,8 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	if countSleepers(r) {
 		observeFacts(r, p, sleepersFacts(readSleepersRun(page, ref, target, skipSellersOpt, skipVendorsOpt, skipEditionsOpt, time.Since(start))))
 	}
+
+	pageVars.SleepersFound = cutSleepers(sleepers)
 
 	miscSearchOpts := readSearchMiscOpts(r)
 	preferFlavor := miscSearchOpts.has("preferFlavor")
@@ -729,7 +733,7 @@ func sleepersLayout(b *matcher.Backend, p *prices, tiers map[string]int) (map[st
 	return sleepers, nil
 }
 
-// priciestSleepers sorts each tier by price and keeps its MaxSleepers first.
+// priciestSleepers sorts each tier by price, the highest first.
 func priciestSleepers(p *prices, sleepers map[string][]string) error {
 	inv, err := p.sellerInventory("TCGLow")
 	if err != nil {
@@ -752,12 +756,20 @@ func priciestSleepers(p *prices, sleepers map[string][]string) error {
 			}
 			return priceI > priceJ
 		})
-
-		// Truncate to avoid flooding the page
-		if len(sleepers[letter]) > MaxSleepers {
-			sleepers[letter] = sleepers[letter][:MaxSleepers]
-		}
 	}
 
 	return nil
+}
+
+// cutSleepers keeps each tier's first MaxSleepers, to avoid flooding the page,
+// and returns how many the tiers it cut had found.
+func cutSleepers(sleepers map[string][]string) map[string]int {
+	found := map[string]int{}
+	for letter, cardIDs := range sleepers {
+		if len(cardIDs) > MaxSleepers {
+			found[letter] = len(cardIDs)
+			sleepers[letter] = cardIDs[:MaxSleepers]
+		}
+	}
+	return found
 }

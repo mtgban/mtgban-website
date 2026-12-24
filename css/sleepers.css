@@ -511,6 +511,14 @@
     border-radius: var(--card-radius, 12px);
 }
 
+/* Says a tier found more cards than it shows. The tier rows are dark in both
+   themes, so it is light in both. */
+.sleep-tier-cut {
+    margin: 4px 5px 8px;
+    font-size: 0.85rem;
+    color: #d1d5db;
+}
+
 /* How much faster a card sells, under its image on the rising page. The tier
    rows are dark in both themes, so the note is light in both. */
 .sleep-card-note {
