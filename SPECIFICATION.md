@@ -1353,7 +1353,8 @@ product).
   (`getHotlist()`), market-gap (`getGap()`), copies sold a day
   (`getVelocity()`, on a log scale), sales speeding up this week
   (`risingSleepers()`, on fixed steps). Scores are normalized onto S–F
-  tiers (`SleeperLetters`), `MaxSleepers` cards per tier. A seller of
+  tiers (`SleeperLetters`), the `MaxSleepers` priciest
+  cards per tier and how many it found when more. A seller of
   slabs (`GradedMode`) is left out. Its pages are `reprint`, `mismatch`,
   `gap` (with `ref` and `target` stores), `hotlist`, `velocity` and `rising` beside
   the index. Hidden stores come from `SleepersSellersList`/

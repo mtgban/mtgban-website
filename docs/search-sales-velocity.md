@@ -275,7 +275,8 @@ the E tier the rest, and the F tier the slowest the page ranks. A single
 copy in the window is left out. The log and the cap (`velocityTierCap`, one for
 each marketplace, for tiers of about as many cards) set those bands; without the cap one card far ahead of the rest would have S to
 itself. Like every Sleepers tier, each shows its `MaxSleepers`
-priciest cards, so a tier is the most valuable of what sells that fast.
+priciest cards, so a tier is the most valuable of what sells that fast, and
+says how many it found.
 
 `?page=rising` ranks the cards the arrow marks by how many times faster they
 sell, each with that figure and its rate under it. `RisingTiers` sets fixed
