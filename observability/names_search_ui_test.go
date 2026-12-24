@@ -27,6 +27,7 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.search.sort", "", "retail", "", "", false},
 		{"ui.search.sort_locked", "", "velocity", "", "velocity", true},
 		{"ui.search.chart_top", "", "", "", "", true},
+		{"ui.search.landing_random", "", "sealed", "", "sealed", true},
 		{"ui.search.contents_mode", "", "fixed", "", "fixed", true},
 		{"ui.sidebar.printing", "", "overflow", "", "overflow", true},
 		{"ui.sidebar.printings_more", "", "filter_used", "", "filter_used", true},
@@ -172,7 +173,7 @@ func TestSearchUIPages(t *testing.T) {
 			t.Errorf("%s: denom %q, want %q", n.Name, n.Denom, denoms[n.Name])
 		}
 	}
-	if seen != 54 {
-		t.Errorf("%d names under this phase's prefixes, want 54", seen)
+	if seen != 55 {
+		t.Errorf("%d names under this phase's prefixes, want 55", seen)
 	}
 }

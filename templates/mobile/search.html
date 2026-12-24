@@ -96,12 +96,14 @@
 
     {{if .IsGraded}}
     {{template "slab-showcase" .}}
+    {{if .AllKeys}}<p class="landing-syntax-link">Not sure? Search for a {{template "landing-random" .}}.</p>{{end}}
     {{else}}
     {{/* Recent searches and favorites, from localStorage, above the bar */}}
     <div class="m-landing-lists">
         <div class="landing-pane landing-pane-recent" id="m-recent-searches"></div>
         <div id="m-favorites"></div>
     </div>
+    <p class="landing-syntax-link">Not sure? Search for a {{template "landing-random" .}}.</p>
     {{end}}
 </div>
 {{end}}
@@ -155,6 +157,7 @@
                         {{$key}} <span class="m-sealed-count">{{len $editionList}}</span>
                     </a>
                 {{end}}
+                <a class="m-sealed-cat-link" href="/randomsealed" data-track="ui.search.landing_random" data-track-value="sealed">Random product</a>
             </div>
         </div>
     </div>

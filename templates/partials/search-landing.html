@@ -71,8 +71,15 @@
         </div>
     </div>
     {{end}}
-    <p class="landing-syntax-link">Looking for syntax help? See the <a href="/guide">guide</a> page.</p>
+    <p class="landing-syntax-link">Looking for syntax help? See the <a href="/guide">guide</a> page{{if or (not .IsGraded) .AllKeys}}, or search for a {{template "landing-random" .}}{{end}}.</p>
 </div>
+{{end}}
+
+{{/* A random card, or on the Graded page a random slab, for the landings of
+     both views. */}}
+{{define "landing-random"}}
+{{- if .IsGraded}}<a href="/randomgraded" data-track="ui.search.landing_random" data-track-value="graded">random slab</a>
+{{- else}}<a href="/random" data-track="ui.search.landing_random" data-track-value="card">random card</a>{{end -}}
 {{end}}
 
 {{/* The Graded page's landing, desktop and mobile alike: a button per graded

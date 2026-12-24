@@ -122,8 +122,11 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         min-height: 0;
     }
 
-    body.has-scope .m-landing .m-landing-lists {
+    body.has-scope .m-landing .m-landing-lists:not(:has(+ .landing-syntax-link)) {
         padding-bottom: var(--m-scope-h);
+    }
+    body.has-scope .m-landing .m-landing-lists + .landing-syntax-link {
+        margin-bottom: calc(var(--m-scope-h) + 0.5em);
     }
     body.has-scope .m-landing:has(.slab-showcase) .m-search-bar-sticky {
         margin-top: var(--m-scope-h);
@@ -215,6 +218,11 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     /* Upright the lists scroll under nothing: the bar is at the foot */
     .m-landing .m-sealed-section {
         scroll-margin-top: 0;
+    }
+
+    .m-landing > .landing-syntax-link {
+        flex: none;
+        margin: 0.5em 0;
     }
 
     .m-landing .m-landing-lists {
