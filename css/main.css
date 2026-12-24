@@ -95,7 +95,9 @@ html {
     /* ── Layout tokens ── */
     --nav-height: 56px;
     --page-gutter: 3vw;
-    --page-max-width: min(80vw, 1600px);
+    /* A fixed cap, so a narrowing window takes the side margins before the
+       contents; a page needing more or less sets its own */
+    --page-max-width: 1280px;
     /* Space between the fixed chrome and the page's first content. Keep this
        separate from the chrome height so --nav2-scope-height can add the
        pinned row without changing the normal desktop start. */
@@ -666,7 +668,7 @@ body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changel
 .page-standard {
     max-width: var(--page-max-width);
     margin: 0 auto;
-    /*padding: 0 var(--page-gutter);*/
+    padding: 0 var(--page-gutter);
 }
 .page-wide {
     max-width: 1400px;
@@ -1348,7 +1350,6 @@ table.tiers td div {
 @media (max-width: 768px) {
     :root {
         --page-gutter: 16px;
-        --page-max-width: 100%;
     }
 
     .page-content { padding-top: 56px; }

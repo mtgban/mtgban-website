@@ -1,6 +1,7 @@
 /* ── Page Layout ── */
 .sets-page {
-    padding: 28px 0 80px;
+    --page-max-width: 1100px;
+    padding: 28px var(--page-gutter) 80px;
 }
 
 .sets-page h1 {
@@ -9,6 +10,9 @@
     letter-spacing: -0.03em;
     margin: 0 0 6px;
 }
+
+/* The color and rarity columns need the room */
+.sets-page:has(.sets-table.expanded) { --page-max-width: 1400px; }
 
 /* ── Toolbar ── */
 
@@ -121,7 +125,8 @@
     background: var(--surface-1);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
-    overflow: hidden;
+    /* Rounds the corners, and scrolls the table once it is wider */
+    overflow: auto hidden;
 }
 
 .sets-table {
@@ -319,9 +324,6 @@ tr.child-row td:first-child {
     .sets-name-cell .set-icon { display: none; }
     tr.child-row .sets-name-cell { padding-left: 18px; }
     tr.child-row .sets-name-cell::before { left: 8px; }
-
-    /* Horizontal scroll for wide tables */
-    .sets-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
     /* Touch-friendly toolbar */
     .sets-toolbar-btn { padding: 10px 14px; }
