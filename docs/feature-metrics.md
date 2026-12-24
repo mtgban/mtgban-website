@@ -154,7 +154,8 @@ read the registry through `tests/track-registry.js`.
 A link to a store can carry its offer's price in US cents, as
 `data-track-price` or `BAN.track`'s fourth argument. The server adds it to
 `click.cents`, and the click to `click.priced`, under the store and the place
-clicked (`store_clicks.go`); it is never kept by card. Which counts open a
+clicked (`store_clicks.go`); it is never kept by card. One address adds at
+most `maxClickCents` a day, past which its clicks count without a price. Which counts open a
 store, and which of those take a price, is the table in
 `internal/metricsreport/clicks.go`, and a new link to a store goes there.
 eBay listings take none (`docs/adr/0016-ebay-listings-own-block.md`).

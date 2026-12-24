@@ -247,7 +247,7 @@ func countEntry(r *http.Request, d observability.Dims, p *prices, added map[beac
 	added[k] += n
 	addChecked(d, scope, e.N, value, n)
 	observe(r, "metrics.client", "accepted")
-	countClickPrice(d, p, scope, e.N, value, k.cents, n)
+	countClickPrice(d, p, address, scope, e.N, value, k.cents, n)
 	if !isError {
 		return
 	}

@@ -804,13 +804,14 @@ type fakeCounter struct {
 // clock as FeatureCounter, with observabilityInstance "test", for one test.
 func withFeatureCounter(t *testing.T) *fakeCounter {
 	t.Helper()
-	prevCounter, prevInstance, prevCaps := FeatureCounter, observabilityInstance, metricsAddressCaps
+	prevCounter, prevInstance, prevCaps, prevCents := FeatureCounter, observabilityInstance, metricsAddressCaps, clickCentsCaps
 	t.Cleanup(func() {
 		FeatureCounter, observabilityInstance = prevCounter, prevInstance
-		metricsAddressCaps = prevCaps
+		metricsAddressCaps, clickCentsCaps = prevCaps, prevCents
 	})
 	// each test's address starts its day with nothing added
 	metricsAddressCaps = dailycap.New(metricsDailyCap, errorRowsDailyCap)
+	clickCentsCaps = dailycap.New(maxClickCents, 0)
 	now := time.Date(2026, 11, 11, 12, 0, 30, 0, time.UTC)
 	f := &fakeCounter{t: t, store: &memCounterStore{}}
 	f.counter = observability.NewCounter(f.store, "test", func() time.Time { return now })

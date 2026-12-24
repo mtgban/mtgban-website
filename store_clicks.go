@@ -4,13 +4,18 @@ import (
 	"math"
 	"net/http"
 
+	"github.com/mtgban/mtgban-website/internal/dailycap"
 	"github.com/mtgban/mtgban-website/internal/metricsreport"
 	"github.com/mtgban/mtgban-website/observability"
 )
 
-// maxClickCents is the highest price a click is filed with; past it the click
-// is counted without one, so no single request can swamp the totals.
-const maxClickCents = 100_000_00
+// maxClickCents is the most one client address may add to the price sums in a
+// UTC day, and so the highest price a click is filed with. Past it a click is
+// counted without its price.
+const maxClickCents = 20_000_00
+
+// clickCentsCaps holds each client address to maxClickCents a day.
+var clickCentsCaps = dailycap.New(maxClickCents, 0)
 
 // priceCents is a USD price in cents, zero for one that cannot be filed.
 func priceCents(usd float64) int64 {
@@ -34,10 +39,14 @@ func (e SearchEntry) ClickCents() int64 {
 }
 
 // countClickPrice files the price behind n clicks already counted under name;
-// a click that opens no store, or has no price in range, files nothing.
-func countClickPrice(d observability.Dims, p *prices, scope, name, value string, cents, n int64) {
+// a click that opens no store, has no price in range, or would pass address's
+// day files nothing, and that last one uses up what was left of the day.
+func countClickPrice(d observability.Dims, p *prices, address, scope, name, value string, cents, n int64) {
 	click, ok := metricsreport.StoreClick(name, scope, value)
 	if !ok || !click.TakesPrice() || cents <= 0 || cents > maxClickCents {
+		return
+	}
+	if clickCentsCaps.For(metricsNow()).Take(address, "", cents*n) < cents*n {
 		return
 	}
 	countN(d, p, click.Store, "click.priced", click.Place, n)
@@ -49,5 +58,5 @@ func observeClickPrice(r *http.Request, p *prices, scope, name, value string, us
 	if FeatureCounter == nil {
 		return
 	}
-	countClickPrice(metricDims(r), p, scope, name, value, priceCents(usd), 1)
+	countClickPrice(metricDims(r), p, limitedAddress(r), scope, name, value, priceCents(usd), 1)
 }
