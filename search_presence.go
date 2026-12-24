@@ -193,7 +193,7 @@ func (s *postStores) ruledOut(pending []string, seller bool) int {
 		if seller {
 			listed = offered.sell
 		}
-		if s.outOfRange(listed, seller) {
+		if s.outOfRange(cardID, listed, seller) {
 			pending[i], pending[ruled] = pending[ruled], pending[i]
 			ruled++
 		}
@@ -201,13 +201,12 @@ func (s *postStores) ruledOut(pending []string, seller bool) int {
 	return ruled
 }
 
-// outOfRange reports whether no entry of a card priced within listed passes
-// the search's price filters: nothing is listed, or both ends fail a value
-// every store's entries are compared with. A comparison keeps the prices on
-// one side of the value, so it fails what lies between two it fails; an
-// equality, a store's price and a filter of some stores are left to the
-// stores.
-func (s *postStores) outOfRange(listed priceRange, seller bool) bool {
+// outOfRange reports whether no entry of the card, priced within listed,
+// passes the search's price filters: nothing is listed, or both ends fail a
+// comparison every store's entries are judged by. A comparison keeps the
+// prices on one side of a value, so it fails what lies between two it fails;
+// an equality and a filter of some stores are left to the stores.
+func (s *postStores) outOfRange(cardID string, listed priceRange, seller bool) bool {
 	if listed == (priceRange{}) {
 		return true
 	}
@@ -215,11 +214,12 @@ func (s *postStores) outOfRange(listed priceRange, seller bool) bool {
 		if filter.OnlyForSeller && !seller || filter.OnlyForVendor && seller {
 			continue
 		}
-		if filter.Value == 0 || filter.ApplyTo != nil || strings.HasSuffix(filter.Name, "_equal") {
+		if filter.ApplyTo != nil || strings.HasSuffix(filter.Name, "_equal") {
 			continue
 		}
-		value := []float64{filter.Value}
-		if applyPriceFilter(filter.Name, value, listed.low) != filter.Negate && applyPriceFilter(filter.Name, value, listed.high) != filter.Negate {
+		var buf [4]float64
+		values := filter.appendPrices(buf[:0], s.prices, cardID)
+		if applyPriceFilter(filter.Name, values, listed.low) != filter.Negate && applyPriceFilter(filter.Name, values, listed.high) != filter.Negate {
 			return true
 		}
 	}

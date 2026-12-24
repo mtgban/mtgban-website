@@ -236,6 +236,10 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 		{name: "an exact price", opts: "price=4", req: plain},
 		{name: "not an exact price", opts: "-price=0.5", req: plain},
 		{name: "a store's price", opts: "price>presidx", req: plain},
+		{name: "a price below a multiple", opts: "price<presidx*1.5", req: plain},
+		{name: "a price above a multiple", opts: "price>presidx*2", req: plain},
+		{name: "not a price above a multiple", opts: "-price>presidx*1.5", req: plain},
+		{name: "a price under either store's", opts: "price<presidx,presnm2*0.8", req: plain},
 		{name: "a buy price under retail", opts: "rev_price<presidx", req: plain},
 		{name: "a price over a buy price", opts: "arb_price>presvend", req: plain},
 		{name: "a price at one store", opts: "price>4 store:presnm2", req: plain},
@@ -279,9 +283,9 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 }
 
 // A card is ruled out with no store asked when the side lists it at no
-// price, or at none that passes a comparison with a value; an equality, a
-// store's price, a filter of some stores and the other side's are left to
-// the stores.
+// price, or at none that passes a comparison with a value or a store's price;
+// an equality, a filter of some stores and the other side's are left to the
+// stores.
 func TestRuledOut(t *testing.T) {
 	index := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
 		"index-only": {{Price: 9, Conditions: "NM"}},
@@ -323,7 +327,14 @@ func TestRuledOut(t *testing.T) {
 		{name: "equal", filter: FilterPriceElem{Name: "price_equal", Value: 5}, want: unlisted},
 		{name: "some stores", filter: FilterPriceElem{Name: "price_greater_than", Value: 8, ApplyTo: []string{"CK"}}, want: unlisted},
 		{name: "the other side", filter: FilterPriceElem{Name: "buy_price_greater_than", Value: 8, OnlyForVendor: true}, want: unlisted},
-		{name: "a store's price", filter: FilterPriceElem{Name: "price_less_than", Stores: []string{"TCGLow"}, Price4Store: price4seller}, want: unlisted},
+		{name: "above a store's price", filter: FilterPriceElem{Name: "price_greater_than", Stores: []string{"CK"}, Price4Store: price4seller}, want: []string{"missing", "cheap", "index-only", "unpriced"}},
+		{name: "above any store's price", filter: FilterPriceElem{Name: "price_greater_than", Stores: []string{"SCG", "CK"}, Price4Store: price4seller}, want: []string{"missing", "cheap", "index-only", "unpriced"}},
+		{name: "not above a store's price", filter: FilterPriceElem{Name: "price_greater_than", Stores: []string{"CK"}, Price4Store: price4seller, Negate: true}, want: unlisted},
+		{name: "above a multiple", filter: FilterPriceElem{Name: "price_greater_than", Stores: []string{"CK"}, Multiplier: 4, Price4Store: price4seller}, want: cards},
+		{name: "below a multiple", filter: FilterPriceElem{Name: "price_less_than", Stores: []string{"CK"}, Multiplier: 1.5, Price4Store: price4seller}, want: unlisted},
+		{name: "equal to a multiple", filter: FilterPriceElem{Name: "price_equal", Stores: []string{"CK"}, Multiplier: 3, Price4Store: price4seller}, want: unlisted},
+		{name: "a store without a price", filter: FilterPriceElem{Name: "price_less_than", Stores: []string{"TCGLow"}, Price4Store: price4seller}, want: cards},
+		{name: "not below a store without a price", filter: FilterPriceElem{Name: "price_less_than", Stores: []string{"TCGLow"}, Price4Store: price4seller, Negate: true}, want: unlisted},
 		{name: "buyers", buyers: true, want: []string{"wide", "missing", "unpriced"}},
 		{name: "buyers below", filter: FilterPriceElem{Name: "buy_price_less_than", Value: 6, OnlyForVendor: true}, buyers: true, want: []string{"wide", "missing", "cheap", "unpriced"}},
 	} {
