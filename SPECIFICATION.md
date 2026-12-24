@@ -439,7 +439,7 @@ process. The workers
 `searchParallel`, `fetchRosterPrices` and `runningWorkflows` fan out to
 each defer `recoverJob()` too, so a panic in one costs only its share of
 the answer: its side of the search, its roster card, counted as a failed
-read, or its workflow state's names. `postFilterSkips` runs its shares,
+read, or its workflow state's names. `postFilterKept` runs its shares,
 one per core, the same way: a share whose walk panics drops nothing.
 
 ### 2.3 Data loading pipeline
