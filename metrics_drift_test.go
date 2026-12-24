@@ -550,6 +550,9 @@ var trackValueAllowlist = []string{
 	`templates/partials/search-landing.html: ui.graded.store: data-track-value="{{.Shorthand}}">{{.Name}}</a>`,
 	// ui.graded.grader: one of mtgban.Graders(), never reader text; each a registered value (TestGraderButtonsTracked).
 	`templates/partials/search-landing.html: ui.graded.grader: data-track-value="{{.}}">{{.}}</a>`,
+	// ui.graded.grader_filter: a GraderPill's Grader, one of mtgban.Graders(), never reader text; each a registered value (TestGraderButtonsTracked).
+	`templates/search.html: ui.graded.grader_filter: data-track-value="{{.Grader}}">{{.Grader}}</a>`,
+	`templates/mobile/search.html: ui.graded.grader_filter: data-track-value="{{.Grader}}">{{.Grader}}</a>`,
 	// ui.graded.lot: an auction seller's shorthand, set server side from internal/auctionlots.Houses(), never reader text; each a registered value (TestGradedLotTrackedByHouse).
 	`templates/partials/search-columns.html: ui.graded.lot: data-track-value="{{.Shorthand}}">{{.ScraperName}}</a>`,
 	// ui.settings.tab: . ranges over settingsTabs, keys of settingsTabNames, each a registered value (TestEverySettingsTabIsACountedValue).

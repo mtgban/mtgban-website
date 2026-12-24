@@ -697,7 +697,7 @@ func TestGradedLandingShowcase(t *testing.T) {
 		t.Error("a grader the reader is shown no slab of has a button")
 	}
 	bgs := landing("/graded?q=grader%3ABGS")
-	if !strings.Contains(bgs, cards[1]) || strings.Contains(bgs, cards[2]) || !strings.Contains(bgs, "BGS 9.5") || strings.Contains(bgs, "PSA") {
+	if !strings.Contains(bgs, cards[1]) || strings.Contains(bgs, cards[2]) || !strings.Contains(bgs, "BGS 9.5") || regexp.MustCompile(`PSA \d`).MatchString(bgs) {
 		t.Error("a grader's button does not search for its slabs alone")
 	}
 	results := landing("/graded?store=OTHERSLABS")
@@ -852,6 +852,27 @@ func TestGradedLastSoldCards(t *testing.T) {
 	body = search("/graded?store=SLABSHOP")
 	if !strings.Contains(body, `href="?q=grader%3APSA&#43;score%3A9&amp;`) || !strings.Contains(body, "store=SLABSHOP") {
 		t.Error("a store's page does not link its PSA 9 heading")
+	}
+
+	// The pills offer every grader the search has slabs from, whichever it
+	// names, and only those with a slab of the score asked for.
+	pills := func(body string) []string {
+		var out []string
+		for _, m := range regexp.MustCompile(`search-grader-pill( active)?" [^>]*>([^<]*)<`).FindAllStringSubmatch(body, -1) {
+			out = append(out, m[2]+m[1])
+		}
+		return out
+	}
+	for query, want := range map[string][]string{
+		"is:lastsold":                     {"All active", "PSA", "BGS", "CGC"},
+		"is:lastsold grader:bgs":          {"All", "PSA", "BGS active", "CGC"},
+		"is:lastsold grader:BGS score:10": {"All", "BGS active"},
+		"not:lastsold":                    nil,
+	} {
+		got := pills(search("/graded?q=" + url.QueryEscape(query)))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: pills = %q, want %q", query, got, want)
+		}
 	}
 
 	// Without the sales, neither the card nor the filter reads them.
@@ -1213,12 +1234,53 @@ func liveAuctionFixture(t *testing.T) []string {
 	return cards
 }
 
-// Every grader a button can name is a value ui.graded.grader registers, and is
-// in the palette's grader: menu.
+// A pill puts its grader in place of the one asked for and keeps the rest of
+// the search; All drops the score as well.
+func TestGraderPills(t *testing.T) {
+	psa := FilterEntryElem{Name: "grader", Values: []string{"psa"}}
+	score := FilterEntryElem{Name: "score", ValuesFloat64: []float64{10}}
+	store := url.Values{"store": {"SLABSHOP"}}
+	both := []string{"PSA", "BGS"}
+	cases := []struct {
+		name    string
+		search  gradeSearch
+		filters []FilterEntryElem
+		graders []string
+		want    []GraderPill
+	}{
+		{"plain", gradeSearch{"bayou f:foil", url.Values{}}, nil, both, []GraderPill{
+			{"", "?q=bayou+f%3Afoil", true}, {"PSA", "?q=bayou+f%3Afoil+grader%3APSA", false}, {"BGS", "?q=bayou+f%3Afoil+grader%3ABGS", false},
+		}},
+		{"a grade", gradeSearch{"bayou grader:psa score:10", url.Values{}}, []FilterEntryElem{psa, score}, both, []GraderPill{
+			{"", "?q=bayou", false}, {"PSA", "?q=bayou+score%3A10+grader%3APSA", true}, {"BGS", "?q=bayou+score%3A10+grader%3ABGS", false},
+		}},
+		{"a store's page", gradeSearch{"", store}, nil, both, []GraderPill{
+			{"", "?q=&store=SLABSHOP", true}, {"PSA", "?q=grader%3APSA&store=SLABSHOP", false}, {"BGS", "?q=grader%3ABGS&store=SLABSHOP", false},
+		}},
+		{"takes no filter", gradeSearch{}, nil, both, nil},
+		{"one grader", gradeSearch{"bayou", url.Values{}}, nil, []string{"PSA"}, nil},
+		{"one grader, asked for", gradeSearch{"bayou grader:psa", url.Values{}}, []FilterEntryElem{psa}, []string{"PSA"}, []GraderPill{
+			{"", "?q=bayou", false}, {"PSA", "?q=bayou+grader%3APSA", true},
+		}},
+	}
+	for _, c := range cases {
+		got := graderPills(c.search, c.filters, c.graders)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: pills = %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+// Every grader a button or a pill can name is a value its count registers, and
+// is in the palette's grader: menu.
 func TestGraderButtonsTracked(t *testing.T) {
 	name, _ := observability.Lookup("ui.graded.grader")
 	if !slices.Equal(name.Enum, mtgban.Graders()) {
 		t.Errorf("ui.graded.grader registers %q, want %q", name.Enum, mtgban.Graders())
+	}
+	pills, _ := observability.Lookup("ui.graded.grader_filter")
+	if want := append([]string{"all"}, mtgban.Graders()...); !slices.Equal(pills.Enum, want) {
+		t.Errorf("ui.graded.grader_filter registers %q, want %q", pills.Enum, want)
 	}
 	menu, err := os.ReadFile("js/palette-providers.js")
 	if err != nil {

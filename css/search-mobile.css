@@ -463,6 +463,19 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     padding-right: 0.2em;
 }
 
+/* The graders' names, a row of its own under the count */
+.m-grader-pills .m-sort-pill {
+    padding: 0.5em 0.7em;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-weight: 600;
+}
+.m-grader-pills .m-sort-pill.active {
+    padding-right: 0.7em;
+    color: var(--normal);
+    border-color: rgba(30, 144, 255, 0.4);
+}
+
 .m-sort-pill .m-sort-dir,
 .m-sort-pill .m-sort-dir svg {
     width: 20px;

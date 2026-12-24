@@ -1664,6 +1664,23 @@ func TestPatternWithBracketsMatches(t *testing.T) {
 	}
 }
 
+func TestDropFilters(t *testing.T) {
+	for query, want := range map[string]string{
+		"":                                      "",
+		"bayou":                                 "bayou",
+		"bayou Grader:PSA,BGS  score>=9 f:foil": "bayou f:foil",
+		"-grader:CGC bayou":                     "bayou",
+		`grader:"PSA","BGS" s:"The Dark"`:       `s:"The Dark"`,
+		`"grader:PSA score:9" bayou`:            `"grader:PSA score:9" bayou`,
+		"in:(bayou grader:PSA) grader:BGS":      "in:(bayou grader:PSA)",
+	} {
+		got := dropFilters(query, "grader", "score")
+		if got != want {
+			t.Errorf("dropFilters(%q) = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // The scanner reads text alone: it lifts each pool and each quoted name out
 // of the query, leaving a mark in its place.
 func TestSplitQuery(t *testing.T) {

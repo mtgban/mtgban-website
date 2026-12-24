@@ -438,6 +438,35 @@ func skipQuotedValue(query string, i int) int {
 	}
 }
 
+// dropFilters is query without its filters on the options named, negated or
+// not. A pool's own filters and quoted text stay.
+func dropFilters(query string, options ...string) string {
+	var kept []string
+	for i := 0; i < len(query); {
+		if query[i] == ' ' {
+			i++
+			continue
+		}
+		start := i
+		for i < len(query) && query[i] != ' ' {
+			pool, ok := poolKeyAt(query, i)
+			switch {
+			case ok:
+				i, _, _ = poolValue(query, pool)
+			case query[i] == '"':
+				i = skipQuotedValue(query, i)
+			default:
+				i++
+			}
+		}
+		option, _, _, _, ok := splitFilterToken(query[start:i])
+		if !ok || !slices.Contains(options, option) {
+			kept = append(kept, query[start:i])
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
 // restoreProtected puts the quoted free text splitQuery lifted back where
 // it was, along with the spaces splitQuery padded it with. The quotes come
 // off unless verbatim: in a regexp they are characters of the pattern.
