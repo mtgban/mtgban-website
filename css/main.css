@@ -742,6 +742,7 @@ body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changel
     border-radius: 5px;
     font-size: var(--text-md);
     font-weight: 500;
+    line-height: 1.2;
     text-decoration: none;
     transition: all 0.12s;
 }
@@ -761,7 +762,6 @@ body:has(> .site-footer) :is(.page-standard, .page-wide, .page-compact, .changel
     font-weight: 600;
 }
 .pagination .pg-info {
-    font-size: var(--text-md);
     color: var(--text-dim);
 }
 @media (max-width: 768px) {
