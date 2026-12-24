@@ -296,7 +296,8 @@ body.mobile .page-content {
 .m-home::before {
     content: '';
     position: absolute;
-    inset: -60px;
+    /* Ends with the page: below it, the glow would be something to scroll to */
+    inset: -60px -60px 0;
     pointer-events: none;
     z-index: -1;
 }
