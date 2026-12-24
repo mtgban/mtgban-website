@@ -336,27 +336,33 @@
         window.EditionsPicker.init(el);
         const pane = el.closest('.settings-pane');
         const owner = (pane && pane.dataset.path) || routePath();
+        bindSynced(key, owner, 'The hidden editions could not be saved.', {
+            load: function (value) { window.EditionsPicker.load(el, value); },
+            serialize: function () { return window.EditionsPicker.serialize(el); },
+        });
+    }
+    // view draws the value it is given and serializes what it shows; failed
+    // is what a refused save says.
+    function bindSynced(key, owner, failed, view) {
         addBinding({
             remote: true,
-            load: function () { window.EditionsPicker.load(el, readLocal(key)); },
+            load: function () { view.load(readLocal(key)); },
             save: function () {
-                const value = window.EditionsPicker.serialize(el);
+                const value = view.serialize();
                 if (value === readLocal(key)) return;
                 const before = localStorage.getItem(key);
                 localStorage.setItem(key, value);
                 const sync = window.UserStateSync && window.UserStateSync.flush;
                 return (sync ? sync() : Promise.resolve(false)).then(function (ok) {
-                    // The cookie this list was kept in is read no more
+                    // A cookie this value was once kept in is read no more
                     if (ok) { setCookie(key, '', 0, owner); return; }
                     // Unsaved, the list must not read as saved on the next open
                     if (before === null) localStorage.removeItem(key);
                     else localStorage.setItem(key, before);
-                    throw new Error('The hidden editions could not be saved.');
+                    throw new Error(failed);
                 });
             },
-            serialize: function () {
-                return key + '=' + window.EditionsPicker.serialize(el);
-            },
+            serialize: function () { return key + '=' + view.serialize(); },
         });
     }
 
