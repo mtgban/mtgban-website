@@ -284,6 +284,82 @@ func scopeConfig(ds *datastore, p *prices, scope string, sealed, bareIDs bool) S
 	return parseSearchPage(ds, p, scope, sealed, bareIDs, nil, nil, nil)
 }
 
+// searchStore is a store a search can be kept to, by the store list beside
+// the pinned bar or a button on the Graded landing. Shorthand is a
+// comma-separated list for a store whose sides are listed under two.
+type searchStore struct {
+	Name      string
+	Shorthand string
+}
+
+// pageStores is the stores the search page at path lists offers of, by
+// name: the sellers of slabs on the Graded page, the sealed stores on the
+// Sealed one, the rest elsewhere. A store blocked on every side it trades on
+// is left out, and so is a seller gateNonAffiliates hides from a reader with
+// locked listings.
+func pageStores(p *prices, path string, blockedRetail, blockedBuylist []string, listingLocked bool) []searchStore {
+	graded := path == "/graded"
+	sold := func(info mtgban.ScraperInfo) bool {
+		if graded {
+			return info.GradedMode
+		}
+		return info.SealedMode == (path == "/sealed")
+	}
+	affiliatesOnly := listingLocked && Config().SearchHideNonAffiliates
+	affiliates := Affiliates().List
+
+	keys := p.filterSellers(func(info mtgban.ScraperInfo) bool {
+		return sold(info) && !slices.Contains(blockedRetail, info.Shorthand) &&
+			(!affiliatesOnly || info.MetadataOnly || slices.Contains(affiliates, info.Shorthand))
+	})
+	if !graded {
+		keys = append(keys, p.filterVendors(func(info mtgban.ScraperInfo) bool {
+			return sold(info) && !slices.Contains(blockedBuylist, info.Shorthand)
+		})...)
+	}
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+
+	out := make([]searchStore, 0, len(keys))
+	for _, shorthand := range sortKeysByScraperName(p, keys) {
+		name := p.listedName(shorthand)
+		if graded {
+			name = p.scraperName(shorthand)
+		}
+		last := len(out) - 1
+		if last >= 0 && out[last].Name == name {
+			out[last].Shorthand += "," + shorthand
+			continue
+		}
+		out = append(out, searchStore{name, shorthand})
+	}
+	return out
+}
+
+// pickedStore is the first of stores under one of pick's shorthands, else the
+// zero value: a url can name any store, or a side this reader does not see.
+func pickedStore(stores []searchStore, pick string) searchStore {
+	picks := strings.Split(pick, ",")
+	i := slices.IndexFunc(stores, func(s searchStore) bool {
+		return slices.ContainsFunc(strings.Split(s.Shorthand, ","), func(shorthand string) bool {
+			return slices.Contains(picks, shorthand)
+		})
+	})
+	if i < 0 {
+		return searchStore{}
+	}
+	return stores[i]
+}
+
+// storeConfig is the search for the cards a store lists, the zero config for
+// no store.
+func storeConfig(ds *datastore, p *prices, store searchStore) SearchConfig {
+	if store.Shorthand == "" {
+		return SearchConfig{}
+	}
+	return scopeConfig(ds, p, "store:"+store.Shorthand, false, false)
+}
+
 // scopeApplies is whether the pinned bar's parse holds anything the search
 // applies: a card filter, or one on the offers (store:, cond:, price>).
 func scopeApplies(pinned SearchConfig) bool {
@@ -700,6 +776,11 @@ type SearchVars struct {
 	HasAvailable bool
 	// The sellers of slabs among SellerKeys, which the Graded page lists
 	GradedSellerKeys []string
+	// The stores a search here can be kept to, for the store list beside the
+	// pinned bar and the Graded landing's buttons, and the one the reader
+	// picked, apart from the bars; the zero value for none
+	SearchStores []searchStore
+	SearchStore  searchStore
 
 	// A search ran for this request. Not the same as SearchQuery being set:
 	// a pinned filter searches on its own, and the page has results to draw
@@ -871,6 +952,8 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fillSearchAccess(&pageVars, r, sig)
+	pageVars.SearchStores = pageStores(p, r.URL.Path, blocklistRetail, blocklistBuylist, pageVars.ListingLocked)
+	pageVars.SearchStore = pickedStore(pageVars.SearchStores, r.FormValue("store"))
 
 	if len(query) > MaxSearchQueryLen {
 		pageVars.ErrorMessage = TooLongMessage
@@ -882,7 +965,8 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	roster, query := fillChartRoster(&pageVars.SearchVars, r, b, query, pageVars.DisableChart)
 	pageVars.ModalMode = roster.modal
 	pageVars.ChartIDsCSV = strings.Join(roster.ids, ",")
-	landing := query == "" && !scopeOnly
+	storeOnly := pageVars.SearchStore.Shorthand != "" && !isSetsPage
+	landing := query == "" && !scopeOnly && !storeOnly
 	pageVars.Title = searchTitle(pageVars.Title, roster.id != "", pageVars.IsSealed, pageVars.IsGraded, isSetsPage && landing)
 
 	// If neither bar holds anything there is nothing to do
@@ -923,6 +1007,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	overridden := applySearchScope(&config, pinnedConfig)
+	applySearchScope(&config, storeConfig(ds, p, pageVars.SearchStore))
 	// is:graded asks for the Graded page's search, which that page draws:
 	// its slabs' sales and velocity, and none of the raw copies' extras.
 	if config.GradedOnly && r.URL.Path == "/search" {
@@ -967,6 +1052,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 				DidYouMean: len(pageVars.DidYouMean) > 0,
 				TryOneOf:   len(pageVars.AltSearches) > 0,
 				Popular:    len(pageVars.PopularSearches) > 0 && !pageVars.IsMobile,
+				AnyStore:   pageVars.SearchStore.Shorthand != "",
 				Unpin:      scope != "" && !pageVars.ScopeIgnored && !pageVars.ScopeAllOverridden,
 				Took:       time.Since(start),
 			})

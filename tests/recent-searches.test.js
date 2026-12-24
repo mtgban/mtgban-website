@@ -266,3 +266,15 @@ test('no stored query, pinned bar or image reaches a count attribute', () => {
         expect(trackProblems(html)).toEqual([]);
     }
 });
+
+test('a search kept to a store links back to the page and store it ran under', () => {
+    for (const [pathname, store, url, want] of [
+        ['/search', 'CK', '', '/search?q=box&scope=s%3Asos&store=CK'],
+        ['/sealed', 'A%2CB', '', '/sealed?q=box&scope=s%3Asos&store=A%2CB'],
+        ['/graded', 'CKGraded', '/search?q=x', '/graded?q=box&scope=s%3Asos&store=CKGraded'],
+        ['/search', 'CK', '/search?q=x', '/search?q=x'],
+    ]) {
+        const {searches} = runListPage({pathname, search: '?q=box&scope=s%3Asos&store=' + store, pending: 'box', url});
+        expect(searches[0].u).toBe(want);
+    }
+});

@@ -96,6 +96,9 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     body.has-scope {
         --m-scope-h: 46px;
     }
+    body.has-scope:has(.store-list) {
+        --m-scope-h: 92px;
+    }
 
     body.has-scope .m-landing .m-scope-row,
     body.has-scope .m-layout-cards .m-scope-row {
@@ -121,6 +124,9 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 
     body.has-scope .m-landing .m-landing-lists {
         padding-bottom: var(--m-scope-h);
+    }
+    body.has-scope .m-landing:has(.slab-showcase) .m-search-bar-sticky {
+        margin-top: var(--m-scope-h);
     }
 
     .m-landing .m-scope-row .autocomplete-items,

@@ -29,6 +29,7 @@
 
 <body class="light-theme mobile{{if .SearchScope}} has-scope{{end}}" data-game="{{game}}">
 {{template "base-theme"}}
+{{template "scope-state" .}}
 {{template "navbar" .}}
 
 {{template "set-symbol-defs"}}

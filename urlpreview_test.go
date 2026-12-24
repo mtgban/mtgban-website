@@ -326,3 +326,31 @@ func TestGradedOEmbedNamesALotsCardWithoutItsBid(t *testing.T) {
 		t.Errorf("with the houses hidden, the unfurl = %d %.300s", code, body)
 	}
 }
+
+// The Graded page's unfurl keeps to the store the link picked.
+func TestGradedOEmbedKeepsToThePickedStore(t *testing.T) {
+	skipWithoutDatastore(t)
+	withSigMode(t, true, true)
+	openSearch(t)
+	card := somePlainCardUUIDs(t, 2)
+	slabs := func(name, cardID string) mtgban.Seller {
+		return mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+			cardID: {{Conditions: "NM", Price: 40, URL: "u", Slab: &mtgban.Slab{Grader: "PSA", Score: 9}}},
+		}, mtgban.ScraperInfo{Name: name, Shorthand: name, GradedMode: true})
+	}
+	withPrices(t, []mtgban.Seller{slabs("SLABSHOP", card[0]), slabs("OTHERSLABS", card[1])}, nil)
+
+	name := url.QueryEscape(currentDatastore().backend.UUIDs[card[0]].Name)
+	for store, want := range map[string]int{
+		"":           http.StatusOK,
+		"SLABSHOP":   http.StatusOK,
+		"OTHERSLABS": http.StatusNotFound,
+	} {
+		w := httptest.NewRecorder()
+		target := "/search/oembed?format=json&url=" + url.QueryEscape("https://mtgban.com/graded?q="+name+"&store="+store)
+		testSite.SearchOEmbed(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != want {
+			t.Errorf("store=%s: the unfurl = %d %.200s, want %d", store, w.Code, w.Body.String(), want)
+		}
+	}
+}

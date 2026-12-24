@@ -608,6 +608,34 @@ body.has-scope .m-scope-row {
     font-family: inherit;
     font-size: var(--text-sm, 13px);
 }
+/* The store list, on a line of its own under the box. */
+.m-scope-row:has(.store-list) { flex-wrap: wrap; align-content: center; }
+.m-scope-row:has(.store-list) .m-scope-autocomplete { flex-basis: 0; }
+.m-scope-row .store-list {
+    display: flex;
+    align-items: center;
+    flex: 1 0 100%;
+    gap: 10px;
+    font-size: var(--text-xs, 11px);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--subtle, #8b8b8b);
+}
+.m-scope-row .store-list select {
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background);
+    color: var(--normal);
+    font-family: inherit;
+    font-size: var(--text-sm, 13px);
+}
 .m-scope-box.is-ignored {
     border-style: dashed;
     border-color: var(--awarning);
@@ -649,7 +677,8 @@ body.has-scope .m-scope-row {
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
     .m-nav-search-input,
-    .m-scope-box {
+    .m-scope-box,
+    .m-scope-row .store-list select {
         font-size: 16px;
     }
 }

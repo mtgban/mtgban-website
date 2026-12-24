@@ -103,6 +103,8 @@ func (s *site) SearchOEmbed(w http.ResponseWriter, r *http.Request) {
 	sealed := page.URL.Path == "/sealed"
 	config := parseSearchPage(ds, p, query, sealed, false, blocklistRetail, blocklistBuylist, miscSearchOpts)
 	applySearchScope(&config, scopeConfig(ds, p, strings.TrimSpace(page.FormValue("scope")), sealed, false))
+	stores := pageStores(p, page.URL.Path, blocklistRetail, blocklistBuylist, SigCheck)
+	applySearchScope(&config, storeConfig(ds, p, pickedStore(stores, page.FormValue("store"))))
 	if sealed {
 		config.SearchMode = "sealed"
 	}

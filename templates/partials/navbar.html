@@ -22,9 +22,10 @@
                  submit on Enter at all - binding the visible bar to the form
                  took Enter away from the bar above it. */}}
             {{if .CanScope}}<input id="nav-scopefield" type="hidden" name="scope" value="{{.SearchScope}}"{{if not .SearchScope}} disabled{{end}}>{{end}}
+            {{with .SearchStore.Shorthand}}<input type="hidden" name="store" value="{{.}}">{{end}}
         </form>
         {{if .CanScope}}
-        <button class="nav2-pin-btn{{if .SearchScope}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else}}Pinned filters{{end}}" aria-controls="nav-scope" aria-expanded="{{if .SearchScope}}true{{else}}false{{end}}">
+        <button class="nav2-pin-btn{{if or .SearchScope .SearchStore.Shorthand}} is-active{{end}}" id="nav-pin-btn" type="button" title="{{if .SearchScope}}Pinned: {{.SearchScope}}{{else if .SearchStore.Shorthand}}Store: {{.SearchStore.Name}}{{else}}Pinned filters{{end}}" aria-controls="nav-scope" aria-expanded="{{if .SearchScope}}true{{else}}false{{end}}">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
         </button>
         {{end}}
@@ -144,15 +145,7 @@
              says a keypress is what runs it. */}}
         <button class="nav2-scope-go" id="nav-scope-go" type="button" title="Search with these pinned filters" aria-label="Search with these pinned filters">GO</button>
         <button class="nav2-scope-clear" id="nav-scope-clear" type="button" title="Clear pinned filters" aria-label="Clear pinned filters" data-track="ui.scope.clear">CLEAR</button>
-        {{/* The row runs the width of the page whatever is in it, so the slack
-             to the right of the box earns its place by showing the syntax the
-             box takes. Clicking one writes it in; CLEAR takes it out. */}}
-        <span class="nav2-scope-examples">
-            <span class="nav2-scope-label">Fill</span>
-            <button class="nav2-scope-chip" type="button" data-scope="f:nonfoil" title="Pin non-foil printings" data-track="ui.scope.chip" data-track-value="nonfoil">f:nonfoil</button>
-            <button class="nav2-scope-chip" type="button" data-scope="f:foil" title="Pin foil printings" data-track="ui.scope.chip" data-track-value="foil">f:foil</button>
-            <button class="nav2-scope-chip" type="button" data-scope="is:altfoil" title="Pin the alternative foiling treatments" data-track="ui.scope.chip" data-track-value="altfoil">is:altfoil</button>
-        </span>
+        {{template "store-list" .}}
     </div>
   </div>
   {{end}}

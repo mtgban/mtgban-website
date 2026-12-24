@@ -75,11 +75,18 @@
 </div>
 {{end}}
 
-{{/* The Graded page's landing, desktop and mobile alike: the dearest slabs in
-     stock and, for a reader who may see them, the newest slabs sold, each
-     scrolling as the home page's popular searches do. The tiles are drawn
-     twice, the second time hidden, so the track loops. */}}
+{{/* The Graded page's landing, desktop and mobile alike: a button per graded
+     store, picking it, then the dearest slabs in stock and, for a reader who
+     may see them, the newest slabs sold, each scrolling as the home page's
+     popular searches do. The tiles are drawn twice, the second time hidden,
+     so the track loops. */}}
 {{define "slab-showcase"}}
+{{with .SearchStores}}
+<nav class="slab-stores" aria-label="Graded stores">
+    {{range .}}<a class="slab-store" href="/graded?store={{.Shorthand}}" data-track="ui.graded.store" data-track-value="{{.Shorthand}}">{{.Name}}</a>
+    {{end}}
+</nav>
+{{end}}
 <div class="landing-popular slab-showcase">
     <div class="landing-popular-title">Graded slabs in stock</div>
     {{if .AllKeys}}

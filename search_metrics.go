@@ -415,9 +415,9 @@ func observeSearch(r *http.Request, run searchRun, out searchOutcome) {
 
 // searchOutcome is how one search ended.
 type searchOutcome struct {
-	Unique, Total                        int  // cards shown once each; all that matched when cut or repeated
-	DidYouMean, TryOneOf, Popular, Unpin bool // what the empty page offered
-	Took                                 time.Duration
+	Unique, Total                                  int  // cards shown once each; all that matched when cut or repeated
+	DidYouMean, TryOneOf, Popular, Unpin, AnyStore bool // what the empty page offered
+	Took                                           time.Duration
 }
 
 // searchResultEdges are search.results' bucket edges.
@@ -448,6 +448,9 @@ func searchResultFacts(page string, out searchOutcome) []fact {
 		}
 		if out.Unpin {
 			facts = append(facts, newFact(page, "search.suggestion_shown", "unpin_scope"))
+		}
+		if out.AnyStore {
+			facts = append(facts, newFact(page, "search.suggestion_shown", "any_store"))
 		}
 	}
 	return append(facts, newFact(page, "search.duration", durationBucket(out.Took)))

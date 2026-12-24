@@ -570,6 +570,7 @@ func TestRandomGradedSearch(t *testing.T) {
 func TestGradedLandingShowcase(t *testing.T) {
 	skipWithoutDatastore(t)
 	withSigMode(t, true, false)
+	quietSearchLog(t)
 	cards := somePlainCardUUIDs(t, 4)
 	psa9 := &mtgban.Slab{Grader: "PSA", Score: 9}
 	psa10 := &mtgban.Slab{Grader: "PSA", Score: 10}
@@ -620,7 +621,56 @@ func TestGradedLandingShowcase(t *testing.T) {
 			t.Errorf("the showcase is missing %q", want)
 		}
 	}
-	if strings.Contains(body, "OTHERSLABS") || strings.Contains(body, "40.00") {
+	button := func(shorthand string) string {
+		return `<a class="slab-store" href="/graded?store=` + shorthand + `"`
+	}
+	if !strings.Contains(body, button("SLABSHOP")) || strings.Index(body, button("OTHERSLABS")) > strings.Index(body, button("SLABSHOP")) ||
+		!strings.Contains(body, button("OTHERSLABS")) {
+		t.Error("the graded stores have no buttons, or not by name")
+	}
+	if strings.Contains(body, button("RAWSHOP")) || strings.Contains(body, button("HIDDENSLABS")) {
+		t.Error("a store of raw cards or a hidden one has a button")
+	}
+	results := landing("/graded?store=OTHERSLABS")
+	if !strings.Contains(results, cards[1]) || strings.Contains(results, cards[2]) {
+		t.Error("a store's button does not search for the cards it has slabs of")
+	}
+	for page, body := range map[string]string{"landing": body, "results": results} {
+		if !strings.Contains(body, `<option value="SLABSHOP">SLABSHOP</option>`) || strings.Contains(body, `<option value="HIDDENSLABS"`) {
+			t.Errorf("the %s's store list is not the graded stores the reader sees", page)
+		}
+	}
+	// The picked store is on the list alone, and rides on the page's links
+	// and its next search.
+	for _, want := range []string{
+		`<option value="OTHERSLABS" selected>`,
+		`<input type="hidden" name="store" value="OTHERSLABS">`,
+		`&store=OTHERSLABS&sort=alpha`,
+		`id="nav-pin-btn" type="button" title="Store: OTHERSLABS" aria-controls="nav-scope" aria-expanded="false"`,
+	} {
+		if !strings.Contains(results, want) {
+			t.Errorf("the results of a picked store lack %q", want)
+		}
+	}
+	if strings.Contains(results, " has-scope") {
+		t.Error("a picked store opens the pinned bar")
+	}
+	if strings.Contains(results, "store:OTHERSLABS") {
+		t.Error("the picked store is written into a search bar")
+	}
+	for card, want := range map[string]bool{cards[1]: true, cards[2]: false} {
+		name := url.QueryEscape(currentDatastore().backend.UUIDs[card].Name)
+		if !strings.Contains(landing("/graded?q="+name), card) {
+			t.Errorf("a search for %s does not find it", name)
+		}
+		if strings.Contains(landing("/graded?store=OTHERSLABS&q="+name), card) != want {
+			t.Errorf("a search for %s under a picked store: found = %v, want %v", name, !want, want)
+		}
+	}
+	if !strings.Contains(landing("/graded?store=HIDDENSLABS"), "slab-showcase") {
+		t.Error("a store the reader does not see is picked from the url")
+	}
+	if strings.Contains(body, `<span class="landing-popular-label">OTHERSLABS</span>`) || strings.Contains(body, "40.00") {
 		t.Error("the showcase shows a card's cheaper slab")
 	}
 	if strings.Index(body, cards[1]) > strings.Index(body, cards[2]) {
@@ -808,6 +858,9 @@ func TestGradedLandingLocked(t *testing.T) {
 	body = landing()
 	if strings.Contains(body, `href="/graded?q=`+cards[1]+`"`) || !strings.Contains(body, `href="/graded?q=`+cards[0]+`"`) {
 		t.Error("a hidden store's slab is on the carousel, or the affiliate's is not")
+	}
+	if strings.Contains(body, "store=OTHERSLABS") || !strings.Contains(body, "store=PARTNERSLABS") {
+		t.Error("a hidden store has a button, or the affiliate has none")
 	}
 	affiliatesPtr.Store(&AffiliatesConfig{})
 	body = landing()

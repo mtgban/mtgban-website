@@ -326,14 +326,14 @@
         if (!answer.found) return;
         sendPopularVote(q);
         var href = answer.url;
-        // A multi-result sealed search has no per-card canonical URL, but its
-        // route still matters when the landing page later refreshes its art.
-        if (!href && window.location.pathname === '/sealed') {
-            href = '/sealed?q=' + encodeURIComponent(q) + scopeParam(scope);
-        }
-        // A card's own URL searches its raw copies.
-        if (window.location.pathname === '/graded') {
-            href = '/graded?q=' + encodeURIComponent(q) + scopeParam(scope);
+        // With no card's own URL, a sealed search keeps its page's route, and
+        // one kept to a store its store. A slab search keeps its route even
+        // with one, since a card's own URL searches its raw copies.
+        var path = window.location.pathname;
+        var store = params.get('store');
+        if (path === '/graded' || (!href && (store || path === '/sealed'))) {
+            href = (path === '/graded' || path === '/sealed' ? path : '/search') + '?q=' + encodeURIComponent(q) +
+                scopeParam(scope) + (store ? '&store=' + encodeURIComponent(store) : '');
         }
         addSearch(q, answer.label, href, scope);
     }
