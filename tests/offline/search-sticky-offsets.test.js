@@ -148,9 +148,7 @@ test('the layout floors its height at that same line', () => {
     // ...and the footer comes after this grid, so flooring it at the whole
     // viewport pushes the footer past the bottom of it by the footer's own
     // height - every time, on a page with room to spare, which is a page
-    // that then scrolls for nothing. This is not the sidebar's old reserve
-    // (that was this column keeping clear of a footer crossing it, and the
-    // test below pins that it is gone); this one is where the document ends.
+    // that then scrolls for nothing.
     expect(min).toContain('--search-footer-reserve');
     // Subtracting the slack as well ends the document a slack short, which
     // pulls the site footer up past where the sidebar's bottom edge sits.
@@ -170,29 +168,21 @@ test('the chart add-card frame keeps the sidebar pinned and the floor', () => {
     }
 });
 
-test('the footer starts where the results column does, not under the sidebar', () => {
-    // The sidebar is fixed and reaches the viewport bottom, so a full-bleed
-    // footer crosses it at the end of every page. That used to be paid for
-    // with a reserved strip the sidebar had to stop short of - 90px given up
-    // at every scroll position to protect one. Indenting the footer past the
-    // sidebar column instead is what lets the sidebar own its full height,
-    // so these two go together: if the footer ever goes full-bleed again,
-    // the height below has to give the strip back.
-    const left = declaration('body:has(.search-layout) .site-footer', 'margin-left');
-    expect(left, 'expected the search page footer to clear the sidebar column').toBeTruthy();
-    expect(left).toContain('--search-sidebar-left');
-    expect(left).toContain('--search-sidebar-width');
+test('the footer spans the page and the sidebar stops above it', () => {
+    // The footer is centred on the window, so nothing may indent it, and the
+    // fixed sidebar has to end by the footer's height above the window's
+    // bottom or the two cross at the end of the page.
+    const [footer] = rules('body:has(.search-layout) .site-footer');
+    expect(footer).not.toMatch(/margin-(left|right)/);
 
     const height = declaration('.search-sidebar', 'height');
     expect(height).toContain('100dvh');
     expect(height).toContain('--search-sidebar-top');
-    expect(height).not.toContain('reserve');
+    expect(height).toContain('--search-footer-reserve');
 });
 
-test('the sidebar column and the footer read one definition of where it sits', () => {
-    // Three places used to carry the same centring arithmetic: the grid's
-    // track, the fixed sidebar's left edge, and now the footer's indent.
-    // They can only drift apart if one of them spells it out again.
+test('the grid and the fixed sidebar read one definition of where it sits', () => {
+    // The grid's track and the fixed sidebar's left edge can only drift apart if one of them spells it out again.
     const bodyRule = rules('body:has(.search-layout, .search-landing)')[0];
     expect(bodyRule).toContain('--search-sidebar-left');
     expect(bodyRule).toContain('--search-sidebar-width');
