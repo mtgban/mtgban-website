@@ -26,6 +26,11 @@
     top: var(--nav-height);
     z-index: 50;
 }
+/* The bar starts on the navbar line, where it sticks. Narrower pages have no
+   slack to take back. */
+@media (min-width: 769px) {
+    .news-page-nav { margin-top: calc(-1 * var(--content-padding-slack)); }
+}
 
 .news-page-nav a {
     padding: 7px 16px;
@@ -60,7 +65,7 @@
        horizontal gutter inherited from the parent .page-compact rule
        (padding: 0 var(--page-gutter)), leaving the page flush to the
        viewport edges. */
-    padding-top: calc(48px + 28px);
+    padding-top: 28px;
     padding-bottom: 40px;
 }
 
