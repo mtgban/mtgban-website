@@ -50,6 +50,9 @@ var (
 	sourceKeys  = [sourceCount]string{"ebay", "fanatics", "goldin", "alt", "heritage"}
 )
 
+// SaleSources says which sources a load has sales of.
+type SaleSources [sourceCount]bool
+
 // String is the source's name on the page.
 func (s SaleSource) String() string {
 	if s >= sourceCount {
@@ -115,6 +118,8 @@ type GradedCard struct {
 // GradedSnapshot is the loaded sales, by card uuid.
 type GradedSnapshot struct {
 	Cards map[string]*GradedCard
+	// Sources are those with a sale of any card.
+	Sources SaleSources
 	// The window's last day.
 	Day     time.Time
 	Loaded  time.Time
@@ -585,6 +590,9 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 		grades := map[mtgban.Slab]*GradeSales{}
 		for slab, grade := range kept.grades {
 			grades[slab] = &GradeSales{Sales: grade.newest}
+			for _, sale := range grade.newest {
+				snap.Sources[sale.Source] = true
+			}
 		}
 		if len(grades) > 0 {
 			snap.Cards[cardID] = &GradedCard{
@@ -602,10 +610,11 @@ func (gb *gradedBuilder) snapshot() *GradedSnapshot {
 }
 
 // Velocity is the card's Sales Velocity row as search's reads, for
-// day: its rate and the details its drawer opens to, with the last sale under
-// name's spelling of its slab, marked in words where it is a hammer price, a
-// best offer or of unknown basis. Both are empty for nil.
-func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d currency.Display) (rate, detail string) {
+// day: its rate and the details its drawer opens to, with its sales on each of
+// sources and the last sale under name's spelling of its slab, marked in words
+// where it is a hammer price, a best offer or of unknown basis. Both are empty
+// for nil.
+func (c *GradedCard) Velocity(day time.Time, sources SaleSources, name func(mtgban.Slab) string, d currency.Display) (rate, detail string) {
 	if c == nil {
 		return "", ""
 	}
@@ -634,7 +643,7 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 	}
 	lines := []string{
 		fmt.Sprintf("|sales|%d|days|%d/%d", c.Sales, c.Days, Window),
-		sourceCounts(c.BySource),
+		sourceCounts(c.BySource, sources),
 		"",
 		last,
 	}
@@ -642,19 +651,22 @@ func (c *GradedCard) Velocity(day time.Time, name func(mtgban.Slab) string, d cu
 }
 
 // sourceCounts is the drawer's sales by source, two to a line as its table
-// is laid out: eBay's and Fanatics's always, and another's where it sold.
-func sourceCounts(bySource [sourceCount]int) string {
+// is laid out: each of sources, n/a where the card has none there.
+func sourceCounts(bySource [sourceCount]int, sources SaleSources) string {
 	var lines strings.Builder
 	shown := 0
 	for source, count := range bySource {
-		s := SaleSource(source)
-		if count == 0 && s != SourceEBay && s != SourceFanatics {
+		if count == 0 && !sources[source] {
 			continue
+		}
+		sold := "n/a"
+		if count > 0 {
+			sold = strconv.Itoa(count)
 		}
 		if shown > 0 && shown%2 == 0 {
 			lines.WriteString("\n")
 		}
-		fmt.Fprintf(&lines, "|%s|%d", s, count)
+		fmt.Fprintf(&lines, "|%s|%s", SaleSource(source), sold)
 		shown++
 	}
 	return lines.String()

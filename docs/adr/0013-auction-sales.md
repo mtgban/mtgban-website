@@ -61,8 +61,8 @@ different prices.
 ## Consequences
 
 - `GradedSale.Fanatics` gives way to a source, `Ours` and `Hammer`, and the
-  Sales Velocity drawer counts sales per source: eBay and Fanatics always,
-  as today, and any other house only where it sold.
+  Sales Velocity drawer counts sales per source: every source the site's
+  game has sales of, n/a where the card has none there in the window.
 - Hammer prices are kept out of the median from the first change; the
   mark on a hammer line comes with the Sales pane's labels for the new
   houses, before any hammer price is loaded.

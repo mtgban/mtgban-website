@@ -267,8 +267,9 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []string, d currency.Display) {
 	name := func(slab mtgban.Slab) string { return slabName(&slab) }
 	var day time.Time
+	var sources salesvelocity.SaleSources
 	if snap != nil {
-		day = snap.Day
+		day, sources = snap.Day, snap.Sources
 	}
 	for _, cardID := range keys {
 		card, found := m[cardID]
@@ -276,7 +277,7 @@ func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []s
 			continue
 		}
 		card.VelocityRow, card.OtherVelocity = VelocityRow{}, VelocityRow{}
-		card.Velocity, card.VelocityDetail = snap.For(cardID).Velocity(day, name, d)
+		card.Velocity, card.VelocityDetail = snap.For(cardID).Velocity(day, sources, name, d)
 		m[cardID] = card
 	}
 }
