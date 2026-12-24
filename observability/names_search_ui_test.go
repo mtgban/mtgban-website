@@ -42,6 +42,8 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.row.store", "sales", "CK", "sales", "CK", true},
 		{"ui.row.store", "seller", "", "seller", "other", true},
 		{"ui.row.store", "sidebar", "CK", "", "", false},
+		{"ui.graded.grader", "", "PSA", "", "PSA", true},
+		{"ui.graded.grader", "", "KSA", "", "", false},
 		{"ui.graded.sale", "", "eBay", "", "eBay", true},
 		{"ui.graded.sale", "", "Fanatics", "", "Fanatics", true},
 		{"ui.graded.sale", "", "Goldin", "", "Goldin", true},

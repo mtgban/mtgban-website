@@ -781,6 +781,8 @@ type SearchVars struct {
 	// picked, apart from the bars; the zero value for none
 	SearchStores []searchStore
 	SearchStore  searchStore
+	// The graders the Graded landing has a button for
+	SlabGraders []string
 
 	// A search ran for this request. Not the same as SearchQuery being set:
 	// a pinned filter searches on its own, and the page has results to draw
@@ -978,6 +980,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		tmpl := fillSearchLanding(&pageVars.SearchVars, ds, isSetsPage, sortOpt)
 		if pageVars.IsGraded {
 			pageVars.CanSales = canSeeSales(sig)
+			pageVars.SlabGraders = pageGraders(p, pageVars.SearchStores)
 			fillSlabShowcase(&pageVars, b, p, blocklistRetail)
 		}
 		if isPageView(r) {

@@ -76,7 +76,8 @@
 {{end}}
 
 {{/* The Graded page's landing, desktop and mobile alike: a button per graded
-     store, picking it, then the dearest slabs in stock and, for a reader who
+     store, picking it, and per grading company, searching for its slabs, then
+     the dearest slabs in stock and, for a reader who
      may see them, the newest slabs sold, each scrolling as the home page's
      popular searches do. The tiles are drawn twice, the second time hidden,
      so the track loops. */}}
@@ -84,6 +85,12 @@
 {{with .SearchStores}}
 <nav class="slab-stores" aria-label="Graded stores">
     {{range .}}<a class="slab-store" href="/graded?store={{.Shorthand}}" data-track="ui.graded.store" data-track-value="{{.Shorthand}}">{{.Name}}</a>
+    {{end}}
+</nav>
+{{end}}
+{{with .SlabGraders}}
+<nav class="slab-stores slab-graders" aria-label="Grading companies">
+    {{range .}}<a class="slab-store" href="/graded?q=grader%3A{{.}}" data-track="ui.graded.grader" data-track-value="{{.}}">{{.}}</a>
     {{end}}
 </nav>
 {{end}}

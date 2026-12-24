@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -677,6 +678,21 @@ func TestGradedLandingShowcase(t *testing.T) {
 	if strings.Contains(body, button("RAWSHOP")) || strings.Contains(body, button("HIDDENSLABS")) {
 		t.Error("a store of raw cards or a hidden one has a button")
 	}
+	// A button per grader with a slab at a store the reader sees; the hidden
+	// store's CGC slab earns none.
+	grader := func(name string) string {
+		return `<a class="slab-store" href="/graded?q=grader%3A` + name + `" data-track="ui.graded.grader"`
+	}
+	if !strings.Contains(body, grader("PSA")) || !strings.Contains(body, grader("BGS")) || strings.Index(body, grader("PSA")) > strings.Index(body, grader("BGS")) {
+		t.Error("the graders in stock have no buttons, or not in the page's order")
+	}
+	if strings.Contains(body, grader("CGC")) || strings.Contains(body, grader("TAG")) {
+		t.Error("a grader the reader is shown no slab of has a button")
+	}
+	bgs := landing("/graded?q=grader%3ABGS")
+	if !strings.Contains(bgs, cards[1]) || strings.Contains(bgs, cards[2]) || !strings.Contains(bgs, "BGS 9.5") || strings.Contains(bgs, "PSA") {
+		t.Error("a grader's button does not search for its slabs alone")
+	}
 	results := landing("/graded?store=OTHERSLABS")
 	if !strings.Contains(results, cards[1]) || strings.Contains(results, cards[2]) {
 		t.Error("a store's button does not search for the cards it has slabs of")
@@ -1199,6 +1215,24 @@ func TestGradedPageReachableWithLiveLotsAlone(t *testing.T) {
 	}
 	if body := serveGraded(t, cardID, ""); !strings.Contains(column(body, "Live Auctions"), "lots.example/open") {
 		t.Error("a search does not find the card for its lot")
+	}
+}
+
+// Every grader a button can name is a value ui.graded.grader registers, and is
+// in the palette's grader: menu.
+func TestGraderButtonsTracked(t *testing.T) {
+	name, _ := observability.Lookup("ui.graded.grader")
+	if !slices.Equal(name.Enum, mtgban.Graders()) {
+		t.Errorf("ui.graded.grader registers %q, want %q", name.Enum, mtgban.Graders())
+	}
+	menu, err := os.ReadFile("js/palette-providers.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, grader := range mtgban.Graders() {
+		if !strings.Contains(string(menu), "{ value: '"+grader+"', label:") {
+			t.Errorf("the palette's grader: menu lacks %s", grader)
+		}
 	}
 }
 
