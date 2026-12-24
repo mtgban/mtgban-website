@@ -190,6 +190,12 @@
 .user-perks:empty {
     display: none;
 }
+/* A perk longer than its card takes a second line; the radius is a one-line
+   pill's own, so two lines keep their corners clear of the text */
+.user-perks .user-pill {
+    white-space: normal;
+    border-radius: 1em;
+}
 
 /* ── The tiers side by side ── */
 /* Holds the cells' screen-reader text, which is absolute: unheld, it
