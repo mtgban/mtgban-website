@@ -185,6 +185,7 @@ The cards with a trend and those marked, from `TestSalesVelocityLive`:
 |---|---:|---:|
 | 30 or more | 38224 | 422 (1.1%) |
 | 10 to 29 | 41655 | 305 (0.7%) |
+
 ## Who sees it
 
 `newspaperTier` (news.go) decides, by the rule the Newspaper page and the
@@ -245,11 +246,12 @@ day, the cheapest of those.
 
 **The Sales Velocity setting** (cookie `SalesVelocityMarket`, `default` or
 `manapool`) picks the marketplace that comes first. Search shows its row on top,
-and everything else goes by it alone: the filter, the sort, Sleepers, and the
-rate on Arbitrage, Reverse, Global and upload's optimizer (`velocityFor`). A
-card with no data there is not given the other's rate, since a list mixing the
-two would be in no order. The setting is offered to a reader who sees the rates,
-once Mana Pool's are loaded; until then everyone gets the default.
+and everything else goes by it alone: the filter, the sort, Sleepers, the
+Screener, and the rate on Arbitrage, Reverse, Global and upload's optimizer
+(`velocityFor`). A card with no data there is not given the other's rate, since
+a list mixing the two would be in no order. The setting is offered to a reader
+who sees the rates, once Mana Pool's are loaded; until then everyone gets the
+default.
 
 ## On the other pages
 
@@ -290,10 +292,9 @@ sales loaded, their cards are not on the index.
 ## Searching by it
 
 `v>1` or `velocity>1` finds the cards selling more than once a day, and `<`
-those selling less, by the same rate the row shows, to the tenth; `>=`, `<=`
-and `=` take a card at the rate given too. A card with no
-data matches neither, and `-v>1` keeps
-it. Each printing is judged on its own finish.
+those selling less, by the same rate the row shows, to the tenth; `>=` and
+`<=` take a card at the rate given too. A card with no data matches neither,
+and `-v>1` keeps it. Each printing is judged on its own finish.
 
 The filter parses locked, and a locked one matches nothing, negated or not,
 because the parser has readers that check no tier: Discord, oEmbed, the API,
