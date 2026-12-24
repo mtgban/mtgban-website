@@ -169,16 +169,6 @@ type FilterPriceElem struct {
 	// All stores sources (shorthands) present in the map
 	Stores []string
 
-	// Cache of cardId:prices used in the filter. The retail and buylist
-	// searches run concurrently and can share one filter (e.g. noSussy spans
-	// TCGDirect retail and TCGDirectNet buylist), so cached slices are read
-	// from multiple goroutines: never mutate one after it is stored — build a
-	// new slice instead.
-	PriceCache map[string][]float64
-
-	// Mutex protecting PriceCache map from concurrent access
-	Mutex sync.RWMutex
-
 	// List of stores the filter should be applied to
 	ApplyTo []string
 
@@ -3409,36 +3399,20 @@ func shouldSkipPrice[T mtgban.GenericEntry](p *prices, cardID string, entry T, f
 			continue
 		}
 
-		// Check if we already have prices for this card
-		filters[i].Mutex.RLock()
-		prices, found := filters[i].PriceCache[cardID]
-		filters[i].Mutex.RUnlock()
-		if !found {
-			// If there is no set value, then look it up with the price4store function
-			if filters[i].Value == 0 {
-				for j := range filters[i].Stores {
-					price := filters[i].Price4Store(p, cardID, filters[i].Stores[j])
-					// In case a store lacks a price
-					if price == 0 {
-						continue
-					}
-					prices = append(prices, price)
+		// The filter's set value, or what its stores price the card at
+		var buf [4]float64
+		prices := buf[:0]
+		if filters[i].Value != 0 {
+			prices = append(prices, filters[i].Value)
+		} else {
+			for _, store := range filters[i].Stores {
+				price := filters[i].Price4Store(p, cardID, store)
+				// In case a store lacks a price
+				if price == 0 {
+					continue
 				}
-			} else {
-				// Else fill in the cache with the passed in
-				prices = []float64{filters[i].Value}
+				prices = append(prices, price)
 			}
-
-			// Update cache synchronously so the card's next entries hit it: an
-			// async write lands after the burst of same-card lookups has already
-			// missed, recomputing the store prices for nearly every entry (and
-			// spawning a goroutine per miss).
-			filters[i].Mutex.Lock()
-			if filters[i].PriceCache == nil {
-				filters[i].PriceCache = map[string][]float64{}
-			}
-			filters[i].PriceCache[cardID] = prices
-			filters[i].Mutex.Unlock()
 		}
 
 		res := applyPriceFilter(filters[i].Name, prices, entry.Pricing())

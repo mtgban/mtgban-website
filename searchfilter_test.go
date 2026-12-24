@@ -2250,32 +2250,8 @@ func TestSealedOverridesTheGameDefault(t *testing.T) {
 	}
 }
 
-// The retail and buylist searches evaluate a shared filter concurrently (the
-// noSussy guard spans TCGDirect retail and TCGDirectNet buylist), so the cache
-// must stay race-free under exactly that pattern. Meaningful under -race.
-func TestPriceFilterCacheConcurrent(t *testing.T) {
-	scrapers := []string{"SCR0", "SCR1", "SCR2"}
-	filter := &FilterPriceElem{
-		Name:        "price_greater_than",
-		Price4Store: benchPrice4Store(scrapers),
-		Stores:      []string{"SCR1"},
-	}
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		runPriceFilterRequest(500, filter)
-	})
-	wg.Go(func() {
-		filters := []*FilterPriceElem{filter}
-		for c := range 500 {
-			cardID := "bench-card-" + strconv.Itoa(c)
-			shouldSkipPrice(currentPrices(), cardID, mtgban.BuylistEntry{BuyPrice: 6.0, Conditions: "NM"}, filters, "SCR050")
-		}
-	})
-	wg.Wait()
-}
-
 // benchStoreLookups counts Price4Store invocations across a benchmark run, so
-// the report shows how much redundant recomputation the cache absorbs.
+// the report shows how often an entry asks a store.
 var benchStoreLookups atomic.Int64
 
 // benchPrice4Store stands in for price4seller: findSellerInventory linear-scans
@@ -2312,8 +2288,8 @@ func runPriceFilterRequest(nCards int, filter *FilterPriceElem) {
 	}
 }
 
-// A store-backed filter (e.g. "arb_price>CK" or the noSussy guard): every cache
-// miss pays a Price4Store lookup per configured store.
+// A store-backed filter (e.g. "arb_price>CK" or the noSussy guard): every
+// entry pays a Price4Store lookup per configured store.
 func BenchmarkPriceFilterStoreLookup(b *testing.B) {
 	scrapers := make([]string, 100)
 	for i := range scrapers {
@@ -2332,8 +2308,8 @@ func BenchmarkPriceFilterStoreLookup(b *testing.B) {
 	b.ReportMetric(float64(benchStoreLookups.Load())/float64(b.N), "storeLookups/req")
 }
 
-// A constant-value filter (e.g. "price>10"): no store lookups, so this isolates
-// the cache-write machinery itself.
+// A constant-value filter (e.g. "price>10"): no store lookups, so this is
+// the comparison alone.
 func BenchmarkPriceFilterConstantValue(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
