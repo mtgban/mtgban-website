@@ -637,11 +637,58 @@ func compareShowcase(a, b showcaseSlab) int {
 // mkmIDsFor carries its map, where the graded stores are the same ones. It
 // reads the stores alone, so an auction seller's refresh does not rebuild it.
 func slabShowcaseFor(prev *prices, stores []mtgban.Seller) []showcaseSlab {
-	raw := func(seller mtgban.Seller) bool { return !seller.Info().GradedMode }
-	if prev != nil && slices.Equal(slices.DeleteFunc(slices.Clone(prev.stores), raw), slices.DeleteFunc(slices.Clone(stores), raw)) {
+	if sameGradedStores(prev, stores) {
 		return prev.showcase
 	}
 	return slabShowcase(stores)
+}
+
+// sameGradedStores reports whether the graded stores among stores are the
+// ones prev was built from.
+func sameGradedStores(prev *prices, stores []mtgban.Seller) bool {
+	raw := func(seller mtgban.Seller) bool { return !seller.Info().GradedMode }
+	return prev != nil && slices.Equal(slices.DeleteFunc(slices.Clone(prev.stores), raw), slices.DeleteFunc(slices.Clone(stores), raw))
+}
+
+// storeGradersFor is the graders each graded store of stores has slabs of, by
+// shorthand, carried across from prev as slabShowcaseFor does.
+func storeGradersFor(prev *prices, stores []mtgban.Seller) map[string]map[string]bool {
+	if sameGradedStores(prev, stores) {
+		return prev.graders
+	}
+	out := map[string]map[string]bool{}
+	for _, seller := range stores {
+		info := seller.Info()
+		if !info.GradedMode {
+			continue
+		}
+		graders := map[string]bool{}
+		for _, entries := range seller.Inventory() {
+			for _, entry := range entries {
+				if entry.Slab != nil {
+					graders[entry.Slab.Grader] = true
+				}
+			}
+		}
+		out[info.Shorthand] = graders
+	}
+	return out
+}
+
+// pageGraders is the graders the stores listed on the Graded page have slabs
+// of, in the page's order.
+func pageGraders(p *prices, stores []searchStore) []string {
+	var out []string
+	for _, grader := range slabGraders {
+		if slices.ContainsFunc(stores, func(store searchStore) bool {
+			return slices.ContainsFunc(strings.Split(store.Shorthand, ","), func(shorthand string) bool {
+				return p.graders[shorthand][grader]
+			})
+		}) {
+			out = append(out, grader)
+		}
+	}
+	return out
 }
 
 // fillSlabShowcase puts the Graded page's landing carousel on the page the

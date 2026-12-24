@@ -592,6 +592,7 @@ body:has(.search-landing) > .site-footer {
     gap: 8px;
     margin-top: 1.5em;
 }
+.slab-graders { margin-top: 8px; }
 .slab-store {
     display: inline-flex;
     align-items: center;

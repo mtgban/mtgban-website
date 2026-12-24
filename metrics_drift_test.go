@@ -548,6 +548,8 @@ var trackValueAllowlist = []string{
 	`templates/partials/sales-pane.html: ui.graded.sale: data-track-value="{{.Line.Source}}">{{end}}{{template "sa`,
 	// ui.graded.store: a loaded graded seller's shorthand, never reader text; the server buckets one it doesn't know as other.
 	`templates/partials/search-landing.html: ui.graded.store: data-track-value="{{.Shorthand}}">{{.Name}}</a>`,
+	// ui.graded.grader: one of mtgban.Graders(), never reader text; each a registered value (TestGraderButtonsTracked).
+	`templates/partials/search-landing.html: ui.graded.grader: data-track-value="{{.}}">{{.}}</a>`,
 	// ui.graded.lot: an auction seller's shorthand, set server side from internal/auctionlots.Houses(), never reader text; each a registered value (TestGradedLotTrackedByHouse).
 	`templates/partials/search-columns.html: ui.graded.lot: data-track-value="{{.Shorthand}}">{{.ScraperName}}</a>`,
 	// ui.settings.tab: . ranges over settingsTabs, keys of settingsTabNames, each a registered value (TestEverySettingsTabIsACountedValue).
