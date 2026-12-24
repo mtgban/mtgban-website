@@ -55,7 +55,7 @@ test('the two screener sort anchors carry desc then asc, as their dir= gives', (
 
 test('every sort field the screener template passes is a registered value', () => {
     const fields = [...screener.matchAll(/template "screener-sort" \(dict "Field" "(\w+)"/g)].map((m) => m[1]);
-    expect(fields).toEqual(['current', 'prior', 'pct', 'abs']);
+    expect(fields).toEqual(['current', 'prior', 'pct', 'abs', 'velocity']);
     const marks = fields.map((f) => '<a data-track="ui.screener.sort" data-track-value="' + f + '" data-track-scope="asc">');
     expect(trackProblems(marks.join(''))).toEqual([]);
 });

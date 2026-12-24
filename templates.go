@@ -147,6 +147,26 @@ func tipCells(row string) []string {
 	return cells
 }
 
+// velocityRate is a card's rate coloured by its pace, an arrow before it when
+// it sells faster this week, the details as its tooltip.
+func velocityRate(card GenericCard) template.HTML {
+	pace := card.VelocityPace.String()
+	if pace != "" {
+		pace = " velocity-" + pace
+	}
+	rising := ""
+	if card.VelocityRising {
+		rising = `<span class="velocity-rising">&#8593;</span>`
+	}
+	heading := salesvelocity.Heading(card.VelocityMarket, card.VelocityDays)
+	tip := heading + "\n" + card.VelocityDetail
+	if card.VelocityNote != "" {
+		tip = heading + "\n" + card.VelocityNote + "\n" + card.VelocityDetail
+	}
+	return template.HTML(fmt.Sprintf(`<span class="bl-velocity%s" title="%s" data-tip="%s">%s%s</span>`,
+		pace, html.EscapeString(plainTip(tip)), html.EscapeString(tip), rising, html.EscapeString(card.Velocity)))
+}
+
 // thousands writes n with a comma between each group of three digits.
 func thousands(n int) string {
 	digits := strconv.Itoa(n)
@@ -666,21 +686,14 @@ var funcMap = template.FuncMap{
 		if !card.VelocityNotable {
 			return ""
 		}
-		pace := card.VelocityPace.String()
-		if pace != "" {
-			pace = " velocity-" + pace
+		return velocityRate(card)
+	},
+	// velocity_cell is that rate in a column of its own, however slow.
+	"velocity_cell": func(card GenericCard) template.HTML {
+		if card.Velocity == "" {
+			return ""
 		}
-		rising := ""
-		if card.VelocityRising {
-			rising = `<span class="velocity-rising">&#8593;</span>`
-		}
-		heading := salesvelocity.Heading(card.VelocityMarket, card.VelocityDays)
-		tip := heading + "\n" + card.VelocityDetail
-		if card.VelocityNote != "" {
-			tip = heading + "\n" + card.VelocityNote + "\n" + card.VelocityDetail
-		}
-		return template.HTML(fmt.Sprintf(`<span class="bl-velocity%s" title="%s" data-tip="%s">%s%s</span>`,
-			pace, html.EscapeString(plainTip(tip)), html.EscapeString(tip), rising, html.EscapeString(card.Velocity)))
+		return velocityRate(card)
 	},
 	// direct_stock is TCGplayer Direct's stock of a card in a grade, 0 where
 	// the last scrape did not see it.
