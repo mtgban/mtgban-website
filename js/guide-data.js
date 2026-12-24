@@ -833,8 +833,7 @@ window.__BAN_GUIDE = {
                 table: [
                     { value: 'qty>N', short: 'More than N copies in stock' },
                     { value: 'qty<N', short: 'Fewer than N copies in stock' },
-                    { value: 'qty>=N / qty<=N', short: 'At least or at most N copies' },
-                    { value: 'qty=N', short: 'Exactly N copies' }
+                    { value: 'qty>=N / qty<=N', short: 'At least or at most N copies' }
                 ],
                 examples: [
                     { query: 'qty>3', desc: 'Stores with a playset available' },
