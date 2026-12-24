@@ -747,7 +747,8 @@ as `limitedAddress` reads it, an IPv6 one by its /64.
    search (`retries.go`, `internal/retries`) that another address failed
    the check on within `retries.TTL` gets `retryPage` instead, where neither
    sent a `Referer`: a scraper sends what it was refused again from an
-   address of another kind.
+   address of another kind. A search is its page and `q`; the link's other
+   parameters do not make it another.
 3. **Limit**: a reader counts against `OpenUserRateLimiter`, by email (or
    invite signature), and a request with none against `AnonRateLimiter`,
    by address; a refusal is the page limiter's refusal page.
