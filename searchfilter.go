@@ -955,13 +955,11 @@ var re *regexp.Regexp
 const filterOperators = ":<>="
 
 // comparisonNames is what each comparison adds to the name of its filter.
-// "=" is here for the keys that take no ":", which a key that does reads it as.
 var comparisonNames = map[string]string{
 	">":  "_greater_than",
 	">=": "_at_least",
 	"<":  "_less_than",
 	"<=": "_at_most",
-	"=":  "_equal",
 }
 
 // compared reports whether a value passes the comparison its filter's name
@@ -976,8 +974,6 @@ func compared(name string, order int) bool {
 		return order < 0
 	case strings.HasSuffix(name, "_at_most"):
 		return order <= 0
-	case strings.HasSuffix(name, "_equal"):
-		return order == 0
 	}
 	panic(name + " comparison not found")
 }
@@ -990,7 +986,6 @@ func compareCents(a, b float64) int {
 
 var (
 	valueOperations = []string{":", "=", ">", ">=", "<", "<="}
-	limitOperations = []string{">", ">=", "<", "<=", "="}
 	boundOperations = []string{">", ">=", "<", "<="}
 )
 
@@ -1039,15 +1034,15 @@ var FilterOperations = map[string][]string{
 	"buy_price": boundOperations,
 	"arb_price": boundOperations,
 	"rev_price": boundOperations,
-	"ratio":     limitOperations,
+	"ratio":     boundOperations,
 	"store":     {":"},
 	"seller":    {":"},
 	"vendor":    {":"},
 	"region":    {":"},
 	"quantity":  boundOperations,
 	"qty":       boundOperations,
-	"v":         limitOperations,
-	"velocity":  limitOperations,
+	"v":         boundOperations,
+	"velocity":  boundOperations,
 }
 
 func init() {
@@ -1319,7 +1314,7 @@ const maxPools = 8
 var stripMarks = strings.NewReplacer(protectedMark, "", poolMark, "")
 
 // equalsNothing reports whether a token's = compares nothing, which leaves the
-// token words: its key does not compare, "s=NEO", or no value follows, "cn>=".
+// token words: its key takes none, "s=NEO", or no value follows, "cn>=".
 func equalsNothing(field string) bool {
 	index := strings.IndexAny(field, filterOperators)
 	if index == -1 {
@@ -3235,7 +3230,7 @@ func shouldSkipCard(b *matcher.Backend, p *prices, co *matcher.CardObject, filte
 
 		var res bool
 		switch filters[i].Name {
-		case "locked_velocity_greater_than", "locked_velocity_at_least", "locked_velocity_less_than", "locked_velocity_at_most", "locked_velocity_equal",
+		case "locked_velocity_greater_than", "locked_velocity_at_least", "locked_velocity_less_than", "locked_velocity_at_most",
 			lockedLastSold:
 			// Nothing, negated too.
 			return true
@@ -3248,7 +3243,7 @@ func shouldSkipCard(b *matcher.Backend, p *prices, co *matcher.CardObject, filte
 		case "on":
 			// Members holds the cards of the backpacks it names.
 			res = cardFilterOn(p, filters[i].Values, co) && !filters[i].Members[co.UUID]
-		case "velocity_greater_than", "velocity_at_least", "velocity_less_than", "velocity_at_most", "velocity_equal":
+		case "velocity_greater_than", "velocity_at_least", "velocity_less_than", "velocity_at_most":
 			res = cardFilterVelocity(filters[i].Name, filters[i].Sales, filters[i].Value, co)
 		default:
 			res = applyCardFilter(b, p, filters[i].Name, filters[i].Values, co)
@@ -3568,7 +3563,7 @@ func applyEntryFilter[T mtgban.GenericEntry](filter *FilterEntryElem, entry T) b
 		return entryFilterConditionCompare(filter.Name, filter.Values, entry)
 	case "qty_greater_than", "qty_at_least", "qty_less_than", "qty_at_most":
 		return entryFilterQty(filter.Name, filter.ValuesInt, entry)
-	case "ratio_greater_than", "ratio_at_least", "ratio_less_than", "ratio_at_most", "ratio_equal":
+	case "ratio_greater_than", "ratio_at_least", "ratio_less_than", "ratio_at_most":
 		return entryFilterRatio(filter.Name, filter.ValuesFloat64, entry)
 	case "grader":
 		return entryFilterGrader(filter.Values, entry)
