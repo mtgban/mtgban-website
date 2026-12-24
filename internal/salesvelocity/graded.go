@@ -161,25 +161,81 @@ type printedNumber struct {
 }
 
 // catalogCard is what the catalog says of the card a sale is filed under: its
-// printed number, and whether it is a card printed in another language.
+// printed number, whether it is a card printed in another language, and which
+// of reprintSets hold another card of its number.
 type catalogCard struct {
 	printedNumber
 	nonEnglish bool
+	reprinted  [len(reprintSets)]bool
+}
+
+// reprintSets are the sets that reprint old cards under their old numbers, "4/102"
+// again, which no number tells from the original: how titles name each, and
+// the word its own cards carry in their set or, the metal ones, watermark.
+var reprintSets = [...]struct {
+	set, word string
+	title     *regexp.Regexp
+}{
+	{"Celebrations: Classic Collection", "celebration", regexp.MustCompile(`(?i)\bcelebrations\b|\bceleb\s+clas`)},
+	{"30th Celebration Classic Collection", "30th", regexp.MustCompile(`(?i)\b30th\b`)},
+}
+
+// reprintNumbers are the numbers each of reprintSets prints in b, none for a
+// set b does not have.
+func reprintNumbers(b *matcher.Backend) [len(reprintSets)]map[printedNumber]bool {
+	var numbers [len(reprintSets)]map[printedNumber]bool
+	for i := range reprintSets {
+		numbers[i] = map[printedNumber]bool{}
+	}
+	for _, cardID := range b.GetUUIDs() {
+		co, err := b.GetUUID(cardID)
+		if err != nil {
+			continue
+		}
+		for i, reprint := range reprintSets {
+			if strings.HasSuffix(co.Edition, reprint.set) {
+				numbers[i][cardNumber(co)] = true
+			}
+		}
+	}
+	return numbers
+}
+
+// cardNumber is co's printed number.
+func cardNumber(co *matcher.CardObject) printedNumber {
+	return printedNumber{number: numberDigits(co.Number), total: numberDigits(co.SetTotal)}
+}
+
+// namesReprint reports whether title names a set that reprints this card, so
+// that the sale is the reprint's.
+func (c catalogCard) namesReprint(title string) bool {
+	for i, reprint := range reprintSets {
+		if c.reprinted[i] && reprint.title.MatchString(title) {
+			return true
+		}
+	}
+	return false
 }
 
 // cardFacts is a card's catalogCard, empty for a card the backend lacks. A
 // Japanese promo's total (XY-P, SM-P, S-P) marks it, the datastore giving it
 // no language.
 func cardFacts(b *matcher.Backend) func(cardID string) catalogCard {
+	reprints := reprintNumbers(b)
 	return func(cardID string) catalogCard {
 		co, err := b.GetUUID(cardID)
 		if err != nil {
 			return catalogCard{}
 		}
-		return catalogCard{
-			printedNumber: printedNumber{number: numberDigits(co.Number), total: numberDigits(co.SetTotal)},
+		card := catalogCard{
+			printedNumber: cardNumber(co),
 			nonEnglish:    co.Language != "English" || strings.HasSuffix(co.SetTotal, "-P"),
 		}
+		for i, reprint := range reprintSets {
+			own := strings.Contains(strings.ToLower(co.Edition+" "+co.Watermark), reprint.word)
+			card.reprinted[i] = !own && reprints[i][card.printedNumber]
+		}
+		return card
 	}
 }
 
@@ -311,7 +367,7 @@ func gradedSlab(company string, grade float64, label string) (mtgban.Slab, bool)
 // gradedStats counts what a load read and could not keep.
 type gradedStats struct {
 	rows, unmatched, ungraded, otherNumber int
-	foreign, lots, guessed                 int
+	foreign, lots, guessed, reprints       int
 	catchAllCards, catchAllSales           int
 	kept, unknownSource, unpriced          int
 	// crawled is crawledLine's, empty with no sale of ours read.
@@ -348,6 +404,9 @@ func (st gradedStats) report(cards int) string {
 	}
 	if st.guessed > 0 {
 		dropped = append(dropped, fmt.Sprintf("%d against their guessed printing", st.guessed))
+	}
+	if st.reprints > 0 {
+		dropped = append(dropped, fmt.Sprintf("%d of the card's reprint", st.reprints))
 	}
 	if st.otherNumber > 0 {
 		dropped = append(dropped, fmt.Sprintf("%d naming another number", st.otherNumber))
@@ -484,7 +543,8 @@ func newGradedBuilder(match func(int64, string) string, catalog func(string) cat
 
 // add files one sale, unless its source is unknown or its title names
 // another language than the card's, a lot, a printing against the source's
-// guess or, for pokemonpricetracker's, another card's number.
+// guess or, for pokemonpricetracker's, the card's reprint or another card's
+// number.
 func (gb *gradedBuilder) add(row gradedRow) {
 	gb.st.rows++
 	source, known := saleSource(row.Source)
@@ -525,6 +585,9 @@ func (gb *gradedBuilder) add(row gradedRow) {
 		return
 	case row.PrintingSource == "default" && contradicts(title, row.Printing):
 		gb.st.guessed++
+		return
+	case !row.Ours && card.catalog.namesReprint(title):
+		gb.st.reprints++
 		return
 	}
 	if !row.Ours {
