@@ -1737,12 +1737,26 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 .m-settings-section .store-factors-row input:disabled {
     opacity: 0.4;
 }
+/* As .m-settings-select */
 .m-settings-section .store-factors-row select,
 .m-settings-section .store-factors-row input,
-.m-settings-section .store-factors-row button {
-    font-size: 0.9em;
-    padding: 0.4em 0.5em;
+.m-settings-section .store-factors-row button,
+.m-settings-section .store-factors-add {
+    padding: 0.5em 0.6em;
+    font-family: inherit;
+    font-size: 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    min-height: 44px;
+    box-sizing: border-box;
 }
+.light-theme .m-settings-section .store-factors-row :is(select, input, button),
+.light-theme .m-settings-section .store-factors-add {
+    background: rgba(0, 0, 0, 0.03);
+}
+.m-settings-section .store-factors-add:disabled { opacity: 0.4; }
 
 /* Toggle switches */
 .m-settings-toggles {
