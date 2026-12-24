@@ -71,6 +71,8 @@
             dialog.onpick = function (codes) {
                 groups = assign(groups, at, codes);
                 changed();
+                // The rows are new, so the button that opened the dialog is gone
+                (container.querySelectorAll('.custom-editions-pick')[at] || add).focus();
             };
             dialog.showModal();
             dialog.scrollTop = 0;
@@ -96,9 +98,14 @@
             rate.setAttribute('aria-label', 'Buy rate for these editions, 0 to skip them');
             rate.title = '0 skips these editions';
             rate.addEventListener('input', function () {
-                group.rate = rate.value;
-                if (validRate(rate.value)) rate.removeAttribute('aria-invalid');
-                else rate.setAttribute('aria-invalid', 'true');
+                // A rate left blank or invalid saves as the last valid one,
+                // as a rule without a rate is dropped with its editions
+                if (validRate(rate.value)) {
+                    group.rate = rate.value;
+                    rate.removeAttribute('aria-invalid');
+                } else {
+                    rate.setAttribute('aria-invalid', 'true');
+                }
             });
 
             var list = group.codes.map(function (c) { return names[c] || c; });
