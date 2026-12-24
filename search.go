@@ -1226,7 +1226,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 	if canSeeEbay(sig) {
 		game, _ := auctionmatch.StoredName(datastoreGame())
 		maxAge := ebaylistings.MaxAge(Infrastructure().EbayListingMaxAgeHours)
-		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, maxAge, shown.keys, pageVars.Currency, drawn)
+		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
 		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
 	}
 	pageVars.CondKeys = gradedGroups(result.sellers, lots, byPrice, ebayFound...)
@@ -1237,7 +1237,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, config SearchConfig, resul
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	graded := gradedSalesStore.Snapshot()
-	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, pageVars.CondKeys, pageVars.Currency)
+	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, pageVars.CondKeys, slabFilters(config), pageVars.Currency)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

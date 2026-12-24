@@ -177,6 +177,15 @@ test('in: offers no set once a paren or quote opens the value', async () => {
     expect(providers.getProvider('in:').getCandidates('mst').length).toBe(1);
 });
 
+test('the slab menus list the graders and the grades, best first', () => {
+    const { providers } = load(null, {}, false);
+    const options = (prefix, query) => providers.getProvider(prefix).getCandidates(query).map(entry => entry.value);
+    expect(options('grader:', 'beck')).toEqual(['BGS']);
+    expect(options('score:', '').slice(0, 3)).toEqual(['10', '9.5', '9']);
+    expect(options('score:', '')).toHaveLength(19);
+    expect(options('score:', '9')).toEqual(['9.5', '9']);
+});
+
 test('a negated filter finds its menu and keeps the minus', () => {
     const { providers } = load({}, {}, false);
     expect(providers.detectPrefix('-is:fo')).toEqual({ prefix: '-is:', query: 'fo' });

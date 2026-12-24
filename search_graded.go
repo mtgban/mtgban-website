@@ -178,6 +178,38 @@ func gateGradedSearch(config *SearchConfig, listingLocked bool, sig string) {
 	}
 }
 
+// slabFilters are the filters of a search that read a slab alone, grader: and
+// score:, which judge its sales and eBay listings as well as its offers.
+func slabFilters(config SearchConfig) []FilterEntryElem {
+	var out []FilterEntryElem
+	for _, filter := range config.EntryFilters {
+		if filter.Name == "grader" || strings.HasPrefix(filter.Name, "score") {
+			out = append(out, filter)
+		}
+	}
+	return out
+}
+
+// keepsSlab reports whether slab passes filters, those slabFilters returns.
+func keepsSlab(filters []FilterEntryElem, slab mtgban.Slab) bool {
+	return !shouldSkipEntryNG(mtgban.InventoryEntry{Slab: &slab}, filters)
+}
+
+// soldAs reports whether snap has a sale of a slab of the card that passes
+// filters.
+func soldAs(snap *salesvelocity.GradedSnapshot, cardID string, filters []FilterEntryElem) bool {
+	card := snap.For(cardID)
+	if card == nil || len(filters) == 0 {
+		return card != nil
+	}
+	for slab := range card.Grades {
+		if keepsSlab(filters, slab) {
+			return true
+		}
+	}
+	return false
+}
+
 // withGraded is the cards of keys a Graded search's config lists, as
 // gradedKeys orders them.
 func withGraded(b *matcher.Backend, p *prices, r *http.Request, keys []string, config SearchConfig, limit int) []string {
@@ -214,8 +246,9 @@ func (c GenericCard) GradedURL() string {
 
 // gradedSales is each card's Last Sold groups, as the Sales pane draws them:
 // the sales of the grades a store lists it in or a house has a lot of, in the
-// page's order of grades, or of every grade it sold in where no store lists it.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, d currency.Display) map[string][]salesvelocity.Group {
+// page's order of grades, or of every grade it sold in that passes filters
+// where no store lists it.
+func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, keys []mtgban.Condition, filters []FilterEntryElem, d currency.Display) map[string][]salesvelocity.Group {
 	out := map[string][]salesvelocity.Group{}
 	campaign := Affiliates().Codes["EBAY"]
 	for _, cardID := range cardIDs {
@@ -227,7 +260,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		if len(listed) == 0 {
 			var sold []mtgban.Slab
 			for slab := range sales.Grades {
-				if slab.Grader != "" {
+				if slab.Grader != "" && keepsSlab(filters, slab) {
 					sold = append(sold, slab)
 				}
 			}
@@ -295,12 +328,13 @@ func gradedKeys(stores *postStores, keys []string, sold *salesvelocity.GradedSna
 	if sold == nil && len(lots) == 0 {
 		return offered
 	}
+	slabs := slabFilters(stores.config)
 	kept := map[string]bool{}
 	for _, cardID := range offered {
 		kept[cardID] = true
 	}
 	listed := func(cardID string) bool {
-		return kept[cardID] || (sold != nil && sold.For(cardID) != nil)
+		return kept[cardID] || soldAs(sold, cardID, slabs)
 	}
 	out := slices.DeleteFunc(slices.Clone(keys), func(cardID string) bool {
 		return !listed(cardID) && len(lots[cardID]) == 0
@@ -420,14 +454,17 @@ func (b EbayBlock) TotalText() string {
 }
 
 // ebayBlocks is the eBay block of each of cardIDs' slabs with a listing seen
-// within maxAge of now, by card and by the slab's group (slabGroup, as a
-// lot's), in the display currency d; the slabs found, for the page to give
-// them groups. The blocks and slabs are nil where no card has a listing.
-func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, cardIDs []string,
+// within maxAge of now that passes filters, by card and by the slab's group
+// (slabGroup, as a lot's), in the display currency d; the slabs found, for the
+// page to give them groups. Both are nil where no card has a listing.
+func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, cardIDs []string, filters []FilterEntryElem,
 	d currency.Display, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab) {
 	for _, cardID := range dedupeKeys(cardIDs) {
 		for held, group := range store.For(game, cardID, maxAge, now) {
 			slab := mtgban.Slab{Grader: held.Grader, Score: held.Grade, Label: held.Label}
+			if !keepsSlab(filters, slab) {
+				continue
+			}
 			key, _ := slabGroup(&slab)
 			if blocks == nil {
 				blocks = map[string]map[mtgban.Condition]EbayBlock{}

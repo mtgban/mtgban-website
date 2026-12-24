@@ -214,6 +214,7 @@
         'store:': true, 'seller:': true, 'vendor:': true,
         'is:': true, 'not:': true,
         'on:': true,
+        'grader:': true, 'score:': true,
         'skip:': true
     };
 
@@ -235,6 +236,7 @@
             'store:': 'Stores', 'seller:': 'Sellers', 'vendor:': 'Vendors',
             'is:': 'Tags', 'not:': 'Not',
             'on:': 'Lists',
+            'grader:': 'Graders', 'score:': 'Scores',
             'skip:': 'Skip'
         };
         return (prefixLabels[prefix] || prefix) + ': ' + values.length;

@@ -22,7 +22,7 @@ func TestPaletteNames(t *testing.T) {
 		{"ui.palette.pick", f("enter shift_enter ctrl_enter tab click"), f("shortcut nav nav_sub card filter_candidate recent saved help command search sealed_suggestion sealed_fallback sealed_action upload_url upload_file upload_page_results upload_export")},
 		{"ui.palette.composed_run", f("search nav"), nil},
 		{"ui.palette.command", f("toggle_theme random_card random_sealed open_guide copy_url save_search"), f("row hotkey")},
-		{"ui.palette.filter", f("r f cond sm sort on format is not skip region c ci s e in store seller vendor -r -f -cond -sm -sort -on -format -is -not -skip -region -c -ci -s -e -in -store -seller -vendor"), nil},
+		{"ui.palette.filter", f("r f cond grader score sm sort on format is not skip region c ci s e in store seller vendor -r -f -cond -grader -score -sm -sort -on -format -is -not -skip -region -c -ci -s -e -in -store -seller -vendor"), nil},
 		{"ui.palette.chip", f("lock remove edit"), f("card filter sealed nav nav_sub")},
 		{"ui.palette.saved", f("new updated overwrite cap run restore delete delete_silent"), nil},
 		{"ui.palette.recent", f("run delete"), nil},

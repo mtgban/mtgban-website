@@ -62,6 +62,7 @@ func TestSearchUINames(t *testing.T) {
 		{"ui.autocomplete.pick", "", "name", "", "", false},
 		{"ui.autocomplete.pick", "name", "name", "name", "name", true},
 		{"ui.autocomplete.pick", "s:", "token", "s:", "token", true},
+		{"ui.autocomplete.pick", "grader:", "token", "grader:", "token", true},
 		{"ui.autocomplete.pick", "name", "complete", "name", "complete", true},
 		{"ui.autocomplete.pick", "-s:", "token", "", "", false},
 		{"ui.autocomplete.pick", "name", "Lightning Bolt", "", "", false},

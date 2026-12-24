@@ -335,6 +335,10 @@ func TestParseIsGraded(t *testing.T) {
 		{"pikachu not:graded", false, true, nil},
 		{"pikachu not:graded is:graded", true, false, nil},
 		{"pikachu is:foil", false, false, []string{"foil"}},
+		{"pikachu grader:PSA", true, false, nil},
+		{"pikachu score>=9", true, false, nil},
+		{"pikachu -grader:PSA -score:9", false, false, nil},
+		{"pikachu score:best", false, false, nil},
 	} {
 		config := parseSearchOptionsNG(b, currentPrices(), tc.query, nil, nil, nil)
 		var is []string
@@ -346,6 +350,48 @@ func TestParseIsGraded(t *testing.T) {
 		if config.GradedOnly != tc.graded || config.SkipBuylist != tc.graded || config.SkipGraded != tc.skip || !slices.Equal(is, tc.is) || config.CleanQuery != "pikachu" {
 			t.Errorf("%q: graded %v, skip buylist %v, skip graded %v, is %v, query %q; want graded %v, skip graded %v, is %v, query pikachu",
 				tc.query, config.GradedOnly, config.SkipBuylist, config.SkipGraded, is, config.CleanQuery, tc.graded, tc.skip, tc.is)
+		}
+	}
+}
+
+// grader: and score: keep the slabs they name; a raw copy, a buylist's offer
+// and a slab that states no score pass only where they are negated.
+func TestSlabFilters(t *testing.T) {
+	b := colorBackend(matcher.GamePokemon, map[string][]string{"a": nil})
+	offers := map[string]mtgban.InventoryEntry{
+		"raw":     {},
+		"PSA 9":   {Slab: &mtgban.Slab{Grader: "PSA", Score: 9}},
+		"PSA 10":  {Slab: &mtgban.Slab{Grader: "PSA", Score: 10}},
+		"BGS 9.5": {Slab: &mtgban.Slab{Grader: "BGS", Score: 9.5}},
+		"CGC":     {Slab: &mtgban.Slab{Grader: "CGC", Label: "Authentic"}},
+	}
+	for query, want := range map[string][]string{
+		"grader:PSA":          {"PSA 10", "PSA 9"},
+		"grader:psa,cgc":      {"CGC", "PSA 10", "PSA 9"},
+		"-grader:PSA":         {"BGS 9.5", "CGC", "raw"},
+		"score:10":            {"PSA 10"},
+		"score=9.5":           {"BGS 9.5"},
+		"score:9,10":          {"PSA 10", "PSA 9"},
+		"score>9":             {"BGS 9.5", "PSA 10"},
+		"score>=9.5":          {"BGS 9.5", "PSA 10"},
+		"score<9.5":           {"PSA 9"},
+		"score<=9.5":          {"BGS 9.5", "PSA 9"},
+		"-score:10":           {"BGS 9.5", "CGC", "PSA 9", "raw"},
+		"grader:PSA score:10": {"PSA 10"},
+	} {
+		filters := parseSearchOptionsNG(b, currentPrices(), query, nil, nil, nil).EntryFilters
+		var got []string
+		for name, offer := range offers {
+			if !shouldSkipEntryNG(offer, filters) {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s keeps %q, want %q", query, got, want)
+		}
+		if bought := !shouldSkipEntryNG(mtgban.BuylistEntry{}, filters); bought != slices.Contains(want, "raw") {
+			t.Errorf("%s keeps a buylist's offer: %v", query, bought)
 		}
 	}
 }
@@ -586,10 +632,10 @@ func TestGradedLandingShowcase(t *testing.T) {
 			cards[2]: {{Conditions: "NM", Price: 20, URL: "u", Slab: psa9}},
 		}, mtgban.ScraperInfo{Name: "SLABSHOP", Shorthand: "SLABSHOP", GradedMode: true}),
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-			cards[1]: {{Conditions: "NM", Price: 60, URL: "u", Slab: psa9}},
+			cards[1]: {{Conditions: "NM", Price: 60, URL: "u", Slab: &mtgban.Slab{Grader: "BGS", Score: 9.5}}},
 		}, mtgban.ScraperInfo{Name: "OTHERSLABS", Shorthand: "OTHERSLABS", GradedMode: true}),
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-			cards[3]: {{Conditions: "NM", Price: 9000, URL: "u", Slab: psa10}},
+			cards[3]: {{Conditions: "NM", Price: 9000, URL: "u", Slab: &mtgban.Slab{Grader: "CGC", Score: 10}}},
 		}, mtgban.ScraperInfo{Name: "HIDDENSLABS", Shorthand: "HIDDENSLABS", GradedMode: true}),
 	}, nil)
 	withConfigCopy(t)
@@ -745,6 +791,15 @@ func TestGradedLastSoldCards(t *testing.T) {
 	body = search("/graded?q=" + url.QueryEscape("not:lastsold"))
 	if !shows(body, cards[2]) || shows(body, cards[0]) || shows(body, cards[1]) {
 		t.Error("not:lastsold does not keep exactly the cards no slab of sold")
+	}
+
+	// A slab filter judges the sales of a card no store lists.
+	body = search("/graded?q=" + url.QueryEscape("grader:BGS score:10"))
+	if !shows(body, cards[1]) || shows(body, cards[0]) || shows(body, cards[2]) {
+		t.Error("grader: does not keep exactly the cards a slab of its sold")
+	}
+	if !strings.Contains(body, "ebay.com/itm/102") || strings.Contains(body, "ebay.com/itm/101") {
+		t.Error("Last Sold lists a sale the slab filters leave out")
 	}
 
 	// Without the sales, neither the card nor the filter reads them.

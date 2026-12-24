@@ -82,7 +82,7 @@
 
     // The filter prefixes ui.palette.filter takes, each also negated; a provider not here is not counted.
     var FILTER_PREFIXES = [
-        'r', 'f', 'cond', 'sm', 'sort', 'on', 'format', 'is', 'not', 'skip',
+        'r', 'f', 'cond', 'grader', 'score', 'sm', 'sort', 'on', 'format', 'is', 'not', 'skip',
         'region', 'c', 'ci', 's', 'e', 'in', 'store', 'seller', 'vendor'
     ];
 
