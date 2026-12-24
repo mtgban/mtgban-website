@@ -131,8 +131,15 @@ func TestStoresViewRenders(t *testing.T) {
 	html := metricsSection(t, v, false)
 	wantAll(t, html, "the stores view", "<b>50</b> clicks to stores", "<b>$1,500.50</b> in prices clicked, $37.51 on average over 40 clicks",
 		`<input type="date" name="from" value="2026-10-12" max="2026-11-10">`, `<input type="date" name="to" value="2026-11-10" max="2026-11-10">`,
-		"<h2>By store</h2>", `<canvas id="metrics-clicks"`, "Oct 12, 2026 to Nov 10, 2026", `<th class="num">Sealed</th>`)
+		"<h2>By store</h2>", `<canvas id="metrics-clicks"`, "Oct 12, 2026 to Nov 10, 2026", `<th class="num">Sealed</th>`,
+		`<th class="num">Unspecified</th>`, "Unspecified: cart buttons and unnamed stores don't say what was bought.")
 	wantNone(t, html, "the stores view", "Include anonymous", "<h2>By site</h2>")
+	named := newFakeMetrics()
+	named.named = clicksFixture().named[:3]
+	named.byTier = named.named
+	html = metricsSection(t, renderView(t, named, renderViewRegistry(), metricsParams{View: "stores", Days: 30}), false)
+	wantAll(t, html, "a view whose clicks all say their kind", "<b>48</b> clicks to stores", `<th class="num">Sealed</th>`)
+	wantNone(t, html, "a view whose clicks all say their kind", "Unspecified")
 	if len(v.Charts) != 1 || len(v.Charts[0].Labels) != 2 || v.Charts[0].Series[0].Data[1] != 42 {
 		t.Errorf("charts = %+v", v.Charts)
 	}

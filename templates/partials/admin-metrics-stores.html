@@ -25,7 +25,7 @@
 {{else}}
 <div class="admin-section">
     <p class="admin-metrics-lead"><b>{{.Total.N}}</b> clicks to stores{{if .Total.Priced}} &middot; <b>{{click_usd .Total.Cents}}</b> in prices clicked, {{click_usd .Total.Average}} on average over {{.Total.Priced}} clicks{{end}}</p>
-    <p class="admin-metrics-dim">Signed-in and anonymous readers together. A price is the offer's own, in US dollars, not a sale. Deck lists, carts, past sales and eBay listings count as clicks but save no price, and nor did any click before prices were recorded. A cart button does not say its side or kind.</p>
+    <p class="admin-metrics-dim">Signed-in and anonymous readers together. A price is the offer's own, in US dollars, not a sale. Deck lists, carts, past sales and eBay listings count as clicks but save no price, and nor did any click before prices were recorded. A cart button does not say its side.</p>
 </div>
 
 <div class="admin-section">
@@ -46,6 +46,7 @@
 {{if $.Metrics.AllSites}}{{template "admin-metrics-clicks" (dict "Title" "By site" "Part" "Site" "Rows" .Sites "Total" .Total "Mobile" $.IsMobile)}}{{end}}
 {{template "admin-metrics-clicks" (dict "Title" "By reader tier" "Part" "Tier" "Rows" .Tiers "Total" .Total "Mobile" $.IsMobile)}}
 {{template "admin-metrics-clicks" (dict "Title" "By device" "Part" "Device" "Rows" .Devices "Total" .Total "Mobile" $.IsMobile)}}
+{{if .Total.Unsorted}}<p class="admin-metrics-dim">Unspecified: cart buttons and unnamed stores don't say what was bought.</p>{{end}}
 {{end}}
 {{end}}
 {{end}}
@@ -64,7 +65,7 @@
 {{$t := .Total}}{{$m := .Mobile}}
 <div class="admin-table-wrap">
 <table class="table-data admin-table{{if $m}} admin-metrics-stack{{end}}">
-    <thead><tr><th>{{.Part}}</th><th class="num">Clicks</th>{{if $t.Retail}}<th class="num">Retail</th>{{end}}{{if $t.Buylist}}<th class="num">Buylist</th>{{end}}{{if $t.Cart}}<th class="num">Cart</th>{{end}}{{if $t.Singles}}<th class="num">Singles</th>{{end}}{{if $t.Sealed}}<th class="num">Sealed</th>{{end}}{{if $t.Graded}}<th class="num">Graded</th>{{end}}{{if $t.Unsorted}}<th class="num">Kind not known</th>{{end}}{{if $t.Priced}}<th class="num">Prices clicked</th><th class="num">Average price</th>{{end}}</tr></thead>
+    <thead><tr><th>{{.Part}}</th><th class="num">Clicks</th>{{if $t.Retail}}<th class="num">Retail</th>{{end}}{{if $t.Buylist}}<th class="num">Buylist</th>{{end}}{{if $t.Cart}}<th class="num">Cart</th>{{end}}{{if $t.Singles}}<th class="num">Singles</th>{{end}}{{if $t.Sealed}}<th class="num">Sealed</th>{{end}}{{if $t.Graded}}<th class="num">Graded</th>{{end}}{{if $t.Unsorted}}<th class="num">Unspecified</th>{{end}}{{if $t.Priced}}<th class="num">Prices clicked</th><th class="num">Average price</th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
         <tr><td class="admin-metrics-name">{{.Label}}</td><td class="num admin-mono"{{if $m}} data-label="Clicks"{{end}}>{{.N}}</td>
@@ -74,7 +75,7 @@
             {{- if $t.Singles}}<td class="num admin-mono"{{if $m}} data-label="Singles"{{end}}>{{click_count .Singles}}</td>{{end}}
             {{- if $t.Sealed}}<td class="num admin-mono"{{if $m}} data-label="Sealed"{{end}}>{{click_count .Sealed}}</td>{{end}}
             {{- if $t.Graded}}<td class="num admin-mono"{{if $m}} data-label="Graded"{{end}}>{{click_count .Graded}}</td>{{end}}
-            {{- if $t.Unsorted}}<td class="num admin-mono"{{if $m}} data-label="Kind not known"{{end}}>{{click_count .Unsorted}}</td>{{end}}
+            {{- if $t.Unsorted}}<td class="num admin-mono"{{if $m}} data-label="Unspecified"{{end}}>{{click_count .Unsorted}}</td>{{end}}
             {{- if $t.Priced}}<td class="num admin-mono"{{if $m}} data-label="Prices clicked"{{end}}>{{click_usd .Cents}}</td><td class="num admin-mono"{{if $m}} data-label="Average price"{{end}}>{{click_usd .Average}}</td>{{end}}</tr>
     {{end}}
     </tbody>
