@@ -761,6 +761,9 @@ func enforceAPISigning(next http.Handler) http.Handler {
 		}
 
 		r = withAPIDims(r, v.Get("UserEmail"), err == nil)
+		if err == nil {
+			observeKeyAddress(r, v)
+		}
 		if label != "other" {
 			observeScoped(r, label, "api.call", apiFormat(r.URL.Path))
 		}
@@ -886,6 +889,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 				signingRefusal{status: http.StatusTooManyRequests, title: "Too Many Requests", msg: ErrMsgUseAPI, named: limiter == OpenUserRateLimiter}.write(w, r, s, unverifiedSignature(r), script)
 				return
 			}
+			observeReaderAddress(r, reader)
 			recordHit(r)
 			noSigning(next).ServeHTTP(w, r)
 			return
@@ -1047,6 +1051,7 @@ func signing(s *site, next http.Handler, script bool) http.Handler {
 			}
 		}
 
+		observeReaderAddress(r, dimsFrom)
 		recordHit(r)
 		next.ServeHTTP(w, r)
 	})

@@ -335,6 +335,7 @@ func TestServerNamesAccept(t *testing.T) {
 		{"alerts.mail_event", "", "hard_bounce"}, {"alerts.deep_link", "", "edit"},
 		{"ratelimit.reject", "", "alerts"}, {"ratelimit.reject", "", "alerts_confirm"},
 		{"auth.login", "", "fail_tier"}, {"auth.renew", "", "session_gone"}, {"auth.logout", "", "everywhere"},
+		{"signed.addresses", "api", "51+"}, {"signed.addresses", "member_phone", "6+"},
 		{"account.refresh", "", ""}, {"apiplans.view", "", "prefilled"},
 		{"apiplans.handoff", "start", "trial"}, {"apiplans.handoff", "refused", "unknown"},
 		{"userstate.get", "", ""}, {"userstate.put", "", ""}, {"userstate.patch", "", "backpack"},
