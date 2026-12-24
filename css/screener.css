@@ -272,7 +272,8 @@
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
-    .screener-filter-bar input[type="text"] {
+    .screener-filter-bar input[type="text"],
+    .screener-filter-bar select {
         font-size: 16px;
     }
 }

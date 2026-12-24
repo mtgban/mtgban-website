@@ -751,7 +751,8 @@ tr.arb-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
 @media (pointer: coarse) {
     .arb-edition-filter,
     .arb-filter-range input,
-    .arb-preset-name {
+    .arb-preset-name,
+    .arb-store-select {
         font-size: 16px;
     }
 }

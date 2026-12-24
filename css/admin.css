@@ -771,7 +771,12 @@ td.admin-stale-date { color: var(--adanger); font-weight: 600; }
     .admin-grant-form input[type="text"],
     .admin-tool input[type="text"],
     .admin-grants input,
-    .admin-metrics-review input[type="text"] {
+    .admin-metrics-review input[type="text"],
+    .admin-grant-form select,
+    .admin-tool select,
+    .admin-grants select,
+    .admin-metrics-picker select,
+    .admin-metrics-review select {
         font-size: 16px;
     }
 }

@@ -2264,7 +2264,8 @@ body.modal-embed .cp-overlay {
 
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
-    .sidebar-printings-filter {
+    .sidebar-printings-filter,
+    #dateRange {
         font-size: 16px;
     }
 }

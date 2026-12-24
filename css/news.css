@@ -531,7 +531,10 @@
 /* iOS zooms the page into a focused field under 16px. */
 @media (pointer: coarse) {
     .news-filter-bar input[type="text"],
-    .news-filter-bar input.edition-combobox-display {
+    .news-filter-bar input.edition-combobox-display,
+    .news-filter-bar select {
         font-size: 16px;
     }
+    /* Wider than the inline width, which fits the smaller text */
+    .news-filter-bar select[style] { min-width: 5em; }
 }

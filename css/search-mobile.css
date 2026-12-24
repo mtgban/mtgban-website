@@ -2459,3 +2459,11 @@ body.m-setpicker-lock {
     opacity: 0.5;
     pointer-events: none;
 }
+
+/* iOS zooms the page into a focused field under 16px. */
+@media (pointer: coarse) {
+    .m-settings-select,
+    .m-settings-section .store-factors-row select,
+    .m-settings-section .store-factors-row input,
+    .m-chart-range { font-size: 16px; }
+}

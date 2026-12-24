@@ -358,3 +358,8 @@
     text-align: center;
     color: #1f2937;
 }
+
+/* iOS zooms the page into a focused field under 16px. */
+@media (pointer: coarse) {
+    .m-sleep-gap-form select { font-size: 16px; }
+}
