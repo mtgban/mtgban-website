@@ -205,7 +205,7 @@ func (s *postStores) ruledOut(pending []string, seller bool) int {
 // passes the search's price filters: nothing is listed, or both ends fail a
 // comparison every store's entries are judged by. A comparison keeps the
 // prices on one side of a value, so it fails what lies between two it fails;
-// an equality and a filter of some stores are left to the stores.
+// a filter of some stores is left to the stores.
 func (s *postStores) outOfRange(cardID string, listed priceRange, seller bool) bool {
 	if listed == (priceRange{}) {
 		return true
@@ -214,7 +214,7 @@ func (s *postStores) outOfRange(cardID string, listed priceRange, seller bool) b
 		if filter.OnlyForSeller && !seller || filter.OnlyForVendor && seller {
 			continue
 		}
-		if filter.ApplyTo != nil || strings.HasSuffix(filter.Name, "_equal") {
+		if filter.ApplyTo != nil {
 			continue
 		}
 		var buf [4]float64

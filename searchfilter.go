@@ -991,6 +991,7 @@ func compareCents(a, b float64) int {
 var (
 	valueOperations = []string{":", "=", ">", ">=", "<", "<="}
 	limitOperations = []string{">", ">=", "<", "<=", "="}
+	priceOperations = []string{">", ">=", "<", "<="}
 )
 
 var FilterOperations = map[string][]string{
@@ -1034,10 +1035,10 @@ var FilterOperations = map[string][]string{
 	"is":        {":"},
 	"not":       {":"},
 	"on":        {":"},
-	"price":     limitOperations,
-	"buy_price": limitOperations,
-	"arb_price": limitOperations,
-	"rev_price": limitOperations,
+	"price":     priceOperations,
+	"buy_price": priceOperations,
+	"arb_price": priceOperations,
+	"rev_price": priceOperations,
 	"ratio":     limitOperations,
 	"store":     {":"},
 	"seller":    {":"},
