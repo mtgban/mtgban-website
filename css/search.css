@@ -1264,6 +1264,8 @@ button.search-sort-settings {
 }
 
 .result-badges { display: flex; gap: 4px; }
+/* Stretched to one height, bordered or not, with the text centered in each */
+.result-badges > * { display: flex; align-items: center; }
 .result-badge {
     font-size: var(--text-xs);
     padding: 2px 6px;
