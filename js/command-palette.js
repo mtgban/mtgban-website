@@ -193,11 +193,18 @@
     function putRecentSearch(entry) {
         var key = entry.q.toLowerCase();
         var rest = getJSON(RECENT_KEY).filter(function (s) {
-            return (s.q || '').toLowerCase() !== key;
+            if ((s.q || '').toLowerCase() !== key) return true;
+            if (s.pinned && !s.del) entry.pinned = s.pinned;
+            return false;
         });
-        var live = rest.filter(function (s) { return !s.del; }).slice(0, MAX_RECENT - 1);
+        var live = [entry].concat(rest.filter(function (s) { return !s.del; }));
+        // Past the limit the oldest unpinned ones go first
+        for (var i = live.length - 1; i >= 0 && live.length > MAX_RECENT; i--) {
+            if (!live[i].pinned) live.splice(i, 1);
+        }
+        live = live.slice(0, MAX_RECENT);
         var gone = rest.filter(function (s) { return s.del; });
-        setJSON(RECENT_KEY, [entry].concat(live, gone));
+        setJSON(RECENT_KEY, live.concat(gone));
     }
 
     function recordRecentSearch(query, scope) {
