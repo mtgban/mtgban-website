@@ -127,6 +127,11 @@ window.__BAN_PALETTE_TARGETS = {
 <script type="text/javascript" src="/js/icons.js?hash={{.Hash}}" defer></script>
 {{- end}}
 
+{{/* A tool page's link to the guide tutorial that uses it, by the tutorial's id. */}}
+{{define "tutorial-link" -}}
+<a class="tutorial-link" href="/guide#{{.}}" data-track="ui.nav.link" data-track-value="tutorial">How to use this page</a>
+{{- end}}
+
 {{/* The honeypot link (honeypot.go): hidden from readers, disallowed by
      robots.txt, followed only by a crawler that ignores both. */}}
 {{define "base-trap" -}}

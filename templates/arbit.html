@@ -25,7 +25,7 @@
                 <h1>{{.Title}}<a name="top">&nbsp;</a></h1>
                 <p class="page-subtitle">
                     {{if .GlobalMode}}
-                        Choose the store to buy from.
+                        Choose the store to buy from. {{template "tutorial-link" "tutorial-flip"}}
                     {{else if .ReverseMode}}
                         Choose the vendor to sell to.
                     {{else}}

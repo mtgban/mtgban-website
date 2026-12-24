@@ -181,7 +181,7 @@
                 <div class="page-header">
                     <div>
                         <h1>Upload &amp; Compare</h1>
-                        <p class="page-subtitle">Upload your collection and compare prices across all available stores.{{if .IsMobile}} {{template "upload-settings-link"}}{{end}}</p>
+                        <p class="page-subtitle">Upload your collection and compare prices across all available stores. {{template "tutorial-link" "tutorial-sell"}}{{if .IsMobile}} &middot; {{template "upload-settings-link"}}{{end}}</p>
                     </div>
                 </div>
                 <form {{if not .CardHashes}}enctype="multipart/form-data"{{end}} action="/upload{{if .CardHashes}}?from=upload_form{{end}}" method="post" id="upload_form" data-can-change-stores="{{.CanChangeStores}}">
