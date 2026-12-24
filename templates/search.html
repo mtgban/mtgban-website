@@ -561,9 +561,9 @@
                     {{end}}
 
                     {{if .Notices}}
-                        <div>
+                        <div class="search-notices">
                             <br>
-                            <h4 class="indent"><i>{{range $i, $n := .Notices}}{{if $i}}<br>{{end}}{{$n}}{{end}}</i></h4>
+                            <h4><i>{{range $i, $n := .Notices}}{{if $i}}<br>{{end}}{{$n}}{{end}}</i></h4>
                         </div>
                     {{end}}
                 </div>{{/* Close .search-results */}}

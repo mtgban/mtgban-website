@@ -1417,6 +1417,9 @@ button.search-sort-settings {
 .search-pagination .cur { color: var(--search-link); }
 .search-pagination .pg-info { color: var(--search-text-dim); }
 
+/* Under the pager, centred on the results column with it. */
+.search-notices { text-align: center; }
+
 
 /* ═══ Chart container ═══ */
 .chart-container {
