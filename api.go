@@ -834,7 +834,7 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 			allKeys = withoutSealed(b, allKeys)
 		}
 		if isGraded {
-			allKeys = newPostStores(b, p, r, allKeys, config).offered(allKeys)
+			allKeys = newPostStores(b, p, r, config).offered(allKeys)
 		}
 		sortSearchKeys(r, ds, p, allKeys, dropOdds(b, config), config.Sales, readSearchSort(r, config), readSearchReverse(r, config))
 		if len(allKeys) > MaxAPISearchResults {

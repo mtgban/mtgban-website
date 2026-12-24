@@ -185,7 +185,7 @@ func withGraded(b *matcher.Backend, p *prices, r *http.Request, keys []string, c
 	if config.GradedLots {
 		lots = liveLots(p, keys, config, time.Now())
 	}
-	return gradedKeys(newPostStores(b, p, r, keys, config), keys, config.GradedSales, lots, limit)
+	return gradedKeys(newPostStores(b, p, r, config), keys, config.GradedSales, lots, limit)
 }
 
 // fillGradedSwitch fills the desktop sidebar's link between a card's singles

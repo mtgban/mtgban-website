@@ -35,13 +35,13 @@ type postStores struct {
 	vendors         map[string]*postVendor
 	offeringSellers []*postSeller
 	offeringVendors []*postVendor
-	// custom holds the conditions the custom buylist prices each card at
-	custom map[string][]mtgban.Condition
+	// custom prices cards by the custom buylist, nil unless a filter asks it
+	custom *customPricer
 }
 
 // newPostStores reads the stores the search's store filters keep, and the
-// custom buylist's offers for cardIDs when a filter asks about them.
-func newPostStores(b *matcher.Backend, p *prices, r *http.Request, cardIDs []string, config SearchConfig) *postStores {
+// custom buylist's rules when a filter asks about it.
+func newPostStores(b *matcher.Backend, p *prices, r *http.Request, config SearchConfig) *postStores {
 	s := &postStores{
 		config:  config,
 		prices:  p,
@@ -89,9 +89,9 @@ func newPostStores(b *matcher.Backend, p *prices, r *http.Request, cardIDs []str
 	})
 
 	if config.CustomBuylist && !config.SkipBuylist && asksCustom(config.PostFilters) {
-		s.custom = map[string][]mtgban.Condition{}
-		for _, offer := range customBuylistOffers(b, p, readCustomBuylistRules(r), cardIDs) {
-			s.custom[offer.cardID] = append(s.custom[offer.cardID], offer.condition)
+		rules := readCustomBuylistRules(r)
+		if len(rules) > 0 {
+			s.custom = newCustomPricer(b, p, rules)
 		}
 	}
 
@@ -164,7 +164,7 @@ func (s *postStores) withoutVendorOffers(pending []string) []string {
 	}
 	if s.custom != nil {
 		pending = slices.DeleteFunc(pending, func(cardID string) bool {
-			return slices.ContainsFunc(s.custom[cardID], offersUnder)
+			return s.custom.offers(cardID)
 		})
 	}
 	return pending
@@ -198,7 +198,7 @@ func (s *postStores) withoutVendorListings(pending []string, names []string) []s
 		}
 		if name == "custom" && s.custom != nil {
 			pending = slices.DeleteFunc(pending, func(cardID string) bool {
-				return slices.ContainsFunc(s.custom[cardID], listsUnder)
+				return s.custom.lists(cardID)
 			})
 		}
 	}
@@ -245,4 +245,22 @@ func (store *postVendor) lists(cardID string, p *prices, config *SearchConfig) b
 		}
 	}
 	return false
+}
+
+// offers reports whether the custom buylist prices the card under a
+// condition other than INDEX.
+func (c *customPricer) offers(cardID string) bool {
+	var buf [8]customOffer
+	return slices.ContainsFunc(c.appendOffers(buf[:0], cardID), func(offer customOffer) bool {
+		return offersUnder(offer.condition)
+	})
+}
+
+// lists reports whether the custom buylist prices the card under a known
+// condition.
+func (c *customPricer) lists(cardID string) bool {
+	var buf [8]customOffer
+	return slices.ContainsFunc(c.appendOffers(buf[:0], cardID), func(offer customOffer) bool {
+		return listsUnder(offer.condition)
+	})
 }
