@@ -21,7 +21,7 @@
         <div class="page-header news-data-header">
             <div>
                 <h1>Price Movers Screener</h1>
-                <p class="page-subtitle">{{.InfoMessage}}</p>
+                <p class="page-subtitle">{{with .InfoMessage}}{{.}}. {{end}}{{template "tutorial-link" "tutorial-spikes"}}</p>
             </div>
         </div>
 

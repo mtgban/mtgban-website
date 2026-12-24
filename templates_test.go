@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -970,5 +971,41 @@ func TestArbitMarksAGradedStore(t *testing.T) {
 	page := render("/global?source=ZZSAME&legit=0", PageVars{ArbitVars: ArbitVars{GlobalMode: true}})
 	if !strings.Contains(page, `id="Same Store (Graded)"`) {
 		t.Error("the slab seller's table is not marked")
+	}
+}
+
+// Each tool page links to the tutorial that uses it, and the guide has a
+// tutorial by that id.
+func TestTutorialLinks(t *testing.T) {
+	guide, err := os.ReadFile("templates/partials/guide-tutorials.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		file   string
+		mobile bool
+		vars   PageVars
+		want   string
+	}{
+		{"upload.html", false, PageVars{}, "tutorial-sell"},
+		{"upload.html", true, PageVars{IsMobile: true}, "tutorial-sell"},
+		{"arbit.html", false, PageVars{ArbitVars: ArbitVars{GlobalMode: true}}, "tutorial-flip"},
+		{"arbit.html", false, PageVars{}, ""},
+		{"sleep.html", false, PageVars{Subtitle: "Index"}, "tutorial-flip"},
+		{"sleep.html", true, PageVars{Subtitle: "Index"}, "tutorial-flip"},
+		{"screener.html", false, PageVars{Screener: &ScreenerVars{}}, "tutorial-spikes"},
+		{"news.html", false, PageVars{}, "tutorial-spikes"},
+		{"news.html", true, PageVars{}, "tutorial-spikes"},
+	} {
+		tt.vars.UserNav = &NavElem{}
+		out := renderPage(t, tt.file, tt.mobile, tt.vars)
+		_, link, found := strings.Cut(out, `class="tutorial-link" href="/guide#`)
+		got, _, _ := strings.Cut(link, `"`)
+		if got != tt.want {
+			t.Errorf("%s, mobile %v: links to %q (found %v), want %q", tt.file, tt.mobile, got, found, tt.want)
+		}
+		if tt.want != "" && !strings.Contains(string(guide), `data-section="`+tt.want+`"`) {
+			t.Errorf("the guide has no tutorial %q", tt.want)
+		}
 	}
 }

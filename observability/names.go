@@ -346,7 +346,7 @@ var names = []Name{
 	{Name: "ui.backpack.drag", Family: FamilyUI, Area: "backpack", Page: "*", Values: ValueEnum, Enum: []string{"card_to_tab", "tab_reorder"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A backpack drag and drop."},
 	{Name: "ui.upload.file_drop", Family: FamilyUI, Area: "upload", Page: "upload", Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A file dropped on the upload page was taken."},
 	// ui: navbar, settings and the other pages (2d)
-	{Name: "ui.nav.link", Family: FamilyUI, Area: "nav", Page: "*", Values: ValueEnum, Enum: []string{"brand", "section", "tools_tile", "account", "guide", "patreon", "discord", "menu_link"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A navbar link was followed, by where it sits."},
+	{Name: "ui.nav.link", Family: FamilyUI, Area: "nav", Page: "*", Values: ValueEnum, Enum: []string{"brand", "section", "tools_tile", "account", "guide", "patreon", "discord", "menu_link", "tutorial"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "A navbar link, or a page's link to its tutorial, was followed, by which."},
 	{Name: "ui.nav.tools", Family: FamilyUI, Area: "nav", Page: "*", Values: ValueEnum, Enum: []string{"open"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "The Tools menu was opened."},
 	{Name: "ui.nav.hint", Family: FamilyUI, Area: "nav", Page: "*", Values: ValueEnum, Enum: []string{"dismiss"}, Report: ReportContext, Help: "The drag tip in the Tools menu was dismissed."},
 	{Name: "ui.nav.menu", Family: FamilyUI, Area: "nav", Page: "*", Values: ValueEnum, Enum: []string{"open"}, Report: ReportCandidate, Unit: UnitValue, Kind: "control", Help: "The hamburger menu button was pressed."},

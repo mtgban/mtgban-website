@@ -440,6 +440,7 @@ func TestPageClickNames(t *testing.T) {
 		ok                 bool
 	}{
 		{"ui.nav.link", "", "menu_link", true},
+		{"ui.nav.link", "", "tutorial", true},
 		{"ui.nav.link", "", "admin", false},
 		{"ui.theme", "toggle", "system", true},
 		{"ui.theme", "", "dark", false},

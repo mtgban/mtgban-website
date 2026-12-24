@@ -33,6 +33,7 @@
                 <div class="news-index-meta">
                     {{if not .NewsPublished.IsZero}}<span class="news-date">Published {{.NewsPublished.Format "Jan 2, 2006 15:04 MST"}}</span>{{end}}
                     {{with .NextNews}}<span class="news-date">Next update in {{.}}</span>{{end}}
+                    {{template "tutorial-link" "tutorial-spikes"}}
                 </div>
             </div>
         </div>
