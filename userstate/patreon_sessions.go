@@ -251,19 +251,58 @@ func (c *Client) DeletePatreonSessions(ctx context.Context, emailHash string) (i
 	return res.RowsAffected()
 }
 
-// DeletePatreonSessionsFor removes every session of emailHash when sessionID
-// is one of them, and says how many went: a reader ends all their sessions
-// only from a browser holding one.
-func (c *Client) DeletePatreonSessionsFor(ctx context.Context, sessionID, emailHash string) (int64, error) {
+// EndLogins ends every login of emailHash as of at: it removes their sessions
+// and records the moment, which a signature issued before it does not outlive.
+// It says how many sessions went.
+func (c *Client) EndLogins(ctx context.Context, emailHash string, at time.Time) (sessions int, err error) {
+	err = c.db.QueryRowContext(ctx, `
+		WITH gone AS (DELETE FROM patreon_sessions WHERE email_hash = $1 RETURNING 1)
+		INSERT INTO ended_logins (email_hash, ended_at) VALUES ($1, $2)
+		ON CONFLICT (email_hash) DO UPDATE SET ended_at = GREATEST(ended_logins.ended_at, EXCLUDED.ended_at)
+		RETURNING (SELECT count(*) FROM gone)`,
+		emailHash, at).Scan(&sessions)
+	return sessions, err
+}
+
+// EndLoginsFrom is EndLogins for a reader, who ends their logins only from a
+// browser holding one: it does nothing, and says false, unless sessionID is a
+// session of emailHash.
+func (c *Client) EndLoginsFrom(ctx context.Context, sessionID, emailHash string, at time.Time) (ended bool, err error) {
 	res, err := c.db.ExecContext(ctx, `
-		DELETE FROM patreon_sessions
-		 WHERE email_hash = $2
-		   AND EXISTS (SELECT 1 FROM patreon_sessions WHERE session_id = $1 AND email_hash = $2)`,
-		sessionID, emailHash)
+		WITH gone AS (
+			DELETE FROM patreon_sessions
+			 WHERE email_hash = $2
+			   AND EXISTS (SELECT 1 FROM patreon_sessions WHERE session_id = $1 AND email_hash = $2)
+			RETURNING email_hash)
+		INSERT INTO ended_logins (email_hash, ended_at) SELECT DISTINCT email_hash, $3::timestamptz FROM gone
+		ON CONFLICT (email_hash) DO UPDATE SET ended_at = GREATEST(ended_logins.ended_at, EXCLUDED.ended_at)`,
+		sessionID, emailHash, at)
 	if err != nil {
-		return 0, err
+		return false, err
 	}
-	return res.RowsAffected()
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// EndedLogins is when each reader's logins were ended, by email hash, for
+// those ended since since.
+func (c *Client) EndedLogins(ctx context.Context, since time.Time) (map[string]time.Time, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT email_hash, ended_at FROM ended_logins WHERE ended_at > $1`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ended := map[string]time.Time{}
+	for rows.Next() {
+		var hash string
+		var at time.Time
+		err = rows.Scan(&hash, &at)
+		if err != nil {
+			return nil, err
+		}
+		ended[hash] = at
+	}
+	return ended, rows.Err()
 }
 
 // PrunePatreonSessions deletes expired sessions and says how many went.

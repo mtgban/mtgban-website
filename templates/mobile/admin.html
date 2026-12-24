@@ -148,6 +148,15 @@
         </div>
 
         <div class="m-admin-tool">
+            <label>Log a member out everywhere</label>
+            <form action="admin" method="POST" onsubmit="return confirm('Log out every device of ' + this.elements.email.value + '?')">
+                <input type="hidden" name="tool" value="endlogins"/>
+                <input type="text" name="email" placeholder="User email" inputmode="email" required>
+                <button type="submit" class="m-admin-tool-btn">Log out</button>
+            </form>
+        </div>
+
+        <div class="m-admin-tool">
             <label>API accounts</label>
             <p class="m-admin-tool-note">Customers, keys, trials, manual access, and usage live on the gateway.</p>
             <a class="m-admin-tool-btn" href="{{.GatewayURL}}/admin">Open the API admin</a>

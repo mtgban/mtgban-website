@@ -261,3 +261,33 @@ func TestGrantStampAgesOut(t *testing.T) {
 		t.Error("the new grant stamp was not kept")
 	}
 }
+
+// An end covers what its reader was issued before it, the end's own second
+// included, and nobody else's; an earlier end read later does not move it
+// back, and one older than a signature lasts is dropped at the next.
+func TestEndLoginsCoversWhatWasIssuedBefore(t *testing.T) {
+	set := New()
+	at := time.Now().Truncate(time.Second).Add(300 * time.Millisecond)
+	second := at.Truncate(time.Second)
+	set.EndLogins("old", at.Add(-12*day), 11*day)
+	set.EndLogins("reader", at, 11*day)
+	set.EndLogins("reader", at.Add(-time.Hour), 11*day)
+
+	for _, tc := range []struct {
+		name, hash string
+		issued     time.Time
+		want       bool
+	}{
+		{"issued before", "reader", second.Add(-day), true},
+		{"issued in its second", "reader", second, true},
+		{"issued after", "reader", second.Add(time.Second), false},
+		{"another reader's", "other", second.Add(-day), false},
+	} {
+		if got := set.LoginEnded(tc.hash, tc.issued); got != tc.want {
+			t.Errorf("%s: ended %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if _, kept := set.ended["old"]; kept {
+		t.Error("an end older than a signature lasts was kept")
+	}
+}

@@ -40,6 +40,11 @@ const (
 // sender skips its own.
 const patreonPokeChannel = "patreon_poke"
 
+// endedLoginsChannel tells the peers that some reader's logins were ended. The
+// moments are rows of the user-state database, which they re-read as they
+// would a file, so a reconnect catches up on what it missed.
+const endedLoginsChannel = "ended_logins"
+
 // notifyAccessReload tells the peer deployments to re-read the file behind
 // the channel. Best effort: the save it follows already succeeded, so a
 // failure here only delays the peers until their next reload and is just
@@ -110,6 +115,26 @@ func pokeGrantees(before, after []PatreonGrant) {
 		Pokes.Poke(hash, time.Now(), pokeWindow())
 		Pokes.StampGrant(hash, time.Now(), DefaultSignatureDuration)
 	}
+}
+
+// loginsEnded ends, here and on the peers, the signatures the reader with the
+// given email hash was issued before at, once the database holds the moment.
+func loginsEnded(ctx context.Context, hash string, at time.Time) {
+	Pokes.EndLogins(hash, at, DefaultSignatureDuration)
+	notifyAccessReload(ctx, endedLoginsChannel)
+}
+
+// reloadEndedLogins reads the logins ended within a signature's life. It only
+// adds to what the poke set holds, since an end is never taken back.
+func reloadEndedLogins(ctx context.Context) error {
+	ended, err := UserStateDB.EndedLogins(ctx, time.Now().Add(-DefaultSignatureDuration))
+	if err != nil {
+		return err
+	}
+	for hash, at := range ended {
+		Pokes.EndLogins(hash, at, DefaultSignatureDuration)
+	}
+	return nil
 }
 
 // skipAccessNotification reports whether a notification needs no reload:
@@ -200,7 +225,8 @@ func startAccessReloadListener() {
 }
 
 // accessReloads is the reload of each value this deployment reads from a file
-// of its own, by the channel its peers announce a save of it on.
+// of its own, and of the ended logins where it has the user-state database, by
+// the channel its peers announce a save of it on.
 func accessReloads() map[string]func(context.Context) error {
 	reloads := map[string]func(context.Context) error{}
 	if Config().ACLPath != "" {
@@ -217,6 +243,9 @@ func accessReloads() map[string]func(context.Context) error {
 	}
 	if Config().InfrastructurePath != "" {
 		reloads[infrastructureReloadChannel] = loadInfrastructure
+	}
+	if UserStateDB != nil {
+		reloads[endedLoginsChannel] = reloadEndedLogins
 	}
 	return reloads
 }

@@ -90,6 +90,11 @@ func NewClient(cfg SQLConfig) (*Client, error) {
 	if err != nil {
 		log.Println("userstate: patreon sessions unavailable:", err)
 	}
+	// Non-fatal too: losing this table loses only Log out everywhere.
+	_, err = db.Exec(createEndedLoginsSQL)
+	if err != nil {
+		log.Println("userstate: ending logins unavailable:", err)
+	}
 
 	// Non-fatal too: losing this table loses only favorites share links.
 	if _, err := db.Exec(createSharesSQL); err != nil {

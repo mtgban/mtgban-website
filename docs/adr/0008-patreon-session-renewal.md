@@ -172,8 +172,14 @@ without the reader.
   signature runs out.
 - **Log out everywhere** deletes every row for the email, asked from a
   browser whose `BAN_SESSION` names one of them, so a leaked signature
-  cannot end the reader's sessions: no device can renew; signatures
-  already issued run to their own `Expires`.
+  cannot end the reader's sessions. It files the moment in `ended_logins`,
+  and every site refuses a signature of that email issued before it, from
+  memory: the row, a NOTIFY to the peers and a read at start-up keep them
+  in step. The issue time is `Expires` less `DefaultSignatureDuration`,
+  which a re-sign keeps, so the signature's shape does not change. An admin
+  can do the same for any email. A signature filed under an email the
+  reader has since changed runs to its own `Expires`, and so does an
+  invite, which names nobody.
 - `recordAlertContact` runs on every entitled renewal, so alerts no
   longer park for a reader who never re-logs in.
 - A Patreon outage costs each near-expiry session one bounded wait per

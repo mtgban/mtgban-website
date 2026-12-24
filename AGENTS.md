@@ -265,7 +265,7 @@ output, not a claim written here.
 | `offline_page.go`, `offline_prices.go`, `sw.go` | The offline search shell (`/offline`) and the `SearchOfflineMode` check `internal/offlineapi` calls (`offlineModeAllowed`); a set's prices in the offline payload's shape, with the graded stores' slab tags; `/sw.js`, served with the build hash and the game written in front |
 | `errors/` | The 413, 500 and 502 pages: deploy.sh copies them for the droplets' nginx `error_page`s (deploy/README.md), and a recovered panic serves 500.html to a browser (`writeInternalError`, auth.go) |
 | `timeseries/` | PostgreSQL price-history client (charts) |
-| `userstate/`, `observability/` | Postgres stores for per-user favorites, recents, preferences and the search backpack, and for shared upload links (upload_shares, which expire), the Patreon renewal sessions (`patreon_sessions`) and the invite links, and for page visits (the admin usage tab) and search votes (the popular-searches ranking); `observability/` also holds the metrics registry (`names.go`, `settings.go`), the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
+| `userstate/`, `observability/` | Postgres stores for per-user favorites, recents, preferences and the search backpack, and for shared upload links (upload_shares, which expire), the Patreon renewal sessions (`patreon_sessions`), when a reader's logins were ended (`ended_logins`) and the invite links, and for page visits (the admin usage tab) and search votes (the popular-searches ranking); `observability/` also holds the metrics registry (`names.go`, `settings.go`), the minute counter, the script error buffer and the feature tables (`docs/feature-metrics.md`) |
 | `banprice/` | The price API's wire types |
 | `apisig/` | Holds the API signature format (`Sign`, `Payload`, `Mint`, `Decode`, `Verify`); the API gateway repo imports it, so its payload bytes are frozen by golden tests |
 | `apihandoff/` | The signed Patreon handoff token (`Mint`, `Verify`) the game sites hand to the API gateway for trials and sign-in; the gateway imports it, so the golden test freezes its bytes |
@@ -352,7 +352,9 @@ commit to this repo can complete on its own.
    `patreon_sessions` row per login holding only the refresh token that
    mints the next cookie, bound to the browser by the HttpOnly
    `BAN_SESSION` cookie (`docs/adr/0008-patreon-session-renewal.md`); a
-   request is never authorised from it. The signature is never an identity
+   request is never authorised from it. The one thing that ends a signature
+   early is Log out everywhere, whose moments every site holds in memory
+   (`loginEnded`). The signature is never an identity
    outside the site: the API handoff asks Patreon who the reader is
    (`docs/adr/0006-api-handoff-asks-patreon.md`), and why a new signed
    field must not ride on every login is in

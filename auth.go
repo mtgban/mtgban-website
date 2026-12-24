@@ -300,10 +300,25 @@ func unverifiedSignature(r *http.Request) string {
 	return sig
 }
 
-// signatureUnexpired says whether sig carries an Expires still ahead.
+// signatureUnexpired says whether sig carries an Expires still ahead and is
+// not of a login that was ended.
 func signatureUnexpired(sig string) bool {
-	expires, err := strconv.ParseInt(GetParamFromSig(sig, "Expires"), 10, 64)
-	return err == nil && expires >= time.Now().Unix()
+	v := parseSig(sig)
+	expires, err := strconv.ParseInt(v.Get("Expires"), 10, 64)
+	return err == nil && expires >= time.Now().Unix() && !loginEnded(v)
+}
+
+// loginEnded says whether the login v was issued to was ended since, by Log
+// out everywhere or an admin. An invite names nobody and is never ended.
+func loginEnded(v url.Values) bool {
+	email := v.Get("UserEmail")
+	if email == "" {
+		return false
+	}
+	// A signature that names its reader lasts DefaultSignatureDuration, and
+	// a re-sign keeps its Expires
+	expires, _ := strconv.ParseInt(v.Get("Expires"), 10, 64)
+	return Pokes.LoginEnded(userstate.HashEmail(email), time.Unix(expires, 0).Add(-DefaultSignatureDuration))
 }
 
 // signatureIsValid says whether sig is one this host wrote and has not yet
@@ -342,7 +357,8 @@ func signatureIsValid(sig string) (url.Values, bool) {
 }
 
 // signatureMatches says whether v carries the HMAC this host writes over its
-// signed fields, whether or not it has run out.
+// signed fields, whether or not it has run out, and is not of a login that
+// was ended.
 func signatureMatches(v url.Values) bool {
 	q := url.Values{}
 	for _, optional := range SignedFields {
@@ -353,7 +369,7 @@ func signatureMatches(v url.Values) bool {
 
 	data := fmt.Sprintf("GET%s%s%s", v.Get("Expires"), signatureLink(), q.Encode())
 	valid := signHMACSHA1Base64([]byte(os.Getenv("BAN_SECRET")), []byte(data))
-	return hmac.Equal([]byte(valid), []byte(v.Get("Signature")))
+	return hmac.Equal([]byte(valid), []byte(v.Get("Signature"))) && !loginEnded(v)
 }
 
 // signedUserEmail returns the UserEmail off verifiedRequestSignature, else "".

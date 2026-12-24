@@ -601,6 +601,32 @@ func TestAdminDemoKeyButtonsFollowThePriceList(t *testing.T) {
 	}
 }
 
+// An admin ends every login of the email they name, needing no session of
+// it, and the answer is on the page rather than in a URL.
+func TestAdminLogsAMemberOutEverywhere(t *testing.T) {
+	rig := newRenewalRig(t, renewalBlock)
+	freshPokes(t)
+	rig.session("")
+	young := rig.sig("Legacy", 1*day)
+
+	for _, tc := range []struct {
+		email, want string
+		served      bool
+	}{
+		{"", "error: missing email", true},
+		{" " + rig.user.Email + " ", "Logged out " + rig.user.Email + " on every site, saved logins removed: 1", false},
+	} {
+		rec := httptest.NewRecorder()
+		rig.site.Admin(rec, adminRequest(http.MethodPost, url.Values{"tool": {"endlogins"}, "email": {tc.email}}))
+		if rec.Code != http.StatusOK || !strings.Contains(html.UnescapeString(rec.Body.String()), tc.want) {
+			t.Errorf("%q: status %d, want the page to say %q", tc.email, rec.Code, tc.want)
+		}
+		if got := rig.page(browser(young, "")...).reached; got != tc.served {
+			t.Errorf("%q: the member's copy served %v, want %v", tc.email, got, tc.served)
+		}
+	}
+}
+
 func TestAdminNewKeyDefaultsABlankDuration(t *testing.T) {
 	withSigMode(t, true, false)
 
@@ -712,6 +738,7 @@ func TestAdminActionsRunOnlyFromASameSitePost(t *testing.T) {
 		{url.Values{"tool": {"server"}}, "msg", "Restarting the server"},
 		{url.Values{"tool": {"newKey"}, "user": {"ops@example.com"}, "duration": {"30"}}, "", "New key: "},
 		{url.Values{"tool": {"demokey"}}, "", "New key: "},
+		{url.Values{"tool": {"endlogins"}}, "", "error: missing email"},
 		{url.Values{"refresh": {"zz-unknown"}}, "msg", "zz-unknown not found"},
 		{url.Values{"reload": {"zz-unknown"}, "table": {"retail"}, "tag": {"ZZ"}}, "msg", "reload of zz-unknown error"},
 		{url.Values{"page": {"metrics"}, "view": {"remove"}, "reviewName": {"sets.sort"}, "reviewValue": {"name"}, "reviewVerdict": {"keep"}, "reviewNote": {"a note"}}, "#", "?page=metrics&view=remove&area=search&saved=1#rm-sets.sort----name"},

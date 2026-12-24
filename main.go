@@ -738,6 +738,10 @@ func main() {
 	// Pick up access table / grant saves made by the peer deployments
 	// sharing the price database.
 	startAccessReloadListener()
+	// Read once listening, so none ended in between is missed
+	if UserStateDB != nil {
+		runAccessReload(endedLoginsChannel, "start", reloadEndedLogins)
+	}
 
 	err = reloadCheckpoints()
 	if err != nil {
