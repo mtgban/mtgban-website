@@ -441,6 +441,9 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     border-radius: 6px;
     padding-right: 0.2em;
 }
+.light-theme .m-sort-pill.active {
+    color: var(--normal);
+}
 
 /* The contents switch sits under the result count as a slimmer row: the
    count row has already spent its padding above, so this one keeps only what
@@ -1723,7 +1726,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     width: 100%;
     padding: 0.5em 0.6em;
     font-size: 0.8rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.04);
     color: var(--text);
@@ -1766,7 +1769,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     padding: 0.5em 0.6em;
     font-family: inherit;
     font-size: 0.8rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.04);
     color: var(--text);
