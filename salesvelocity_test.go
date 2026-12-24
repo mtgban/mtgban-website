@@ -713,8 +713,9 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 		t.Fatalf("got %d queries, want the two days, the window, the lookback and the orders", n)
 	}
 	got, found := salesVelocityStore.Snapshot().For(cardID)
-	// The only card outsells none of its band.
-	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, RecentOrders: 6, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
+	// The only card outsells none of its band. First sold on the window's last
+	// day, it is counted over the fewest days a rate takes.
+	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 7, New: true, RecentOrders: 6, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
 	if !found || got != want {
 		t.Errorf("%s: got %+v, %v; want %+v", cardID, got, found, want)
 	}

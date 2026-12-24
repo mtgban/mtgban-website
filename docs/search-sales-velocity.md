@@ -52,6 +52,26 @@ Per card uuid, a printing in one finish:
 
 The rate is the copies over the window's days, to one decimal.
 
+**A new card's rate is over the days since its first sale**, and at least
+`minSpan` of them: over the whole window, a card out for ten days would show a
+third of its pace. The details then say `first sold Dec 12, counted over 10
+days`. A card is new when its first sale over the lookback falls in the window
+and it has `newMinOrders` orders since, as one with fewer may be an old card that
+seldom sells. A card whose sales are not known over the whole window
+([Mana Pool's rate](#mana-pools-rate)) is never taken for new.
+
+Tested on what cards sold in the week after five dates from October to December
+2026, those first sold 7 to 23 days before at three copies or more in ten days:
+
+| | next week's sales over the rate shown | typical miss |
+|---|---:|---:|
+| over 30 days | 1.77× | 122% |
+| since the first sale | 0.84× | 71% |
+| Mana Pool, over 30 days | 1.78× | 80% |
+| Mana Pool, since the first sale | 0.87× | 64% |
+
+It now reads a little high, since cards slow after their release.
+
 ## Its states
 
 | State | When | Rate | Details |

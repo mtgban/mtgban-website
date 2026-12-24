@@ -34,8 +34,10 @@ const (
 // Sales is one card's sales over the window and its last sale.
 type Sales struct {
 	Copies, Orders, Days int32
-	// The days of the window whose sales are known, 0 for all of them.
+	// The days of the window the sales are counted over, 0 for all of them.
 	Span int32
+	// Whether Span is that short because the card first sold in the window.
+	New bool
 	// The orders in the window's last TrendDays.
 	RecentOrders int32
 	// The first and last sale over the lookback.
@@ -91,7 +93,7 @@ func (v Sales) Over(window int) int {
 	return window
 }
 
-// PerDay is the copies sold a day over window days, or those of them known.
+// PerDay is the copies sold a day over window days, or those of them counted.
 func (v Sales) PerDay(window int) float64 {
 	return float64(v.Copies) / float64(v.Over(window))
 }
@@ -487,6 +489,7 @@ func query(ctx context.Context, db *sql.DB, b *matcher.Backend, game string, day
 	if len(cards) == 0 {
 		return nil, unmatched, fmt.Errorf("no cards matched in %d pairs to %s, keeping the previous load", len(read.last), day.Format(time.DateOnly))
 	}
+	countFromFirstSale(cards, day)
 	snap := &Snapshot{
 		Day: day, Cards: cards, Window: Window, Bands: grade(cards),
 		Priced: pricedCount(cards), Note: read.note, Backend: weak.Make(b),
@@ -583,6 +586,30 @@ func build(rows []salesRow, last []lastRow, orders []orderRow, match func(produc
 		v.Days = max(v.Days, row.Days)
 	}
 	return cards, unmatched
+}
+
+const (
+	// The fewest days a rate is taken over.
+	minSpan = 7
+	// The fewest orders that show a card first sold in the window to be new:
+	// with fewer it may be an old one that seldom sells.
+	newMinOrders = 5
+)
+
+// countFromFirstSale has a new card's sales counted from the day it first sold,
+// rather than over days it was not yet out, in the window ending on day. A card
+// whose sales are not all known over the window keeps its span, as its first
+// known sale may not be its first.
+func countFromFirstSale(cards map[string]*Sales, day time.Time) {
+	start := day.AddDate(0, 0, 1-Window)
+	for _, v := range cards {
+		if v.Span > 0 || v.Orders < newMinOrders || !v.FirstSale.After(start) {
+			continue
+		}
+		out := int(day.Sub(v.FirstSale)/(24*time.Hour)) + 1
+		v.Span = int32(max(out, minSpan))
+		v.New = true
+	}
 }
 
 // startOfDay is t's UTC date at midnight, as the lookback's dates scan.
@@ -812,8 +839,8 @@ func Heading(market Market, days int) string {
 
 // text is a card's rate and its details (tip_html format) over the window of
 // days to day: the counts two pairs a row, the trend ending the second, then
-// after a blank line, which rules it off, the last sale. Days cut short by
-// what is known say so.
+// after a blank line, which rules it off, the last sale. Fewer days than the
+// window's say why.
 func text(v Sales, window int, day time.Time, trend string, d currency.Display) (rate, detail string) {
 	last := ""
 	if !v.LastSale.IsZero() {
@@ -838,7 +865,10 @@ func text(v Sales, window int, day time.Time, trend string, d currency.Display) 
 		fmt.Sprintf("|copies|%d|days|%d/%d", v.Copies, v.Days, over),
 		"|orders|" + strconv.Itoa(int(v.Orders)) + trend,
 	}
-	if over < window {
+	switch {
+	case v.New:
+		lines = append(lines, fmt.Sprintf("first sold %s, counted over %d days", v.FirstSale.Format("Jan 2"), over))
+	case over < window:
 		lines = append(lines, fmt.Sprintf("only %d days of sales on record", over))
 	}
 	if last != "" {
