@@ -902,6 +902,7 @@
 .res-mode-btn svg {
     width: 15px;
     height: 15px;
+    margin-block: 1px; /* a line of text's height, for one with no text */
     flex-shrink: 0;
 }
 
