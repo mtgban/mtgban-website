@@ -3605,24 +3605,37 @@ func applyPostFilter(name string, filters []string, pending []string, stores *po
 	panic(name + " option not found")
 }
 
-// postFilterSkips returns the cards in cardIDs filter drops: those its side
-// fails, or both sides for a filter bound to neither. The cards are split
-// over a goroutine per core; a share whose walk panics drops nothing.
-func postFilterSkips(cardIDs []string, stores *postStores, filter FilterPostElem) []string {
+// postFilterKept returns the cards in cardIDs filter keeps, in order: all
+// but those its side fails, or both sides for a filter bound to neither.
+// The cards are split over a goroutine per core; a share whose walk panics
+// keeps all of its cards.
+func postFilterKept(cardIDs []string, stores *postStores, filter FilterPostElem) []string {
 	size := len(cardIDs)/runtime.GOMAXPROCS(0) + 1
-	shares := slices.Collect(slices.Chunk(slices.Clone(cardIDs), size))
-	skips := make([][]string, len(shares))
+	shares := slices.Collect(slices.Chunk(cardIDs, size))
 
 	var wg sync.WaitGroup
 	for i := range shares {
 		wg.Go(func() {
 			defer recoverJob("search post filter")
-			skips[i] = postFilterShare(shares[i], stores, filter)
+			skips := postFilterShare(slices.Clone(shares[i]), stores, filter)
+			skipped := make(map[string]struct{}, len(skips))
+			for _, cardID := range skips {
+				skipped[cardID] = struct{}{}
+			}
+
+			kept := make([]string, 0, len(shares[i])-len(skips))
+			for _, cardID := range shares[i] {
+				_, found := skipped[cardID]
+				if !found {
+					kept = append(kept, cardID)
+				}
+			}
+			shares[i] = kept
 		})
 	}
 	wg.Wait()
 
-	return slices.Concat(skips...)
+	return slices.Concat(shares...)
 }
 
 // postFilterShare returns the cards in pending filter drops, asking the
@@ -3656,23 +3669,7 @@ func PostSearchFilter(config SearchConfig, allKeys []string, stores *postStores)
 
 	keepIDs := allKeys
 	for _, filter := range filters {
-		skips := postFilterSkips(keepIDs, stores, filter)
-		if len(skips) == 0 {
-			continue
-		}
-		skipped := make(map[string]struct{}, len(skips))
-		for _, cardID := range skips {
-			skipped[cardID] = struct{}{}
-		}
-
-		var kept []string
-		for _, cardID := range keepIDs {
-			_, found := skipped[cardID]
-			if !found {
-				kept = append(kept, cardID)
-			}
-		}
-		keepIDs = kept
+		keepIDs = postFilterKept(keepIDs, stores, filter)
 	}
 
 	return keepIDs
