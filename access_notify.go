@@ -173,11 +173,10 @@ func takePoke(n *pq.Notification) bool {
 // hex.
 var emailHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// startAccessReloadListener subscribes to the reload channel of every value
-// this deployment reads from its own file and keeps that value in sync with
-// the peers' saves, and to the channel the webhook's pokes arrive on. It needs
-// the shared database to listen on, and skips any value with no path
-// configured: there is nothing to reload.
+// startAccessReloadListener subscribes to the channel of every value
+// accessReloads reloads and keeps that value in sync with the peers' saves,
+// and to the channel the webhook's pokes arrive on. It needs the shared
+// database to listen on.
 func startAccessReloadListener() {
 	sqlConfig := Infrastructure().SQLConfig
 	if sqlConfig == nil {
