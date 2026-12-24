@@ -34,7 +34,8 @@ The counts come from:
   as buckets, scoped by page, on a sample of loads (`PERF_SAMPLE`), never on a
   prerendered
   page or one loaded in a hidden tab.
-- **Addresses per login and API key**: `signed.addresses`, described
+- **Addresses per login and API key, and browsers per login**:
+  `signed.addresses` and `signed.browsers`, described
   [below](#addresses-per-login-and-key).
 
 The stock job adds `stock.` rows under the instance `shared`:
@@ -63,7 +64,7 @@ names to the code.
 | `observability/counter.go`, `errors.go` | The minute counter and the script error buffer, each written to the database off the request path once a minute |
 | `metrics.go`, `metrics_http.go` | The site's side: a request's dimensions, `count` (the one door to the counter), the `observe*` helpers, the route labels and the status and duration wrapper |
 | `api_metrics.go` | `POST /api/metrics`, the beacon, and `GET /api/metrics/settings.json`, the preference settings the snapshot reads |
-| `address_metrics.go`, `internal/addresscount` | How many client addresses each login and API key is used from in a 12-hour window |
+| `address_metrics.go`, `internal/addresscount` | How many client addresses each login and API key is used from, and how many browsers each login is used in, in a 12-hour window |
 | `internal/dailycap` | The count-min sketches behind the beacon's caps on one client address a UTC day |
 | `js/metrics.js` | The page script: marks, `BAN.track`, the offline queue, the snapshot, errors and timings |
 | `metrics_jobs.go`, `metrics_stock.go` | The jobs `metrics_jobs` turns on: the fold, the stored-state counts and the page-visit roll-up |
@@ -103,6 +104,18 @@ That has three effects on the numbers:
   what they serve, for as long as the old one drains.
 - **Each site counts alone.** A login used on two sites counts once on
   each, with the addresses that site saw.
+
+`signed.browsers` counts a login's browsers over the same windows and
+steps, under the two member scopes, with the same three effects. It tells a
+phone changing networks, which is many addresses and one browser, from a
+login several people use. A browser is told by its `BAN_SESSION` cookie, so:
+
+- One that logs in again, or a private window, counts as another.
+- A login copied with its session cookie counts as the browser it was
+  copied from, and one copied without it is not counted. Its addresses
+  still are.
+- The cookie is not checked against the database, so a client can make
+  the count of its own login run high.
 
 ## Configuration
 

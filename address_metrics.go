@@ -12,6 +12,9 @@ import (
 // in the current window, hashed; it counts them and refuses nobody.
 var signedAddresses = &addresscount.Counter{}
 
+// signedBrowsers is signedAddresses for the browsers each login was used in.
+var signedBrowsers = &addresscount.Counter{}
+
 // observeAddress counts, under scope, r's address against identity when it
 // brings the identity to one of addresscount.Steps.
 func observeAddress(r *http.Request, scope, identity string) {
@@ -25,22 +28,37 @@ func observeAddress(r *http.Request, scope, identity string) {
 	}
 }
 
-// observeReaderAddress counts a page request's address against the login v,
-// a checked signature's values or nil, names: its email, the same on all the
+// observeReader counts a page request's address and browser against the login
+// v, a checked signature's values or nil, names: its email, the same on all the
 // reader's devices, or the signature itself for an invite, which names
-// nobody. The scope is the kind of device the address came with.
-func observeReaderAddress(r *http.Request, v url.Values) {
+// nobody. The scope is the kind of device the request came with.
+func observeReader(r *http.Request, v url.Values) {
 	if FeatureCounter == nil || v == nil {
 		return
 	}
 	email := v.Get("UserEmail")
-	switch {
-	case email == "":
+	if email == "" {
 		observeAddress(r, "invite", v.Get("Signature"))
-	case metricDims(r).Device == "mobile":
-		observeAddress(r, "member_phone", email)
-	default:
-		observeAddress(r, "member_desktop", email)
+		return
+	}
+	scope := "member_desktop"
+	if metricDims(r).Device == "mobile" {
+		scope = "member_phone"
+	}
+	observeAddress(r, scope, email)
+	observeBrowser(r, scope, email)
+}
+
+// observeBrowser is observeAddress for r's browser, told by the renewal
+// session its login left in it. A request with no session counts nothing.
+func observeBrowser(r *http.Request, scope, email string) {
+	session := readCookie(r, sessionCookie)
+	if session == "" {
+		return
+	}
+	step := signedBrowsers.Add(email, session, time.Now())
+	if step != "" {
+		observeScoped(r, scope, "signed.browsers", step)
 	}
 }
 
