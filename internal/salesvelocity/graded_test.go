@@ -438,20 +438,24 @@ func TestSourceLogos(t *testing.T) {
 }
 
 func TestSourceCounts(t *testing.T) {
+	both := SaleSources{SourceEBay: true, SourceFanatics: true}
+	houses := SaleSources{SourceFanatics: true, SourceGoldin: true}
 	cases := []struct {
 		bySource [sourceCount]int
+		sources  SaleSources
 		want     string
 	}{
-		{[sourceCount]int{}, "|eBay|0|Fanatics|0"},
-		{[sourceCount]int{SourceEBay: 1, SourceGoldin: 2}, "|eBay|1|Fanatics|0\n|Goldin|2"},
-		// Alt and Goldin at zero write nothing; Heritage sold.
-		{[sourceCount]int{SourceFanatics: 3, SourceHeritage: 1}, "|eBay|0|Fanatics|3\n|Heritage|1"},
-		{[sourceCount]int{1, 2, 3, 4, 5}, "|eBay|1|Fanatics|2\n|Goldin|3|Alt|4\n|Heritage|5"},
+		{[sourceCount]int{}, both, "|eBay|n/a|Fanatics|n/a"},
+		{[sourceCount]int{SourceEBay: 1, SourceGoldin: 2}, both, "|eBay|1|Fanatics|n/a\n|Goldin|2"},
+		// A game with no eBay sales says nothing of eBay.
+		{[sourceCount]int{SourceFanatics: 3}, houses, "|Fanatics|3|Goldin|n/a"},
+		{[sourceCount]int{SourceAlt: 1}, SaleSources{SourceAlt: true}, "|Alt|1"},
+		{[sourceCount]int{1, 2, 3, 4, 5}, both, "|eBay|1|Fanatics|2\n|Goldin|3|Alt|4\n|Heritage|5"},
 	}
 	for _, c := range cases {
-		got := sourceCounts(c.bySource)
+		got := sourceCounts(c.bySource, c.sources)
 		if got != c.want {
-			t.Errorf("sourceCounts(%v) = %q, want %q", c.bySource, got, c.want)
+			t.Errorf("sourceCounts(%v, %v) = %q, want %q", c.bySource, c.sources, got, c.want)
 		}
 	}
 }
@@ -524,13 +528,18 @@ func TestGradedVelocity(t *testing.T) {
 	gb.add(fanatics)
 	// Out of the window: on record, not in the rate.
 	gb.add(gradedSale(1, "PSA", 10, "", Window, 190000, title))
-	card := gb.snapshot().For("charizard")
+	snap := gb.snapshot()
+	sources := snap.Sources
+	if sources != (SaleSources{SourceEBay: true, SourceFanatics: true}) {
+		t.Errorf("sources %v, want eBay and Fanatics", sources)
+	}
+	card := snap.For("charizard")
 	if card.Sales != 3 || card.Days != 2 || card.BySource != [len(card.BySource)]int{SourceEBay: 2, SourceFanatics: 1} {
 		t.Errorf("sales %d, days %d, by source %v; want 3, 2, eBay 2 and Fanatics 1", card.Sales, card.Days, card.BySource)
 	}
 
 	name := func(slab mtgban.Slab) string { return fmt.Sprintf("%s %g %s", slab.Grader, slab.Score, slab.Label) }
-	rate, detail := card.Velocity(gradedNow, name, currency.Display{})
+	rate, detail := card.Velocity(gradedNow, sources, name, currency.Display{})
 	if rate != "0.1/day" {
 		t.Errorf("rate %q, want 0.1/day", rate)
 	}
@@ -539,30 +548,36 @@ func TestGradedVelocity(t *testing.T) {
 		t.Errorf("detail %q, want %q", detail, want)
 	}
 
-	// eBay and Fanatics always, another house only where it sold.
+	// A source with sales of other cards alone is n/a.
 	houses := &GradedCard{
 		Sales: 3, Days: 1, BySource: [len(card.BySource)]int{SourceEBay: 1, SourceGoldin: 2},
 		Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000, Source: SourceGoldin, Hammer: true}, LastSlab: psa10,
 	}
-	_, detail = houses.Velocity(gradedNow, name, currency.Display{})
+	_, detail = houses.Velocity(gradedNow, sources, name, currency.Display{})
 	// A hammer price is marked in words.
-	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|0\n|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
+	if want := "|sales|3|days|1/30\n|eBay|1|Fanatics|n/a\n|Goldin|2\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
+		t.Errorf("detail %q, want %q", detail, want)
+	}
+
+	// A source with no sale of any card is left out.
+	_, detail = houses.Velocity(gradedNow, SaleSources{SourceGoldin: true, SourceAlt: true}, name, currency.Display{})
+	if want := "|sales|3|days|1/30\n|eBay|1|Goldin|2\n|Alt|n/a\n\n|last sale|$ 50.00 PSA 10  · hammer · Nov 26"; detail != want {
 		t.Errorf("detail %q, want %q", detail, want)
 	}
 
 	unknown := &GradedCard{Last: GradedSale{At: uint32(gradedNow.Unix()), Cents: 5000, Source: SourceAlt, BasisUnknown: true}, LastSlab: psa10}
-	_, detail = unknown.Velocity(gradedNow, name, currency.Display{})
+	_, detail = unknown.Velocity(gradedNow, sources, name, currency.Display{})
 	if !strings.HasSuffix(detail, "|last sale|$ 50.00 PSA 10  · premium? · Nov 26") {
 		t.Errorf("detail %q, want the last sale marked premium?", detail)
 	}
 
 	quiet := &GradedCard{Last: GradedSale{At: uint32(gradedNow.AddDate(-1, 0, 0).Unix()), Cents: 5000, BestOffer: true}, LastSlab: psa10}
-	rate, detail = quiet.Velocity(gradedNow, name, currency.Display{})
+	rate, detail = quiet.Velocity(gradedNow, sources, name, currency.Display{})
 	if rate != "0/day" || detail != "no sale in 30 days\n|last sale|$ 50.00 PSA 10  · offer · Nov 26, 2025" {
 		t.Errorf("quiet card: rate %q, detail %q", rate, detail)
 	}
 	var none *GradedCard
-	rate, detail = none.Velocity(gradedNow, name, currency.Display{})
+	rate, detail = none.Velocity(gradedNow, sources, name, currency.Display{})
 	if rate != "" || detail != "" {
 		t.Errorf("no card: rate %q, detail %q", rate, detail)
 	}
