@@ -490,6 +490,7 @@
 .edition-combobox {
     position: relative;
     width: 320px;
+    max-width: 100%;
 }
 .news-filter-bar input.edition-combobox-display {
     width: 100%;

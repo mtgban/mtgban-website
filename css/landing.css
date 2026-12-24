@@ -262,6 +262,10 @@
     .landing-footer { padding-bottom: 24px; }
 }
 
+@media (max-width: 360px) {
+    .landing-login-btn { padding: 12px 14px; }
+}
+
 /* iOS zooms the page into a focused field under 16px, and this one is
    focused on every load. Wider screens give it 17px. */
 @media (max-width: 640px) and (pointer: coarse) {
