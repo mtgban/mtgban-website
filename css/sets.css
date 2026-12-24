@@ -125,8 +125,11 @@
     background: var(--surface-1);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
-    /* Rounds the corners, and scrolls the table once it is wider */
-    overflow: auto hidden;
+    /* clip rounds the corners without becoming the box the sticky header
+       sticks to; Safari before 16 has no clip. Where the table can outgrow
+       the box, it scrolls instead: see Responsive. */
+    overflow: hidden;
+    overflow: clip;
 }
 
 .sets-table {
@@ -317,6 +320,13 @@ tr.child-row td:first-child {
 
 /* ── Responsive ── */
 
+/* The widths the table can outgrow in any game: about 570px, or 990px with
+   the color and rarity columns. The header has no window to stick to there. */
+@media (max-width: 1100px) {
+    .sets-table-wrap:has(.expanded) { overflow: auto hidden; }
+    .sets-table.expanded th { position: static; }
+}
+
 @media (max-width: 768px) {
     .sets-page { padding-left: 3%; padding-right: 3%; }
     .sets-filter-input { width: 160px; }
@@ -333,6 +343,8 @@ tr.child-row td:first-child {
 @media (max-width: 640px) {
     .sets-page { padding-left: 16px; padding-right: 16px; }
     .sets-page h1 { font-size: var(--text-6xl); }
+    .sets-table-wrap { overflow: auto hidden; }
+    .sets-table th { position: static; }
 
     /* Filter input full width */
     .sets-filter-input { width: 100%; box-sizing: border-box; }
