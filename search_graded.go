@@ -233,7 +233,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 			}
 			slices.SortFunc(sold, slabOrder)
 			for _, slab := range sold {
-				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), d, campaign))
+				out[cardID] = append(out[cardID], sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, campaign))
 			}
 			continue
 		}
@@ -247,7 +247,7 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		for _, key := range keys {
 			grade, found := byGrade[key]
 			if found && (len(listed[key]) > 0 || len(lots[cardID][key]) > 0) {
-				out[cardID] = append(out[cardID], grade.Group(string(key), d, campaign))
+				out[cardID] = append(out[cardID], grade.Group(string(key), snap.Loaded, d, campaign))
 			}
 		}
 	}

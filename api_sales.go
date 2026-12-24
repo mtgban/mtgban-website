@@ -54,7 +54,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		orders := recent.For(cardID)
-		groups := orders.Groups(d, func(market salesvelocity.Market, grade string) string {
+		groups := orders.Groups(recent.Medians[cardID], d, func(market salesvelocity.Market, grade string) string {
 			if market != salesvelocity.ManaPool {
 				return ""
 			}

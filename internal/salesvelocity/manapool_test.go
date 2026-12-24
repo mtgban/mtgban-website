@@ -180,12 +180,12 @@ func TestMarkets(t *testing.T) {
 	}
 
 	asked := map[Market]int{}
-	groups := both.Groups(currency.Display{}, func(market Market, grade string) string {
+	groups := both.Groups(both.medians(recentNow), currency.Display{}, func(market Market, grade string) string {
 		asked[market]++
 		return market.String() + " " + grade
 	})
 	if len(groups) != 1 || !groups[0].Approx {
-		t.Fatalf("groups = %+v, want one, its average approximate", groups)
+		t.Fatalf("groups = %+v, want one, its median approximate", groups)
 	}
 	day := recentAt(1, 0).Format(time.DateOnly)
 	want := []Line{

@@ -29,7 +29,7 @@ different prices.
    without stays display-only on the site's own pages, as ADR-0012 rules;
    anything that passes graded sales on has to check `Ours` on each one.
 3. A hammer price is shown marked as one and left out of the grade's
-   average, as a best offer is. So is a price whose basis the house does not
+   median, as a best offer is. So is a price whose basis the house does not
    state (`unknown`: every Alt sale, Fanatics' sales outside its auctions),
    marked `premium?`, since it may be either.
 4. Where our crawl covers a house for a game, pokemonpricetracker's rows for
@@ -70,7 +70,7 @@ different prices.
 - `GradedSale.Fanatics` gives way to a source, `Ours` and `Hammer`, and the
   Sales Velocity drawer counts sales per source: eBay and Fanatics always,
   as today, and any other house only where it sold.
-- Hammer prices are kept out of the average from the first change; the
+- Hammer prices are kept out of the median from the first change; the
   mark on a hammer line comes with the Sales pane's labels for the new
   houses, before any hammer price is loaded.
 - ADR-0012's rule that pokemonpricetracker's sales never leave the page is

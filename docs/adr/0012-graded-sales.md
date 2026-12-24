@@ -66,9 +66,10 @@ dropping one would mean deciding a real sale is wrong.
 
 Each card and grade keeps its newest sales, as many as the recent TCGplayer
 orders keep of a condition (ADR-0009), and Last Sold draws them with the same
-Sales pane: the grade heads its rows with their average, the newest
+Sales pane: the grade heads its rows with their median
+(`docs/search-sales-velocity.md`), the newest
 follow and the rest fold away, each row linking to its listing. A best offer
-is marked and left out of the average: eBay shows its ask, not the price
+is marked and left out of the median: eBay shows its ask, not the price
 paid. Nothing reads the source's summary table.
 
 The Sales Velocity row raw cards head Buyers with is counted from these

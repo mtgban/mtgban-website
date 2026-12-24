@@ -36,8 +36,9 @@ A Mana Pool sale differs from one of ADR-0009's orders:
    card does not show it. A token is found by its product id on ADR-0009's
    marketplace, less a foil made in two treatments, which the sale does not
    tell apart. A sealed product is found as ADR-0009's is.
-4. **The pane merges the two when it is drawn** (`Markets.For`): the newest
-   20 of the two together per condition, under one average. A Mana Pool sale
+4. **The pane merges the two when it is drawn** (`Markets.For`), and a load of
+   either works out the median of the same orders (`NewMarkets`): the newest
+   20 of the two together per condition, under one median. A Mana Pool sale
    is dated the start of its day, so it follows ADR-0009's orders of that
    day.
 5. **Each row has its own store's icon**: Mana Pool's logo, or a plain shop
@@ -63,13 +64,13 @@ A Mana Pool sale differs from one of ADR-0009's orders:
 - **Merge when the second store loads**: rejected. It keeps a third set of
   orders in memory to save a sort of at most 40 orders per condition shown.
 - **Show foreign sales on the English card**: rejected. A Japanese copy sells
-  at another price, and the average would mix them.
+  at another price, and the median would mix them.
 - **Join the product to each sale in the query**: rejected. The page's address
   would cross the wire once per sale instead of once per product.
 
 ## Consequences
 
-- **Two markets in one average.** Where one sells a card cheaper, the average
+- **Two markets in one median.** Where one sells a card cheaper, the median
   leans to whichever sold it last.
 - **Memory.** The Mana Pool store adds about as much again as ADR-0009's for
   Magic. `TestRecentSalesLive` measures both. A full load holds the old

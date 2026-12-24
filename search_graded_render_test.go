@@ -504,7 +504,7 @@ func TestGradedSaleTrackedBySource(t *testing.T) {
 
 		// As the drawer builds it: a line without a link is not tracked.
 		ours := salesvelocity.GradedSale{At: 1, Cents: 100, Source: s, Ours: true, ListingID: "WEEKLY1"}
-		group := (&salesvelocity.GradeSales{Sales: []salesvelocity.GradedSale{ours}}).Group("PSA 10", currency.Display{}, "")
+		group := (&salesvelocity.GradeSales{Sales: []salesvelocity.GradedSale{ours}}).Group("PSA 10", time.Now(), currency.Display{}, "")
 		body = renderSalesPane(t, []salesvelocity.Group{group})
 		linked := group.Shown[0].Link != ""
 		if got := strings.Contains(body, `data-track="ui.graded.sale" data-track-value="`+label+`"`); got != linked {
@@ -520,7 +520,7 @@ func TestGradedSaleTrackedBySource(t *testing.T) {
 			t.Errorf("%s's price with the premium is marked with a gavel:\n%s", label, body)
 		}
 		ours.Hammer = true
-		body = renderSalesPane(t, []salesvelocity.Group{(&salesvelocity.GradeSales{Sales: []salesvelocity.GradedSale{ours}}).Group("PSA 10", currency.Display{}, "")})
+		body = renderSalesPane(t, []salesvelocity.Group{(&salesvelocity.GradeSales{Sales: []salesvelocity.GradedSale{ours}}).Group("PSA 10", time.Now(), currency.Display{}, "")})
 		if !strings.Contains(body, `<span class="sales-qty"><i data-lucide="gavel"></i></span>`) || !strings.Contains(body, `before buyer&#39;s premium`) {
 			t.Errorf("%s's hammer price is not marked:\n%s", label, body)
 		}

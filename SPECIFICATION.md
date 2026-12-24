@@ -1108,7 +1108,7 @@ build, 403 otherwise.
   its source
   and links to its listing where the site can build one (eBay, Fanatics); a
   hammer price, before the buyer's premium, is marked as one and left out of
-  the grade's average, as a best offer is, and so is a price whose basis the
+  the grade's median, as a best offer is, and so is a price whose basis the
   house does not state, marked `premium?`. On desktop
   that row is in the sidebar in place of Available In, which no slab has,
   and follows the card on show; on a narrow window and on the phone it heads

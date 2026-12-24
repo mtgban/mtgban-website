@@ -198,7 +198,7 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{"Condition: NM", "avg <b>~$ 145.28</b>", "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, `title="5% approximate"`, "×4", "/img/misc/market.svg"} {
+	for _, want := range []string{`<span class="sales-cond-word">Condition: </span>NM</span>`, `title="Median of the 2 orders listed">median <b>~$ 141.83</b>`, "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, `title="5% approximate"`, "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
@@ -211,7 +211,7 @@ func TestSalesPaneAPI(t *testing.T) {
 		t.Errorf("a card with no product has a link:\n%s", panes["sold"])
 	}
 	// Mana Pool's sales join the card's, or are its only ones.
-	if pane := get("/data/sales/pool", "")["pool"]; !strings.Contains(panes["sold"], "7.77") || !strings.Contains(pane, "Condition: SP") || strings.Contains(pane, "TCGplayer") {
+	if pane := get("/data/sales/pool", "")["pool"]; !strings.Contains(panes["sold"], "7.77") || !strings.Contains(pane, "Condition: </span>SP") || strings.Contains(pane, "TCGplayer") {
 		t.Errorf("sold pane:\n%s\npane of a card sold on Mana Pool alone:\n%s", panes["sold"], pane)
 	}
 	if pane := get("/data/sales/pool", "")["pool"]; strings.Contains(pane, "~") {
@@ -290,14 +290,14 @@ func TestSalesPaneLinks(t *testing.T) {
 	}
 }
 
-// A sealed product's header is its average alone: it only sells unopened.
+// A sealed product's header is its median alone: it only sells unopened.
 func TestSalesPaneSealed(t *testing.T) {
 	tmpl, err := salesPaneTemplate()
 	if err != nil {
 		t.Fatal(err)
 	}
 	groups := []salesvelocity.Group{{
-		Grade: "Unopened", Avg: "120.00", Symbol: "$",
+		Grade: "Unopened", Median: "120.00", MedianLabel: "90d median", Symbol: "$",
 		Shown: []salesvelocity.Line{{Date: "2026-11-19", Source: "TCGplayer", Price: "120.00"}},
 	}}
 	var buf strings.Builder
@@ -309,8 +309,8 @@ func TestSalesPaneSealed(t *testing.T) {
 	if strings.Contains(out, "Unopened") || strings.Contains(out, "Condition") {
 		t.Errorf("a sealed pane names its condition:\n%s", out)
 	}
-	if !strings.Contains(out, "avg <b>$ 120.00</b>") {
-		t.Errorf("a sealed pane lacks its average:\n%s", out)
+	if !strings.Contains(out, "90d median <b>$ 120.00</b>") {
+		t.Errorf("a sealed pane lacks its median:\n%s", out)
 	}
 }
 

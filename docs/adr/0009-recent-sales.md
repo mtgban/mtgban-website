@@ -126,9 +126,10 @@ What exists:
 7. **Sales shows each condition's newest orders** (`RecentShown`), under
    `Condition: NM`
    headers, newest first.
-   - Each header carries the condition's average price per copy over every
-     order kept, weighted by copies. A sealed product's header is the
-     average alone, since it only sells unopened.
+   - Each header carries the condition's median price per copy, by the one rule
+     of every page (`docs/search-sales-velocity.md`, "The median"). A sealed
+     product's header is the median alone, since it only sells unopened. The third
+     column shows the grade without the word, for room.
    - A row is the source (a plain shop icon and "5% approximate", with no
      link, or Mana Pool's own, linked, by ADR-0018), the date
      (white, centred: `2026-11-19`), and the
@@ -142,7 +143,7 @@ What exists:
      mislead by $50 on a $1,000 one. It is always the same for one order,
      since one that changed would average out to the price paid. It is set as
      the order is loaded, so the price paid is never in memory and Median
-     Sales is approximate too. The average is of the prices shown, with a
+     Sales is approximate too. The median is of the prices shown, with a
      `~` of its own.
    - A condition with more folds the rest under "N more (show)", which
      becomes a "Hide" drawn after the last of them. In the page the fold

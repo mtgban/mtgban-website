@@ -765,29 +765,24 @@ func sourceCounts(bySource [sourceCount]int) string {
 }
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the
-// slab's grade: their average, best offers left out, the newest RecentShown,
-// then the rest, each linking to its listing. Hammer prices and prices of
-// unknown basis are left out of the average too: they may be before the
-// buyer's premium. An eBay link carries campaign, the eBay Partner Network
+// slab's grade: the median of the paid ones as of now, the newest RecentShown,
+// then the rest, each linking to its listing. An eBay link carries campaign, the eBay Partner Network
 // campaign id, where it is not empty.
-func (g *GradeSales) Group(grade string, d currency.Display, campaign string) Group {
+func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, campaign string) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
-	var cents, sales uint64
-	for i, sale := range g.Sales {
-		if sale.Paid() {
-			cents += uint64(sale.Cents)
-			sales++
+	paid := make([]sale, 0, recentDepth)
+	for i, sold := range g.Sales {
+		if sold.Paid() {
+			paid = append(paid, sale{sold.At, sold.Cents})
 		}
-		line := gradedLine(sale, d, campaign)
+		line := gradedLine(sold, d, campaign)
 		if i < RecentShown {
 			group.Shown = append(group.Shown, line)
 		} else {
 			group.More = append(group.More, line)
 		}
 	}
-	if sales > 0 {
-		group.Avg = centsText((cents+sales/2)/sales, d)
-	}
+	group.setMedian(medianOf(paid, now), d)
 	return group
 }
 

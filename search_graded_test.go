@@ -438,12 +438,12 @@ func TestGradedPageLastSold(t *testing.T) {
 	testSite.Search(rec, req)
 	body := rec.Body.String()
 	for _, want := range []string{
-		"<span>PSA 9</span><span class=\"sales-avg\">avg <b>$ 515.00</b>",
+		"<span>PSA 9</span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 515.00</b>",
 		`href="https://www.ebay.com/itm/111?nordt=true"`,
 		`data-track="ui.graded.sale" data-track-value="eBay"`,
 		`data-track="ui.graded.sale" data-track-value="Fanatics"`,
 		`<span class="sales-qty">B.O.</span>`,
-		"<span>CGC 10 Pristine</span><span class=\"sales-avg\">avg <b>$ 999.00</b>",
+		"<span>CGC 10 Pristine</span><span class=\"sales-median\" title=\"The one paid sale listed\">median <b>$ 999.00</b>",
 		`href="https://sales-history.fanaticscollect.com/items/W1"`,
 		`<span class="store-name dim">Sales Velocity</span>`,
 		">0.1/day<",
