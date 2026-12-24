@@ -426,10 +426,29 @@ since its last load, and every order of the game once a day. The pull writes
 them once a day, over a few hours, so most runs find nothing new. ADR-0009
 has the design. Mana Pool's sales load the same way, from
 `manapoolrecentsalemodel` in the `Mana Pool sales` job, and the column
-merges the two (ADR-0018). `TestRecentSalesLive` measures both loads and
-their heap, the same way the velocity's live test does:
+merges the two (ADR-0018). `TestRecentSalesLive` measures both loads,
+their medians and their heap, the same way the velocity's live test does:
 
     NEWSPAPER_LIVE=1 NEWSPAPER_LIVE_CONFIG=<absolute path> go test ./internal/salesvelocity -run TestRecentSalesLive -v
+
+### The median
+
+A card's sales in one grade have one median (`medianOf`), over the up to 20
+orders kept, both marketplaces' together on Magic:
+
+- **Of the last `medianDays` days, 90**, where they hold `medianMin` orders, 5,
+  or more. Otherwise **of all the orders kept**, however old.
+- **Each order once**, so one bulk order does not set the price.
+
+Both jobs work it out for every card at the end of each run
+(`RecentSales.refresh`) and publish it with the orders it is of (`Markets`), so
+no page reads the one without the other. The 90 days count back from that run,
+one that failed to load included. On 2026-12-23 Magic's 151,369 cards took 0.3
+seconds, and their medians held 19 MB.
+
+The median can move with no new sale, when a card's fifth recent order turns 91
+days old and the older ones count again. On that date 0.6% of Magic's cards and
+grades had 5 to 7 recent orders and more than 25% between the two medians.
 
 ### The median sale on Arbitrage and Global
 
@@ -463,11 +482,9 @@ card without its newest order and checking the rows against that order:
   lists half as many cards and loses much less often, mostly by leaving out
   cards whose price has dropped since the sales. A row here can be one of
   those, so its newest sales are worth a look.
-- **At least `medianSalesMin` orders, from the last `medianSalesDays` days,
-  all of the up to 20 kept.** A
-  busy card's 20 can span a few days. The median moves little with any of
-  these; a price from the newest five alone did worse.
-- **Each order once**, so one bulk order does not set the price.
+- **Only a median of the last 90 days**, with its 5 orders or more. A busy
+  card's 20 can span a few days. The median moves little with any of these; a
+  price from the newest five alone did worse.
 
 On Magic the median is over the newest 20 orders of both marketplaces
 together (ADR-0018). Predicting each English single's newest sale from the

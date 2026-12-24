@@ -100,9 +100,9 @@ func (s *site) loadManaPoolVelocity() {
 	}
 }
 
-// recentSalesStore holds ADR-0009's recent orders per card. A request reads
-// its snapshot once, like the velocity's.
-var recentSalesStore = &salesvelocity.RecentStore{}
+// recentSales holds ADR-0009's recent orders per card, Mana Pool's sales and the
+// medians of the two. A request reads its Markets once, like the velocity's.
+var recentSales = &salesvelocity.RecentSales{}
 
 // loadRecentSales reads the orders the newspaper wrote since the last load, or
 // all of them on a new day or datastore.
@@ -120,18 +120,10 @@ func (s *site) loadRecentSales() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	result, problem := recentSalesStore.Load(ctx, NewNewspaperDB, b, game, time.Now())
+	result, problem := recentSales.Load(ctx, NewNewspaperDB, b, game, time.Now())
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobRecentSales, result, problem)
 	}
-}
-
-// manaPoolSalesStore holds Mana Pool's recent sales per card.
-var manaPoolSalesStore = &salesvelocity.RecentStore{}
-
-// recentMarkets is the last load of each marketplace's orders.
-func recentMarkets() salesvelocity.Markets {
-	return salesvelocity.Markets{TCGplayer: recentSalesStore.Snapshot(), ManaPool: manaPoolSalesStore.Snapshot()}
 }
 
 // readsManaPoolSales says whether this site shows Mana Pool's sales: it sells
@@ -150,7 +142,7 @@ func (s *site) loadManaPoolSales() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	result, problem := manaPoolSalesStore.LoadManaPool(ctx, NewNewspaperDB, b, time.Now())
+	result, problem := recentSales.LoadManaPool(ctx, NewNewspaperDB, b, time.Now())
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobManaPoolSales, result, problem)
 	}

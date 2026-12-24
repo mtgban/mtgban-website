@@ -199,8 +199,8 @@ Boot sequence (`main()`):
      queries only if no day is loaded yet
    - `s.loadRecentSales()` (salesvelocity.go): reads the
      orders the newspaper wrote since the last load, or all of
-     them on a new day or datastore, for search's recent sales and
-     the Median Sales of Arbitrage and Global
+     them on a new day or datastore, and works out each card's median,
+     for search's recent sales and the Median Sales of Arbitrage and Global
      (`docs/adr/0009-recent-sales.md`)
    - `s.loadManaPoolSales()` (salesvelocity.go), on Magic's site alone: the
      same for Mana Pool's sales, an hour after, for the same two (`docs/adr/0018-mana-pool-sales.md`)
@@ -386,7 +386,7 @@ The dominant pattern is **immutable snapshots behind atomic pointers**:
   (`infrastructureMu`/`infrastructurePtr`), the access table and grants
   (`internal/access`), the currency rates (`site.rates`), TCGplayer's
   listings (`tcgListingsPtr`), the sales stores (`salesVelocityStore`, `manaPoolVelocityStore`,
-  `recentSalesStore`, `manaPoolSalesStore`, `gradedSalesStore`), the eBay listings
+  `recentSales`, `gradedSalesStore`), the eBay listings
   (`ebayListingsStore`), the dropped stores (`droppedStoresPtr`) and CK's
   history, signals and odds (`ckHistoryPtr`, `ckSignalsPtr`, `ckOddsPtr`).
 - The poke set (`Pokes`, an `internal/poke.Set`) is a plain map of email

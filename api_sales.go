@@ -41,7 +41,7 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b := s.backend()
-	recent := recentMarkets()
+	recent := recentSales.Markets()
 	d := s.displayCurrency(r)
 	panes := map[string]string{}
 	for _, cardID := range strings.Split(idsParam, ",") {

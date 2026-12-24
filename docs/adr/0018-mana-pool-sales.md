@@ -23,7 +23,7 @@ A Mana Pool sale differs from one of ADR-0009's orders:
 
 ## Decision
 
-1. **Each marketplace has its own store.** `manaPoolSalesStore` is a second
+1. **Each marketplace has its own store.** `RecentSales` holds a second
    `RecentStore` with its own job, `Mana Pool sales`, on Magic's site alone.
    It loads as ADR-0009's does: everything once a day and on a new
    datastore, otherwise what the newspaper stamped since. ADR-0009's store

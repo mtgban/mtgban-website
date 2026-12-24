@@ -396,16 +396,10 @@ func TestArbitMedianSales(t *testing.T) {
 		r.Grades[grade] = slices.Repeat([]salesvelocity.Order{{At: at, Cents: cents, Qty: 1}}, 5)
 		return r
 	}
-	saved, savedPool := recentSalesStore.Snapshot(), manaPoolSalesStore.Snapshot()
-	recentSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{
-		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), bundle: sold(5, 12000),
-	}})
 	// Kiora sells on Mana Pool alone
-	manaPoolSalesStore.Publish(&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{kiora: sold(0, 2700)}})
-	t.Cleanup(func() {
-		recentSalesStore.Publish(saved)
-		manaPoolSalesStore.Publish(savedPool)
-	})
+	withRecentSales(t, &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{
+		bolt: sold(1, 4000), box: sold(5, 20000), memory: sold(0, 1600), bundle: sold(5, 12000),
+	}}, &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{kiora: sold(0, 2700)}})
 
 	// Nothing sold NM, so only the SP copy has a median sale to compare with.
 	// Selective Memory sells 60% under its median and Kiora 35%, both under

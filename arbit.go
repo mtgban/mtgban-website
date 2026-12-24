@@ -444,7 +444,7 @@ func arbit(s *site, w http.ResponseWriter, r *http.Request, reverse bool) {
 	// So is the median sale, for a reader the recent sales show to
 	var recent salesvelocity.Markets
 	if !reverse && canSeeSales(sig) {
-		recent = recentMarkets()
+		recent = recentSales.Markets()
 	}
 
 	if r.FormValue("page") == "options" {
@@ -549,7 +549,7 @@ func (s *site) Global(w http.ResponseWriter, r *http.Request) {
 	// show to
 	var recent salesvelocity.Markets
 	if canSeeSales(sig) {
-		recent = recentMarkets()
+		recent = recentSales.Markets()
 	}
 
 	start := time.Now()
@@ -848,7 +848,7 @@ func (s *site) scraperCompare(w http.ResponseWriter, r *http.Request, p *prices,
 	pageVars.DirectStockNote = tcgDirectStockNote()
 
 	// The pool of scrapers that source will be compared against
-	scrapers := arbitPool(b, p, mode, cmp, source, start)
+	scrapers := arbitPool(b, p, mode, cmp, source)
 
 	// The grades the reader dropped, which TCGDirect's own below must not
 	// carry over to the scrapers after it.
@@ -1106,7 +1106,7 @@ func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitSt
 // arbitPool is the scrapers source is compared against: sellers on Global
 // and Reverse, with the median sales on Global, and vendors on Arbit with
 // the custom buylist and median sales.
-func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper, start time.Time) []mtgban.Scraper {
+func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper) []mtgban.Scraper {
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
 		for _, seller := range p.storeSellers() {
@@ -1128,7 +1128,7 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 		}
 
 		if mode.Global {
-			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
+			medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller))
 			if medianSales != nil {
 				scrapers = append(scrapers, medianSales)
 			}
@@ -1149,7 +1149,7 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 			}
 		}
 
-		medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller), start)
+		medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller))
 		if medianSales != nil {
 			scrapers = append(scrapers, medianSales)
 		}
