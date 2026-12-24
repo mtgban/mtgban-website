@@ -462,7 +462,7 @@ func TestMetricsAPIFilesClickPrices(t *testing.T) {
 		`{"n":"ui.row.store","s":"seller","v":"CK","c":9,"p":100},`+
 		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1},`+
 		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1,"p":-5},`+
-		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1,"p":10000001},`+
+		`{"n":"ui.row.store","s":"buyer","v":"CK","c":1,"p":2000001},`+
 		`{"n":"ui.graded.ebay","c":1,"p":5000},`+
 		`{"n":"ui.arbit.send","s":"CK","v":"csv","c":1,"p":700},`+
 		`{"n":"ui.load","s":"search","c":8,"p":700},{"n":"ui.load","s":"search","c":8,"p":701}]`))
@@ -476,6 +476,29 @@ func TestMetricsAPIFilesClickPrices(t *testing.T) {
 	if n := len(find(got, "click.cents")); n != 1 {
 		t.Errorf("click.cents rows = %d, want 1", n)
 	}
+}
+
+// One address adds at most maxClickCents to the price sums a UTC day, however
+// its prices are split, and its clicks still count; another address has its own.
+func TestMetricsAPICapsAnAddressesPrices(t *testing.T) {
+	withOpenBeaconLimiter(t)
+	setTestVendors(t, buylistOf("CK", 1, time.Now()))
+	rows := withFeatureCounter(t)
+	var entries []string
+	for i := range 50 {
+		entries = append(entries, fmt.Sprintf(`{"n":"ui.row.store","s":"buyer","v":"CK","c":10,"p":%d}`, 100_000-i))
+	}
+	body := "[" + strings.Join(entries, ",") + "]"
+	postBeacon(t, beacon(body))
+	other := beacon(`[{"n":"ui.row.store","s":"seller","v":"CK","c":1,"p":500}]`)
+	other.RemoteAddr = "203.0.113.9:40000"
+	postBeacon(t, other)
+
+	got := rows.rows()
+	wantRow(t, got, "buyer", "ui.row.store", "CK", 500)
+	wantRow(t, got, "CK", "click.priced", "search_buylist", 20)
+	wantRow(t, got, "CK", "click.cents", "search_buylist", 10*(100_000+99_999))
+	wantRow(t, got, "CK", "click.cents", "search_retail", 500)
 }
 
 // One address adds at most metricsDailyCap to a name a UTC day; other names, addresses and the next day are untouched.

@@ -18,7 +18,7 @@ func TestClickCents(t *testing.T) {
 		{"a count of copies", SearchEntry{Price: 4, PriceUnit: PriceUnitCount}, 0},
 		{"an expected value", SearchEntry{Price: 4, IsEV: true}, 0},
 		{"no price", SearchEntry{}, 0},
-		{"past the limit", SearchEntry{Price: 100_000.01}, 0},
+		{"past the limit", SearchEntry{Price: 20_000.01}, 0},
 		{"not a number", SearchEntry{Price: math.NaN()}, 0},
 	} {
 		if got := c.row.ClickCents(); got != c.want {
