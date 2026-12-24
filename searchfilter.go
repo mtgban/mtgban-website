@@ -3597,8 +3597,15 @@ func postFilterHalf(pending []string, stores *postStores, filter FilterPostElem)
 // PostSearchFilter keeps the cards the post filters pass, each filter asking
 // the stores about the cards the ones before it kept.
 func PostSearchFilter(config SearchConfig, allKeys []string, stores *postStores) []string {
+	// An any filter asks only the stores it names, and an empty one every
+	// store about each card it drops, so the empty ones get what is left
+	filters := slices.Clone(config.PostFilters)
+	slices.SortStableFunc(filters, func(a, b FilterPostElem) int {
+		return cmp.Compare(btoi(a.Name == "empty"), btoi(b.Name == "empty"))
+	})
+
 	keepIDs := allKeys
-	for _, filter := range config.PostFilters {
+	for _, filter := range filters {
 		skips := postFilterSkips(keepIDs, stores, filter)
 		if len(skips) == 0 {
 			continue
