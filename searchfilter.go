@@ -169,6 +169,8 @@ type FilterPriceElem struct {
 
 	// All stores sources (shorthands) present in the map
 	Stores []string
+	// Multiplier scales what Stores price a card at; zero leaves it as is
+	Multiplier float64
 
 	// List of stores the filter should be applied to
 	ApplyTo []string
@@ -462,6 +464,21 @@ func fixupOnNG(code string) []string {
 		out = append(out, backpackNameKey(field))
 	}
 	return out
+}
+
+// cutMultiplier takes the "*0.9" off the end of a price filter's stores,
+// quoted or not. One that is no number above zero takes every store with it,
+// so the filter compares against nothing.
+func cutMultiplier(code string) (string, float64) {
+	stores, factor, found := strings.Cut(code, "*")
+	if !found {
+		return code, 0
+	}
+	multiplier, err := strconv.ParseFloat(strings.TrimSuffix(factor, `"`), 64)
+	if err != nil || !(multiplier > 0) || math.IsInf(multiplier, 0) {
+		return "", 0
+	}
+	return stores, multiplier
 }
 
 // Return a list of shorthands representing the selected stores
@@ -1052,7 +1069,8 @@ func init() {
 	// multi-word value can be comma-listed ("A B","C D") without the space
 	// inside each one closing the match early. No space around the comma
 	// itself, matching every other multi-value key already parsed this way.
-	regexpOptions = fmt.Sprintf(`-?(%s|%s)(?:[<>]=?|[:=])("([^"]+)"(,"([^"]+)")*|\S+)`, strings.Join(opts, "|"), strings.ToUpper(strings.Join(opts, "|")))
+	// A price filter's multiplier may follow the closing quote.
+	regexpOptions = fmt.Sprintf(`-?(%s|%s)(?:[<>]=?|[:=])("([^"]+)"(,"([^"]+)")*(?:\*\S+)?|\S+)`, strings.Join(opts, "|"), strings.ToUpper(strings.Join(opts, "|")))
 
 	re = regexp.MustCompile(regexpOptions)
 }
@@ -1968,6 +1986,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if err == nil {
 				filter.Value = price
 			} else {
+				code, filter.Multiplier = cutMultiplier(code)
 				filter.Stores = fixupStoreCodeNG(p, code)
 			}
 			filterPrices = append(filterPrices, filter)
@@ -3433,6 +3452,9 @@ func shouldSkipPrice[T mtgban.GenericEntry](p *prices, cardID string, entry T, f
 				// In case a store lacks a price
 				if price == 0 {
 					continue
+				}
+				if filters[i].Multiplier != 0 {
+					price *= filters[i].Multiplier
 				}
 				prices = append(prices, price)
 			}

@@ -881,7 +881,8 @@ build, 403 otherwise.
   (`store:`, `seller:`, `vendor:`, `region:`), entry filters (`cond:`/
   `condr:`/`condb:`, `qty>`/`quantity>`, `ratio>`, and a slab's `grader:`
   and `score:`), price comparisons
-  (`price>`, `buy_price>`, `arb_price>`, `rev_price>`), and TCGplayer's
+  (`price>`, `buy_price>`, `arb_price>`, `rev_price>`, against a number, a
+  store's price or a multiple of it, `price<TCGLow*0.9`), and TCGplayer's
   copies sold a day (`v>`/`velocity>`, locked to the Newspaper tiers).
   Suffix sigils
   select finish (`*` foil, `~` etched, `&` nonfoil, `` ` `` alt-art foil).

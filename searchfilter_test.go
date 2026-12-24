@@ -2250,6 +2250,72 @@ func TestSealedOverridesTheGameDefault(t *testing.T) {
 	}
 }
 
+// A store's price can carry a multiplier, quoted store names and lists of
+// stores included, and the offers are judged against the scaled price. What
+// is no multiplier above zero leaves no store of the list, so nothing passes.
+func TestPriceFilterMultiplier(t *testing.T) {
+	const cardID = "card"
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{Price: 10, Conditions: "NM"}}}, mtgban.ScraperInfo{Name: "TCG Low", Shorthand: "TCGLow"}),
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{cardID: {{Price: 20, Conditions: "NM"}}}, mtgban.ScraperInfo{Name: "Card Kingdom", Shorthand: "CK"}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{cardID: {{BuyPrice: 5, Conditions: "NM"}}}, mtgban.ScraperInfo{Name: "Card Kingdom", Shorthand: "CK"}),
+	})
+
+	for _, tc := range []struct {
+		query  string
+		price  float64
+		vendor bool
+		want   bool
+	}{
+		{query: "price>TCGLow*0.9", price: 9.01, want: true},
+		{query: "price>TCGLow*0.9", price: 9},
+		{query: "price>=TCGLow*0.9", price: 9, want: true},
+		{query: "price=TCGLow*0.9", price: 9, want: true},
+		{query: "-price>TCGLow*0.9", price: 9, want: true},
+		{query: "price<TCGLow*1.1", price: 10.99, want: true},
+		{query: "price<TCGLow*1.1", price: 11},
+		{query: "price<TCGLow,CK*0.5", price: 9.99, want: true},
+		{query: "price<TCGLow,CK*0.5", price: 10},
+		{query: `price<"Card Kingdom"*0.5`, price: 9.99, want: true},
+		{query: `price<"Card Kingdom"*0.5`, price: 10},
+		{query: `price<"Card Kingdom*0.5"`, price: 9.99, want: true},
+		{query: `price<"TCG Low","Card Kingdom"*0.5`, price: 9.99, want: true},
+		{query: "arb_price<CK*1.2", price: 5.99, want: true},
+		{query: "arb_price<CK*1.2", price: 6},
+		{query: "buy_price>CK*1.1", price: 5.51, vendor: true, want: true},
+		{query: "buy_price>CK*1.1", price: 5.5, vendor: true},
+		{query: "rev_price>=TCGLow*0.7", price: 7, vendor: true, want: true},
+		{query: "rev_price>=TCGLow*0.7", price: 6.99, vendor: true},
+		{query: "price>TCGLow*0", price: 100},
+		{query: "price>TCGLow*-1", price: 100},
+		{query: "price>TCGLow*NaN", price: 100},
+		{query: "price<TCGLow*Inf", price: 1},
+		{query: "price>TCGLow*x", price: 100},
+		{query: "price<TCGLow,CK*0", price: 1},
+		{query: "price<TCGLow,CK*-1", price: 1},
+		{query: "price<TCGLow*0.5,CK", price: 1},
+		{query: `price<"Card Kingdom"*-1`, price: 1},
+		{query: `price<"Card Kingdom"*x`, price: 1},
+		{query: `price<"Card Kingdom"*5e-1`, price: 9.99, want: true},
+	} {
+		config := parseSearchOptionsWrapper(tc.query)
+		if len(config.PriceFilters) != 1 || config.CleanQuery != "" {
+			t.Errorf("%s: %d price filters and %q left as the name, want one and none", tc.query, len(config.PriceFilters), config.CleanQuery)
+			continue
+		}
+		var skip bool
+		if tc.vendor {
+			skip = shouldSkipPrice(currentPrices(), cardID, mtgban.BuylistEntry{BuyPrice: tc.price}, config.PriceFilters, "X")
+		} else {
+			skip = shouldSkipPrice(currentPrices(), cardID, mtgban.InventoryEntry{Price: tc.price}, config.PriceFilters, "X")
+		}
+		if skip == tc.want {
+			t.Errorf("%s keeps %v: %v, want %v", tc.query, tc.price, !skip, tc.want)
+		}
+	}
+}
+
 // benchStoreLookups counts Price4Store invocations across a benchmark run, so
 // the report shows how often an entry asks a store.
 var benchStoreLookups atomic.Int64
