@@ -417,6 +417,15 @@ body.mobile .alerts-sort .alert-input { flex: 1; }
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--settings-blue) 25%, transparent);
 }
 .alert-input:disabled { opacity: 0.45; }
+/* As tall as the pills beside them: their 1.2 line, padding and border */
+.alert-modal .alert-input {
+    height: calc(var(--text-md) * 2.1 + 2px);
+    padding-block: 0;
+}
+/* main.css makes the pills 44px here */
+@media (max-width: 768px) {
+    .alert-modal .alert-input { min-height: 44px; }
+}
 .alert-input-short { width: 9em; }
 .alert-input-qty { width: 5em; }
 
