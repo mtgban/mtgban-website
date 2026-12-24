@@ -2805,6 +2805,7 @@ func fetchUploadPrices(r *http.Request, b *matcher.Backend, p *prices, blMode bo
 		// Build the custom buylist if requested
 		rules := uploadCustomBuylistRules(r)
 		if st.canUploadCustom && len(rules) > 0 {
+			rules = withCustomEditions(r, rules)
 			refs := customBuylistRefs(p, rules)
 			customTips = map[string]string{}
 
@@ -2931,7 +2932,7 @@ func uploadCustomBuylistEntries(b *matcher.Backend, refs []customBuylistRef, car
 			continue
 		}
 		rule.MinPrice = ref.rule.minPrice
-		rule.Rate = ref.rule.rate
+		rule.Rate = ref.rule.at(co).rate
 		return entries, rule
 	}
 	return nil, rule

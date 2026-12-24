@@ -438,7 +438,7 @@ func arbit(s *site, w http.ResponseWriter, r *http.Request, reverse bool) {
 	var customRules []customBuylistRule
 	canUploadCustom, _ := strconv.ParseBool(GetParamFromSig(sig, "UploadCustom"))
 	if !reverse && (canUploadCustom || (DevMode && !SigCheck)) {
-		customRules = readCustomBuylistRules(r)
+		customRules = withCustomEditions(r, readCustomBuylistRules(r))
 	}
 
 	// So is the median sale, for a reader the recent sales show to
@@ -712,7 +712,7 @@ func newCustomBuylistVendor(b *matcher.Backend, p *prices, rules []customBuylist
 			}
 			// An index files its one price under whatever grade its scraper
 			// uses, so it buys at NM only
-			entries := customBuylistEntries(ref.reference(cardID), ref.rule, ref.isIndex)
+			entries := customBuylistEntries(ref.reference(cardID), ref.rule.at(co), ref.isIndex)
 			if len(entries) > 0 {
 				buylist[cardID] = entries
 				break

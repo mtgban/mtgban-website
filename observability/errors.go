@@ -40,6 +40,7 @@ var scripts = []string{
 	"cookies.js",
 	"copy2clip.js",
 	"currency.js",
+	"custom-editions.js",
 	"custom-rules.js",
 	"edition-combobox.js",
 	"editions-picker.js",

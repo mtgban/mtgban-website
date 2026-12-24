@@ -11,7 +11,7 @@
     function load() {
         if (loading) return loading;
         // settings.js wires the pickers and the shell as the body lands, so it goes last
-        var scripts = ['/js/editions-picker.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js', '/js/settings-shell.js', '/js/settings-changes.js', '/js/settings.js'];
+        var scripts = ['/js/editions-picker.js', '/js/custom-editions.js', '/js/offline/offline-images.js', '/js/offline/offline-images-ui.js', '/js/settings-shell.js', '/js/settings-changes.js', '/js/settings.js'];
         scripts.forEach(preloadScript);
         // settings.js paints the icons itself where the library is in already
         if (!window.lucide) {

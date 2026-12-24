@@ -5383,6 +5383,105 @@ func TestCustomBuylistCoversProductAndKind(t *testing.T) {
 	}
 }
 
+// The preference's items at no valid rate or naming no edition are dropped
+// alone, 0 is a rate, and an edition named twice keeps its first.
+func TestParseCustomEditionRates(t *testing.T) {
+	for _, tt := range []struct {
+		raw  string
+		want map[string]float64
+		tip  string
+	}{
+		{"", nil, ""},
+		{"0:", nil, ""},
+		{"0:LEA|LEB", map[string]float64{"LEA": 0, "LEB": 0}, "Skips 2 editions"},
+		{"0.4:LEA,0:LEB|LEA", map[string]float64{"LEA": 0.4, "LEB": 0}, "40% instead on 1 edition\nSkips 1 edition"},
+		{":LEA,-1:LEA,NaN:LEA,Inf:LEA,half:LEA,LEA,0.5:LEB", map[string]float64{"LEB": 0.5}, "50% instead on 1 edition"},
+	} {
+		got := parseCustomEditionRates(tt.raw)
+		if tt.want == nil {
+			if got != nil {
+				t.Errorf("%q reads %+v, want none", tt.raw, got)
+			}
+			continue
+		}
+		if got == nil || !maps.Equal(got.rates, tt.want) || got.tip != tt.tip {
+			t.Errorf("%q reads %+v, want %v spelled %q", tt.raw, got, tt.want, tt.tip)
+		}
+	}
+}
+
+// An edition's rate replaces that of the rule that prices the card, on
+// search, upload and arbit alike, the rule's minimum still applying; at 0 no
+// rule prices the card, the later ones included.
+func TestCustomBuylistEditionRates(t *testing.T) {
+	bySet := map[string]string{}
+	var ids, codes []string
+	for _, id := range backend().GetUUIDs() {
+		co, err := backend().GetUUID(id)
+		if err != nil || co.Sealed || bySet[co.SetCode] != "" || customBuylistSkips(backend(), co, time.Now().Add(-customBuylistMinAge)) {
+			continue
+		}
+		bySet[co.SetCode] = id
+		ids, codes = append(ids, id), append(codes, co.SetCode)
+		if len(ids) == 4 {
+			break
+		}
+	}
+	if len(ids) < 4 {
+		t.Skip("no datastore")
+	}
+	plain, lower, cheap, skipped := ids[0], ids[1], ids[2], ids[3]
+	inv := mtgban.InventoryRecord{}
+	for id, price := range map[string]float64{plain: 100, lower: 100, cheap: 10, skipped: 100} {
+		inv[id] = []mtgban.InventoryEntry{{Conditions: "NM", Price: price, Quantity: 1}}
+	}
+	ref := mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: "REF"})
+	withPrices(t, []mtgban.Seller{ref}, []mtgban.Vendor{})
+
+	editions := parseCustomEditionRates("0.25:" + codes[1] + "|" + codes[2] + ",0:" + codes[3])
+	rules := []customBuylistRule{
+		{rate: 0.5, minPrice: 50, seller: "REF", editions: editions},
+		{rate: 0.75, minPrice: 20, seller: "REF", editions: editions},
+	}
+	want := map[string]float64{plain: 50, lower: 25}
+
+	search, upload, arbit := map[string]float64{}, map[string]float64{}, map[string]float64{}
+	for _, offer := range customBuylistOffers(backend(), currentPrices(), rules, ids) {
+		search[offer.cardID] = offer.price
+		if offer.price != inv[offer.cardID][0].Price*offer.rate {
+			t.Errorf("an offer of %v says it is at %v", offer.price, offer.rate)
+		}
+	}
+	refs := customBuylistRefs(currentPrices(), rules)
+	for _, id := range ids {
+		entries, rule := uploadCustomBuylistEntries(backend(), refs, id)
+		if len(entries) == 1 {
+			upload[id] = entries[0].Price * rule.Rate
+		}
+	}
+	for id, entries := range newCustomBuylistVendor(backend(), currentPrices(), rules, ref).Buylist() {
+		arbit[id] = entries[0].BuyPrice
+	}
+	if !maps.Equal(search, want) || !maps.Equal(upload, want) || !maps.Equal(arbit, want) {
+		t.Errorf("search pays %v, upload %v and arbit %v, want %v", search, upload, arbit, want)
+	}
+
+	tip := customBuylistTips(currentPrices(), rules, false)
+	if tip != "50% of REF if ≥ $50.00\n75% of REF if ≥ $20.00\n25% instead on 2 editions\nSkips 1 edition" {
+		t.Errorf("the chain's tip is %q", tip)
+	}
+
+	// The sealed rules spell their own editions, not the singles'
+	rules = append(rules, customBuylistRule{rate: 0.6, minPrice: 5, seller: "REF", sealed: true})
+	if tip := customBuylistTips(currentPrices(), rules, true); tip != "60% of REF if ≥ $5.00" {
+		t.Errorf("the sealed tip with no sealed editions is %q", tip)
+	}
+	rules[2].editions = parseCustomEditionRates("0:LEA")
+	if tip := customBuylistTips(currentPrices(), rules, true); tip != "60% of REF if ≥ $5.00\nSkips 1 edition" {
+		t.Errorf("the sealed tip is %q", tip)
+	}
+}
+
 // The dropdowns list what the datastore labels: Magic's products by category
 // and kind, with nothing for a game that labels none.
 func TestNewSealedKinds(t *testing.T) {

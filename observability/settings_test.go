@@ -92,17 +92,17 @@ func TestSettingsCounts(t *testing.T) {
 			byPath[s.Path]++
 		}
 	}
-	if byClass["preference"] != 100 || byClass["transient"] != 20 || byClass["admin"] != 2 {
-		t.Errorf("classes = %v, want 100 preference, 20 transient, 2 admin", byClass)
+	if byClass["preference"] != 102 || byClass["transient"] != 20 || byClass["admin"] != 2 {
+		t.Errorf("classes = %v, want 102 preference, 20 transient, 2 admin", byClass)
 	}
-	want := map[string]int{"root": 71, "upload": 23, "arbit": 1, "reverse": 1, "global": 1, "sleepers": 2, "newspaper": 1}
+	want := map[string]int{"root": 73, "upload": 23, "arbit": 1, "reverse": 1, "global": 1, "sleepers": 2, "newspaper": 1}
 	if !maps.Equal(byPath, want) {
 		t.Errorf("preference entries by path = %v, want %v", byPath, want)
 	}
 }
 
 // One page's snapshot is root plus that page's scope plus a reader row each.
-// The script sends 50 entries a post, so 96 at most keeps a snapshot to two
+// The script sends 50 entries a post, so 98 at most keeps a snapshot to two
 // posts with room for the load's first clicks.
 func TestSnapshotStaysWithinTwoPosts(t *testing.T) {
 	n := map[string]int{}
@@ -112,8 +112,8 @@ func TestSnapshotStaysWithinTwoPosts(t *testing.T) {
 		}
 	}
 	for _, p := range SettingPaths[1:] {
-		if total := n["root"] + n[p] + 2; total > 96 {
-			t.Errorf("a snapshot on %s can reach %d entries, over 96", p, total)
+		if total := n["root"] + n[p] + 2; total > 98 {
+			t.Errorf("a snapshot on %s can reach %d entries, over 98", p, total)
 		}
 	}
 }
@@ -254,8 +254,8 @@ func TestSettingsJSONServesPreferencesOnly(t *testing.T) {
 	if err := json.Unmarshal(SettingsJSON(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Settings) != 100 {
-		t.Fatalf("served %d entries, want 100", len(got.Settings))
+	if len(got.Settings) != 102 {
+		t.Fatalf("served %d entries, want 102", len(got.Settings))
 	}
 	raw := string(SettingsJSON())
 	for _, leak := range []string{"uploadTab", "mtgban_metrics_snap", "mtgban_metrics_queue", "mtgban_search_layout", "upload.value_set", "\"class\"", "\"area\""} {
