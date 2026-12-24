@@ -191,6 +191,36 @@
         }
     });
 
+    // Slabs: the graders mtgban.Graders names, and their scale, best first
+    register({
+        prefix: 'grader:',
+        name: 'Grading Company',
+        icon: 'award',
+        getCandidates: function (query) {
+            return filterEntries([
+                { value: 'PSA', label: 'PSA - Professional Sports Authenticator' },
+                { value: 'BGS', label: 'BGS - Beckett Grading Services' },
+                { value: 'CGC', label: 'CGC - Certified Guaranty Company' },
+                { value: 'TAG', label: 'TAG - Technical Authentication & Grading' },
+                { value: 'SGC', label: 'SGC - Sportscard Guaranty' },
+                { value: 'GRAAD', label: 'GRAAD' },
+                { value: 'AiGrading', label: 'AiGrading' }
+            ], query);
+        }
+    });
+    var scoreOptions = [];
+    for (var score = 10; score >= 1; score -= 0.5) {
+        scoreOptions.push({ value: String(score), label: 'Graded ' + score });
+    }
+    register({
+        prefix: 'score:',
+        name: 'Graded Score',
+        icon: 'medal',
+        getCandidates: function (query) {
+            return filterEntries(scoreOptions, query);
+        }
+    });
+
     // Search mode
     register({
         prefix: 'sm:',

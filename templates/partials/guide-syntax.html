@@ -40,6 +40,10 @@ Filter by rarity with <code>r:RARITY</code>, written as one word: <code>r:superr
 Filter by condition with <code>cond:COND</code>. Use <code>condr:</code> to apply the filter to retail prices only, or <code>condb:</code> for buylist prices only. The comparisons <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code> and <code>&lt;=</code> are supported, a better condition being the greater one.
 </template>
 
+<template data-section="graded">
+Filter graded cards by grading company with <code>grader:VALUE</code> and by grade with <code>score:VALUE</code>, each accepting a comma-separated list. <code>score</code> also takes <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code> and <code>&lt;=</code>. Either opens the search on the Graded page, and keeps its offers, live auctions and eBay listings to the slabs asked for. <code>-grader:</code> and <code>-score:</code> leave slabs out instead.
+</template>
+
 <template data-section="types">
 Filter by card type with <code>t:VALUE</code>, accepting any valid supertype, type, or subtype. The same option also works for sealed products - you can search by category (booster, box, deck) or subtype (draft, collector, intro), or any fragment of the product name.
 </template>

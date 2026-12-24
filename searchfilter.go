@@ -192,7 +192,7 @@ type FilterEntryElem struct {
 	Values []string
 	// ValuesInt and ValuesFloat64 hold the numbers a filter compares in
 	// place of Values, parsed once rather than once per entry: whole for
-	// qty, a percentage for ratio.
+	// qty, a percentage for ratio, a slab's grade for score.
 	ValuesInt     []int
 	ValuesFloat64 []float64
 
@@ -1020,6 +1020,8 @@ var FilterOperations = map[string][]string{
 	"cond":      valueOperations,
 	"condr":     valueOperations,
 	"condb":     valueOperations,
+	"grader":    {":"},
+	"score":     valueOperations,
 	"id":        {":"},
 	"is":        {":"},
 	"not":       {":"},
@@ -1887,6 +1889,26 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				OnlyForSeller: option == "condr",
 				OnlyForVendor: option == "condb",
 			})
+		case "grader", "score":
+			filter := FilterEntryElem{
+				Name:   option + comparisonNames[operation],
+				Negate: negate,
+			}
+			if option == "grader" {
+				filter.Values = strings.Split(code, ",")
+			} else {
+				filter.ValuesFloat64 = parseScores(code)
+				if filter.ValuesFloat64 == nil {
+					continue
+				}
+			}
+			filterEntries = append(filterEntries, filter)
+
+			// Only a slab has either, so asking for one is asking for the
+			// Graded page, as is:graded does.
+			if !negate {
+				gradedSearch(&config)
+			}
 		case "ratio":
 			limit, err := strconv.ParseFloat(code, 64)
 			if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) {
@@ -3489,6 +3511,50 @@ func entryFilterRatio[T mtgban.GenericEntry](name string, filters []float64, ent
 	return !compared(name, compareCents(buylist.PriceRatio, filters[0]))
 }
 
+// parseScores reads the comma-separated grades a score filter names, nil when
+// one of them is no number.
+func parseScores(code string) []float64 {
+	var out []float64
+	for _, value := range strings.Split(code, ",") {
+		score, err := strconv.ParseFloat(value, 64)
+		if err != nil || math.IsNaN(score) || math.IsInf(score, 0) {
+			return nil
+		}
+		out = append(out, score)
+	}
+	return out
+}
+
+// entrySlab is the slab of a graded copy on sale, nil for any other entry.
+func entrySlab[T mtgban.GenericEntry](entry T) *mtgban.Slab {
+	listed, ok := any(entry).(mtgban.InventoryEntry)
+	if !ok {
+		return nil
+	}
+	return listed.Slab
+}
+
+// entryFilterGrader keeps the slabs of the graders named.
+func entryFilterGrader[T mtgban.GenericEntry](filters []string, entry T) bool {
+	slab := entrySlab(entry)
+	return slab == nil || !slices.ContainsFunc(filters, func(grader string) bool {
+		return strings.EqualFold(grader, slab.Grader)
+	})
+}
+
+// entryFilterScore keeps the slabs of the scores named, or passing the
+// comparison name ends with; one that states no score passes neither.
+func entryFilterScore[T mtgban.GenericEntry](name string, filters []float64, entry T) bool {
+	slab := entrySlab(entry)
+	if slab == nil || slab.Score == 0 {
+		return true
+	}
+	if name == "score" {
+		return !slices.Contains(filters, slab.Score)
+	}
+	return !compared(name, cmp.Compare(slab.Score, filters[0]))
+}
+
 // applyEntryFilter dispatches an entry filter by name, mirroring
 // applyCardFilter. Unknown names panic, preserving the old registry
 // behavior.
@@ -3502,6 +3568,10 @@ func applyEntryFilter[T mtgban.GenericEntry](filter *FilterEntryElem, entry T) b
 		return entryFilterQty(filter.Name, filter.ValuesInt, entry)
 	case "ratio_greater_than", "ratio_at_least", "ratio_less_than", "ratio_at_most", "ratio_equal":
 		return entryFilterRatio(filter.Name, filter.ValuesFloat64, entry)
+	case "grader":
+		return entryFilterGrader(filter.Values, entry)
+	case "score", "score_greater_than", "score_at_least", "score_less_than", "score_at_most":
+		return entryFilterScore(filter.Name, filter.ValuesFloat64, entry)
 	}
 	panic(filter.Name + " option not found")
 }

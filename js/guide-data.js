@@ -139,6 +139,7 @@ window.__BAN_GUIDE = {
                     { value: 'f:', short: 'Finish (foil, nonfoil, etched)' },
                     { value: 't:', short: 'Card type' },
                     { value: 'cond: / condr: / condb:', short: 'Condition filter (NM, SP, MP, HP, PO)' },
+                    { value: 'grader: / score:', short: 'Grading company and grade of a slab' },
                     { value: 'is: / not:', short: 'Card properties and tags' },
                     { value: 'store: / seller: / vendor:', short: 'Store shorthand' },
                     { value: 'region:', short: 'us / eu / jp' },
@@ -303,6 +304,7 @@ window.__BAN_GUIDE = {
                     { value: 'f:', short: 'Finish (foil / nonfoil / etched)' },
                     { value: 't:', short: 'Card type' },
                     { value: 'cond:  condr:  condb:', short: 'Condition (singleton)' },
+                    { value: 'grader:  score:', short: 'Grading company and grade of a slab (accept lists)' },
                     { value: 'is:  not:', short: 'Property tags' },
                     { value: 'store:  seller:  vendor:', short: 'Store shorthand' },
                     { value: 'region:', short: 'us / eu / jp (singleton)' },
@@ -570,6 +572,29 @@ window.__BAN_GUIDE = {
                     { query: 'condb:MP', desc: 'MP buylist prices only' },
                     { query: 'cond<SP', desc: 'Worse than SP (MP, HP, PO)' },
                     { query: 'cond>=SP', desc: 'SP or better' }
+                ]
+            }
+        },
+
+        {
+            id: 'graded',
+            category: 'Search Syntax',
+            title: 'Graded Cards',
+            icon: 'award',
+            summary: 'Filter slabs by grading company (grader:PSA) and grade (score:10, score>=9).',
+            snippets: ['grader:PSA', 'grader:PSA,BGS', 'score:10', 'score>=9'],
+            keywords: ['graded', 'grader', 'score', 'grade', 'slab', 'PSA', 'BGS', 'Beckett', 'CGC', 'TAG', 'SGC', 'GRAAD', 'AiGrading'],
+            content: {
+                table: [
+                    { value: 'grader:X', short: 'Slabs from grading company X: PSA, BGS, CGC, TAG, SGC, GRAAD or AiGrading' },
+                    { value: 'score:N', short: 'Slabs graded N, from 1 to 10 in half steps' },
+                    { value: 'score>N / score<N', short: 'Slabs graded above or below N' },
+                    { value: 'score>=N / score<=N', short: 'Slabs graded N or above, or N or below' }
+                ],
+                examples: [
+                    { query: 'grader:PSA score:10', desc: 'PSA 10s' },
+                    { query: 'grader:BGS,CGC score>=9.5', desc: 'BGS and CGC slabs graded 9.5 or 10' },
+                    { query: '-grader:CGC is:graded', desc: 'Slabs from any company but CGC' }
                 ]
             }
         },

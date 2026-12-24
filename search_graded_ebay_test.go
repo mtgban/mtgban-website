@@ -390,6 +390,25 @@ func ebaySig(t *testing.T, granted bool) *http.Cookie {
 	return &http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))}
 }
 
+// A slab filter leaves the eBay listings of the other slabs off the page.
+func TestEbayBlockKeepsToTheSlabFilters(t *testing.T) {
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+		ebayPSA10: ebayGroup(1, ebayListing(1, 700, time.Hour)),
+		ebayBGS95: ebayGroup(1, ebayListing(2, 650, time.Hour)),
+	})
+	for query, want := range map[string][2]bool{"is:graded": {true, true}, "grader:PSA": {true, false}, "grader:CGC": {false, false}} {
+		rec := httptest.NewRecorder()
+		s.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+url.QueryEscape(query), nil))
+		body := rec.Body.String()
+		got := [2]bool{strings.Contains(body, "itm/900000000001"), strings.Contains(body, "itm/900000000002")}
+		if got != want || !strings.Contains(body, "slabs.example") {
+			t.Errorf("%s draws the PSA and BGS listings %v, want %v", query, got, want)
+		}
+	}
+}
+
 // The block is shown to a reader whose signature carries SearchEbayListings;
 // to one without it, signed or not, the page is the one drawn with no
 // snapshot at all.

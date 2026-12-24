@@ -870,7 +870,8 @@ build, 403 otherwise.
   `year:`), sealed relations (`unpack:`, `contents:`, `container:`,
   `decklist:`, `variable:`), UUID lookup (`id:`), store/region
   (`store:`, `seller:`, `vendor:`, `region:`), entry filters (`cond:`/
-  `condr:`/`condb:`, `qty>`/`quantity>`, `ratio>`), price comparisons
+  `condr:`/`condb:`, `qty>`/`quantity>`, `ratio>`, and a slab's `grader:`
+  and `score:`), price comparisons
   (`price>`, `buy_price>`, `arb_price>`, `rev_price>`), and TCGplayer's
   copies sold a day (`v>`/`velocity>`, locked to the Newspaper tiers).
   Suffix sigils
@@ -886,7 +887,8 @@ build, 403 otherwise.
   With no `sm:`, Magic tries exact, then prefix, then regexp, then
   `attemptMatch`; another game defaults to `any`. `is:graded` and
   `not:graded` are not card filters: the handler redirects a query
-  carrying one between `/search` and `/graded`. `is:lastsold` keeps the
+  carrying one between `/search` and `/graded`. A `grader:` or `score:`
+  that is not negated implies `is:graded`. `is:lastsold` keeps the
   cards with a graded sale on record and is locked to `SearchSales`.
 - **Pools**: `in:(query)` narrows a search to the cards another query
   finds. `resolvePools()` runs each pool first and the outer query searches
