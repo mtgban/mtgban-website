@@ -1581,18 +1581,19 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 		allKeys = withGraded(b, p, r, allKeys, config, MaxSearchTotalResults)
 	}
 
-	// Limit results to avoid hogging the website with large queries
-	if len(allKeys) > MaxSearchTotalResults {
-		result.total = len(allKeys)
-		result.message = TooManyMessage
-		allKeys = allKeys[:MaxSearchTotalResults]
-	}
-
 	// A post filter reads what each card is offered at, so it judges every
 	// card found; the offers themselves are built for the page shown
 	// (collectOffers), so the filters ask the stores about each card here.
 	if len(config.PostFilters) > 0 {
 		allKeys = PostSearchFilter(config, allKeys, newPostStores(b, p, r, allKeys, config))
+	}
+
+	// Limit results to avoid hogging the website with large queries, last so
+	// that only cards every filter kept count towards the limit
+	if len(allKeys) > MaxSearchTotalResults {
+		result.total = len(allKeys)
+		result.message = TooManyMessage
+		allKeys = allKeys[:MaxSearchTotalResults]
 	}
 
 	// Early exit if there no matches are found
