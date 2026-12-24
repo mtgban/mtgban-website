@@ -152,6 +152,7 @@
                     {{$editionList := index $.EditionList $key}}
                     <a class="sealed-toc-item" href="#sealed-{{slug $key}}" data-track="ui.sealed.toc">{{$key}} <span class="toc-count">{{len $editionList}}</span></a>
                 {{end}}
+                <a class="sealed-toc-item sealed-toc-random" href="/randomsealed" data-track="ui.search.landing_random" data-track-value="sealed">Random product</a>
             </div>
 
             <div class="sealed-main" id="sealed-main">

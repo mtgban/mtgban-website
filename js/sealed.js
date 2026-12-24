@@ -1,7 +1,7 @@
 (function() {
     // ── Scroll spy: highlight TOC item for currently visible section ──
     var sections = document.querySelectorAll('.sealed-section');
-    var tocItems = document.querySelectorAll('.sealed-toc-item');
+    var tocItems = document.querySelectorAll('.sealed-toc-item[href^="#"]');
 
     if (sections.length && tocItems.length) {
         // Track which sections are currently intersecting

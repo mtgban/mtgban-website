@@ -555,9 +555,13 @@ func TestSearchBarsTrack(t *testing.T) {
 			`data-track="ui.scope.clear"`:               1,
 			`data-track="ui.mfilter.open"`:              2,
 		}},
+		{"desktop landing", "search.html", false, PageVars{UserNav: &NavElem{Short: "b"}}, map[string]int{
+			track("ui.search.landing_random", "card", ""): 1,
+		}},
 		{"mobile landing", "search.html", true, PageVars{UserNav: &NavElem{Short: "b"}, IsMobile: true}, map[string]int{
-			track("ui.searchbar.submit", "landing", ""): 1,
-			`data-track="ui.mfilter.open"`:              1, // the navbar's; the page has no sheet to open
+			track("ui.searchbar.submit", "landing", ""):   1,
+			track("ui.search.landing_random", "card", ""): 1,
+			`data-track="ui.mfilter.open"`:                1, // the navbar's; the page has no sheet to open
 		}},
 		{"mobile sealed landing", "search.html", true, PageVars{UserNav: &NavElem{Short: "b"}, IsMobile: true, SearchVars: SearchVars{EditionSort: []string{"Boxes"}}}, map[string]int{
 			track("ui.searchbar.submit", "landing", ""): 1,
@@ -628,8 +632,9 @@ func TestSealedIndexTracks(t *testing.T) {
 		page := fmt.Sprintf("mobile=%v", mobile)
 		out := renderPage(t, "search.html", mobile, v)
 		wantTracks(t, page, out, map[string]int{
-			`data-track="ui.sealed.toc"`:     1,
-			`data-track="ui.sealed.edition"`: 2,
+			`data-track="ui.sealed.toc"`:                    1,
+			`data-track="ui.sealed.edition"`:                2,
+			track("ui.search.landing_random", "sealed", ""): 1,
 		})
 		closedTrackSet(t, page, out)
 		noTrackText(t, page, out, "Zzcategory", "Zzname A", "ZZA")

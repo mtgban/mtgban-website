@@ -663,6 +663,7 @@ func TestGradedLandingShowcase(t *testing.T) {
 		`<span class="slab-showcase-slab">PSA 10</span>`,
 		`<span class="landing-popular-label">SLABSHOP</span>`,
 		`90.00</span>`,
+		`<a href="/randomgraded"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the showcase is missing %q", want)

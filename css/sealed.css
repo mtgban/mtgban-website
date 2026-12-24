@@ -63,6 +63,7 @@
     flex-shrink: 0;
     margin-left: 8px;
 }
+.sealed-toc-random { margin-top: 8px; }
 
 /* ── Main content ── */
 .sealed-main {
@@ -168,6 +169,7 @@
         -webkit-overflow-scrolling: touch;
     }
     .sealed-toc-item { flex-shrink: 0; }
+    .sealed-toc-random { margin-top: 0; }
 }
 
 @media (max-width: 640px) {
