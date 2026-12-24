@@ -23,8 +23,8 @@ func saleOrders(now time.Time, cents ...uint32) []Order {
 	return orders
 }
 
-// The median is the middle of the last 90 days' prices where there are five or
-// more, else of all the orders kept, each counted once.
+// The median is the middle of the last 90 days' prices, or of the newest five
+// where those are fewer, each counted once.
 func TestMedianOf(t *testing.T) {
 	now := recentNow
 	limit := now.AddDate(0, 0, -medianDays)
@@ -58,8 +58,9 @@ func TestMedianOf(t *testing.T) {
 		{"a bulk order counts once", bulk, Median{800, 5, true}},
 		{"at no price", saleOrders(now, 0, 0, 0, 0, 0), Median{0, 5, true}},
 		{"recent orders over old ones", at(limit), Median{800, 5, true}},
-		{"the fifth turned too old", at(limit.Add(-time.Second)), Median{100, 11, false}},
-		{"all old", saleOrders(limit, 500, 400, 300, 200, 100), Median{300, 5, false}},
+		{"the fifth turned too old", at(limit.Add(-time.Second)), Median{800, 5, false}},
+		{"two recent and the newest old ones", append(saleOrders(now, 1000, 700), saleOrders(limit, 800, 600, 500, 100, 100, 100)...), Median{700, 5, false}},
+		{"all old", saleOrders(limit, 600, 500, 400, 300, 200, 100), Median{400, 5, false}},
 	}
 	for _, tt := range tests {
 		kept := slices.Clone(tt.orders)
@@ -185,7 +186,7 @@ func TestMedianSalesVendor(t *testing.T) {
 	now := recentNow
 	graded := &Recent{}
 	graded.Grades[0] = saleOrders(now, 1250, 1250, 1250, 1250, 1250)
-	graded.Grades[1] = saleOrders(now, 9000, 9000)
+	graded.Grades[1] = saleOrders(now, 9000, 9000, 9000, 9000)
 	graded.Grades[2] = saleOrders(now, 334, 334, 334, 334, 334)
 	played := &Recent{}
 	played.Grades[1] = saleOrders(now, 500, 500, 500, 500, 500)

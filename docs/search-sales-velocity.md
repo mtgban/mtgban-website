@@ -463,14 +463,15 @@ A card's sales in one grade have one median (`medianOf`), over the up to 20
 orders kept, both marketplaces' together on Magic. Search's Sales column, the
 Graded page's Last Sold and Median Sales on Arbitrage and Global all show it:
 
-- **Of the last `medianDays` days, 90**, where they hold `medianMin` orders, 5,
-  or more. Otherwise **of all the orders kept**, however old.
+- **Of the last `medianDays` days, 90**, and never of fewer than **the newest
+  `medianMin`, 5**, however old. A card with fewer orders has the median of
+  those.
 - **Each order once**, so one bulk order does not set the price.
 - **A slab's paid sales alone**: not a best offer's ask, a hammer price or a
   price of unknown basis (ADR-0012, ADR-0013).
 
-The headers call the first `90d median` and the second `median`, and their
-tooltips say how many orders it is of.
+The headers say `90d median` where the 90 days hold 5 orders or more, else
+`median`, and their tooltips say how many orders it is of.
 
 Both jobs work it out for every card at the end of each run
 (`RecentSales.refresh`) and publish it with the orders it is of (`Markets`), so
@@ -479,24 +480,29 @@ one that failed to load included. A slab's is worked out as it is drawn, over at
 most 20 sales, with the days counted back from the graded sales' load. On 2026-12-23 Magic's 151,369 cards took 0.3
 seconds, and their medians held 19 MB.
 
-The median can move with no new sale, when a card's fifth recent order turns 91
-days old and the older ones count again. On that date 0.6% of Magic's cards and
-grades had 5 to 7 recent orders and more than 25% between the two medians.
+The median can move with no new sale, when an order turns 91 days old and
+leaves it. On Magic at $1 and up that moved 4,299 medians by more than 10% in
+30 days, and 513 by more than 25%.
 
 It is a median and not an average since one stray sale does not move it. How
-often each was within 25% of a card's next sale, on Magic's 435,502 cards and
-grades on 2026-12-23, those with three orders or more:
+often each was within 25% of the median of a card's next three to five sales,
+for a card's grade with five orders or more kept, on Magic at three dates
+between 2026-10-27 and 2026-11-24 and on Pokemon slabs from $10 up at seven
+between 2026-03-01 and 2026-11-20. "Fewer" has under five in the 90 days:
 
-| Median | Average, 5+ recent | Median, 5+ recent | Average, fewer | Median, fewer |
-|---|---|---|---|---|
-| under $1 | 41.7% | 44.9% | 42.1% | 43.4% |
-| $1 to $3 | 67.4% | 68.1% | 68.8% | 69.8% |
-| $3 to $10 | 78.9% | 79.3% | 75.3% | 75.4% |
-| $10 and up | 90.5% | 90.8% | 83.6% | 83.3% |
+| Median | Average, 5+ recent | Median, 5+ recent | Average, fewer | Median, fewer | Of all kept, fewer |
+|---|---|---|---|---|---|
+| Magic under $1 | 52.1% | 56.6% | 42.3% | 47.7% | 46.3% |
+| Magic $1 to $3 | 78.2% | 78.8% | 70.6% | 74.8% | 73.9% |
+| Magic $3 to $10 | 84.4% | 84.3% | 77.6% | 78.5% | 77.9% |
+| Magic $10 and up | 91.0% | 91.0% | 87.4% | 87.0% | 84.7% |
+| Slabs | 69.7% | 71.9% | 53.3% | 52.7% | 47.1% |
 
-On slabs, over 1.73 million Pokemon sales, it was 55.1% against the average's
-52.7% with 5 or more recent sales, and 43.5% against 43.9% with fewer. Without
-the 90 days the first would be 56.5%, which one rule for every page is worth.
+The last column is the median of every order kept, which old prices pull away
+from the next sale, on slabs most. Never fewer than the newest three instead of
+five is about as close on Magic from $1 up and closer on slabs, 55.3%, but as
+orders age it moves by more than 25% twice as often on Magic and three times as
+often on slabs.
 
 ### The median sale on Arbitrage and Global
 
@@ -530,9 +536,9 @@ card without its newest order and checking the rows against that order:
   lists half as many cards and loses much less often, mostly by leaving out
   cards whose price has dropped since the sales. A row here can be one of
   those, so its newest sales are worth a look.
-- **Only a median of the last 90 days**, with its 5 orders or more. A busy
-  card's 20 can span a few days. The median moves little with any of these; a
-  price from the newest five alone did worse.
+- **Only a median of the last 90 days**, and of `medianMin` orders, 5, or
+  more. A busy card's 20 can span a few days. The median moves little with any
+  of these.
 
 On Magic the median is over the newest 20 orders of both marketplaces
 together (ADR-0018). Predicting each English single's newest sale from the

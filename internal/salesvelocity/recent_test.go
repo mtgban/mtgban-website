@@ -371,7 +371,8 @@ func TestGroupSetMedian(t *testing.T) {
 	}{
 		{Median{}, false, currency.Display{}, "", "", ""},
 		{Median{1234, 12, true}, false, currency.Display{}, "12.34", "90d median", "Median of the 12 orders in the last 90 days"},
-		{Median{1234, 3, false}, false, currency.Display{}, "12.34", "median", "Median of the 3 orders listed"},
+		{Median{1234, 5, false}, false, currency.Display{}, "12.34", "median", "Median of the newest 5 orders"},
+		{Median{1234, 4, false}, false, currency.Display{}, "12.34", "median", "Median of the 4 orders listed"},
 		{Median{1234, 1, false}, false, currency.Display{}, "12.34", "median", "The one order listed"},
 		{Median{0, 5, true}, false, currency.Display{}, "0.00", "90d median", "Median of the 5 orders in the last 90 days"},
 		{Median{1234, 5, true}, false, euros, "11.11", "90d median", "Median of the 5 orders in the last 90 days"},
