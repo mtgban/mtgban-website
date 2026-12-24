@@ -3449,7 +3449,7 @@ func unpriced(p float64) bool {
 // with: its set value, or what its stores price the card at, a store with no
 // price left out.
 func (f *FilterPriceElem) appendPrices(out []float64, p *prices, cardID string) []float64 {
-	if f.Value != 0 {
+	if len(f.Stores) == 0 {
 		return append(out, f.Value)
 	}
 	for _, store := range f.Stores {
