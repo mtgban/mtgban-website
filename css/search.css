@@ -1330,6 +1330,8 @@ button.search-sort-settings {
     gap: 6px;
     align-items: center;
 }
+/* An emoji in a link centers like one placed straight in the row */
+.qi-actions > a { display: flex; align-items: center; }
 .result-quick-icons a,
 .result-quick-icons span {
     font-size: var(--text-2xl);
