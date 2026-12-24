@@ -266,7 +266,7 @@ func TestRising(t *testing.T) {
 		{"counted over part of the window", 50, 35, 60, 0, 12, 0},
 	} {
 		v := Sales{Orders: tc.orders, RecentOrders: tc.recent, UsualOrders: tc.usual, UsualDays: tc.usualDays, Span: tc.span}
-		if got := v.Rising(); got != tc.want {
+		if got := v.Rising(0); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.desc, got, tc.want)
 		}
 	}
@@ -275,6 +275,12 @@ func TestRising(t *testing.T) {
 		"flat":  {Copies: 30, Orders: 30, RecentOrders: 7, UsualOrders: 60},
 		"spike": {Copies: 30, Orders: 30, RecentOrders: 29, UsualOrders: 1, Days: 8},
 	})
+	// A quiet market asks no less of a card, a busy one as much more.
+	for busy, want := range map[float64]float64{0.5: 2.5, 1: 2.5, 1.5: 0} {
+		if got := s.Cards["up"].Rising(busy); got != want {
+			t.Errorf("up in a market at %v: got %v, want %v", busy, got, want)
+		}
+	}
 	if !s.Rising("up") || s.Rising("flat") || s.Rising("missing") || (*Snapshot)(nil).Rising("up") {
 		t.Error("Snapshot.Rising disagrees with Sales.Rising")
 	}
@@ -296,6 +302,22 @@ func TestRising(t *testing.T) {
 		if got := s.TrendText(cardID); got != want {
 			t.Errorf("%s: TrendText is %q, want %q", cardID, got, want)
 		}
+	}
+}
+
+// TestMarketTrend is the middle card's trend, whatever a few cards do, and
+// nothing with too few of them.
+func TestMarketTrend(t *testing.T) {
+	cards := map[string]*Sales{"new": {Orders: 50, RecentOrders: 50, UsualOrders: 1, Span: 9}}
+	for i := range minTrends - 1 {
+		cards[fmt.Sprint(i)] = &Sales{Orders: 50, RecentOrders: 21, UsualOrders: 120}
+	}
+	if got := marketTrend(cards); got != 0 {
+		t.Errorf("too few cards: got %v, want 0", got)
+	}
+	cards["spike"] = &Sales{Orders: 5000, RecentOrders: 5000, UsualOrders: 1}
+	if got := marketTrend(cards); got != 1.5 {
+		t.Errorf("got %v, want 1.5", got)
 	}
 }
 

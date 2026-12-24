@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"runtime"
 	"testing"
@@ -227,49 +226,28 @@ func printBands(cards map[string]*Sales, bands []Band) {
 	}
 }
 
-// printRising prints the cards rising, against those chance alone would flag
-// were each card's orders spread evenly over the week and the days before it.
+// printRising prints the market's trend and the cards rising against it.
 func printRising(cards map[string]*Sales) {
-	fmt.Print("\n| orders in the window | cards | rising | by chance |\n|---|---:|---:|---:|\n")
+	busy := marketTrend(cards)
+	fmt.Printf("\nthe market's trend: %.2f\n\n| orders in the window | cards | rising |\n|---|---:|---:|\n", busy)
 	for _, quiet := range []bool{false, true} {
-		eligible, rising, chance := 0, 0, 0.0
+		eligible, rising := 0, 0
 		for _, v := range cards {
-			if v.Span > 0 || v.Orders < trendMinOrders || v.Orders < trendBusyOrders != quiet || v.UsualOrders == 0 {
+			_, ok := v.trend()
+			if !ok || v.Orders < trendBusyOrders != quiet {
 				continue
 			}
 			eligible++
-			if v.Rising() > 0 {
+			if v.Rising(busy) > 0 {
 				rising++
 			}
-			chance += risingByChance(*v)
 		}
 		band := fmt.Sprintf("%d or more", trendBusyOrders)
 		if quiet {
 			band = fmt.Sprintf("%d to %d", trendMinOrders, trendBusyOrders-1)
 		}
-		fmt.Printf("| %s | %d | %d (%.1f%%) | %.0f (%.1f%%) |\n", band, eligible, rising, 100*float64(rising)/float64(eligible),
-			chance, 100*chance/float64(eligible))
+		fmt.Printf("| %s | %d | %d (%.1f%%) |\n", band, eligible, rising, 100*float64(rising)/float64(eligible))
 	}
-}
-
-// risingByChance is the odds v's orders, spread evenly, leave enough of them in
-// the last TrendDays to read as rising.
-func risingByChance(v Sales) float64 {
-	all := v.RecentOrders + v.UsualOrders
-	n := float64(all)
-	p := TrendDays / float64(TrendDays+v.usualDays())
-	odds := 0.0
-	for k := range all {
-		v.RecentOrders, v.UsualOrders = k, all-k
-		if v.Rising() == 0 {
-			continue
-		}
-		lnN, _ := math.Lgamma(n + 1)
-		lnK, _ := math.Lgamma(float64(k) + 1)
-		lnNK, _ := math.Lgamma(n - float64(k) + 1)
-		odds += math.Exp(lnN - lnK - lnNK + float64(k)*math.Log(p) + (n-float64(k))*math.Log(1-p))
-	}
-	return odds
 }
 
 // liveNewspaper opens the Magic datastore and a read-only connection to the

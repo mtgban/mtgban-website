@@ -169,7 +169,7 @@ func queryManaPool(ctx context.Context, db *sql.DB, b *matcher.Backend, day time
 		}
 	}
 	snap := &Snapshot{
-		Market: ManaPool, Day: day, Cards: cards, Window: Window, Bands: grade(cards),
+		Market: ManaPool, Day: day, Cards: cards, Window: Window, Bands: grade(cards), Busy: marketTrend(cards),
 		Priced: pricedCount(cards), Backend: weak.Make(b),
 	}
 	if short > 0 {
