@@ -640,8 +640,10 @@ func (g *Group) setMedian(m Median, d currency.Display) {
 		g.MedianNote = fmt.Sprintf("Median of the %d %ss in the last %d days", m.Orders, what, medianDays)
 	case m.Orders == 1:
 		g.MedianNote = fmt.Sprintf("The one %s listed", what)
-	default:
+	case m.Orders < medianMin:
 		g.MedianNote = fmt.Sprintf("Median of the %d %ss listed", m.Orders, what)
+	default:
+		g.MedianNote = fmt.Sprintf("Median of the newest %d %ss", m.Orders, what)
 	}
 }
 

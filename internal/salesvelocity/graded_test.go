@@ -353,15 +353,17 @@ func TestGradeSalesGroup(t *testing.T) {
 	}
 
 	// Four paid sales in the last 90 days are too few for a median of their
-	// own, a fifth sale of them a best offer: the old one counts too.
-	var busy []GradedSale
+	// own, a fifth sale of them a best offer: the newest old one counts too.
+	var few []GradedSale
 	for i, cents := range []uint32{60000, 50000, 99900, 40000, 30000} {
-		busy = append(busy, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -i).Unix()), Cents: cents, BestOffer: cents == 99900})
+		few = append(few, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -i).Unix()), Cents: cents, BestOffer: cents == 99900})
 	}
-	busy = append(busy, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -91).Unix()), Cents: 10000})
-	thin := (&GradeSales{Sales: busy}).Group("PSA 10", gradedNow, currency.Display{}, "")
-	if thin.Median != "400.00" || thin.MedianNote != "Median of the 5 paid sales listed" {
-		t.Errorf("%q, %q, want 400.00 of the 5 paid sales listed", thin.Median, thin.MedianNote)
+	for i, cents := range []uint32{35000, 10000, 10000} {
+		few = append(few, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -91-i).Unix()), Cents: cents})
+	}
+	thin := (&GradeSales{Sales: few}).Group("PSA 10", gradedNow, currency.Display{}, "")
+	if thin.Median != "400.00" || thin.MedianNote != "Median of the newest 5 paid sales" {
+		t.Errorf("%q, %q, want 400.00 of the newest 5 paid sales", thin.Median, thin.MedianNote)
 	}
 }
 

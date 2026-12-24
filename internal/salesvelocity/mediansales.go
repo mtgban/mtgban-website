@@ -16,8 +16,8 @@ var MedianSalesTip = fmt.Sprintf("Median of recent sales in the condition\nAppro
 	medianMin, recentDepth, medianDays, medianSalesFloor)
 
 const (
-	// The orders a median of recent ones alone takes, and how many days back
-	// they go.
+	// The newest orders a median takes however old, which is also the fewest
+	// recent ones MedianSalesVendor lists, and how many days back the rest go.
 	medianMin  = 5
 	medianDays = 90
 	// The lowest median MedianSalesVendor lists, in dollars: under it the
@@ -32,7 +32,7 @@ type Median struct {
 	// Orders is the sales it is the median of, 0 for no median.
 	Orders uint8
 	// Recent is a median of the last medianDays days' sales alone, rather than
-	// of all that are kept.
+	// of the newest medianMin.
 	Recent bool
 }
 
@@ -45,17 +45,14 @@ type sale struct {
 }
 
 // medianOf is the median of sales, newest first and at most recentDepth: of the
-// last medianDays days' where they are medianMin or more, else of all of them.
+// last medianDays days', and never of fewer than the newest medianMin.
 func medianOf(sales []sale, now time.Time) Median {
 	since := now.AddDate(0, 0, -medianDays).Unix()
 	recent := 0
 	for recent < len(sales) && int64(sales[recent].At) >= since {
 		recent++
 	}
-	enough := recent >= medianMin
-	if enough {
-		sales = sales[:recent]
-	}
+	sales = sales[:min(max(recent, medianMin), len(sales))]
 	if len(sales) == 0 {
 		return Median{}
 	}
@@ -68,7 +65,7 @@ func medianOf(sales []sale, now time.Time) Median {
 	return Median{
 		Cents:  uint32((low + high + 1) / 2),
 		Orders: uint8(len(cents)),
-		Recent: enough,
+		Recent: recent >= medianMin,
 	}
 }
 
