@@ -6131,11 +6131,11 @@ func TestAuctionSellerLeftOutOfSearch(t *testing.T) {
 	if got := fixupStoreCodeNG(p, auctionName); got[0] == auctionShorthand || got[0] == strings.ToLower(auctionShorthand) {
 		t.Errorf("the house's name resolves to its shorthand %v", got)
 	}
-	post := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), []string{cardID}, SearchConfig{})
+	post := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), SearchConfig{})
 	if _, found := post.sellers[strings.ToLower(auctionShorthand)]; found {
 		t.Error("the post filters read the auction house")
 	}
-	post = newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), []string{cardID}, SearchConfig{GradedOnly: true})
+	post = newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/search", nil), SearchConfig{GradedOnly: true})
 	if _, found := post.sellers[strings.ToLower(auctionShorthand)]; found {
 		t.Error("the graded post filters read the auction house")
 	}

@@ -66,7 +66,7 @@ func withPostStores(t *testing.T, sellers []mtgban.Seller, vendors []mtgban.Vend
 	t.Helper()
 	withPrices(t, sellers, vendors)
 	req := httptest.NewRequest(http.MethodGet, "/search", nil)
-	return newPostStores(nil, currentPrices(), req, nil, SearchConfig{PostFilters: filters})
+	return newPostStores(nil, currentPrices(), req, SearchConfig{PostFilters: filters})
 }
 
 // The empty filter counts an INDEX quote as no offer: a card with nothing,
@@ -243,7 +243,7 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 			config.PostFilters = opts.PostFilters
 			config.CustomBuylist = tc.custom
 
-			stores := newPostStores(b, currentPrices(), tc.req, keys, config)
+			stores := newPostStores(b, currentPrices(), tc.req, config)
 			foundSellers, foundVendors := collectOffers(b, currentPrices(), tc.req, config, keys)
 			got := PostSearchFilter(config, keys, stores)
 			want := keptByOffers(foundSellers, foundVendors, keys, config.PostFilters)

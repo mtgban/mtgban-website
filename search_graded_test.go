@@ -1313,7 +1313,7 @@ func TestGradedCapKeepsStoreCardsOverLots(t *testing.T) {
 	gradedSearch(&config)
 	keys := []string{cards[1], cards[0]}
 	lots := liveLots(p, keys, config, time.Now())
-	stores := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/graded", nil), keys, config)
+	stores := newPostStores(backend(), p, httptest.NewRequest(http.MethodGet, "/graded", nil), config)
 	if got := gradedKeys(stores, keys, nil, lots, 10); !slices.Equal(got, keys) {
 		t.Errorf("under the cap the cards are %q, want %q in the order found", got, keys)
 	}

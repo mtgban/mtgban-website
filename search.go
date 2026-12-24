@@ -1588,7 +1588,7 @@ func runSearch(r *http.Request, ds *datastore, p *prices, config SearchConfig) s
 	// card found; the offers themselves are built for the page shown
 	// (collectOffers), so the filters ask the stores about each card here.
 	if len(config.PostFilters) > 0 {
-		allKeys = PostSearchFilter(config, allKeys, newPostStores(b, p, r, allKeys, config))
+		allKeys = PostSearchFilter(config, allKeys, newPostStores(b, p, r, config))
 	}
 
 	// Limit results to avoid hogging the website with large queries, last so
@@ -3018,50 +3018,72 @@ type customOffer struct {
 	rule      uint8
 }
 
-// customBuylistOffers prices cardIDs off the reference seller inventories
-// by the first rule covering each that applies, each card once: a price at every
-// condition the reference lists, or at INDEX when the reference is a price
-// index, which has one meaningful price. A rule applies when its reference
-// has a best price, at least the rule's minimum.
+// customBuylistOffers is what the custom buylist's rules offer for cardIDs,
+// each card once.
 func customBuylistOffers(b *matcher.Backend, p *prices, rules []customBuylistRule, cardIDs []string) []customOffer {
 	if len(rules) == 0 {
 		return nil
 	}
-	refs := customBuylistRefs(p, rules)
-	releasedBy := time.Now().Add(-customBuylistMinAge)
+	pricer := newCustomPricer(b, p, rules)
 
 	var offers []customOffer
 	// Decklist/hashing searches repeat a key once per copy; the offers are
 	// per card, so dedupe to avoid pricing a card once per copy.
 	for _, cardID := range dedupeKeys(cardIDs) {
-		co, err := b.GetUUID(cardID)
-		if err != nil || customBuylistSkips(b, co, releasedBy) {
+		offers = pricer.appendOffers(offers, cardID)
+	}
+	return offers
+}
+
+// customPricer prices cards by the custom buylist's rules, off the reference
+// seller inventories. It only reads, so goroutines can share one.
+type customPricer struct {
+	backend    *matcher.Backend
+	refs       []customBuylistRef
+	releasedBy time.Time
+}
+
+func newCustomPricer(b *matcher.Backend, p *prices, rules []customBuylistRule) *customPricer {
+	return &customPricer{
+		backend:    b,
+		refs:       customBuylistRefs(p, rules),
+		releasedBy: time.Now().Add(-customBuylistMinAge),
+	}
+}
+
+// appendOffers adds to offers what the first rule covering the card that
+// applies offers for it: a price at every condition the reference lists, or
+// at INDEX when the reference is a price index, which has one meaningful
+// price. A rule applies when its reference has a best price, at least the
+// rule's minimum.
+func (c *customPricer) appendOffers(offers []customOffer, cardID string) []customOffer {
+	co, err := c.backend.GetUUID(cardID)
+	if err != nil || customBuylistSkips(c.backend, co, c.releasedBy) {
+		return offers
+	}
+
+	for i, ref := range c.refs {
+		if !ref.rule.covers(co) {
+			continue
+		}
+		entries := ref.reference(cardID)
+		// The rule applies to the first priced listing, as upload reads it
+		first := slices.IndexFunc(entries, func(e mtgban.InventoryEntry) bool { return !unpriced(e.Price) })
+		if first < 0 || entries[first].Price < ref.rule.minPrice {
 			continue
 		}
 
-		for i, ref := range refs {
-			if !ref.rule.covers(co) {
+		for _, entry := range entries {
+			if unpriced(entry.Price) {
 				continue
 			}
-			entries := ref.reference(cardID)
-			// The rule applies to the first priced listing, as upload reads it
-			first := slices.IndexFunc(entries, func(e mtgban.InventoryEntry) bool { return !unpriced(e.Price) })
-			if first < 0 || entries[first].Price < ref.rule.minPrice {
-				continue
+			condition := mtgban.Condition("INDEX")
+			if !ref.isIndex {
+				condition = entry.Conditions
 			}
-
-			for _, entry := range entries {
-				if unpriced(entry.Price) {
-					continue
-				}
-				condition := mtgban.Condition("INDEX")
-				if !ref.isIndex {
-					condition = entry.Conditions
-				}
-				offers = append(offers, customOffer{cardID: cardID, condition: condition, price: entry.Price * ref.rule.rate, rule: uint8(i)})
-			}
-			break
+			offers = append(offers, customOffer{cardID: cardID, condition: condition, price: entry.Price * ref.rule.rate, rule: uint8(i)})
 		}
+		break
 	}
 	return offers
 }
