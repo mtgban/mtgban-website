@@ -230,6 +230,15 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 		{name: "a condition", opts: "cond:NM", misc: searchMiscOpts{"skipEmpty"}, req: plain},
 		{name: "a price", opts: "price>4", misc: searchMiscOpts{"skipEmpty"}, req: plain},
 		{name: "a buy price", opts: "buy_price>1.5", misc: searchMiscOpts{"skipEmpty"}, req: plain},
+		{name: "a price below", opts: "price<1", req: plain},
+		{name: "not a price", opts: "-price>4", req: plain},
+		{name: "a price between", opts: "price>=4 price<5", req: plain},
+		{name: "an exact price", opts: "price=4", req: plain},
+		{name: "not an exact price", opts: "-price=0.5", req: plain},
+		{name: "a store's price", opts: "price>presidx", req: plain},
+		{name: "a buy price under retail", opts: "rev_price<presidx", req: plain},
+		{name: "a price over a buy price", opts: "arb_price>presvend", req: plain},
+		{name: "a price at one store", opts: "price>4 store:presnm2", req: plain},
 		{name: "custom buylist", misc: searchMiscOpts{"skipEmpty"}, req: custom, custom: true},
 		{name: "custom buylist alone", opts: "skip:emptybuylist", req: custom, custom: true},
 		{name: "custom buylist vendors", opts: "vendor:custom", req: custom, custom: true},
@@ -243,7 +252,9 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 			config.PostFilters = opts.PostFilters
 			config.CustomBuylist = tc.custom
 
+			// With the ranges a search past the cap rules cards out by
 			stores := newPostStores(b, currentPrices(), tc.req, config)
+			stores.ranges = buildOfferRanges(currentPrices().storeSellers(), currentPrices().vendors)
 			foundSellers, foundVendors := collectOffers(b, currentPrices(), tc.req, config, keys)
 			got := PostSearchFilter(config, keys, stores)
 			want := keptByOffers(foundSellers, foundVendors, keys, config.PostFilters)
@@ -264,5 +275,68 @@ func TestPostStoresMatchCollectedOffers(t *testing.T) {
 				t.Errorf("%s dropped nothing; the fixture does not exercise it", tc.name)
 			}
 		})
+	}
+}
+
+// A card is ruled out with no store asked when the side lists it at no
+// price, or at none that passes a comparison with a value; an equality, a
+// store's price, a filter of some stores and the other side's are left to
+// the stores.
+func TestRuledOut(t *testing.T) {
+	index := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+		"index-only": {{Price: 9, Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "TCGLow", MetadataOnly: true})
+	retail := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+		"cheap":    {{Price: 1, Conditions: "NM"}, {Price: 0, Conditions: "SP"}},
+		"wide":     {{Price: 2, Conditions: "NM"}},
+		"unpriced": {{Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "CK"})
+	retail2 := mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+		"wide": {{Price: 8, Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "SCG"})
+	vendor := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+		"cheap": {{BuyPrice: 6, Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "CK"})
+	// A vendor index offers nothing, a sealed one does
+	vindex := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+		"wide": {{BuyPrice: 3, Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "TCGLow", MetadataOnly: true})
+	sindex := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+		"index-only": {{BuyPrice: 2, Conditions: "NM"}},
+	}, mtgban.ScraperInfo{Shorthand: "SS", MetadataOnly: true, SealedMode: true})
+	withPrices(t, []mtgban.Seller{index, retail, retail2}, []mtgban.Vendor{vendor, vindex, sindex})
+
+	cards := []string{"wide", "missing", "cheap", "index-only", "unpriced"}
+	unlisted := []string{"missing", "index-only", "unpriced"}
+	for _, tc := range []struct {
+		name   string
+		filter FilterPriceElem
+		buyers bool
+		want   []string
+	}{
+		{name: "no filter", want: unlisted},
+		{name: "above both ends", filter: FilterPriceElem{Name: "price_greater_than", Value: 8}, want: cards},
+		{name: "above one end", filter: FilterPriceElem{Name: "price_greater_than", Value: 5}, want: []string{"missing", "cheap", "index-only", "unpriced"}},
+		{name: "below one end", filter: FilterPriceElem{Name: "price_at_most", Value: 2}, want: unlisted},
+		{name: "not above", filter: FilterPriceElem{Name: "price_greater_than", Value: 1.5, Negate: true}, want: []string{"wide", "missing", "index-only", "unpriced"}},
+		{name: "not below", filter: FilterPriceElem{Name: "price_less_than", Value: 5, Negate: true}, want: []string{"missing", "cheap", "index-only", "unpriced"}},
+		{name: "equal", filter: FilterPriceElem{Name: "price_equal", Value: 5}, want: unlisted},
+		{name: "some stores", filter: FilterPriceElem{Name: "price_greater_than", Value: 8, ApplyTo: []string{"CK"}}, want: unlisted},
+		{name: "the other side", filter: FilterPriceElem{Name: "buy_price_greater_than", Value: 8, OnlyForVendor: true}, want: unlisted},
+		{name: "a store's price", filter: FilterPriceElem{Name: "price_less_than", Stores: []string{"TCGLow"}, Price4Store: price4seller}, want: unlisted},
+		{name: "buyers", buyers: true, want: []string{"wide", "missing", "unpriced"}},
+		{name: "buyers below", filter: FilterPriceElem{Name: "buy_price_less_than", Value: 6, OnlyForVendor: true}, buyers: true, want: []string{"wide", "missing", "cheap", "unpriced"}},
+	} {
+		config := SearchConfig{}
+		if tc.filter.Name != "" {
+			config.PriceFilters = []*FilterPriceElem{&tc.filter}
+		}
+		stores := newPostStores(nil, currentPrices(), httptest.NewRequest(http.MethodGet, "/search", nil), config)
+		stores.ranges = buildOfferRanges(currentPrices().storeSellers(), currentPrices().vendors)
+		got := slices.Clone(cards)
+		got = got[:stores.ruledOut(got, !tc.buyers)]
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s rules out %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
