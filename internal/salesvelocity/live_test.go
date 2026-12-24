@@ -73,6 +73,7 @@ func TestSalesVelocityLive(t *testing.T) {
 	match := CardMatcher(b)
 	start = time.Now()
 	cards, unmatched := build(rows, last, orders, match)
+	countFromFirstSale(cards, day)
 	bands := grade(cards)
 	buildTook := time.Since(start)
 	if len(cards) == 0 {
@@ -186,6 +187,7 @@ func TestManaPoolVelocityLive(t *testing.T) {
 	before := heap()
 	start = time.Now()
 	cards, unmatched := buildManaPoolSales(catalog, sold, day, m)
+	countFromFirstSale(cards, day)
 	bands := grade(cards)
 	buildTook := time.Since(start)
 	held := heap() - before

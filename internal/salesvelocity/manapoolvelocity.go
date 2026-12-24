@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// The fewest days of known sales a rate is taken over.
-	minSpan = 7
 	// How many days a product may be behind the pull before its sales say
 	// nothing of how it sells now.
 	maxBehind = 2
@@ -150,6 +148,7 @@ func queryManaPool(ctx context.Context, db *sql.DB, b *matcher.Backend, day time
 	if len(cards) == 0 {
 		return nil, unmatched, fmt.Errorf("no cards matched in %d products to %s, keeping the previous load", len(catalog), day.Format(time.DateOnly))
 	}
+	countFromFirstSale(cards, day)
 	short := 0
 	for _, listing := range catalog {
 		if !listing.rated(day) {

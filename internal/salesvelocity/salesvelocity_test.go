@@ -308,6 +308,40 @@ func TestRising(t *testing.T) {
 	}
 }
 
+// TestCountFromFirstSale takes a new card's rate over the days since its first
+// sale, and any other's over the window.
+func TestCountFromFirstSale(t *testing.T) {
+	day := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		desc   string
+		orders int32
+		ago    int
+		span   int32
+		want   int32
+		isNew  bool
+	}{
+		{"first sold in the window", 5, 9, 0, 10, true},
+		{"out for less than a week", 5, 2, 0, minSpan, true},
+		{"first sold on the window's second day", 5, 28, 0, 29, true},
+		{"first sold on the window's first day", 5, 29, 0, 0, false},
+		{"sold before the window", 5, 200, 0, 0, false},
+		{"too few orders to tell", 4, 9, 0, 0, false},
+		{"not known over the whole window", 5, 9, 12, 12, false},
+	} {
+		v := &Sales{Orders: tc.orders, Span: tc.span, FirstSale: day.AddDate(0, 0, -tc.ago)}
+		countFromFirstSale(map[string]*Sales{"card": v}, day)
+		if v.Span != tc.want || v.New != tc.isNew {
+			t.Errorf("%s: got %d days, new %v; want %d, %v", tc.desc, v.Span, v.New, tc.want, tc.isNew)
+		}
+	}
+
+	v := Sales{Copies: 24, Orders: 20, Days: 9, FirstSale: day.AddDate(0, 0, -9), Span: 10, New: true}
+	rate, detail := text(v, Window, day, "", currency.Display{})
+	if rate != "2.4/day" || detail != "|copies|24|days|9/10\n|orders|20\nfirst sold Dec 12, counted over 10 days" {
+		t.Errorf("got %q, %q", rate, detail)
+	}
+}
+
 // TestRisingTiers ranks a card at twice its pace lowest and one at trendCap or
 // past it highest, and leaves out the cards not rising.
 func TestRisingTiers(t *testing.T) {
