@@ -211,13 +211,13 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 		}
 	}
 
-	// The phone gives the block a pane of its own after the picture, before
-	// Last Sold, each slab closed to its name and count
+	// The phone gives the block a pane of its own between the sellers
+	// and the picture, each slab closed to its name and count
 	body := renderGraded(t, s, iPhone)
 	for _, want := range []string{
 		`id="ebay-` + ebayCard + `" role="region" aria-label="eBay"`,
 		`<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>PSA 10</span> <span class="ebay-count">3 listings</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>`,
-		`data-pane="ebay" aria-label="Back to eBay"`,
+		`data-pane="ebay" aria-label="On to eBay"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("phone: %q is missing", want)
@@ -226,8 +226,8 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 	if strings.Contains(body, "the ebay") {
 		t.Error("phone: an arrow names the eBay pane by its id")
 	}
-	if e, b := strings.Index(body, `id="ebay-`+ebayCard), strings.Index(body, `id="buyers-`+ebayCard); e < 0 || b < e {
-		t.Error("phone: the eBay pane is not before Last Sold")
+	if e, b := strings.Index(body, `id="ebay-`+ebayCard), strings.Index(body, `id="sellers-`+ebayCard); e < 0 || b < 0 || e < b {
+		t.Error("phone: the eBay pane is not after the sellers")
 	}
 
 	// The desktop draws the block after the card's columns, Last Sold
@@ -317,39 +317,49 @@ func TestEbayBlockIsItsOwnElement(t *testing.T) {
 				t.Errorf("%q: %q is inside the eBay block", agent, not)
 			}
 		}
-		if strings.Index(body, `<div class="result-col auctions-col"`) > strings.Index(body, `<div class="result-col ebay-col"`) {
-			t.Errorf("%q: the eBay block comes before the Live Auctions column", agent)
+		// After the lots on the desktop, before them on a phone
+		if after := strings.Index(body, ebay) > strings.Index(body, lots); after != (agent == "") {
+			t.Errorf("%q: the eBay block comes after the Live Auctions column: %v", agent, after)
 		}
 	}
 }
 
-// A phone's card with lots and eBay listings runs its panes picture, Live
-// Auctions, eBay, Last Sold, each arrow pointing at the pane beside it and
+// A phone's card runs its panes sellers, eBay, Live Auctions, picture, Last
+// Sold, whichever it has, each arrow pointing at the pane beside it and
 // naming it.
 func TestEbayPhonePanesWithLots(t *testing.T) {
+	const lotsAlone = "FIXTUREG-2"
 	withSigMode(t, true, false)
 	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
-	s, game := ebayFixture(t, house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{ebayCard: {
-		lot("https://lots.example/open", 5, 3, psa10, time.Now().Add(5*time.Hour), 20),
-	}}))
-	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(1, ebayListing(1, 777, time.Hour))})
+	open := lot("https://lots.example/open", 5, 3, psa10, time.Now().Add(5*time.Hour), 20)
+	s, game := ebayFixture(t, house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{ebayCard: {open}, lotsAlone: {open}}))
+	slabs := map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(1, ebayListing(1, 777, time.Hour))}
+	ebayListingsStore.Publish(&ebaylistings.Snapshot{
+		Game:   game,
+		Cards:  map[string]map[ebaylistings.Slab]*ebaylistings.Group{ebayCard: slabs, lotsAlone: slabs},
+		Loaded: time.Now(),
+		Newest: time.Now(),
+	})
 
-	body := renderGraded(t, s, iPhone)
 	var got []string
-	for _, m := range regexp.MustCompile(`id="([a-z]+)-`+ebayCard+`"|data-pane="([a-z]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`id="(ebay|sellers|auctions|buyers)-(FIXTUREG-\d)"|data-pane="([a-z]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(renderGraded(t, s, iPhone), -1) {
 		if m[1] != "" {
-			got = append(got, "pane "+m[1])
+			got = append(got, m[1]+" of "+m[2])
 		} else {
-			got = append(got, m[2]+": "+m[3])
+			got = append(got, m[3]+": "+m[4])
 		}
 	}
 	want := []string{
-		// The picture's edges
-		"sellers: Sellers", "auctions: Live Auctions",
-		"pane sellers", "picture: On to the picture",
-		"pane auctions", "picture: Back to the picture", "ebay: On to eBay",
-		"pane ebay", "auctions: Back to the auctions", "buyers: On to the buyers",
-		"pane buyers", "ebay: Back to eBay",
+		// Each card's picture's edges, then its panes
+		"auctions: Live Auctions", "buyers: Last Sold",
+		"sellers of " + ebayCard, "ebay: On to eBay",
+		"ebay of " + ebayCard, "sellers: Back to the sellers", "auctions: On to the auctions",
+		"auctions of " + ebayCard, "ebay: Back to eBay", "picture: On to the picture",
+		"buyers of " + ebayCard, "picture: Back to the picture",
+		"auctions: Live Auctions", "buyers: Last Sold",
+		"ebay of " + lotsAlone, "auctions: On to the auctions",
+		"auctions of " + lotsAlone, "ebay: Back to eBay", "picture: On to the picture",
+		"buyers of " + lotsAlone, "picture: Back to the picture",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the phone's panes and arrows run\n%q\nwant\n%q", got, want)

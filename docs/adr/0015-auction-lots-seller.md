@@ -90,9 +90,10 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
    current bid is counted under `price`; a label outside the stores' wording
    is counted under `label` for every house.
 7. The Graded page shows the lots in a column of their own, Live Auctions,
-   between Sellers and Last Sold (a pane of its own between the picture and
-   Last Sold on a phone), under the slab headers the Sellers use, a slab's
-   lots soonest end first; never among the stores' asks (layout A of the
+   between Sellers and Last Sold (on a phone held upright, a pane of its
+   own beside the picture, on the sellers' side, as more cards have a lot
+   than a store's ask), under the slab headers the Sellers use, a slab's lots soonest
+   end first; never among the stores' asks (layout A of the
    mockups, chosen 2026-12-01). `liveLots` (`search_graded.go`) looks each
    card up in each house's inventory, one map lookup per card and house, and
    builds each row with `sellerSearchEntry`; the only read of the auction

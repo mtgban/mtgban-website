@@ -41,16 +41,16 @@
     var portrait = window.matchMedia('(orientation: portrait)');
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    // panes lists a card's columns left to right: its sellers, its picture,
-    // then its buyers and sales in the page's order, whichever it has.
+    // panes lists a card's columns left to right: what is for sale, its
+    // picture, then its buyers and sales, each side in the page's order,
+    // whichever it has.
     function panes(card) {
-        var out = [];
-        if (card.querySelector(':scope > [id^="sellers"]')) out.push('sellers');
-        out.push('picture');
-        card.querySelectorAll(':scope > .m-tab-panel:not([id^="sellers"])').forEach(function (p) {
-            out.push(p.id.split('-')[0]);
+        var left = [], right = [];
+        card.querySelectorAll(':scope > .m-tab-panel').forEach(function (p) {
+            var pane = p.id.split('-')[0];
+            (['ebay', 'sellers', 'auctions'].indexOf(pane) < 0 ? right : left).push(pane);
         });
-        return out;
+        return left.concat('picture', right);
     }
 
     // The first time any card heads its sales' way, every card's are fetched.

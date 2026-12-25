@@ -1,4 +1,4 @@
-/* Cards: one result a slide, its sellers to the left of its picture and its
+/* Cards: one result a slide, what is for sale to the left of its picture and its
    buyers to the right (docs/adr/0010-mobile-card-view.md). Portrait only;
    landscape keeps search-mobile.css's side-by-side grid. */
 
@@ -480,9 +480,9 @@ html:has(.m-landing) {
     }
 
     /* A slide: the card's header across the top, then the picture column
-       with the picture, the edge bar and room for the search bar; a sellers
-       column before it and the buyers and sales columns after it, where the
-       card has them */
+       with the picture, the edge bar and room for the search bar; the
+       columns of what is for sale before it and the buyers and sales
+       columns after it, where the card has them */
     .m-layout-cards .m-card {
         --pic: 1;
         --panes: 1;
@@ -511,8 +511,16 @@ html:has(.m-landing) {
         display: none;
     }
 
-    .m-layout-cards .m-card:has(> .m-tab-panel[id^="sellers"]) {
+    .m-layout-cards .m-card:has(> .m-tab-panel:is([id^="ebay"], [id^="sellers"], [id^="auctions"])) {
         --pic: 2;
+    }
+
+    .m-layout-cards .m-card:has(> .m-tab-panel:is([id^="sellers"], [id^="ebay"]) + .m-tab-panel:is([id^="ebay"], [id^="auctions"])) {
+        --pic: 3;
+    }
+
+    .m-layout-cards .m-card:has(> .m-tab-panel[id^="sellers"] + .m-tab-panel[id^="ebay"] + .m-tab-panel[id^="auctions"]) {
+        --pic: 4;
     }
 
     .m-layout-cards .m-card:has(> .m-tab-panel) {
@@ -527,7 +535,7 @@ html:has(.m-landing) {
         --panes: 4;
     }
 
-    /* The Graded page's sellers, live auctions, eBay listings and Last Sold */
+    /* The Graded page's sellers, eBay listings, live auctions and Last Sold */
     .m-layout-cards .m-card:has(> .m-tab-panel + .m-tab-panel + .m-tab-panel + .m-tab-panel) {
         --panes: 5;
     }
@@ -614,13 +622,8 @@ html:has(.m-landing) {
         content-visibility: auto;
     }
 
-    .m-layout-cards .m-card > .m-tab-panel[id^="sellers"] {
-        grid-column: 1;
-    }
-
-    /* The lists after the picture, the buyers and the sales, take the
-       columns after it in the page's order */
-    .m-layout-cards .m-card > .m-tab-panel:not([id^="sellers"]) {
+    /* The lists fill the columns round the picture's in the page's order */
+    .m-layout-cards .m-card > .m-tab-panel {
         grid-column: auto;
     }
 
@@ -707,6 +710,13 @@ html:has(.m-landing) {
     .m-layout-cards .m-edge > i,
     .m-layout-cards .m-edge:not(:has(.m-edge-price)) .m-edge-label {
         grid-row: 1 / 3;
+    }
+
+    /* A name with no price under it takes both lines where it would reach
+       the star, backpack and chart */
+    .m-layout-cards .m-edge:not(:has(.m-edge-price)) {
+        min-width: min-content;
+        max-width: calc(50vw - 62px);
     }
 
     .m-layout-cards .m-edge-sell {

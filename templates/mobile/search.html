@@ -374,9 +374,10 @@
             {{/* Cards: the best ask and offer at the picture's edges, each
                  opening its list; never between the panels, which landscape
                  pairs as adjacent siblings */}}
-            {{if $hasSellers}}{{$ask := edge_offer $.CondKeys $sellerConds}}{{template "m-edge-sell" dict "Price" (and $ask ($ask.PriceLabel $.Currency))}}{{end}}
-            {{if $hasLots}}{{template "m-edge-buy" dict "Pane" "auctions" "Title" "Live Auctions" "Price" ""}}
-            {{else if $salesFirst}}{{template "m-edge-buy" dict "Pane" "sales" "Title" "Sales" "Price" ""}}
+            {{if $hasLots}}{{template "m-edge-sell" dict "Pane" "auctions" "Title" "Live Auctions"}}
+            {{else if $hasEbay}}{{template "m-edge-sell" dict "Pane" "ebay" "Title" "eBay"}}
+            {{else if $hasSellers}}{{$ask := edge_offer $.CondKeys $sellerConds}}{{template "m-edge-sell" dict "Pane" "sellers" "Title" "Sellers" "Price" (and $ask ($ask.PriceLabel $.Currency))}}{{end}}
+            {{if $salesFirst}}{{template "m-edge-buy" dict "Pane" "sales" "Title" "Sales" "Price" ""}}
             {{else if $buyersList}}{{$offer := edge_offer $.CondKeys $vendorConds}}{{template "m-edge-buy" dict "Pane" "buyers" "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Price" (and $offer ($offer.PriceLabel $.Currency))}}{{end}}
             {{/* Cards: the star, backpack and chart between the edge buttons,
                  leaving the header to the card's name */}}
@@ -392,33 +393,34 @@
             {{/* The card picture: its own column in portrait, beside the lists in landscape */}}
             <img class="m-card-img-landscape{{if $card.HasContentWarning}} content-warning{{end}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}"{{if $card.Sealed}} data-sealed{{end}} src="{{$card.FullImageURL}}" loading="{{if lt $i 2}}eager{{else}}lazy{{end}}" alt="{{$card.Name}}"{{if $card.HasContentWarning}} onclick="this.classList.add('cw-revealed');this.removeAttribute('data-track')" data-track="ui.result.image" data-track-value="reveal_warning"{{end}}>
 
-            {{/* Sellers panel */}}
+            {{/* What is for sale, left of the picture: the sellers, then the
+                 Graded page's eBay listings and live auctions */}}
             {{if $hasSellers}}
             <div class="m-tab-panel active" id="sellers-{{$cardId}}" role="region" aria-label="Sellers">
-                {{template "m-pane-head" dict "Title" "Sellers" "Next" "picture"}}
+                {{template "m-pane-head" dict "Title" "Sellers" "Next" (or (and $hasEbay "ebay") (and $hasLots "auctions") "picture")}}
                 {{template "result-sellers" dict "Page" $ "Card" $card "CardID" $cardId}}
             </div>
             {{end}}
 
-            {{if $hasLots}}<div class="m-tab-panel active" id="auctions-{{$cardId}}" role="region" aria-label="Live Auctions">
-                {{template "m-pane-head" dict "Title" "Live Auctions" "Prev" "picture" "Next" (or (and $hasEbay "ebay") "buyers")}}
-                {{template "result-auctions" dict "Page" $ "CardID" $cardId}}
-            </div>
-            {{end}}{{if $hasEbay}}<div class="m-tab-panel active" id="ebay-{{$cardId}}" role="region" aria-label="eBay">
-                {{template "m-pane-head" dict "Title" "eBay" "Prev" (or (and $hasLots "auctions") "picture") "Next" "buyers"}}
+            {{if $hasEbay}}<div class="m-tab-panel active" id="ebay-{{$cardId}}" role="region" aria-label="eBay">
+                {{template "m-pane-head" dict "Title" "eBay" "Prev" (or (and $hasSellers "sellers") "") "Next" (or (and $hasLots "auctions") "picture")}}
                 {{template "result-ebay" dict "Page" $ "CardID" $cardId "Phone" true}}
+            </div>
+            {{end}}{{if $hasLots}}<div class="m-tab-panel active" id="auctions-{{$cardId}}" role="region" aria-label="Live Auctions">
+                {{template "m-pane-head" dict "Title" "Live Auctions" "Prev" (or (and $hasEbay "ebay") (and $hasSellers "sellers") "") "Next" "picture"}}
+                {{template "result-auctions" dict "Page" $ "CardID" $cardId}}
             </div>
             {{end}}{{if $salesFirst}}{{template "m-sales-panel" dict "CardID" $cardId "Prev" "picture" "Next" (or (and $buyersList "buyers") "")}}{{end}}
 
             {{/* Buyers panel */}}
             {{if $buyersList}}
             <div class="m-tab-panel active" id="buyers-{{$cardId}}" role="region" aria-label="{{if $.IsGraded}}Last Sold{{else}}Buyers{{end}}">
-                {{template "m-pane-head" dict "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Prev" (or (and $salesFirst "sales") (and $hasEbay "ebay") (and $hasLots "auctions") "picture") "Next" (or (and $hasSales (not $salesFirst) "sales") "")}}
+                {{template "m-pane-head" dict "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Prev" (or (and $salesFirst "sales") "picture") "Next" (or (and $hasSales (not $salesFirst) "sales") "")}}
                 {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId}}
             </div>
             {{end}}
             {{if and $hasSales (not $salesFirst)}}{{template "m-sales-panel" dict "CardID" $cardId "Prev" "buyers"}}{{end}}
-            {{if not (or $hasSellers $hasBuyers)}}
+            {{if not (or $hasSellers $hasBuyers $hasLots $hasEbay)}}
             <div class="no-offers"><i>No offers</i></div>
             {{end}}
         </div>
@@ -467,8 +469,8 @@
     </div>
     {{if .AllKeys}}<div class="m-results-end">{{template "m-search-end" .}}</div>{{end}}
     </div>
-    {{/* Before first paint: each card opens on its picture, not its buyers */}}
-    <script>document.querySelectorAll('.m-results > .m-card').forEach(function(c){if(c.querySelector(':scope > [id^="sellers"]'))c.scrollLeft=c.clientWidth;});</script>
+    {{/* Before first paint: each card opens on its picture, past the lists left of it */}}
+    <script>document.querySelectorAll('.m-results > .m-card').forEach(function(c){c.scrollLeft=c.querySelectorAll(':scope > :is([id^="ebay"],[id^="sellers"],[id^="auctions"])').length*c.clientWidth;});</script>
     <script type="text/javascript" src="/js/search-cards.js?hash={{.Hash}}" defer></script>
 
     {{/* Filter overlay sheet */}}

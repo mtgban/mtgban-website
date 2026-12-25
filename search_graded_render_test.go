@@ -192,51 +192,46 @@ func column(body, title string) string {
 			end = i
 		}
 	}
-	return strings.TrimSpace(rest[:end])
+	// Whatever closes around the column is not its own
+	text := strings.TrimSpace(rest[:end])
+	for strings.HasSuffix(text, "</div>") {
+		text = strings.TrimSpace(strings.TrimSuffix(text, "</div>"))
+	}
+	return text
 }
 
 var liveAuctionsScript = regexp.MustCompile(`<script type="text/javascript" src="/js/search-auctions\.js\?hash=[^"]*" defer></script>`)
 
-// What a phone's card with lots points at in place of Last Sold: the
-// picture's right edge, and Last Sold's back arrow.
+// A phone's picture's left edge, and the parts of one its lots change: the
+// button that opens them, and the arrow to them from the list before.
+var leftEdge = regexp.MustCompile(`(?s)<button type="button" class="m-edge m-edge-sell".*?</button>`)
+
 const (
-	auctionsEdge = `data-pane="auctions" aria-label="Live Auctions" data-track="ui.cards.pane" data-track-value="auctions" data-track-scope="tap"><span class="m-edge-label">Live Auctions</span>`
-	lastSoldEdge = `data-pane="buyers" aria-label="Last Sold" data-track="ui.cards.pane" data-track-value="buyers" data-track-scope="tap"><span class="m-edge-label">Last Sold</span>`
-	auctionsBack = `data-pane="auctions" aria-label="Back to the auctions" data-track="ui.cards.pane" data-track-value="auctions" data-track-scope="arrow"`
-	pictureBack  = `data-pane="picture" aria-label="Back to the picture" data-track="ui.cards.pane" data-track-value="picture" data-track-scope="arrow"`
+	toAuctions = `data-pane="auctions" aria-label="On to the auctions" data-track="ui.cards.pane" data-track-value="auctions" data-track-scope="arrow"`
+	toPicture  = `data-pane="picture" aria-label="On to the picture" data-track="ui.cards.pane" data-track-value="picture" data-track-scope="arrow"`
 )
 
-// cutBlocks removes each run of body from start up to the next end after it.
-func cutBlocks(body, start, end string) (string, int) {
-	n := 0
-	for {
-		i := strings.Index(body, start)
-		if i < 0 {
-			return body, n
-		}
-		j := strings.Index(body[i+len(start):], end)
-		if j < 0 {
-			return body, n
-		}
-		body = body[:i] + body[i+len(start)+j:]
-		n++
-	}
-}
-
 // withoutLiveAuctions is a page without what its Live Auctions add: on the
-// desktop each column and its result body's mark, on a phone each pane, the
-// right edge and back arrow that point at it put back to Last Sold and the
-// picture, and the column's script. It fails where a phone's card with a pane
-// does not change its edge and arrow exactly once each.
+// desktop each column and its result body's mark, on a phone each pane, with
+// the arrow that points at it put back to the picture, and the column's
+// script. A phone's left edge buttons go too, as the lots' stands in place of
+// the sellers' and its price. It fails where a phone's card with a pane does
+// not have one such button and arrow.
 func withoutLiveAuctions(body string) (string, error) {
-	// The phone's pane holds the column, so it goes first
-	body, panes := cutBlocks(body, `<div class="m-tab-panel active" id="auctions-`, `<div class="m-tab-panel`)
-	body, _ = cutBlocks(body, `<div class="result-col auctions-col"`, `<div class="result-col">`)
-	if edges, backs := strings.Count(body, auctionsEdge), strings.Count(body, auctionsBack); edges != panes || backs != panes {
-		return "", fmt.Errorf("%d Live Auctions panes, %d right edges and %d back arrows pointing at them", panes, edges, backs)
+	panes := 0
+	for _, start := range []string{`<div class="m-tab-panel active" id="auctions-`, `<div class="result-col auctions-col"`} {
+		for block := divAt(body, start); block != ""; block = divAt(body, start) {
+			body = strings.Replace(body, block, "", 1)
+			if strings.HasPrefix(start, `<div class="m-tab-panel`) {
+				panes++
+			}
+		}
 	}
-	body = strings.ReplaceAll(body, auctionsEdge, lastSoldEdge)
-	body = strings.ReplaceAll(body, auctionsBack, pictureBack)
+	edges := strings.Count(body, `class="m-edge m-edge-sell" data-pane="auctions"`)
+	if arrows := strings.Count(body, toAuctions); edges != panes || arrows != panes {
+		return "", fmt.Errorf("%d Live Auctions panes, %d left edges and %d arrows pointing at them", panes, edges, arrows)
+	}
+	body = strings.ReplaceAll(leftEdge.ReplaceAllString(body, ""), toAuctions, toPicture)
 	body = strings.ReplaceAll(body, " with-auctions", "")
 	return liveAuctionsScript.ReplaceAllString(body, ""), nil
 }
@@ -271,7 +266,7 @@ func TestGradedLiveAuctionsColumn(t *testing.T) {
 		if sellers == "" || lots == "" || sold == "" {
 			t.Fatalf("%q: a column is missing: sellers %v, lots %v, last sold %v", agent, sellers != "", lots != "", sold != "")
 		}
-		if s, l, ls := strings.Index(body, ">Sellers<"), strings.Index(body, ">Live Auctions<"), strings.Index(body, ">Last Sold<"); !(s < l && l < ls) {
+		if s, l, ls := strings.Index(body, `col-header">Sellers<`), strings.Index(body, `col-header">Live Auctions<`), strings.Index(body, `col-header">Last Sold<`); !(s < l && l < ls) {
 			t.Errorf("%q: the columns are not Sellers, Live Auctions, Last Sold", agent)
 		}
 		// Bids never sit among the asks, nor asks among the bids
@@ -328,23 +323,32 @@ func TestGradedLiveAuctionsColumn(t *testing.T) {
 		}
 	}
 
-	// The desktop gives the card's body a third column; the phone a pane of its own between the picture and Last Sold
+	// The desktop gives the card's body a third column; the phone a pane of its own between the sellers and the picture
 	body := serveGraded(t, cards[0], "")
 	if !strings.Contains(body, `with-auctions`) {
 		t.Error("the desktop result body is not marked for its third column")
 	}
 	body = serveGraded(t, cards[0], iPhone)
+	asks, lots, sold := strings.Index(body, `id="sellers-`+cards[0]), strings.Index(body, `id="auctions-`+cards[0]), strings.Index(body, `id="buyers-`+cards[0])
+	if asks < 0 || lots < asks || sold < lots {
+		t.Errorf("phone: the panes are not the sellers, the lots, Last Sold: at %d, %d, %d", asks, lots, sold)
+	}
+	if !strings.Contains(body, `class="m-edge m-edge-sell" data-pane="auctions" aria-label="Live Auctions"`) {
+		t.Error("phone: the picture's left edge does not open the lots")
+	}
+	// With no store's ask the lots are the only list left of the picture
+	body = serveGraded(t, cards[1], iPhone)
 	for _, want := range []string{
-		`id="auctions-` + cards[0] + `" role="region" aria-label="Live Auctions"`,
-		`data-pane="auctions" aria-label="Live Auctions"`,
-		`aria-label="Back to the auctions"`,
+		`class="m-edge m-edge-sell" data-pane="auctions" aria-label="Live Auctions"`,
+		`id="auctions-` + cards[1] + `" role="region" aria-label="Live Auctions"`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("phone: %q is missing", want)
+			t.Errorf("phone: a card with lots alone lacks %q", want)
 		}
 	}
-	if a, b := strings.Index(body, `id="auctions-`+cards[0]), strings.Index(body, `id="buyers-`+cards[0]); a < 0 || b < a {
-		t.Error("phone: the Live Auctions pane is not before Last Sold")
+
+	if card := divAt(body, `<div class="m-card`); strings.Contains(card, "No offers") {
+		t.Error("phone: a card with a lot says it has no offers, over the button to it")
 	}
 
 	// A card no store lists is on the page for its lot, with no offers beside it

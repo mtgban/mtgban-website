@@ -8,10 +8,9 @@
 
 {{define "m-chevron-right"}}<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>{{end}}
 
-{{/* Each called with "Price", the best price where there is one, and the
-     right edge, which the buyers or the sales take, with "Pane" the list's
-     name and "Title" its label */}}
-{{define "m-edge-sell"}}<button type="button" class="m-edge m-edge-sell" data-pane="sellers" aria-label="Sellers" data-track="ui.cards.pane" data-track-value="sellers" data-track-scope="tap">{{template "m-chevron-left"}}<span class="m-edge-label">Sellers</span>{{with .Price}}<span class="m-edge-price">{{.}}</span>{{end}}</button>{{end}}
+{{/* Each called with "Pane", the list's name, "Title" its label and "Price",
+     the best price where there is one */}}
+{{define "m-edge-sell"}}<button type="button" class="m-edge m-edge-sell" data-pane="{{.Pane}}" aria-label="{{.Title}}" data-track="ui.cards.pane" data-track-value="{{.Pane}}" data-track-scope="tap">{{template "m-chevron-left"}}<span class="m-edge-label">{{.Title}}</span>{{with .Price}}<span class="m-edge-price">{{.}}</span>{{end}}</button>{{end}}
 
 {{define "m-edge-buy"}}<button type="button" class="m-edge m-edge-buy" data-pane="{{.Pane}}" aria-label="{{.Title}}" data-track="ui.cards.pane" data-track-value="{{.Pane}}" data-track-scope="tap"><span class="m-edge-label">{{.Title}}</span>{{with .Price}}<span class="m-edge-price">{{.}}</span>{{end}}{{template "m-chevron-right"}}</button>{{end}}
 

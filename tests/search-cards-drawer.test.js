@@ -30,8 +30,8 @@ function phone(n) {
     const cards = Array.from({ length: n }, (_, k) => ({
         scrollLeft: W, clientWidth: W, scrollWidth: 3 * W, offsetHeight: H, parentNode: deck, style: {},
         classList: { contains: (c) => c === 'm-card' },
-        querySelector: (s) => (s.includes('sellers') ? { id: 'sellers-x' } : null),
-        querySelectorAll: () => [{ id: 'buyers-x' }],
+        querySelector: () => null,
+        querySelectorAll: () => [{ id: 'sellers-x' }, { id: 'buyers-x' }],
         scrollTo(o) { this.scrollLeft = o.left; },
         getBoundingClientRect: () => ({ top: NAV + k * L - win.scrollY, bottom: NAV + (k + 1) * L - win.scrollY }),
         scrollIntoView() { win.scrollY = k * L; },

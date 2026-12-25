@@ -2,8 +2,8 @@ import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-// panes lists a card's columns left to right: its sellers, its picture, then
-// its other lists in the page's order (sales before buyers where the
+// panes lists a card's columns left to right: what is for sale, its picture,
+// then its other lists in the page's order (sales before buyers where the
 // reader's mode is Sales). The edge buttons and the scroll position both
 // read it, so the order is pinned here.
 const source = readFileSync(join(import.meta.dir, '..', 'js', 'search-cards.js'), 'utf8');
@@ -11,10 +11,7 @@ const start = source.indexOf('    function panes(card) {');
 const panes = new Function(source.slice(start, source.indexOf('\n    }\n', start) + 6) + '\nreturn panes;')();
 
 function card(sellers, others) {
-    return {
-        querySelector: (sel) => (sel === ':scope > [id^="sellers"]' && sellers ? { id: 'sellers-x' } : null),
-        querySelectorAll: () => others.map((p) => ({ id: p + '-x' })),
-    };
+    return { querySelectorAll: () => (sellers ? ['sellers'] : []).concat(others).map((p) => ({ id: p + '-x' })) };
 }
 
 test('a card opens on its picture, sellers to the left, buyers then sales to the right', () => {
@@ -25,8 +22,27 @@ test('in Sales mode the sales come before the buyers', () => {
     expect(panes(card(true, ['sales', 'buyers']))).toEqual(['sellers', 'picture', 'sales', 'buyers']);
 });
 
+test('a slab\'s eBay listings and lots are left of its picture', () => {
+    expect(panes(card(true, ['ebay', 'auctions', 'buyers']))).toEqual(['sellers', 'ebay', 'auctions', 'picture', 'buyers']);
+    expect(panes(card(false, ['ebay', 'auctions', 'buyers']))).toEqual(['ebay', 'auctions', 'picture', 'buyers']);
+    expect(panes(card(false, ['ebay', 'buyers']))).toEqual(['ebay', 'picture', 'buyers']);
+});
+
 test('a card with no sellers starts at its picture', () => {
     expect(panes(card(false, ['buyers']))).toEqual(['picture', 'buyers']);
+});
+
+test('the script before first paint opens a card on the picture panes puts there', () => {
+    const page = readFileSync(join(import.meta.dir, '..', 'templates', 'mobile', 'search.html'), 'utf8');
+    const script = page.match(/<script>(document\.querySelectorAll\('\.m-results > \.m-card'\).*?)<\/script>/)[1];
+    for (const lists of [['buyers'], ['sellers', 'buyers'], ['ebay', 'buyers'], ['ebay', 'auctions', 'buyers'], ['sellers', 'ebay', 'auctions', 'buyers']]) {
+        const el = {
+            clientWidth: 390,
+            querySelectorAll: (sel) => lists.filter((p) => sel.includes('[id^="' + p + '"]')).map((p) => ({ id: p + '-x' })),
+        };
+        new Function('document', script)({ querySelectorAll: () => [el] });
+        expect(el.scrollLeft).toBe(390 * panes(card(false, lists)).indexOf('picture'));
+    }
 });
 
 test('a list keeps its overscroll up and down only', () => {

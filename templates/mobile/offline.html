@@ -67,7 +67,7 @@
 
     {{/* What offline-render-mobile.js puts on each card, by data-part */}}
     <template id="m-offline-parts">
-        <div data-part="edge-sellers">{{template "m-edge-sell" dict "Price" "{price}"}}</div>
+        <div data-part="edge-sellers">{{template "m-edge-sell" dict "Pane" "sellers" "Title" "Sellers" "Price" "{price}"}}</div>
         <div data-part="edge-buyers">{{template "m-edge-buy" dict "Pane" "buyers" "Title" "Buyers" "Price" "{price}"}}</div>
         <div data-part="head-sellers">{{template "m-pane-head" dict "Title" "Sellers" "Prev" "" "Next" "picture"}}</div>
         <div data-part="head-buyers">{{template "m-pane-head" dict "Title" "Buyers" "Prev" "picture" "Next" ""}}</div>
