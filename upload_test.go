@@ -833,20 +833,27 @@ func TestUploadCustomBuylistIgnoresABadSetting(t *testing.T) {
 }
 
 // On upload a row's grade the reference lacks is priced off the fallback at
-// the rule's rate when the request names one; without it the row keeps the
-// reference's flat price. The form speaks for a re-post, the cookies otherwise.
+// the rule's rate when the request names one; without it the row has no
+// offer, but off an index, whose one price is every grade's. The form speaks
+// for a re-post, the cookies otherwise.
 func TestUploadCustomBuylistFallback(t *testing.T) {
-	cards := closeVendors(t)
-	card := cards[0]
-	sellers := []mtgban.Seller{
+	const card = "FIXTUREA-1"
+	withSigMode(t, true, false)
+	quietUploadLog(t)
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{{"Fixture Card Alpha", "1"}})
+	b.UUIDs[card].OriginalReleaseDate = "2020-01-01"
+	s := fixtureSite(t, b, []mtgban.Seller{
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
 			card: {{Conditions: "NM", Price: 10, Quantity: 1}},
 		}, sessionInfo("ZZA")),
 		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
 			card: {{Conditions: "NM", Price: 4, Quantity: 1}},
 		}, sessionInfo("TCGLow")),
-	}
-	withPrices(t, sellers, currentPrices().vendors)
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+			card: {{Conditions: "NM", BuyPrice: 5}},
+		}, sessionInfo("ZZV")),
+	})
 
 	offer := func(form url.Values, cookies map[string]string) string {
 		t.Helper()
@@ -859,17 +866,24 @@ func TestUploadCustomBuylistFallback(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: name, Value: value})
 		}
 		rec := httptest.NewRecorder()
-		testSite.Upload(rec, req)
+		s.Upload(rec, req)
+		if !strings.Contains(rec.Body.String(), `data-hash="`+card+`"`) {
+			t.Fatalf("no row for %s", card)
+		}
 		m := regexp.MustCompile(`/go/b/CUSTOM/` + regexp.QuoteMeta(card) + `" target="_blank">\$ ([0-9.]+)</a>`).FindStringSubmatch(rec.Body.String())
 		if m == nil {
-			t.Fatalf("no custom offer for %s", card)
+			return ""
 		}
 		return m[1]
 	}
 
 	base := url.Values{"custombuylist": {"true"}, "customseller": {"ZZA"}, "customrate": {"0.5"}}
-	if got := offer(base, map[string]string{"UploadCustomSinglesFallback": "TCGLow"}); got != "5.00" {
-		t.Errorf("no fallback on the form: SP offer is $%s, want the flat $5.00", got)
+	if got := offer(base, map[string]string{"UploadCustomSinglesFallback": "TCGLow"}); got != "" {
+		t.Errorf("no fallback on the form: SP offer is $%s, want none", got)
+	}
+	index := url.Values{"custombuylist": {"true"}, "customseller": {"TCGLow"}, "customrate": {"0.5"}}
+	if got := offer(index, nil); got != "2.00" {
+		t.Errorf("an index reference: SP offer is $%s, want its one price's $2.00", got)
 	}
 	on := url.Values{"customfallback": {"TCGLow"}}
 	for k, v := range base {
@@ -889,8 +903,8 @@ func TestUploadCustomBuylistFallback(t *testing.T) {
 		"UploadCustomOpts": "enabled,", "UploadCustomBuyer": "ZZA", "UploadCustomRate": "0.5",
 		"UploadCustomFallback": "TCGLow",
 	})
-	if got != "5.00" {
-		t.Errorf("the old toggle's cookie alone: SP offer is $%s, want the flat $5.00", got)
+	if got != "" {
+		t.Errorf("the old toggle's cookie alone: SP offer is $%s, want none", got)
 	}
 }
 
