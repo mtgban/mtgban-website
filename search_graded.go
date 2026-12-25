@@ -335,6 +335,54 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 	return out
 }
 
+// hiddenGraded is what the Graded page holds of its cards in the sections it
+// locks for a reader not logged in, each nil where the reader sees it.
+type hiddenGraded struct {
+	lots  map[string]map[mtgban.Condition][]SearchEntry
+	ebay  map[string]map[mtgban.Condition]EbayBlock
+	sales map[string]SlabSales
+}
+
+// LockedSources names the sources behind each section of a card locked for a
+// reader not logged in, in name order: the houses with a live lot, eBay where it
+// has a listing, and the marketplaces a slab sold on. It holds names alone, so
+// no price, grade or link of theirs is in the page.
+type LockedSources struct {
+	Auctions, Ebay, Sales []string
+}
+
+// sources is the locked sources of each of cardIDs with any.
+func (h hiddenGraded) sources(cardIDs []string) map[string]LockedSources {
+	out := map[string]LockedSources{}
+	for _, cardID := range cardIDs {
+		var locked LockedSources
+		for _, lots := range h.lots[cardID] {
+			for _, lot := range lots {
+				locked.Auctions = append(locked.Auctions, lot.ScraperName)
+			}
+		}
+		if len(h.ebay[cardID]) > 0 {
+			locked.Ebay = []string{salesvelocity.SourceEBay.String()}
+		}
+		for _, grade := range slices.Concat(h.sales[cardID].Shown, h.sales[cardID].More) {
+			for _, line := range slices.Concat(grade.Shown, grade.More) {
+				locked.Sales = append(locked.Sales, line.Source)
+			}
+		}
+		locked.Auctions, locked.Sales = sortedNames(locked.Auctions), sortedNames(locked.Sales)
+		if len(locked.Auctions)+len(locked.Ebay)+len(locked.Sales) > 0 {
+			out[cardID] = locked
+		}
+	}
+	return out
+}
+
+// sortedNames is names in order, each once.
+func sortedNames(names []string) []string {
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // gradedVelocity puts the slabs' Sales Velocity in place of the raw copies'
 // on each card, none where no slab of it sold.
 func gradedVelocity(m cardMetadata, snap *salesvelocity.GradedSnapshot, keys []string, d currency.Display) {

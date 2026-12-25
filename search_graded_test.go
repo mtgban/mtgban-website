@@ -545,14 +545,27 @@ func TestGradedPageLastSold(t *testing.T) {
 		t.Error("Last Sold does not list the grade of a lot among those on offer, or folds one")
 	}
 
-	// Without the sales, the column says how to get them.
+	// Not logged in, the column names the marketplaces, locked, and nothing
+	// else of them.
 	withSigMode(t, true, true)
 	rec = httptest.NewRecorder()
 	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
 	body = rec.Body.String()
 	if strings.Contains(body, "ebay.com/itm/111") || strings.Contains(body, ">0.1/day<") || strings.Contains(body, "$ 515.00 PSA 9") ||
-		strings.Contains(body, `<div class="hover-velocity">`) || !strings.Contains(body, `data-track-value="sales_upsell"`) {
-		t.Error("a reader without the sales sees them or their velocity, or no upsell")
+		strings.Contains(body, `<div class="hover-velocity">`) {
+		t.Error("a reader without the sales sees them or their velocity")
+	}
+	locked := column(body, "Last Sold")
+	if strings.Count(locked, "price-row-locked") != 2 || !strings.Contains(locked, ">Fanatics</span>") || !strings.Contains(locked, ">eBay</span>") ||
+		strings.Contains(locked, "$") || !strings.Contains(locked, `data-track-value="join"`) {
+		t.Errorf("Last Sold does not lock its two marketplaces:\n%s", locked)
+	}
+
+	// Logged in without the sales, it locks nothing and says how to get them.
+	t.Setenv("BAN_SECRET", "test-secret")
+	body = serveGraded(t, cards[0], "", ebaySig(t, false))
+	if strings.Contains(body, "ebay.com/itm/111") || strings.Contains(body, "price-row-locked") || !strings.Contains(body, `data-track-value="sales_upsell"`) {
+		t.Error("a reader logged in without the sales sees them, a locked row, or no upsell")
 	}
 
 	// With no sales to unlock, the column only says so.
@@ -560,7 +573,7 @@ func TestGradedPageLastSold(t *testing.T) {
 	rec = httptest.NewRecorder()
 	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
 	body = rec.Body.String()
-	if strings.Contains(body, `data-track-value="sales_upsell"`) || !strings.Contains(body, "No sales on record") {
+	if strings.Contains(column(body, "Last Sold"), "price-row-locked") || strings.Contains(body, `data-track-value="sales_upsell"`) || !strings.Contains(body, "No sales on record") {
 		t.Error("a reader without the sales gets an upsell for a card with none")
 	}
 }

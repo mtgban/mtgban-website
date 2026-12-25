@@ -882,6 +882,9 @@ type SearchVars struct {
 	// EbayAt is when the eBay block was drawn, in UTC, for the script to
 	// keep the listings' ages by.
 	EbayAt string
+	// GradedLocked is, per card, the sources behind the Graded page's sections
+	// a reader not logged in sees locked; empty unless ListingLocked.
+	GradedLocked map[string]LockedSources
 	// CanSwitchGraded says whether the desktop sidebar links the card on show
 	// to the other of the Search and Graded pages, and HasGraded the cards
 	// the Graded page would list for this reader.
@@ -1249,8 +1252,12 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	drawn := time.Now()
 	graded := gradedSalesStore.Snapshot()
 	var lots map[string]map[mtgban.Condition][]SearchEntry
+	// What a locked reader is not shown: only its sources reach the page
+	var hidden hiddenGraded
 	if config.GradedLots {
 		lots = liveLots(p, shown.keys, config, drawn)
+	} else if pageVars.ListingLocked {
+		hidden.lots = liveLots(p, shown.keys, config, drawn)
 	}
 	// No index quotes a slab, so there are no index rows to rebuild
 	if pageVars.ListingLocked {
@@ -1262,11 +1269,17 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	// shows them to; a slab with listings has its group though no store or
 	// house has it
 	var ebayFound []mtgban.Slab
-	if canSeeEbay(sig) {
+	canEbay := canSeeEbay(sig)
+	if canEbay || pageVars.ListingLocked {
 		game, _ := auctionmatch.StoredName(datastoreGame())
 		maxAge := ebaylistings.MaxAge(Infrastructure().EbayListingMaxAgeHours)
-		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, graded, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
-		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
+		blocks, slabs := ebayBlocks(ebayListingsStore, graded, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
+		if canEbay {
+			pageVars.FoundEbay, ebayFound = blocks, slabs
+			pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
+		} else {
+			hidden.ebay = blocks
+		}
 	}
 	grades := gradedGroups(result.sellers, lots, byPrice, ebayFound...)
 	search := newGradeSearch(pageVars, config, query)
@@ -1275,10 +1288,16 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	pageVars.FoundAuctions = lots
 	pageVars.AuctionsAt = drawn.UTC().Format(time.RFC3339)
 	pageVars.Embed.RetailLabel, pageVars.Embed.BuylistLabel = "", ""
-	// Filled for every reader: the template shows a locked reader the
-	// upsell only where there are sales to unlock.
+	// Filled for every reader: the template shows a reader without the sales
+	// the upsell only where there are some to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), search, pageVars.Currency)
+	if pageVars.ListingLocked {
+		if !pageVars.CanSales {
+			hidden.sales = pageVars.GradedSales
+		}
+		pageVars.GradedLocked = hidden.sources(shown.keys)
+	}
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

@@ -469,33 +469,48 @@ func TestEbayBlockKeepsToTheSlabFilters(t *testing.T) {
 	}
 }
 
-// The block is shown to a reader whose signature carries SearchEbayListings;
-// to one without it, signed or not, the page is the one drawn with no
-// snapshot at all.
+// The block is shown to a reader whose signature carries SearchEbayListings. To
+// one logged in without it, the page is the one drawn with no snapshot at all;
+// one not logged in is told eBay has the card and nothing of its listings.
+// With the flag on the Any tier, both are shown it.
 func TestEbayBlockOnlyWithTheACLFlag(t *testing.T) {
 	signingEnabled(t, true)
 	s, game := ebayFixture(t)
 	offer := ebayListing(1, 888, time.Hour)
 	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
 	for _, agent := range []string{"", iPhone} {
-		for _, cookies := range [][]*http.Cookie{nil, {ebaySig(t, false)}} {
-			ebayListingsStore.Publish(nil)
-			want := goldenHash.ReplaceAllString(renderGraded(t, s, agent, cookies...), "hash${1}HASH")
+		ebayListingsStore.Publish(nil)
+		want := goldenHash.ReplaceAllString(renderGraded(t, s, agent, ebaySig(t, false)), "hash${1}HASH")
 
-			publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
-				ebayPSA10: ebayGroup(1, offer),
-				ebayBGS95: ebayGroup(1, ebayListing(2, 556, time.Hour)),
-			})
-			got := goldenHash.ReplaceAllString(renderGraded(t, s, agent, cookies...), "hash${1}HASH")
-			if got != want {
-				t.Errorf("%q, %d cookies: the page without the flag differs from the page without a snapshot", agent, len(cookies))
-			}
-			for _, not := range []string{"ebay-col", "ebay.com", "888.00", "BGS", "search-auctions.js"} {
-				if strings.Contains(got, not) {
-					t.Errorf("%q, %d cookies: %q is on the page without the flag", agent, len(cookies), not)
-				}
+		publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+			ebayPSA10: ebayGroup(1, offer),
+			ebayBGS95: ebayGroup(1, ebayListing(2, 556, time.Hour)),
+		})
+		got := goldenHash.ReplaceAllString(renderGraded(t, s, agent, ebaySig(t, false)), "hash${1}HASH")
+		if got != want {
+			t.Errorf("%q: the page without the flag differs from the page without a snapshot", agent)
+		}
+
+		unsigned := renderGraded(t, s, agent)
+		for _, not := range []string{"ebay.com", "ebayimg.com", "888.00", "BGS", "Best Offer", "search-auctions.js"} {
+			if strings.Contains(unsigned, not) {
+				t.Errorf("%q: %q is on the page of a reader not logged in", agent, not)
 			}
 		}
+		locked := column(unsigned, "eBay")
+		if strings.Count(locked, "price-row-locked") != 1 || !strings.Contains(locked, `<span class="store-name dim">eBay</span>`) || !strings.Contains(locked, `data-track-value="join"`) {
+			t.Errorf("%q: eBay is not one locked row:\n%s", agent, locked)
+		}
+
+		t.Run("Any "+agent, func(t *testing.T) {
+			withACL(t, `{"Any": {"Search": {"SearchEbayListings": "true"}}}`)
+			for _, cookies := range [][]*http.Cookie{nil, {ebaySig(t, false)}} {
+				body := renderGraded(t, s, agent, cookies...)
+				if block := ebayCol(body); !strings.Contains(block, "888.00") || strings.Contains(body, "locked-col") {
+					t.Errorf("%d cookies: the block is not open to everyone:\n%s", len(cookies), block)
+				}
+			}
+		})
 
 		block := ebayCol(renderGraded(t, s, agent, ebaySig(t, true)))
 		for _, want := range []string{"888.00", "ebay.com", `data-track="ui.graded.ebay"`, "BGS 9.5"} {

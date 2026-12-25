@@ -433,9 +433,10 @@ func TestGradedPageUnchangedByClosedLots(t *testing.T) {
 	}
 }
 
-// The lots are shown to a reader whose signature carries SearchLiveAuctions; to
-// one without it, signed or not, the page is the one drawn with no auction
-// house at all, and no card is listed for its lot alone.
+// The lots are shown to a reader whose signature carries SearchLiveAuctions. To
+// one logged in without it, the page is the one drawn with no auction house at
+// all; one not logged in is told which houses have the card and nothing of
+// their lots. Neither has a card listed for its lot alone.
 func TestGradedLiveAuctionsOnlyWithTheACLFlag(t *testing.T) {
 	cards := liveAuctionFixture(t)
 	signingEnabled(t, true)
@@ -449,18 +450,28 @@ func TestGradedLiveAuctionsOnlyWithTheACLFlag(t *testing.T) {
 		return &http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))}
 	}
 	for _, agent := range []string{"", iPhone} {
-		for name, cookies := range map[string][]*http.Cookie{"no signature": nil, "no flag": {signed(false)}} {
-			for _, card := range cards[:2] {
-				withPrices(t, stores, nil)
-				want := serveGraded(t, card, agent, cookies...)
-				withPrices(t, withHouses, nil)
-				got := serveGraded(t, card, agent, cookies...)
-				if got != want {
-					t.Errorf("%q, %s: the auction houses change the page of %s", agent, name, card)
-				}
+		for _, card := range cards[:2] {
+			withPrices(t, stores, nil)
+			want := serveGraded(t, card, agent, signed(false))
+			withPrices(t, withHouses, nil)
+			got := serveGraded(t, card, agent, signed(false))
+			if got != want {
+				t.Errorf("%q: the auction houses change the page of %s without the flag", agent, card)
 			}
 		}
-		withPrices(t, withHouses, nil)
+
+		unsigned := serveGraded(t, cards[0], agent)
+		if strings.Contains(unsigned, "lots.example") || strings.Contains(unsigned, "auction-bid") || strings.Contains(unsigned, "search-auctions.js") {
+			t.Errorf("%q: a lot is on the page of a reader not logged in", agent)
+		}
+		locked := column(unsigned, "Live Auctions")
+		if strings.Count(locked, "price-row-locked") != 2 || !strings.Contains(locked, ">Zz Alt<") || strings.Index(locked, ">Zz Alt<") > strings.Index(locked, ">Zz Fanatics<") {
+			t.Errorf("%q: want the two houses locked, in name order:\n%s", agent, locked)
+		}
+		if strings.Contains(serveGraded(t, cards[1], agent), `data-card-id="`+cards[1]+`"`) {
+			t.Errorf("%q: a card is listed for its lot alone", agent)
+		}
+
 		lots := column(serveGraded(t, cards[0], agent, signed(true)), "Live Auctions")
 		if !strings.Contains(lots, "lots.example/later") {
 			t.Errorf("%q: a reader with the flag has no lots: %s", agent, lots)

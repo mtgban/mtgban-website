@@ -401,6 +401,7 @@
             <div class="m-tab-panel active" id="sellers-{{$cardId}}" role="region" aria-label="Sellers">
                 {{template "m-pane-head" dict "Title" "Sellers" "Next" (or (and $hasEbay "ebay") (and $hasLots "auctions") "picture")}}
                 {{template "result-sellers" dict "Page" $ "Card" $card "CardID" $cardId}}
+                {{- template "m-locked-for-sale" dict "Page" $ "CardID" $cardId}}
             </div>
             {{end}}
 
@@ -419,6 +420,7 @@
             <div class="m-tab-panel active" id="buyers-{{$cardId}}" role="region" aria-label="{{if $.IsGraded}}Last Sold{{else}}Buyers{{end}}">
                 {{template "m-pane-head" dict "Title" (or (and $.IsGraded "Last Sold") "Buyers") "Prev" (or (and $salesFirst "sales") "picture") "Next" (or (and $hasSales (not $salesFirst) "sales") "")}}
                 {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId}}
+                {{- if not $hasSellers}}{{template "m-locked-for-sale" dict "Page" $ "CardID" $cardId}}{{end}}
             </div>
             {{end}}
             {{if and $hasSales (not $salesFirst)}}{{template "m-sales-panel" dict "CardID" $cardId "Prev" "buyers"}}{{end}}

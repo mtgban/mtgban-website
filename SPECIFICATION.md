@@ -1099,7 +1099,8 @@ build, 403 otherwise.
   their own between Sellers and Last Sold (on a phone held upright, a
   pane beside the picture, on the sellers' side), never among the offers
   (`liveLots`, `gradedGroups`, `js/search-auctions.js`; ADR-0015 decision 7),
-  and, for a signature carrying `SearchEbayListings`, each slab's fixed-price
+  and, for a signature carrying `SearchEbayListings` or for everyone where the
+  ACL's Any tier has it (`canSeeEbay`), each slab's fixed-price
   eBay listings in a block of their own headed "eBay" (a frame after the
   columns on a desktop, a pane between the sellers and Live Auctions on a
   phone; `ebayBlocks`, `ebayBlock`, `result-ebay`; ADR-0016): a slab's first
@@ -1107,7 +1108,10 @@ build, 403 otherwise.
   shipping ("shipping unknown" where the listing names none), a Best
   Offer mark and how long ago it was seen, linking to eBay
   (`rel="sponsored nofollow noopener noreferrer"`, counted as
-  `ui.graded.ebay`); a reader without the flag gets no block. They are
+  `ui.graded.ebay`). A reader not logged in (`ListingLocked`)
+  gets the sources alone of each of these sections they are not shown, as locked rows with Join and Log
+  in (`hiddenGraded`, `LockedSources`); a phone puts eBay and
+  Live Auctions under Sellers. The listings are
   display only: no figure is computed across them, one never orders slabs
   or is a slab's price, a card with only eBay listings is not brought onto the page, and
   nothing but `ebaylistings.Store.For` reads them, so they are in no
