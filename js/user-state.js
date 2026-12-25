@@ -440,7 +440,10 @@
     function reconcile(serverState, attempt) {
         attempt = attempt || 0;
         if (!serverState) return Promise.resolve(false);
-        var mergedFavs = mergeList(localFavorites(), serverState.favorites || [], function(f) { return f.id; }, 50);
+        // Favorites keep the order they were dragged to: the one here when
+        // they changed since the last sync, else the server's.
+        var favsJSON = JSON.stringify(payloadForSection('favorites'));
+        var mergedFavs = mergeList(localFavorites(), serverState.favorites || [], function(f) { return f.id; }, 50, 0, fpMatches('favorites', favsJSON) ? 'server' : 'local');
         var mergedRecents = mergeList(localRecents(), serverState.recents || [], recentId, 15);
         // No live card is dropped to fit the tier, nor a tombstone of one a
         // Clear removed from a backpack kept over a lowered tier.
@@ -473,7 +476,7 @@
             var trimmedFavs = mergedFavs.map(trimFavorite);
             var trimmedRecents = mergedRecents.map(trimRecent);
             var synced = true;
-            if (sameList(trimmedFavs, (serverState.favorites || []).map(trimFavorite), function(f) { return f.id; })) {
+            if (canonJSON(trimmedFavs) === canonJSON((serverState.favorites || []).map(trimFavorite))) {
                 writeFP('favorites', JSON.stringify(trimmedFavs));
             } else { schedule('favorites'); synced = false; }
             if (sameList(trimmedRecents, (serverState.recents || []).map(trimRecent), recentId)) {
@@ -559,28 +562,32 @@
     // Merge by id: the copy with newer intent (m, fallback t) wins wholesale,
     // including its del and pinned state. Ties keep the local copy.
     // tombCap bounds the tombstones kept (ListStorage's default when unset).
-    function mergeList(local, server, idOf, cap, tombCap) {
+    // Live items come out newest first, or in the order of the side lead
+    // names, 'local' or 'server', whatever only the other has after its
+    // neighbour there.
+    function mergeList(local, server, idOf, cap, tombCap, lead) {
         var byId = {};
         var order = [];
         // An item only the server has follows the server item before it,
-        // so items that tie on time keep the server's order.
-        var after = {}, first = [], prev = null;
-        function add(item, fromServer) {
+        // so items that tie on time keep the server's order; the local ones
+        // follow so when the server leads.
+        var after = {}, first = [], prev = null, serverLeads = lead === 'server';
+        function add(item, follows) {
             var id = idOf(item);
             if (id == null) return;
             var cur = byId[id];
             if (!cur) {
                 byId[id] = item;
-                if (!fromServer) order.push(id);
+                if (!follows) order.push(id);
                 else if (prev === null) first.push(id);
                 else (after[prev] = after[prev] || []).push(id);
-            } else if (mtime(item) > mtime(cur)) {
+            } else if (mtime(item) > mtime(cur) || (serverLeads && follows && mtime(item) === mtime(cur))) {
                 byId[id] = item;
             }
-            if (fromServer) prev = id;
+            if (follows) prev = id;
         }
-        (local || []).forEach(function(item) { add(item, false); });
-        (server || []).forEach(function(item) { add(item, true); });
+        ((serverLeads ? server : local) || []).forEach(function(item) { add(item, false); });
+        ((serverLeads ? local : server) || []).forEach(function(item) { add(item, true); });
         var ids = [];
         first.concat(order).forEach(function(id) {
             var stack = [id];
@@ -592,6 +599,7 @@
         });
         var merged = ids.map(function(id) { return byId[id]; });
         var live = merged.filter(function(x) { return !x.del; });
+        var dragged = live.slice();
         live.sort(function(a, b) { return (b.t || 0) - (a.t || 0); });
         if (cap && live.length > cap) {
             // Keep pinned even when old; fill the rest with newest unpinned.
@@ -599,6 +607,7 @@
             var unpinned = live.filter(function(x) { return !x.pinned; });
             live = pinned.concat(unpinned).slice(0, cap);
         }
+        if (lead) live = dragged.filter(function(x) { return live.indexOf(x) >= 0; });
         return live.concat(ListStorage.tombstones(merged, tombCap));
     }
 
