@@ -663,7 +663,7 @@ func TestCKPauseFor(t *testing.T) {
 }
 
 // TestRebuildCKPauses gives the cards on CK's last known buylist at $3 or
-// more their pause, against the other stores' cash offers only.
+// more their pause, against the cash offers the site shows for other stores.
 func TestRebuildCKPauses(t *testing.T) {
 	odds := testCKOdds(t)
 	for _, id := range []string{"333", "334", "444", "555", "666"} {
@@ -694,7 +694,16 @@ func TestRebuildCKPauses(t *testing.T) {
 		}),
 		// A credit list pays more, but not in cash.
 		vendor("ABUCredit", mtgban.BuylistRecord{"p": {{Conditions: "NM", BuyPrice: 12}}}),
+		// The site hides these two.
+		vendor("BLOCKED", mtgban.BuylistRecord{"p": {{Conditions: "NM", BuyPrice: 12}}}),
+		vendor("APIONLY", mtgban.BuylistRecord{"p": {{Conditions: "NM", BuyPrice: 12}}}),
 	}
+	prevBuylist, prevAPIOnly := Config().Stores.SearchBuylistBlockList, Config().Stores.APIOnlyStores
+	Config().Stores.SearchBuylistBlockList = []string{"BLOCKED"}
+	Config().Stores.APIOnlyStores = []string{"APIONLY"}
+	t.Cleanup(func() {
+		Config().Stores.SearchBuylistBlockList, Config().Stores.APIOnlyStores = prevBuylist, prevAPIOnly
+	})
 	withPrices(t, currentPrices().sellers, vendors)
 	today := ckToday(time.Now())
 	paused := ckHistory{LastBuying: today.AddDate(0, 0, -5)}
