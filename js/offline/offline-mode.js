@@ -7,8 +7,6 @@
     var AVAILABLE_PREF = 'offline_available';
     // Roaming csv pref -> IDB meta array key (sync() reads the IDB copy and passes it to the worker)
     var SEL_PREFS = {
-        offline_stores: 'storesSel',
-        offline_editions: 'editionsSel',
         offline_img_editions: 'imgEditionsSel'
     };
 
@@ -165,9 +163,7 @@
             syncWorker = null;
             setSyncing(false);
         }
-        // Remove selections first, offline_mode last: one userstate PATCH carries all.
-        removePref('offline_stores');
-        removePref('offline_editions');
+        // Remove the selection first, offline_mode last: one userstate PATCH carries both.
         removePref('offline_img_editions');
         writePref(PREF, 'false');
         if (window.BAN && window.BAN.track) window.BAN.track('ui.offline.mode', 'disable');
@@ -314,18 +310,12 @@
         }
         setSyncing(true, withImages);
         setSyncStatus('Syncing: starting');
-        Promise.all([
-            OfflineDB.getMeta('storesSel'),
-            OfflineDB.getMeta('editionsSel'),
-            withImages ? OfflineDB.getMeta('imgEditionsSel') : Promise.resolve([]),
-        ]).then(function(sel) {
+        (withImages ? OfflineDB.getMeta('imgEditionsSel') : Promise.resolve([])).then(function(sel) {
             ensureWorker().postMessage({
                 type: 'sync',
                 full: !!(opts && opts.full),
                 images: withImages,
-                stores: sel[0] || [],
-                editions: sel[1] || [],
-                imgEditions: sel[2] || [],
+                imgEditions: sel || [],
             });
         }).catch(function(err) {
             setSyncing(false);

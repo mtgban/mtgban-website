@@ -114,17 +114,10 @@ async function runSync(msg) {
         }
 
         stage = 'prices';
-        var stores = msg.stores || [];
-        var editions = msg.editions || [];
-        // A different store subset changes payload content: resync everything.
-        var storesKey = stores.slice().sort().join(',');
-        fullResync = fullResync || storesKey !== await self.OfflineDB.getMeta('storesKey');
-
         var have = {};
         (await self.OfflineDB.listSetVersions()).forEach(function(row) { have[row.code] = row.version; });
 
         var changed = Object.keys(manifest.sets || {}).filter(function(code) {
-            if (editions.length > 0 && editions.indexOf(code) < 0) return false;
             return fullResync || have[code] !== manifest.sets[code];
         }).sort();
 
@@ -137,7 +130,7 @@ async function runSync(msg) {
                 if (i >= changed.length) return;
                 var code = changed[i];
                 try {
-                    state.bytes += await syncSet(code, manifest.sets[code], stores, key);
+                    state.bytes += await syncSet(code, manifest.sets[code], key);
                     have[code] = manifest.sets[code];
                     state.done++;
                 } catch (e) {
@@ -170,12 +163,10 @@ async function runSync(msg) {
         // The banner's warning. A failed refresh of a stored set is not one of
         // these: its cards are still there, at their old prices.
         await self.OfflineDB.setMeta('missingSets', Object.keys(manifest.sets || {}).filter(function(code) {
-            return (editions.length === 0 || editions.indexOf(code) >= 0) && !(code in have);
+            return !(code in have);
         }).length);
 
         if (!cancelled) {
-            // Edition-filtered runs must not record storesKey as fully resynced.
-            if (editions.length === 0) await self.OfflineDB.setMeta('storesKey', storesKey);
             await self.OfflineDB.setMeta('manifest', manifest);
             await self.OfflineDB.setMeta('authLapsed', false);
         }
@@ -205,8 +196,7 @@ async function runSync(msg) {
 }
 
 // unstampSet makes the next sync fetch a set again: its row loses its version.
-// The row keeps the prices of the stores it was last fetched for, until that
-// next sync replaces them.
+// The row keeps its prices until that next sync replaces them.
 async function unstampSet(code) {
     var row = await self.OfflineDB.getSet(code);
     if (!row) return;
@@ -215,9 +205,8 @@ async function unstampSet(code) {
 }
 
 // Download, re-gzip, encrypt, and store one set payload; returns stored bytes.
-async function syncSet(code, version, stores, key) {
+async function syncSet(code, version, key) {
     var url = '/api/offline/prices/' + encodeURIComponent(code) + '.bin';
-    if (stores.length > 0) url += '?stores=' + encodeURIComponent(stores.join(','));
     var resp = await fetchChecked(url, 'prices');
     // fetch already undid the transport Content-Encoding: this is raw OFP1.
     var raw = await resp.arrayBuffer();
