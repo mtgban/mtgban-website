@@ -78,6 +78,29 @@ func TestTrap(t *testing.T) {
 		}
 	}
 
+	// A request another site's page made flags nobody; one from a page of ours
+	// does.
+	for _, tc := range []struct {
+		fetchSite, addr string
+		want            int
+	}{
+		{"cross-site", "198.51.100.6:1234", http.StatusOK},
+		{"same-origin", "198.51.100.7:1234", http.StatusForbidden},
+	} {
+		follow := httptest.NewRequest("GET", trapPath, nil)
+		follow.RemoteAddr = tc.addr
+		follow.Header.Set("Sec-Fetch-Site", tc.fetchSite)
+		trap.ServeHTTP(httptest.NewRecorder(), follow)
+		req := httptest.NewRequest("GET", "/open", nil)
+		req.RemoteAddr = tc.addr
+		withBrowserToken(req)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s request for the link: its address then gets %d, want %d", tc.fetchSite, rec.Code, tc.want)
+		}
+	}
+
 	// A member within grace_days who follows the link is not flagged; one
 	// past it is.
 	renewalConfig(t, infrastructure.PatreonRenewal{AfterDays: 8, GraceDays: 3}, "client-id")
