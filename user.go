@@ -40,7 +40,7 @@ var patreonTiers = []string{"Pioneer", "Modern", "Legacy", "Vintage"}
 func tierSummaries(s *site, table access.Table, current string) []TierSummary {
 	var out []TierSummary
 	// Any opens its pages to readers with no signature, so its flags reach
-	// nobody: they get each page's defaults.
+	// nobody but SearchEbayListings (canSeeEbay): they get each page's defaults.
 	open := map[string]map[string]string{}
 	for page := range table["Any"] {
 		open[page] = nil
