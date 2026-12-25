@@ -14,6 +14,10 @@ on:
         description: "Deploy without checking CI"
         type: boolean
         default: false
+    outputs:
+      ref:
+        description: "The commit CI passed on, or the ref itself when skipped"
+        value: ${{ jobs.ci-passed.outputs.ref }}
 
 permissions: {}
 
@@ -23,14 +27,20 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      ref: ${{ steps.skipped.outputs.ref || steps.passed.outputs.ref }}
     steps:
       - name: Skip the CI check
+        id: skipped
         if: inputs.skip
         env:
           REF: ${{ inputs.ref }}
-        run: echo "::warning::deploying $REF without checking CI"
+        run: |
+          echo "::warning::deploying $REF without checking CI"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
       - name: Wait for CI on the deployed commit
+        id: passed
         if: ${{ !inputs.skip }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,3 +61,4 @@ jobs:
             exit 1
           fi
           gh run watch "$run" --exit-status --interval 30
+          echo "ref=$sha" >> "$GITHUB_OUTPUT"
