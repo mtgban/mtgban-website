@@ -51,8 +51,9 @@ One deploy runs at a time on a host. `deploy.sh` holds `flock` on
 one already running, and each `<game>-deploy.yml` queues behind its own
 running workflow. The hourly self-cycle passes `--live`, which `deploy.sh`
 resolves to the serving ref only once it holds the lock. Every workflow first
-waits for `ci.yml` to have passed on the commit (`ci-passed.yml`); a manual
-run can skip that with `skip_ci`.
+waits for `ci.yml` to have passed on the commit (`ci-passed.yml`), and the
+droplet ones deploy that very commit; a manual run can skip the wait with
+`skip_ci`, and then deploys the ref as it stands.
 
 ## Host packages
 
@@ -299,8 +300,9 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The workflow runs `deploy.sh v1.2.3` on the droplet. You can also trigger a
-manual run (any ref) from the Actions tab via `workflow_dispatch`.
+The workflow runs `deploy.sh` with that tag's commit on the droplet. You can
+also trigger a manual run (any ref) from the Actions tab via
+`workflow_dispatch`.
 
 ## Rollback
 

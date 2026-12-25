@@ -50,7 +50,8 @@ jobs:
           command_timeout: 40m
           script: |
             set -e
-            REF="${{ github.event.inputs.ref || github.ref_name }}"
+            # The commit CI passed on: a branch can move while it is waited for.
+            REF="${{ needs.ci.outputs.ref }}"
             # Update the control repo so we run this ref's deploy.sh. Nothing
             # serves from this dir — it's just the orchestrator; the script
             # checks out and builds the per-port runtime checkouts itself.
