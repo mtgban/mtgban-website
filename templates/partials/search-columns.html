@@ -3,6 +3,16 @@
      (docs/adr/0010-mobile-card-view.md), styled by css/search-rows.css.
      Called with dict "Page" $ "Card" $card "CardID" $cardId. */}}
 
+{{/* A locked row's Join and Log in. Called with the page. */}}
+{{define "locked-cta"}}
+<span class="locked-cta">
+    <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
+    {{range $ref, $id := .PatreonIDs}}
+        <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
+    {{end}}
+</span>
+{{end}}
+
 {{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 <div class="result-col">
     <div class="result-col-header">Sellers</div>
@@ -33,12 +43,7 @@
                 <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{end}}>
                     {{if .Locked}}
                         <span class="store-name dim">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</span>
-                        <span class="locked-cta">
-                            <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
-                            {{range $ref, $id := $page.PatreonIDs}}
-                                <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
-                            {{end}}
-                        </span>
+                        {{template "locked-cta" $page}}
                     {{else if eq .URL ""}}
                         <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</a>
                     {{else}}
@@ -85,12 +90,7 @@
                 <div class="price-row{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{end}}>
                     {{if .Locked}}
                         <span class="store-name dim">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</span>
-                        <span class="locked-cta">
-                            <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
-                            {{range $ref, $id := $page.PatreonIDs}}
-                                <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
-                            {{end}}
-                        </span>
+                        {{template "locked-cta" $page}}
                     {{else}}
                         <span class="store-cell">
                         {{if eq .URL ""}}
@@ -310,12 +310,7 @@
             <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{else}}title='{{if and .Ratio (eq $conditions "NM")}}Ratio: {{printf "%.02f%%\n" .Ratio}}{{end}}{{if .Credit}}Credit: {{money $page.Currency .Credit}}{{"\n"}}{{end}}{{if .OrigCredit}}Credit at face: {{money $page.Currency .OrigCredit}}{{"\n"}}{{end}}{{if .MarketCredit}}Market: {{money $page.Currency .MarketCredit}}{{"\n"}}{{end}}'{{end}}>
                 {{if .Locked}}
                     <span class="store-name dim">{{.ScraperName}} {{.Country}}</span>
-                    <span class="locked-cta">
-                        <a class="locked-btn locked-btn-join" href="https://www.patreon.com/MTGBAN" target="_blank" data-track="ui.row.locked" data-track-value="join">Join</a>
-                        {{range $ref, $id := $page.PatreonIDs}}
-                            <a class="locked-btn" href="javascript:window.location = getPatreonURL('{{$id}}', '{{$ref}}')" data-track="ui.row.locked" data-track-value="login">Log in</a>
-                        {{end}}
-                    </span>
+                    {{template "locked-cta" $page}}
                 {{else}}
                     <span class="store-cell">
                     {{if eq .URL ""}}
