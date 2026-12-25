@@ -109,13 +109,13 @@ func (e SearchEntry) BidCount() string {
 	return fmt.Sprintf("%d bids", e.Bids)
 }
 
-// PremiumNote is the buyer's premium the house adds to a lot's bid, empty
+// PremiumNote is the percentage a house adds to a lot's bid, empty
 // where it states none.
 func (e SearchEntry) PremiumNote() string {
 	if e.PremiumPct <= 0 {
 		return ""
 	}
-	return "+" + strconv.FormatFloat(e.PremiumPct, 'f', -1, 64) + "% buyer's premium"
+	return "+" + strconv.FormatFloat(e.PremiumPct, 'f', -1, 64) + "%"
 }
 
 // EndsISO is a lot's end in UTC, as its time element's datetime gives it.
