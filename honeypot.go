@@ -20,10 +20,11 @@ const trapPage = `<!DOCTYPE html>
 <p>Not a member yet? <a href="https://www.patreon.com/MTGBAN">Join MTGBAN on Patreon</a>.</p></body></html>`
 
 // Trap flags the address of a client with no reader that followed the
-// hidden link, and answers 404 either way.
+// hidden link, and answers 404 either way. A browser says when another
+// site's page made the request, which its reader never chose: not flagged.
 func (s *site) Trap(w http.ResponseWriter, r *http.Request) {
 	addr := limitedAddress(r)
-	if addr != "" && openPageReader(r) == nil {
+	if addr != "" && r.Header.Get("Sec-Fetch-Site") != "cross-site" && openPageReader(r) == nil {
 		s.trap.Flag(addr, time.Now())
 		observe(r, "browser.trap", "")
 	}

@@ -732,7 +732,8 @@ as `limitedAddress` reads it, an IPv6 one by its /64.
 
 1. **Trap** (`honeypot.go`, `internal/honeypot`): an address that followed
    the hidden `trapPath` link with no reader is flagged for
-   `honeypot.TTL`; while it is, a request from it with no reader gets
+   `honeypot.TTL`, unless `Sec-Fetch-Site` says another site's page made
+   the request; while it is, a request from it with no reader gets
    `trapPage`, a 403 that offers the Patreon login.
 2. **Browser check**: a request with no reader and no valid `BAN_JS`
    cookie gets `browserCheckPage`, a 403 whose script sets the cookie and
