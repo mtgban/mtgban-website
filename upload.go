@@ -2693,7 +2693,7 @@ func loadUploadEntries(r *http.Request, b *matcher.Backend, p *prices, in upload
 			case "app.getcollectr.com":
 				uploadedData, uploadName, err = loadCollectr(r.Context(), b, in.remoteURL, maxRows)
 			case "docs.google.com":
-				uploadedData, uploadName, err = loadSpreadsheet(parser, u.Path, maxRows)
+				uploadedData, uploadName, err = loadSpreadsheet(r.Context(), parser, u.Path, maxRows)
 			default:
 				err = errors.New("unsupported URL")
 			}
@@ -3959,14 +3959,47 @@ func spreadsheetID(urlPath string) (string, error) {
 	return "", errors.New("invalid Google Sheets URL")
 }
 
-func loadSpreadsheet(parser *docparse.Parser, urlPath string, maxRows int) ([]UploadEntry, string, error) {
-	service := spreadsheet.NewServiceWithClient(GoogleDocsClient)
+// maxSpreadsheet is the cap the other importers read a vendor's answer under.
+const maxSpreadsheet = 32 << 20
+
+// sheetsTransport ends the Sheets library's requests with ctx, which the
+// library takes none of, and caps the answer it reads whole.
+type sheetsTransport struct {
+	ctx  context.Context
+	next http.RoundTripper
+}
+
+func (st sheetsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(st.ctx)
+	// Without the indentation more rows fit under the cap
+	query := req.URL.Query()
+	query.Set("prettyPrint", "false")
+	req.URL.RawQuery = query.Encode()
+
+	resp, err := st.next.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = http.MaxBytesReader(nil, resp.Body, maxSpreadsheet)
+	return resp, nil
+}
+
+func loadSpreadsheet(ctx context.Context, parser *docparse.Parser, urlPath string, maxRows int) ([]UploadEntry, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	client := *GoogleDocsClient
+	client.Transport = sheetsTransport{ctx: ctx, next: GoogleDocsClient.Transport}
+	service := spreadsheet.NewServiceWithClient(&client)
 
 	hash, err := spreadsheetID(urlPath)
 	if err != nil {
 		return nil, "", err
 	}
 	spreadsheet, err := service.FetchSpreadsheet(hash)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return nil, "", fmt.Errorf("spreadsheet larger than %d bytes", tooLarge.Limit)
+	}
 	if err != nil {
 		return nil, "", err
 	}

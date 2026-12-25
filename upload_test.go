@@ -350,6 +350,70 @@ func TestSpreadsheetID(t *testing.T) {
 	}
 }
 
+// A Sheets link is read under a cap, and no longer than the request lasts.
+func TestLoadSpreadsheet(t *testing.T) {
+	quietUploadLog(t)
+	cell := func(value string) string { return `{"formattedValue":"` + value + `"}` }
+	sheet := `{"properties":{"title":"My Cards"},"sheets":[{"properties":{"title":"Sheet1"},"data":[{"rowData":[` +
+		`{"values":[` + cell("Name") + `,` + cell("Quantity") + `]},{"values":[` + cell("Counterspell") + `,` + cell("2") + `]}]}]}]}`
+
+	for _, tt := range []struct {
+		name    string
+		handler http.HandlerFunc
+		want    string
+	}{
+		{"a sheet", func(w http.ResponseWriter, r *http.Request) {
+			if r.FormValue("prettyPrint") != "false" || !strings.Contains(r.FormValue("fields"), "formattedValue") {
+				t.Errorf("asked with %q", r.URL.RawQuery)
+			}
+			w.Write([]byte(sheet))
+		}, ""},
+		{"past the cap", func(w http.ResponseWriter, _ *http.Request) {
+			w.Write([]byte(sheet + strings.Repeat(" ", maxSpreadsheet)))
+		}, "spreadsheet larger than"},
+		{"stalled", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(sheet[:20]))
+			err := http.NewResponseController(w).Flush()
+			if err != nil {
+				t.Error(err)
+			}
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+		}, "context deadline exceeded"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(tt.handler)
+			defer srv.Close()
+			target, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := GoogleDocsClient
+			GoogleDocsClient = &http.Client{Transport: toCollectionServer{next: http.DefaultTransport, srv: target}}
+			t.Cleanup(func() { GoogleDocsClient = saved })
+
+			ctx := context.Background()
+			if tt.name == "stalled" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 20*time.Millisecond)
+				defer cancel()
+			}
+			entries, name, err := loadSpreadsheet(ctx, collectionParser(), "/spreadsheets/d/abc/edit", uploadRowLimit)
+			if tt.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.want) {
+					t.Fatalf("got %v, want %q", err, tt.want)
+				}
+				return
+			}
+			if err != nil || name != "My Cards" || len(entries) != 1 || entries[0].Quantity != 2 {
+				t.Errorf("got %+v of %q, %v, want one row of 2 copies of My Cards", entries, name, err)
+			}
+		})
+	}
+}
+
 // The buylist side of Upload follows its own grant, not Upload's.
 func TestCanUploadBuylist(t *testing.T) {
 	withSigMode(t, true, true)
