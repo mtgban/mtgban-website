@@ -94,7 +94,10 @@ flip() {
 # it does not matter how far the deploy got before it failed.
 FLIPPED=0
 rollback() {
-    echo "!! rolling back to :$CUR ($LIVE_REF)"
+    # Every step runs whatever the one before it did, a message that no longer
+    # has a reader included: an SSH session that dropped takes the output away.
+    set +e
+    echo "!! rolling back to :$CUR ($LIVE_REF)" || exec >/dev/null 2>&1
     if [ "$FLIPPED" = 1 ]; then
         flip "$CUR" || true
     fi
@@ -112,7 +115,13 @@ rollback() {
 # script gives up on — lands here rather than leaving the deploy half applied.
 # On EXIT rather than ERR: ERR does not fire for an explicit `exit`, which is
 # how every check below reports itself, so an ERR trap would quietly skip them.
-trap 'rc=$?; trap - EXIT; [ "$rc" -eq 0 ] || rollback; exit $rc' EXIT
+# A signal exits nonzero through the same trap, which then lets no other one
+# interrupt the rollback. PIPE is ignored instead, so a write to a session that
+# is gone fails like any other command: bash 5.3 skips the EXIT trap when a
+# PIPE trap exits.
+trap '' PIPE
+trap 'exit 1' HUP INT TERM
+trap 'rc=$?; trap "" HUP INT TERM; trap - EXIT; [ "$rc" -eq 0 ] || rollback; exit $rc' EXIT
 
 # 2. Update the idle checkout to the requested ref and build it there.
 #    Fetch the specific ref and check out FETCH_HEAD so this is correct for both
@@ -199,8 +208,11 @@ sudo systemctl enable  "${UNIT}@${NEW}"
 sudo systemctl disable "${UNIT}@${CUR}" || true
 
 # 8. Drain, then stop the old instance (SIGTERM -> srv.Shutdown()). Past here a
-#    rollback means deploying the previous tag, so the trap comes off.
+#    rollback means deploying the previous tag, so the trap comes off, and the
+#    old instance is stopped whether or not anyone still reads the output.
 trap - EXIT
+trap '' HUP INT TERM
+set +e
 echo "==> draining ${DRAIN_SECONDS}s, then stopping ${UNIT}@$CUR"
 sleep "$DRAIN_SECONDS"
 sudo systemctl stop "${UNIT}@${CUR}" || true

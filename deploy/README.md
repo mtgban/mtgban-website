@@ -306,11 +306,12 @@ manual run (any ref) from the Actions tab via `workflow_dispatch`.
 
 **A failed deploy rolls itself back.** Whatever goes wrong — the build, a
 startup that never reaches `/healthz`, an instance that dies in the first
-seconds of real traffic — the script restores the nginx upstream, restarts and
-re-enables the previous instance, stops the new one, and exits non-zero. The
-site is left on the release that was working, and the log says which one that
-is. The idle checkout is deliberately left at the failed ref so it can be
-inspected; the next deploy overwrites it.
+seconds of real traffic, a cancelled run or a dropped SSH session — the script
+restores the nginx upstream, restarts and re-enables the previous instance,
+stops the new one, and exits non-zero. The site is left on the release that
+was working, and the log says which one that is. The idle checkout is
+deliberately left at the failed ref so it can be inspected; the next deploy
+overwrites it.
 
 What makes that possible: the old instance is not stopped until the new
 one has served for `SETTLE_SECONDS` past the flip, and boot autostart is not
