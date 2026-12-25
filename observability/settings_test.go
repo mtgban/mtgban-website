@@ -217,7 +217,9 @@ func TestSettingValue(t *testing.T) {
 		{"SearchMiscOpts.noSussy", "off", false},
 		{"SearchDefaultSort", "chrono", false},
 		{"SearchDefaultSort", "alpha", true},
-		{"MobileView", "true", true}, // no default
+		{"MobileView", "true", true},          // no default
+		{"SearchBuyersMode", "buylist", true}, // its default is the site's
+		{"SearchBuyersMode", "sales", true},
 	} {
 		if got := SettingValue(c.name, c.value); got != c.want {
 			t.Errorf("SettingValue(%q, %q) = %v, want %v", c.name, c.value, got, c.want)
