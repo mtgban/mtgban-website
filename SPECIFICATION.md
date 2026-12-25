@@ -106,8 +106,10 @@ Boot sequence (`main()`):
    saves of the ACL, grants, affiliates, datasets and infrastructure files
    made by peer deployments sharing the price DB, recovering a reload that
    panics so it keeps listening; it needs `sql_config`, listens only for the
-   files this config names a path for, and re-reads every one after a
-   reconnect), `reloadCheckpoints()`,
+   files this config names a path for, and re-reads every one once it is
+   subscribed and after a reconnect; it subscribes on a goroutine of its
+   own, so a database that refuses the connection does not hold up the
+   start), a first `reloadEndedLogins`, `reloadCheckpoints()`,
    `s.offline.LoadImagesManifest()`, then the production template cache
    build (`buildTemplateCache()`) — see §7.
 4. `s.reloads.Start("startup", Config.DatastorePath, ...)` runs
@@ -414,7 +416,7 @@ set analysis and `s.refreshCKSignals()`, and the admin page's `snapshot`
 stash. Through `recovered()`: the `RequestRefresh` and `checkJobHealth`
 crons. Through `recoverJob()`: the Discord handlers, the `$$` lookup's
 fetch, the `discordHandle` lookup, the scraper reloads a key-overrides save
-starts, each access-listener reload, and the shutdown goroutines
+starts, the access listener and each of its reloads, and the shutdown goroutines
 (Discord cleanup, recorder close). `dsreload` recovers its own panics without
 posting them, logging one and recording it as the reload's error;
 `notify.Post` recovers and logs its own, so the goroutines utils.go starts
