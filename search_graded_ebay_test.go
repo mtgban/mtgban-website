@@ -465,6 +465,7 @@ func TestEbayBlockKeepsToTheSlabFilters(t *testing.T) {
 // The block is shown to a reader whose signature carries SearchEbayListings. To
 // one logged in without it, the page is the one drawn with no snapshot at all;
 // one not logged in is told eBay has the card and nothing of its listings.
+// With the flag on the Any tier, both are shown it.
 func TestEbayBlockOnlyWithTheACLFlag(t *testing.T) {
 	signingEnabled(t, true)
 	s, game := ebayFixture(t)
@@ -493,6 +494,16 @@ func TestEbayBlockOnlyWithTheACLFlag(t *testing.T) {
 		if strings.Count(locked, "price-row-locked") != 1 || !strings.Contains(locked, `<span class="store-name dim">eBay</span>`) || !strings.Contains(locked, `data-track-value="join"`) {
 			t.Errorf("%q: eBay is not one locked row:\n%s", agent, locked)
 		}
+
+		t.Run("Any "+agent, func(t *testing.T) {
+			withACL(t, `{"Any": {"Search": {"SearchEbayListings": "true"}}}`)
+			for _, cookies := range [][]*http.Cookie{nil, {ebaySig(t, false)}} {
+				body := renderGraded(t, s, agent, cookies...)
+				if block := ebayCol(body); !strings.Contains(block, "888.00") || strings.Contains(body, "locked-col") {
+					t.Errorf("%d cookies: the block is not open to everyone:\n%s", len(cookies), block)
+				}
+			}
+		})
 
 		block := ebayCol(renderGraded(t, s, agent, ebaySig(t, true)))
 		for _, want := range []string{"888.00", "ebay.com", `data-track="ui.graded.ebay"`, "BGS 9.5"} {

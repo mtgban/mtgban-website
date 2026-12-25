@@ -85,7 +85,8 @@ shape was considered for eBay and is not used.
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
    `ui.graded.ebay`.
 6. The block is shown to a signature carrying `SearchEbayListings`, a flag
-   on the ACL's Search entry. A reader not logged in gets one locked row
+   on the ACL's Search entry; on the Any tier the flag shows it to every
+   reader, signed or not. Otherwise a reader not logged in gets one locked row
    naming eBay for a card it has listings of (`LockedSources`), with no
    listing, slab, count or link; one logged in without the flag gets the page
    drawn with no snapshot.
@@ -148,4 +149,5 @@ shape was considered for eBay and is not used.
 - Rollout is by a person, through the ACL: grant `SearchEbayListings` to a
   tier, read fifty blocks against eBay, widen it, and watch the "eBay
   listings" row and the `ui.graded.ebay` count. A newly
-  granted flag reaches a reader at their next login or signature renewal.
+  granted flag reaches a reader at their next login or signature renewal, but
+  one on the Any tier everyone at once.
