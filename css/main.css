@@ -1520,7 +1520,7 @@ html:has(.ban-confirm-dialog-host:not([hidden]):not(.anchored)) { overflow: hidd
 }
 
 .search-toast.show {
-    right: 1em;
+    right: calc(1em + env(safe-area-inset-right));
 }
 
 .search-toast::after {
@@ -1553,7 +1553,7 @@ html:has(.ban-confirm-dialog-host:not([hidden]):not(.anchored)) { overflow: hidd
     display: flex;
     align-items: center;
     gap: 0.8em;
-    max-width: 90vw;
+    max-width: calc(90vw - env(safe-area-inset-left) - env(safe-area-inset-right));
     padding: 0.7em 1.1em;
     font-family: var(--font-mono);
     font-size: 0.95em;
@@ -1571,7 +1571,7 @@ html:has(.ban-confirm-dialog-host:not([hidden]):not(.anchored)) { overflow: hidd
     box-shadow: 0 0.3em 1em rgba(0, 0, 0, 0.15);
 }
 .offline-watch-toast.show {
-    right: 2vw;
+    right: calc(2vw + env(safe-area-inset-right));
 }
 .offline-watch-toast a {
     color: var(--blue, #559eff);

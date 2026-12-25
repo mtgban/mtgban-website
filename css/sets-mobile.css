@@ -13,7 +13,7 @@
     right: 0;
     z-index: 101;
     background: var(--background);
-    padding: 0.4em 0.5em 0.35em;
+    padding: 0.4em calc(0.5em + env(safe-area-inset-right)) 0.35em calc(0.5em + env(safe-area-inset-left));
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     box-sizing: border-box;
 }
