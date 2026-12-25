@@ -846,7 +846,8 @@ func renderTemplateFiles(tmpl string, isMobile bool) (baseName string, files []s
 			"templates/partials/guide-faq.html",
 		)
 	}
-	if name == "home.html" || name == "search.html" || name == "upload.html" || name == "upload_handoff.html" || name == "user.html" || name == "alerts.html" {
+	// A phone's error page offers the login from the base
+	if isMobile || name == "home.html" || name == "search.html" || name == "upload.html" || name == "upload_handoff.html" || name == "user.html" || name == "alerts.html" {
 		files = append(files, "templates/partials/patreon-login.html")
 	}
 	if name == "alerts.html" {

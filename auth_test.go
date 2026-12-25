@@ -1276,20 +1276,19 @@ func TestALoginFinishesWhereItStarted(t *testing.T) {
 	}
 }
 
+const iPhoneUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"
+
 // The page a refused login lands on says so and offers a new one, on a
 // desktop and on a phone.
 func TestALoginNotStartedHereCanBeRetried(t *testing.T) {
 	handoffSetup(t)
 	withSigMode(t, true, true) // dev, to render from the templates on disk
-	for ua, retry := range map[string]string{
-		"": `return "/auth?login=" + `,
-		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1": `<a href="/auth?login=/"`,
-	} {
+	for _, ua := range []string{"", iPhoneUserAgent} {
 		req := siteRequest("/?errmsg=LoginNotStarted")
 		req.Header.Set("User-Agent", ua)
 		rec := httptest.NewRecorder()
 		testSite.Home(rec, req)
-		for _, want := range []string{"That login did not finish in this browser.", retry} {
+		for _, want := range []string{"That login did not finish in this browser.", `return "/auth?login=" + `, `href="javascript:window.location = getPatreonURL(`} {
 			if !strings.Contains(rec.Body.String(), want) {
 				t.Errorf("user agent %q: the page lacks %q", ua, want)
 			}
