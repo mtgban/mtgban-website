@@ -878,7 +878,6 @@ func TestDiscordForm(t *testing.T) {
 		{"anyone seen [[Black Lotus]] lately", true, "brackets"},
 		{"anyone seen [[Black Lotus]] lately", false, ""}, // brackets only in the three channels
 		{"price of {{Mox Pearl}}?", false, "pricefall"},
-		{"https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=3", false, "gatherer_link"},
 		{"[[a]] and {{b}}", true, "brackets"},
 		{"good morning", true, ""},
 	} {

@@ -1751,10 +1751,10 @@ buylist row priced above some listed retail price; `$$card`
 last-sold lookups (with fetch and message-edit timeouts);
 `[[card]]`, recognized only in the channels the config names
 (`development_channel_id`, `recap_channel_id`, `chat_channel_id`), and
-`{{card}}`, recognized in any channel; and Gatherer-link interception by
-multiverse id. `messageCreate` ignores everything until the stores load,
-bot authors, messages too short to name a card, the changelog channel, and, in
-dev mode, every channel but the development one. `!` and `?` lookups use
+`{{card}}`, recognized in any channel. `messageCreate` ignores everything
+until the stores load, bot authors, messages too short to name a card, the
+changelog channel, and, in dev mode, every channel but the development one.
+`!` and `?` lookups use
 the site's block lists plus `ABUCredit`, `ABUCreditSealed` and `CKBLLast`,
 keep US stores (indexes exempt), and quote NM buylist prices only.
 `guildCreate` posts "New bot install" through `UserNotify` for a guild
