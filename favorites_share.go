@@ -125,7 +125,7 @@ func (s *site) favoritesShared(w http.ResponseWriter, r *http.Request, store sha
 // sharedClientKey is the address the limiter counts, as the API limiter
 // in auth.go reads it.
 func sharedClientKey(r *http.Request) string {
-	ip, err := ratelimit.IPAddress(r)
+	ip, err := apiLimitAddress(r)
 	if err != nil || ip == nil {
 		return r.RemoteAddr
 	}
