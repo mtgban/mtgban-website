@@ -44,9 +44,9 @@ jobs:
           username: ${{ secrets.DROPLET_SSH_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           script_stop: true
-          # Past deploy.sh's LOCK_WAIT plus a build, its READY_TIMEOUT and
-          # the settle, so a deploy queued behind another is never cut off
-          # mid-swap.
+          # Past deploy.sh's LOCK_WAIT (20m), READY_TIMEOUT (10m) and settle,
+          # with the rest for the build, so a deploy queued behind another is
+          # never cut off mid-swap.
           command_timeout: 40m
           script: |
             set -e

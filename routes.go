@@ -184,13 +184,16 @@ func (s *site) registerRoutes() {
 
 // Healthz answers 200 only if dependencies are OK: the datastore, a store that
 // asks prices and a buylist. An auction house's bids are not store prices, so
-// a site holding only them is not ready.
+// a site holding only them is not ready. With ?stores=all, which a droplet's
+// deploy asks, it also waits for the startup load, over once every store was
+// tried; App Platform's own check gives up sooner than a retrying store does.
 func (s *site) Healthz(w http.ResponseWriter, r *http.Request) {
 	uuids := len(s.backend().GetUUIDs())
 	p := s.prices()
 	sellers, vendors := len(p.storeSellers()), len(p.vendors)
-	if uuids == 0 || sellers == 0 || vendors == 0 {
-		log.Printf("healthz: not ready (uuids=%d, sellers=%d, vendors=%d)", uuids, sellers, vendors)
+	loading := r.FormValue("stores") == "all" && !s.pricesLoaded.Load()
+	if uuids == 0 || sellers == 0 || vendors == 0 || loading {
+		log.Printf("healthz: not ready (uuids=%d, sellers=%d, vendors=%d, loading=%t)", uuids, sellers, vendors, loading)
 		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 		return
 	}

@@ -3,9 +3,10 @@
 Pushing a `vX.Y.Z` or `magic-*` tag triggers
 `.github/workflows/magic-deploy.yml`, which SSHes into the droplet and runs
 `deploy/deploy.sh`. The script builds the tag in the **idle** port's checkout,
-starts it, waits for `/healthz`, flips nginx to it, then drains and stops the
-old instance. nginx always points at `127.0.0.1` via the `mtgban` upstream;
-only the port behind it changes.
+starts it, waits for `/healthz?stores=all` (the datastore in, and every store
+loaded or given up on), flips nginx to it, then drains and stops the old
+instance. nginx always points at `127.0.0.1` via the `mtgban` upstream; only
+the port behind it changes.
 
 ## Layout
 
@@ -157,8 +158,8 @@ git clone "$ORIGIN" mtgban-website-8082
 ( cd mtgban-website-8081 && go build -o mtgban-website . )
 sudo systemctl enable --now mtgban@8081
 
-# the datastore takes a while to load; poll until 200:
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/healthz
+# the datastore and the stores take a while to load; poll until 200:
+curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8081/healthz?stores=all'
 ```
 
 ### 4. nginx upstream + server block

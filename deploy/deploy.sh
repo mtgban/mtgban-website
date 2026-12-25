@@ -25,7 +25,9 @@ set -euo pipefail
 # Every name below is overridable, so the script can be exercised off the
 # droplet and a host set up by hand stays deployable.
 DRAIN_SECONDS=${DRAIN_SECONDS:-5}        # let nginx finish routing to the new port before stopping old
-READY_TIMEOUT=${READY_TIMEOUT:-300}      # max seconds to wait for the new instance's datastore
+# Max seconds to wait for the new instance's datastore and stores. Past one
+# store's three tries of 2 minutes and the pauses between them (load.go), 375 s.
+READY_TIMEOUT=${READY_TIMEOUT:-600}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-5}      # max seconds one /healthz request may take
 SETTLE_SECONDS=${SETTLE_SECONDS:-20}     # watch the new instance after the flip, while the old one can still take over
 PORT_BLUE=${PORT_BLUE:-8081}
@@ -129,22 +131,24 @@ echo "==> building -> $NEW_CO/mtgban-website"
 echo "==> restarting ${UNIT}@$NEW"
 sudo systemctl restart "${UNIT}@${NEW}"
 
-# 4. Wait for its datastore + scrapers to load (/healthz returns 200).
+# 4. Wait for its datastore + every store to load (/healthz?stores=all returns 200); a
+#    store that fails all its tries is left out, not waited for.
 #    Distinct ports, so curling :$NEW hits the new instance directly.
 echo "==> waiting for :$NEW/healthz (up to ${READY_TIMEOUT}s)"
 ready=0
 start=$SECONDS
 next=15
 while (( SECONDS-start < READY_TIMEOUT )); do
-    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${NEW}/healthz" >/dev/null 2>&1; then ready=1; break; fi
+    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${NEW}/healthz?stores=all" >/dev/null 2>&1; then ready=1; break; fi
     if ! systemctl is-active --quiet "${UNIT}@${NEW}"; then
         echo "!! ${UNIT}@${NEW} died on startup — last 60 log lines:"
         journalctl -q -u "${UNIT}@${NEW}" -n 60 --no-pager
         exit 1   # the EXIT trap rolls back
     fi
     # Heartbeat: surface the instance's own progress (datastore/scraper load,
-    # "healthz: not ready (uuids=… sellers=… vendors=…)") in the Action log
-    # every 15s so a slow boot is diagnosable without SSHing into the box.
+    # "healthz: not ready (uuids=… sellers=… vendors=… loading=…)") in the
+    # Action log every 15s so a slow boot is diagnosable without SSHing into
+    # the box.
     if (( SECONDS-start >= next )); then
         echo "==> still waiting ($((SECONDS-start))/${READY_TIMEOUT}s) — latest instance logs:"
         journalctl -q -u "${UNIT}@${NEW}" -n 4 --no-pager | sed 's/^/     /'
