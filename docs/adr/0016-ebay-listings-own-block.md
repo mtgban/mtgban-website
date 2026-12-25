@@ -70,7 +70,8 @@ shape was considered for eBay and is not used.
    maximum age, is reported as a problem.
 5. The Graded page shows the listings in a block of its own, headed "eBay": a
    frame after the page's other columns on a desktop, a pane of its own
-   between the sellers and Live Auctions on a phone; never among the stores'
+   between the sellers and Live Auctions on a phone (held sideways, under
+   the lists beside the picture, with a link to it in the card's header); never among the stores'
    asks or the lots. It has a group per slab, under the slab headers the
    Sellers use. Each slab draws `ebayShown`
    listings and holds the rest it has under "N more", which also

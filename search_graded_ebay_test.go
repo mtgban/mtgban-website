@@ -343,8 +343,15 @@ func TestEbayPhonePanesWithLots(t *testing.T) {
 		Newest: time.Now(),
 	})
 
+	body := renderGraded(t, s, iPhone)
+	for _, id := range []string{ebayCard, lotsAlone} {
+		if !strings.Contains(body, `href="#ebay-`+id+`"`) {
+			t.Errorf("%s's header has no link to its eBay listings", id)
+		}
+	}
+
 	var got []string
-	for _, m := range regexp.MustCompile(`id="(ebay|sellers|auctions|buyers)-(FIXTUREG-\d)"|data-pane="([a-z]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(renderGraded(t, s, iPhone), -1) {
+	for _, m := range regexp.MustCompile(`id="(ebay|sellers|auctions|buyers)-(FIXTUREG-\d)"|data-pane="([a-z]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		if m[1] != "" {
 			got = append(got, m[1]+" of "+m[2])
 		} else {

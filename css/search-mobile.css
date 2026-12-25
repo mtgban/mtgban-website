@@ -2002,6 +2002,11 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     text-decoration: none;
 }
 
+/* Upright, the eBay listings are a pane to swipe to */
+.m-ebay-jump {
+    display: none;
+}
+
 /* Landscape: side-by-side Sellers / Buyers with inline card image */
 @media (orientation: landscape) {
 
@@ -2204,13 +2209,37 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     }
 
     /* The Graded page's eBay listings: a row of their own across the foot
-       of the card, under its lists; each rule outranks the panel rules
-       above */
+       of the card, under its lists and beside the picture, which stays in
+       view as they scroll; each rule outranks the panel rules above */
+    .m-card:has(.m-tab-panel):has(> .m-tab-panel[id^="ebay"]) > .m-card-img-landscape {
+        grid-row: 1 / span 3;
+        position: sticky;
+        top: 54px;
+    }
+
+    .m-card:has(> [id^="ebay"]) .m-ebay-jump {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3em;
+        padding: 0.4em 0.7em;
+        border: 1px solid var(--border-moderate);
+        border-radius: var(--radius-sm, 6px);
+        color: var(--search-link);
+        font-size: 0.8rem;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .m-ebay-jump .lucide {
+        width: 14px;
+        height: 14px;
+    }
+
     .m-card:has(> [id^="ebay"]) > .m-tab-panel[id^="ebay"]:not([id^="sales"]):not([id^="buyers"]) {
-        grid-area: auto;
-        grid-column: 1 / -1;
+        grid-area: 3 / 2 / auto / -1;
         border-left: 0;
         border-top: 1px solid var(--border-moderate);
+        scroll-margin-top: 48px;
     }
 
     .m-card:has(> [id^="ebay"]) > .m-tab-panel[id^="ebay"]:not([id^="sales"]):not([id^="buyers"])::before {
