@@ -935,6 +935,7 @@ window.__BAN_GUIDE = {
                 examples: [
                     { query: 'r:mythic in:"Commander Legends Collector Booster"', desc: 'Mythics the booster can hold' },
                     { query: 's:CMR in:(sm:any dragon)', desc: 'CMR printings of cards with dragon in the name' },
+                    { query: 's:NEO -in:(store:CK)', desc: 'NEO cards Card Kingdom neither sells nor buys' },
                     { query: 'contents:"Bundle" -in:(decklist:"Bundle")', desc: 'What a bundle draws at random, the same as variable:' },
                     { query: '"S:P Little Knight"', desc: 'Quotes keep a name whole when it looks like a filter' }
                 ]

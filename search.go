@@ -3587,8 +3587,9 @@ func resolvePools(ds *datastore, p *prices, config SearchConfig) ([]FilterElem, 
 			sub.DefaultMode = false
 		}
 		members := map[string]bool{}
-		if uuids, err := searchAndFilter(ds, p, sub); err == nil {
-			for _, uuid := range uuids {
+		uuids, err := searchAndFilter(ds, p, sub)
+		if err == nil {
+			for _, uuid := range poolOffered(ds.backend, p, sub, uuids) {
 				members[uuid] = true
 			}
 		}
@@ -3606,6 +3607,20 @@ func resolvePools(ds *datastore, p *prices, config SearchConfig) ([]FilterElem, 
 		filters[i].Pool = nil
 	}
 	return filters, nil
+}
+
+// poolOffered returns the cards of uuids a pool's store, price and quantity
+// terms keep, as runSearch judges the cards of a search. A pool has no custom
+// buylist, the one thing newPostStores reads off a request.
+func poolOffered(b *matcher.Backend, p *prices, sub SearchConfig, uuids []string) []string {
+	if len(uuids) == 0 || len(sub.PostFilters) == 0 && !sub.GradedOnly {
+		return uuids
+	}
+	stores := newPostStores(b, p, nil, sub)
+	if sub.GradedOnly {
+		uuids = stores.offered(uuids)
+	}
+	return PostSearchFilter(sub, uuids, stores)
 }
 
 // poolSeedUUIDs returns the members of the first pool that exactly bounds

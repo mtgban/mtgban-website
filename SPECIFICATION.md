@@ -907,8 +907,9 @@ build, 403 otherwise.
   that is not negated implies `is:graded`. `is:lastsold` keeps the
   cards with a graded sale on record and is locked to `SearchSales`.
 - **Pools**: `in:(query)` narrows a search to the cards another query
-  finds. `resolvePools()` runs each pool first and the outer query searches
-  inside it. Pools nest `maxPoolDepth` deep, `maxPools` a query,
+  finds on its own, its store, price and quantity terms included
+  (`poolOffered()`). `resolvePools()` runs each pool first and the outer
+  query searches inside it. Pools nest `maxPoolDepth` deep, `maxPools` a query,
   and a pool that finds nothing ends the search with no results
   (`errEmptyPool`). The `scope` parameter pins a second query the page
   keeps across searches: `scopeConfig()` parses it and
