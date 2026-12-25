@@ -4259,6 +4259,19 @@ func TestLoadHashesCarriesTheNotes(t *testing.T) {
 	}
 }
 
+// A row posted back with no count, or none the page can use, is one copy.
+func TestLoadHashesQuantity(t *testing.T) {
+	for qty, want := range map[string]int{"3": 3, "1": 1, "0": 1, "": 1, "x": 1} {
+		entries, err := loadHashes([]string{"card-1"}, []string{qty}, nil, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !entries[0].HasQuantity || entries[0].Quantity != want {
+			t.Errorf("%q reads as %d copies (has=%v), want %d", qty, entries[0].Quantity, entries[0].HasQuantity, want)
+		}
+	}
+}
+
 // A row with no note is unaffected, and a short notes list does not read past
 // its end.
 func TestLoadHashesToleratesMissingNotes(t *testing.T) {
