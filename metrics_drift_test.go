@@ -978,6 +978,7 @@ var notSettingCookies = map[string]string{
 	"BAN_SIG":     "the signed access cookie",
 	"BAN_SESSION": "the Patreon session handle",
 	"BAN_HANDOFF": "the API handoff token",
+	"BAN_LOGIN":   "the nonce of a site login under way",
 }
 
 // stringLit returns the value of a string literal.

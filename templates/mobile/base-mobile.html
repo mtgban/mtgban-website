@@ -36,7 +36,7 @@
 
 <main class="page-content">
     {{if ne .ErrorMessage ""}}
-        <div class="page-error">{{.ErrorMessage}}</div>
+        <div class="page-error">{{.ErrorMessage}}{{if and .PatreonLogin .PatreonIDs}} <a href="/auth?login=/" data-track="ui.account" data-track-value="login">Log in</a>{{end}}</div>
     {{else}}
         {{block "content" .}}{{end}}
     {{end}}

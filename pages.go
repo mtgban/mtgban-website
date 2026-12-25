@@ -395,7 +395,6 @@ type PageVars struct {
 	UserNav *NavElem
 
 	PatreonIDs   map[string]string
-	PatreonURL   string
 	PatreonLogin bool
 
 	// The tier of whoever is reading, lowercased, for the navbar to tint
@@ -558,17 +557,12 @@ func genPageNav(s *site, r *http.Request, activeTab, sig string) PageVars {
 
 	// These values need to be set for every rendered page
 	// In particular the Patreon variables are needed because the signature
-	// could expire in any page, and the button url needs these parameters
-	patreonURL := ""
-	if origin != "" {
-		patreonURL = origin + "/auth"
-	}
+	// could expire in any page, and the login button is drawn from them
 	pageVars := PageVars{
 		Title:        "BAN " + activeTab,
 		ErrorMessage: msg,
 
 		PatreonIDs:   Infrastructure().Patreon.Client,
-		PatreonURL:   patreonURL,
 		PatreonLogin: showPatreonLogin,
 		Hash:         assetHash(),
 		GatewayURL:   Config().APIGateway.URL,

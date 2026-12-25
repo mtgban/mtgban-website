@@ -157,7 +157,8 @@ type stubAnswer struct {
 // patreonStub is the Patreon a renewal reaches through the request's context.
 // Like the real one it keeps one refresh token per account, rotated by every
 // refresh and dead once spent, and answers the token, identity and membership
-// endpoints from what it is told about the reader.
+// endpoints from what it is told about the reader. A nil db is a site with no
+// database.
 type patreonStub struct {
 	server *httptest.Server
 	db     *userstate.Client
@@ -210,9 +211,8 @@ func newPatreonStub(t *testing.T, db *userstate.Client, user *pledge.User) *patr
 
 func (p *patreonStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
-	held := p.db.DB().Stats().InUse
-	if held > p.inUse {
-		p.inUse = held
+	if p.db != nil {
+		p.inUse = max(p.inUse, p.db.DB().Stats().InUse)
 	}
 	p.mu.Unlock()
 

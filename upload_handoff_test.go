@@ -156,7 +156,6 @@ func TestHandoffInvitesAReaderWithNoSignature(t *testing.T) {
 		InfoMessage:  ErrMsg,
 		PatreonLogin: true,
 		PatreonIDs:   map[string]string{"patreon": "12345"},
-		PatreonURL:   "https://mtgban.com/auth",
 	})
 
 	for _, want := range []string{"getPatreonURL", "12345", "Log in", `id="handoff-return"`} {

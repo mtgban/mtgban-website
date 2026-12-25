@@ -62,7 +62,7 @@ test('the home footers count log in, log out, account, guide and Discord behind 
 });
 
 test('the noscript log in carries no mark: no script runs to count it', () => {
-    const found = tagsWith(home, 'patreon" href="http://www.patreon.com/oauth2/authorize');
+    const found = tagsWith(home, 'patreon" href="/auth?login=/"');
     expect(found.length).toBe(1);
     expect(found[0]).not.toContain('data-track');
 });

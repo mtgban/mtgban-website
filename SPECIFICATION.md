@@ -605,6 +605,13 @@ references its sections compare against, sealed indexes included), and
 
 ### 3.1 Patreon OAuth (`Auth`, auth.go)
 
+A Log in link goes to `/auth?login=<page>` (`startSiteLogin`), which sets
+the `BAN_LOGIN` nonce cookie (HttpOnly, path `/auth`, good for
+`loginWindow`) and redirects to Patreon with a state of the page to return
+to, `;` and the nonce. A browser's tabs share one nonce. A callback whose
+nonce the browser does not hold goes to the home page, which asks the
+reader to log in again, with the code unspent.
+
 `/auth?code=…` exchanges the code via the `patreon` package, with the
 OAuth client from `Infrastructure().Patreon` (§2.4), fetches user
 identity, and resolves the tier through `internal/pledge`: it checks the
