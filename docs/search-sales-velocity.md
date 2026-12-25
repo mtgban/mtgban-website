@@ -514,8 +514,9 @@ names the marketplace the sales come from. Each row compares the store's
 price with the median of the card's order prices in the row's condition, per
 copy, before shipping and fees. Those prices are approximate (ADR-0009), so
 the median is within 5% or 5 cents of the real one and marked `~`. Global
-compares it as Arbitrage does, grade against grade (`mtgban.Arbit`), not
-regraded as its other sections are.
+compares it as Arbitrage does, grade against grade alone (`mtgban.Arbit`).
+Its other sections regrade a price where the reference lists no copy in the
+row's condition.
 
 On Global the section's spread floor is below the page's: 50% where the
 page's is 200%, or 25% with `AnySpread`, where the page's is 50%. A median

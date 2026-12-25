@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -421,6 +423,47 @@ func TestCompareStoresGlobalVendor(t *testing.T) {
 	}
 	if len(got) != 2 || got["NM"] != 30 || got["SP"] != 15 {
 		t.Errorf("reference prices %v, want NM 30 and SP 15", got)
+	}
+}
+
+// TestCompareStoresGlobalSeller pins which of the section's prices a copy is
+// held to: its own grade's where the section lists it, even when that pair
+// clears no limit, and the others' scaled to it where the section does not.
+func TestCompareStoresGlobalSeller(t *testing.T) {
+	b := fixtureBackend("FIXG", "Fixture Global", "2024-01-01", [][2]string{{"Fixture Global", "1"}})
+	seller := func(shorthand string, prices map[mtgban.Condition]float64) mtgban.Seller {
+		var entries []mtgban.InventoryEntry
+		for _, grade := range mtgban.DefaultGradeTags {
+			if prices[grade] != 0 {
+				entries = append(entries, mtgban.InventoryEntry{Conditions: grade, Price: prices[grade], Quantity: 1})
+			}
+		}
+		return mtgban.NewSellerFromInventory(mtgban.InventoryRecord{"FIXG-1": entries}, mtgban.ScraperInfo{Shorthand: shorthand})
+	}
+	for _, tt := range []struct {
+		name            string
+		source, section map[mtgban.Condition]float64
+		opts            mtgban.ArbitOpts
+		want            []string
+	}{
+		{"same grade", map[mtgban.Condition]float64{"NM": 4}, map[mtgban.Condition]float64{"NM": 10, "HP": 8},
+			mtgban.ArbitOpts{}, []string{"NM NM 6.00"}},
+		{"same grade under the floor", map[mtgban.Condition]float64{"NM": 4}, map[mtgban.Condition]float64{"NM": 10, "HP": 8},
+			mtgban.ArbitOpts{MinSpread: 200}, nil},
+		{"each copy its own", map[mtgban.Condition]float64{"NM": 4, "SP": 3}, map[mtgban.Condition]float64{"NM": 10, "SP": 9},
+			mtgban.ArbitOpts{}, []string{"NM NM 6.00", "SP SP 6.00"}},
+		{"grade not listed", map[mtgban.Condition]float64{"SP": 4}, map[mtgban.Condition]float64{"NM": 10},
+			mtgban.ArbitOpts{}, []string{"SP NM 4.00"}},
+		{"index", map[mtgban.Condition]float64{"NM": 4, "SP": 4}, map[mtgban.Condition]float64{"NM": 10},
+			mtgban.ArbitOpts{}, []string{"NM NM 6.00", "SP NM 4.00"}},
+	} {
+		var got []string
+		for _, row := range compareStores(b, &tt.opts, arbitMode{Global: true}, seller("SRC", tt.source), seller("SEC", tt.section)) {
+			got = append(got, fmt.Sprintf("%s %s %.2f", row.InventoryEntry.Conditions, row.ReferenceEntry.Conditions, row.Difference))
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: copy, reference and difference %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 

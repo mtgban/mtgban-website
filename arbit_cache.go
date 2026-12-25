@@ -188,11 +188,23 @@ func compareStores(b *matcher.Backend, opts *mtgban.ArbitOpts, m arbitMode, sour
 		// A vendor's price per grade is compared with the copy's own grade
 		return fromSource(asReference(mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller))))
 	case m.Global:
-		return fromSource(mtgban.Mismatch(b, opts, scraper.(mtgban.Seller), source.(mtgban.Seller)))
+		rows := mtgban.Mismatch(b, opts, scraper.(mtgban.Seller), source.(mtgban.Seller))
+		return fromSource(sameGrade(rows, scraper.(mtgban.Seller)))
 	case m.Reverse:
 		return mtgban.Arbit(b, opts, source.(mtgban.Vendor), scraper.(mtgban.Seller))
 	}
 	return mtgban.Arbit(b, opts, scraper.(mtgban.Vendor), source.(mtgban.Seller))
+}
+
+// sameGrade drops the rows holding a copy to another grade's price, scaled,
+// where reference lists the copy's own grade.
+func sameGrade(rows []mtgban.ArbitEntry, reference mtgban.Seller) []mtgban.ArbitEntry {
+	inventory := reference.Inventory()
+	return slices.DeleteFunc(rows, func(row mtgban.ArbitEntry) bool {
+		grade := row.InventoryEntry.Conditions
+		return row.ReferenceEntry.Conditions != grade &&
+			slices.ContainsFunc(inventory[row.CardID], func(e mtgban.InventoryEntry) bool { return e.Conditions == grade })
+	})
 }
 
 // asReference moves each row's buylist entry to its reference entry, the
