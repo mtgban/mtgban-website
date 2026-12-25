@@ -34,7 +34,8 @@ function fakeElement() {
 
 // opts: nav, guide (sections), stored ({ localStorage key: value }), cards and
 // sealed (name lists), path, hashes (count of result hashes on the page, or their ids),
-// exports (the export fields the upload page shows), confirm, noBAN.
+// exports (the export fields the upload page shows), confirm, noBAN, holdTimers
+// (timers never fire, as between a key and the pause after it).
 export function palette(opts = {}) {
     const tracked = [];
     const values = new Map(Object.entries(opts.stored || {}).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -69,7 +70,7 @@ export function palette(opts = {}) {
     new Function('window', 'fetch', providersSrc)(window, fetch);
     new Function('window', 'document', chipsSrc)(window, document);
     new Function('window', 'document', 'localStorage', 'location', 'setTimeout', 'clearTimeout', 'fetch', 'fetchNames', 'requestAnimationFrame', 'navigator',
-        utils + '\n' + source)(window, document, localStorage, location, fn => { fn(); return 0; }, () => {}, fetch, fetchNames, fn => fn(), {});
+        utils + '\n' + source)(window, document, localStorage, location, fn => { if (opts.holdTimers) return 1; fn(); return 0; }, () => {}, fetch, fetchNames, fn => fn(), {});
 
     const input = overlay.querySelector('#cp-input');
     const results = overlay.querySelector('#cp-results');

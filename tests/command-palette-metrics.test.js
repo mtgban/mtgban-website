@@ -612,3 +612,18 @@ test('a filter followed by a name runs as typed', async () => {
     p.key({ key: 'Tab' });
     expect(p.named('ui.palette.pick')).toEqual([['tab', 'filter_candidate']]);
 });
+
+test('Enter and Tab act on what was just typed, before the list has caught up', async () => {
+    let p = open({ holdTimers: true });
+    await p.settle();
+    p.type('lightning bolt');
+    p.key({ key: 'Enter' });
+    expect(p.location.href).toBe('/search?q=lightning%20bolt');
+
+    p = open({ holdTimers: true });
+    await p.settle();
+    p.type('is:foil');
+    p.key({ key: 'Tab' });
+    expect(p.named('ui.palette.pick')).toEqual([['tab', 'filter_candidate']]);
+    expect(p.input.value).toBe('');
+});
