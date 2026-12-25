@@ -2052,8 +2052,20 @@
 
     input.addEventListener('input', function () {
         if (S.inputTimer) clearTimeout(S.inputTimer);
-        S.inputTimer = setTimeout(handleInput, 80);
+        S.inputTimer = setTimeout(function () {
+            S.inputTimer = null;
+            handleInput();
+        }, 80);
     });
+
+    // Reads an input still waiting on its timer, so a key acts on the rows of
+    // what the box holds.
+    function flushInput() {
+        if (!S.inputTimer) return;
+        clearTimeout(S.inputTimer);
+        S.inputTimer = null;
+        handleInput();
+    }
 
     // ════════════════════════════════════════════════════════════════
     //  Save modal
@@ -2341,6 +2353,7 @@
 
     // Input-level keymap. Each handler receives the keydown event.
     function handleEnterKey(e) {
+        flushInput();
         // Chips locked + empty input + active item not user-picked → run composition.
         if (chips && chips.count() > 0 && input.value.trim() === '') {
             var item = S.items[S.activeIndex];
@@ -2368,6 +2381,7 @@
         // Shift+Tab inside the dialog: keep focus on the input (focus trap).
         if (e.shiftKey) { e.preventDefault(); input.focus(); return; }
 
+        flushInput();
         var item = S.items[S.activeIndex];
         if (!item || item.disabled || !chips) { e.preventDefault(); input.focus(); return; }
         var def = ROW_TYPES[item.type];
