@@ -2324,8 +2324,8 @@ change to one is a change there too (`docs/api-gateway-dependency.md`).
 - `collectr/`: a client for Collectr showcase pages (product listings, Magic
   and Lorcana categories).
 - `cardconduit/`: the CardConduit bulk-estimate POST client.
-- `mailer/`: sends mail through one `Mailer` interface: SMTP (STARTTLS or
-  implicit TLS), Resend over HTTP, and a logging mailer for dev and tests.
+- `mailer/`: sends mail through one `Mailer` interface: Resend over HTTP,
+  and a logging mailer for dev and tests.
   Alert mail goes out through it (§5.10).
 
 ### 6.3 Stored state and wire formats

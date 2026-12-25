@@ -3,7 +3,6 @@ package mailer
 import (
 	"errors"
 	"fmt"
-	"net/textproto"
 )
 
 // SendError is a provider's refusal; Permanent means retrying cannot help.
@@ -31,13 +30,4 @@ func Refused(err error) bool {
 		return false
 	}
 	return se.Permanent || se.Status >= 400 && se.Status < 500 && se.Status != 409 && se.Status != 429
-}
-
-// smtpError turns a 5xx reply into a permanent SendError, leaving others as they are.
-func smtpError(err error) error {
-	var te *textproto.Error
-	if errors.As(err, &te) && te.Code >= 500 {
-		return &SendError{Status: te.Code, Permanent: true, Msg: te.Msg}
-	}
-	return err
 }
