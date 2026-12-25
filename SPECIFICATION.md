@@ -880,7 +880,7 @@ build, 403 otherwise.
   Suffix sigils
   select finish (`*` foil, `~` etched, `&` nonfoil, `` ` `` alt-art foil).
   Bare hashes trigger UUID lookup mode; pipe syntax
-  (`name|set|number|finish|cond`) supports the Scryfall-bot format.
+  (`name|set|number|finish`) supports the Scryfall-bot format.
   `skip:` also takes `emptyretail`/`emptybuylist` and
   `indexretail`/`indexbuylist` for one side; `sm:scryfall` is dropped
   outside Magic; `cn:SET:number` and `cn:222/236` (number and set total)

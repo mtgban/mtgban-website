@@ -44,9 +44,6 @@ func sourceLink(note string) string {
 	return clean.String()
 }
 
-// csvWithout returns csv with `drop` and any empty entries removed. Used by
-// the templates to build "remove this card" URLs that strip one entry from the
-// chart roster while keeping the rest in order.
 // firstCSV joins the first n elements of keys into a comma-separated string,
 // capping n at len(keys). Used to build the "chart the top results" link from
 // the ordered result keys (AllKeys).
@@ -81,6 +78,9 @@ func storeSection(key string, sealed map[string]bool, graded []string) string {
 	return "singles"
 }
 
+// csvWithout returns csv with `drop` and any empty entries removed. Used by
+// the templates to build "remove this card" URLs that strip one entry from the
+// chart roster while keeping the rest in order.
 func csvWithout(csv, drop string) string {
 	parts := strings.Split(csv, ",")
 	out := parts[:0]
