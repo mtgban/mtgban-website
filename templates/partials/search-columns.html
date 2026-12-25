@@ -193,22 +193,23 @@
      Offer, when it was last seen and its link; no figure is worked out
      across listings. The column carries the time it was drawn and each age
      its own: js/search-auctions.js keeps the ages current. A phone closes
-     each slab to its name and count (Phone). Called with dict "Page" $
+     each slab to its name and count (Phone), but for the best of each
+     grader's, whose first listing it draws. Called with dict "Page" $
      "CardID" $cardId "Phone" bool, for a card with listings. */}}
 {{define "result-ebay"}}{{$page := .Page}}{{$phone := .Phone}}{{$blocks := (index $page.FoundEbay .CardID)}}
 <div class="result-col ebay-col" data-now="{{$page.EbayAt}}">
     <div class="result-col-header">eBay</div>
     {{range $slab := $page.CondKeys}}{{$block := (index $blocks $slab)}}{{if $block.Shown}}
-        {{if $phone}}<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>{{$slab}}</span> <span class="ebay-count">{{$block.TotalText}}</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>
+        {{$top := and $phone $block.Leads}}{{$closed := and $phone (not $top)}}{{if $top}}{{$block = $block.Top}}{{end}}{{if $closed}}<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>{{$slab}}</span> <span class="ebay-count">{{$block.TotalText}}</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>
         {{else}}<div class="ebay-slab">
-            <div class="price-cond-header ebay-group">{{template "grade-heading" dict "Page" $page "Grade" $slab}}</div>
+            <div class="price-cond-header ebay-group">{{template "grade-heading" dict "Page" $page "Grade" $slab}}{{if $top}}<span class="ebay-count">{{$block.TotalText}}</span>{{end}}</div>
         {{end}}
             {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
             {{if $block.More}}<details class="ebay-more"><summary>{{$block.MoreCount}} more</summary>
                 {{range $block.More}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
                 {{template "ebay-others" $block.Others}}
             </details>{{else}}{{template "ebay-others" $block.Others}}{{end}}
-        {{if $phone}}</details>{{else}}</div>{{end}}
+        {{if $closed}}</details>{{else}}</div>{{end}}
     {{end}}{{end}}
 </div>
 {{end}}

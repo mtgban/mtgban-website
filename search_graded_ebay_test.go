@@ -212,11 +212,12 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 	}
 
 	// The phone gives the block a pane of its own between the sellers
-	// and the picture, each slab closed to its name and count
+	// and the picture, the best of a grader's slabs open on its
+	// first listing
 	body := renderGraded(t, s, iPhone)
 	for _, want := range []string{
 		`id="ebay-` + ebayCard + `" role="region" aria-label="eBay"`,
-		`<details class="ebay-slab"><summary class="price-cond-header ebay-group"><span>PSA 10</span> <span class="ebay-count">3 listings</span><i class="ebay-chevron" data-lucide="chevron-down"></i></summary>`,
+		`<span class="ebay-count">3 listings</span></div>`, `<summary>2 more</summary>`,
 		`data-pane="ebay" aria-label="On to eBay"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -243,8 +244,9 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 	}
 }
 
-// Five listings are drawn, then "N more" opens the rest held, at most
-// twenty more, and says how many others eBay has past those, with no link.
+// Five listings are drawn, one on a phone, then "N more" opens the rest held,
+// at most twenty-five in all, and says how many others eBay has past those,
+// with no link.
 func TestEbayBlockShowsFiveThenMore(t *testing.T) {
 	withSigMode(t, true, false)
 	s, game := ebayFixture(t)
@@ -254,19 +256,19 @@ func TestEbayBlockShowsFiveThenMore(t *testing.T) {
 	}
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(300, many...)})
 
-	for _, agent := range []string{"", iPhone} {
+	for agent, drawn := range map[string]int{"": 5, iPhone: 1} {
 		block := ebayCol(renderGraded(t, s, agent))
 		before, more, found := strings.Cut(block, `<details class="ebay-more">`)
 		if !found {
 			t.Fatalf("%q: no disclosure:\n%s", agent, block)
 		}
-		if n := strings.Count(before, `class="price-row ebay-row"`); n != 5 {
-			t.Errorf("%q: %d rows before the disclosure, want 5", agent, n)
+		if n := strings.Count(before, `class="price-row ebay-row"`); n != drawn {
+			t.Errorf("%q: %d rows before the disclosure, want %d", agent, n, drawn)
 		}
-		if n := strings.Count(more, `class="price-row ebay-row"`); n != 20 {
-			t.Errorf("%q: %d rows in the disclosure, want 20", agent, n)
+		if n := strings.Count(more, `class="price-row ebay-row"`); n != 25-drawn {
+			t.Errorf("%q: %d rows in the disclosure, want %d", agent, n, 25-drawn)
 		}
-		for _, want := range []string{"<summary>295 more</summary>", `<div class="ebay-others">and 275 others on eBay</div>`} {
+		for _, want := range []string{fmt.Sprintf("<summary>%d more</summary>", 300-drawn), `<div class="ebay-others">and 275 others on eBay</div>`} {
 			if !strings.Contains(more, want) {
 				t.Errorf("%q: the disclosure lacks %q", agent, want)
 			}
@@ -363,6 +365,46 @@ func TestEbayPhonePanesWithLots(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the phone's panes and arrows run\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A phone draws one listing of each grader, the first of its best slab on the
+// card, and of the other slabs; the rest are under "N more" and in the closed
+// slabs. The desktop closes no slab.
+func TestEbayPhoneShowsEachGradersTopListing(t *testing.T) {
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	psa9 := ebaylistings.Slab{Grader: "PSA", Grade: 9}
+	cgc9 := ebaylistings.Slab{Grader: "CGC", Grade: 9}
+	ksa := ebayListing(8, 80, time.Hour)
+	ksa.Slab = "KSA 10"
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+		psa9:      ebayGroup(1, ebayListing(1, 10, time.Hour)),
+		ebayPSA10: ebayGroup(9, ebayListing(2, 20, time.Hour), ebayListing(3, 30, time.Hour)),
+		ebayBGS95: ebayGroup(1, ebayListing(4, 40, time.Hour)),
+		cgc9:      ebayGroup(1, ebayListing(5, 50, time.Hour)),
+		{}:        ebayGroup(1, ksa),
+	})
+
+	item := regexp.MustCompile(`itm/90000000000(\d)`)
+	drawn := func(agent string) string {
+		block, items := ebayCol(renderGraded(t, s, agent)), ""
+		for _, m := range item.FindAllStringSubmatch(regexp.MustCompile(`(?s)<details.*?</details>`).ReplaceAllString(block, ""), -1) {
+			items += m[1]
+		}
+		if n := len(item.FindAllString(block, -1)); n != 6 {
+			t.Errorf("%q: the block holds %d listings, want all 6", agent, n)
+		}
+		return items
+	}
+	if got := drawn(iPhone); got != "2458" {
+		t.Errorf("a phone draws listings %s outside a fold, want 2458", got)
+	}
+	if got := drawn(""); got != "231458" {
+		t.Errorf("the desktop draws listings %s outside a fold, want 231458", got)
+	}
+	if block := ebayCol(renderGraded(t, s, iPhone)); !strings.Contains(block, "<summary>8 more</summary>") || !strings.Contains(block, "and 7 others on eBay") {
+		t.Errorf("phone: the PSA 10's other listings are not counted:\n%s", block)
 	}
 }
 
@@ -525,20 +567,20 @@ func TestEbayBlockCountsWithoutListingsPastTheMaximumAge(t *testing.T) {
 func TestEbayBlockNamesOthersWithNothingLeftToOpen(t *testing.T) {
 	withSigMode(t, true, false)
 	s, game := ebayFixture(t)
-	var held []ebaylistings.Listing
-	for i := range 25 {
-		age := 80 * time.Hour
-		if i < 3 {
-			age = time.Hour
+	// As many still fresh as the page draws outside the disclosure
+	for agent, fresh := range map[string]int{"": 3, iPhone: 1} {
+		var held []ebaylistings.Listing
+		for i := range 25 {
+			age := 80 * time.Hour
+			if i < fresh {
+				age = time.Hour
+			}
+			held = append(held, ebayListing(i+1, float64(100+i), age))
 		}
-		held = append(held, ebayListing(i+1, float64(100+i), age))
-	}
-	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(30, held...)})
-
-	for _, agent := range []string{"", iPhone} {
+		publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(30, held...)})
 		block := ebayCol(renderGraded(t, s, agent))
-		if n := strings.Count(block, `class="price-row ebay-row"`); n != 3 {
-			t.Errorf("%q: %d rows, want 3", agent, n)
+		if n := strings.Count(block, `class="price-row ebay-row"`); n != fresh {
+			t.Errorf("%q: %d rows, want %d", agent, n, fresh)
 		}
 		if strings.Contains(block, "ebay-more") || strings.Contains(block, " more</summary>") {
 			t.Errorf("%q: a disclosure with nothing in it:\n%s", agent, block)
