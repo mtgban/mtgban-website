@@ -807,6 +807,33 @@ func fixupColorName(code string) []string {
 	return []string{code}
 }
 
+// fixupColors reads the colours a search names in its game's words, a
+// comma-separated list as one set, so that c:w,u is c:wu. Beside others,
+// colorless and multicolor stay words, which only a game printing them as a
+// colour has cards of.
+func fixupColors(game matcher.Game, code string) []string {
+	var out []string
+	words := strings.Split(code, ",")
+	for _, word := range words {
+		colors := fixupColorName(word)
+		if game == matcher.GameMagic {
+			colors = fixupColorNG(word)
+		}
+		if len(words) == 1 {
+			return colors
+		}
+		if len(colors) == 0 || len(colors) == 5 {
+			colors = []string{strings.ToLower(word)}
+		}
+		for _, color := range colors {
+			if !slices.Contains(out, color) {
+				out = append(out, color)
+			}
+		}
+	}
+	return out
+}
+
 // Validate UUIDs, convert them to mtgban format
 func fixupIDs(b *matcher.Backend, code string) []string {
 	fields := strings.Split(code, ",")
@@ -1507,25 +1534,26 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 				config.SearchMode = ""
 			}
 		case "skip":
-			switch strings.ToLower(code) {
-			case "retail":
-				config.SkipRetail = true
-			case "buylist":
-				config.SkipBuylist = true
-			case "empty", "emptyretail", "emptybuylist":
-				code = strings.ToLower(code)
-				filterPost = append(filterPost, FilterPostElem{
-					Name:          "empty",
-					OnlyForSeller: code == "emptyretail",
-					OnlyForVendor: code == "emptybuylist",
-				})
-			case "index", "indexretail", "indexbuylist":
-				filterStores = append(filterStores, FilterStoreElem{
-					Name:          "index",
-					Negate:        negate,
-					OnlyForSeller: code == "indexretail",
-					OnlyForVendor: code == "indexbuylist",
-				})
+			for _, skipped := range strings.Split(strings.ToLower(code), ",") {
+				switch skipped {
+				case "retail":
+					config.SkipRetail = true
+				case "buylist":
+					config.SkipBuylist = true
+				case "empty", "emptyretail", "emptybuylist":
+					filterPost = append(filterPost, FilterPostElem{
+						Name:          "empty",
+						OnlyForSeller: skipped == "emptyretail",
+						OnlyForVendor: skipped == "emptybuylist",
+					})
+				case "index", "indexretail", "indexbuylist":
+					filterStores = append(filterStores, FilterStoreElem{
+						Name:          "index",
+						Negate:        negate,
+						OnlyForSeller: skipped == "indexretail",
+						OnlyForVendor: skipped == "indexbuylist",
+					})
+				}
 			}
 		case "sort":
 			code = strings.ToLower(code)
@@ -1735,14 +1763,10 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if option == "ci" || option == "identity" {
 				opt = "color_identity"
 			}
-			fixup := fixupColorNG
-			if b.Game != matcher.GameMagic {
-				fixup = fixupColorName
-			}
 			filters = append(filters, FilterElem{
 				Name:   opt,
 				Negate: negate,
-				Values: fixup(code),
+				Values: fixupColors(b.Game, code),
 			})
 		case "id":
 			filters = append(filters, FilterElem{

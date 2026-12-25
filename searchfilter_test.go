@@ -2497,6 +2497,7 @@ func colorBackend(game matcher.Game, cards map[string][]string) *matcher.Backend
 		co := &matcher.CardObject{}
 		co.UUID = uuid
 		co.Colors = colors
+		co.ColorIdentity = colors
 		b.UUIDs[uuid] = co
 		b.AllUUIDs = append(b.AllUUIDs, uuid)
 	}
@@ -2563,12 +2564,22 @@ func TestColorFilterReadsEachGamesNames(t *testing.T) {
 		{magic, "c:r", []string{"bolt"}},
 		{magic, "c:azorius", []string{"detain"}},
 		{magic, "c:wu", []string{"detain"}},
+		{magic, "c:W,U", []string{"detain"}},
+		{magic, "c:white,blue", []string{"detain"}},
+		{magic, "c:azorius,blue", []string{"detain"}},
+		{magic, "c:W,U,B", nil},
+		{magic, "-c:W,U", []string{"bolt", "ornithopter"}},
+		{magic, "c:W,colorless", nil},
+		{magic, "ci:W,U", []string{"detain", "ornithopter"}},
+		{magic, "ci:azorius,esper", []string{"detain", "ornithopter"}},
+		{magic, "ci:wu", []string{"detain", "ornithopter"}},
 		{magic, "c:colorless", []string{"ornithopter"}},
 		{magic, "c:multicolor", []string{"detain"}},
 
 		{gundam, "c:Red", []string{"red", "redblue"}},
 		{gundam, "c:red", []string{"red", "redblue"}},
 		{gundam, "c:PURPLE", []string{"purple"}},
+		{gundam, "c:Red,Blue", []string{"redblue"}},
 		{gundam, "-c:red", []string{"purple", "resource"}},
 		{gundam, "c:colorless", []string{"resource"}},
 		{gundam, "c:multicolor", []string{"redblue"}},
@@ -2582,6 +2593,7 @@ func TestColorFilterReadsEachGamesNames(t *testing.T) {
 
 		{pokemon, "c:fire", []string{"charizard"}},
 		{pokemon, "c:colorless", []string{"bill", "snorlax"}},
+		{pokemon, "ci:fire,colorless", []string{"bill", "charizard", "snorlax"}},
 		{pokemon, "-c:colorless", []string{"charizard"}},
 
 		{yugioh, "c:dark", []string{"dark"}},
@@ -2591,6 +2603,24 @@ func TestColorFilterReadsEachGamesNames(t *testing.T) {
 		got := keptBy(test.b, test.query)
 		if !slices.Equal(got, test.want) {
 			t.Errorf("%s %q kept %v, want %v", test.b.Game, test.query, got, test.want)
+		}
+	}
+}
+
+// skip: takes the comma-separated list the search box writes as it takes each
+// of the list alone.
+func TestSkipReadsAList(t *testing.T) {
+	for list, alone := range map[string]string{
+		"skip:index,empty":                "skip:index skip:empty",
+		"skip:Retail,buylist":             "skip:retail skip:buylist",
+		"skip:indexretail,emptybuylist":   "skip:indexretail skip:emptybuylist",
+		"-skip:index,indexbuylist":        "-skip:index -skip:indexbuylist",
+		"skip:nothing,emptyretail,retail": "skip:emptyretail skip:retail",
+	} {
+		got, want := parseSearchOptionsWrapper(list), parseSearchOptionsWrapper(alone)
+		if got.SkipRetail != want.SkipRetail || got.SkipBuylist != want.SkipBuylist ||
+			fmt.Sprintf("%+v%+v", got.StoreFilters, got.PostFilters) != fmt.Sprintf("%+v%+v", want.StoreFilters, want.PostFilters) {
+			t.Errorf("%q reads as %+v %+v, want %+v %+v as %q does", list, got.StoreFilters, got.PostFilters, want.StoreFilters, want.PostFilters, alone)
 		}
 	}
 }
