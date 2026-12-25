@@ -130,18 +130,31 @@ func TestFetchPageOversizeBodyErrors(t *testing.T) {
 // A printing held in two finishes is an item in each, though they share the
 // product id, and one found again under another sort order is not repeated.
 func TestLoadKeepsBothFinishes(t *testing.T) {
-	nonfoil := strings.Replace(productJSON, `"Foil"`, `"Normal"`, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte(`{"products":[` + nonfoil + `,` + productJSON + `]}`))
-	}))
-	defer srv.Close()
+	for _, tc := range []struct {
+		game matcher.Game
+		foil string
+	}{
+		{matcher.GameMagic, "Foil"},
+		{matcher.GameLorcana, "Cold Foil"},
+		{matcher.GameLorcana, "Holofoil"},
+	} {
+		t.Run(tc.foil, func(t *testing.T) {
+			foil := strings.Replace(productJSON, `"Foil"`, `"`+tc.foil+`"`, 1)
+			foil = strings.Replace(foil, CategoryFilter[matcher.GameMagic], CategoryFilter[tc.game], 1)
+			nonfoil := strings.Replace(foil, `"`+tc.foil+`"`, `"Normal"`, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Write([]byte(`{"products":[` + nonfoil + `,` + foil + `]}`))
+			}))
+			defer srv.Close()
 
-	items, err := Load(context.Background(), srv.URL, "https://app.getcollectr.com/showcase/profile/@handle", matcher.GameMagic, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 2 || items[0].IsFoil || !items[1].IsFoil {
-		t.Errorf("got %+v, want the nonfoil and the foil once each", items)
+			items, err := Load(context.Background(), srv.URL, "https://app.getcollectr.com/showcase/profile/@handle", tc.game, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 2 || items[0].IsFoil || !items[1].IsFoil {
+				t.Errorf("got %+v, want the nonfoil and the foil once each", items)
+			}
+		})
 	}
 }
 
