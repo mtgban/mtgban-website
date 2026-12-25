@@ -108,6 +108,7 @@
                         }
                         tx.objectStore('sets').clear();
                         meta.delete('lastSync');
+                        meta.delete('syncStamp');
                         meta.delete('missingSets');
                         meta.put({ k: 'aesKey', v: fresh });
                         out.result = fresh;
@@ -211,12 +212,12 @@
 
     // What one search needs to know, read in a single transaction rather than
     // one per matched set. Read for each search, not kept: a first sync adds
-    // sets long before lastSync moves.
+    // sets long before syncStamp moves.
     function searchState() {
         return withTx(['meta', 'sets'], 'readonly', function(tx, out) {
             out.result = {};
             var meta = tx.objectStore('meta');
-            ['lastSync', 'catalogVersion'].forEach(function(k) {
+            ['syncStamp', 'catalogVersion'].forEach(function(k) {
                 var req = meta.get(k);
                 req.onsuccess = function() { out.result[k] = req.result ? req.result.v : undefined; };
             });

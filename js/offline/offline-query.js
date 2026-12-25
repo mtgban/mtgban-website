@@ -538,7 +538,7 @@
 
     // dropStalePayloads forgets the cached sets once a sync has finished, here
     // or in another tab: the sync rewrites them in the database, out of this
-    // cache's sight, and the stamp is what the banner's refresh time reads.
+    // cache's sight.
     function dropStalePayloads(sync) {
         if (sync !== payloadCacheSync) {
             payloadCacheSync = sync;
@@ -794,7 +794,7 @@
     // only what a set search has to. Its rows aren't priced yet.
     async function find(parsed, env) {
         var state = await env.searchState();
-        dropStalePayloads(state.lastSync);
+        dropStalePayloads(state.syncStamp);
         var stored = new Set(state.stored);
         unreadableSets.forEach(function (code) { stored.delete(code); });
         var out = {results: [], page: [], truncated: false, unsupported: parsed.unsupported,

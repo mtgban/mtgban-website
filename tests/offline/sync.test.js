@@ -156,6 +156,18 @@ test('sets a cancelled new-key sync never reached count as missing', async () =>
     expect(w.meta.missingSets).toBe(2);
 });
 
+test('a sync says whether every set has the prices the manifest lists', async () => {
+    const current = async (options, msg) => {
+        const w = loadWorker(options);
+        await w.runSync({ ...SYNC, ...msg });
+        return w.posts.at(-1).current;
+    };
+    expect(await current()).toBe(true);
+    expect(await current({ extraSets: { MH2: 'v1' } })).toBe(true);
+    expect(await current({ extraSets: { MH2: 'v1' }, pricesFail: true })).toBe(false);
+    expect(await current({ cancelAtFirstPrice: true }, { full: true })).toBe(false);
+});
+
 // A set the cancelled run left behind has to come back on its own.
 test('the sync after a cancelled new-key sync fetches the rest', async () => {
     const w = loadWorker({ aesKey: null, cancelAtFirstPrice: true, extraSets: { MH2: 'v1' } });

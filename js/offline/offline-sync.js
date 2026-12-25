@@ -163,6 +163,10 @@ async function runSync(msg) {
         await Promise.all([pump(), pump()]);
         if (forbiddenErr) throw forbiddenErr;
 
+        // Whether every set now has the manifest's prices: no set failed, and no
+        // cancel left one unfetched.
+        var current = state.done === changed.length;
+
         // The banner's warning. A failed refresh of a stored set is not one of
         // these: its cards are still there, at their old prices.
         await self.OfflineDB.setMeta('missingSets', Object.keys(manifest.sets || {}).filter(function(code) {
@@ -193,7 +197,7 @@ async function runSync(msg) {
                 return;
             }
         }
-        post({ type: 'done', images: !!msg.images, changedSets: state.done, failedSets: state.failed, bytes: state.bytes, imgMissing: imgMissing, imgFailed: imgFailed });
+        post({ type: 'done', images: !!msg.images, changedSets: state.done, failedSets: state.failed, current: current, bytes: state.bytes, imgMissing: imgMissing, imgFailed: imgFailed });
     } catch (err) {
         if (err && err.message === 'forbidden') await self.OfflineDB.setMeta('authLapsed', true);
         post({ type: 'error', stage: (err && err.stage) || stage, message: (err && err.message) || String(err) });

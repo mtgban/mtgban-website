@@ -298,7 +298,7 @@ function fakeEnv() {
         },
         allNames: async function () { return names; },
         getCard: async function (uuid) { return cards[uuid] || null; },
-        searchState: async function () { return {lastSync: this.synced, stored: Object.keys(payloads)}; },
+        searchState: async function () { return {syncStamp: this.synced, stored: Object.keys(payloads)}; },
         loadSetPayload: async function (code) {
             env.loads.push(code);
             return payloads[code];
@@ -581,7 +581,7 @@ function sealedEnv() {
         },
         allNames: async function () { return names; },
         getCard: async function (uuid) { return cards[uuid] || null; },
-        searchState: async function () { return {lastSync: this.synced, stored: Object.keys(payloads)}; },
+        searchState: async function () { return {syncStamp: this.synced, stored: Object.keys(payloads)}; },
         loadSetPayload: async function (code) { return payloads[code]; },
     };
 }
@@ -676,7 +676,7 @@ function manySetsEnv(codes, padding) {
     const names = [{key: 'card', uuids: Object.keys(cards)}];
     const env = {
         loads: [],
-        searchState: async () => ({lastSync: env.synced, stored: Object.keys(payloads)}),
+        searchState: async () => ({syncStamp: env.synced, stored: Object.keys(payloads)}),
         normName: (t) => t.toLowerCase().trim(),
         lookupName: async (key) => (key === 'card' ? names[0].uuids.slice() : []),
         allNames: async () => names,
@@ -741,7 +741,7 @@ test('2-char needle: exact match returns, substring scan skipped', async () => {
         },
         allNames: async function () { allNamesCalls++; return names; },
         getCard: async function (uuid) { return cards[uuid] || null; },
-        searchState: async function () { return {lastSync: this.synced, stored: Object.keys(payloads)}; },
+        searchState: async function () { return {syncStamp: this.synced, stored: Object.keys(payloads)}; },
         loadSetPayload: async function (code) { return payloads[code]; },
     };
     const out = await Q.execute(Q.parse('bo'), env);
@@ -959,7 +959,7 @@ function numberEnv() {
     Object.assign(env, {
         getCard: async (uuid) => byId[uuid] || null,
         allCards: async () => all,
-        searchState: async () => ({lastSync: env.synced, stored: Object.keys(payloads)}),
+        searchState: async () => ({syncStamp: env.synced, stored: Object.keys(payloads)}),
         loadSetPayload: async (code) => payloads[code],
         lookupName: async () => [],
         allNames: async () => [],

@@ -1090,16 +1090,16 @@ test('the navbar links on desktop keep the query as it is typed', async () => {
 });
 
 test('the sets and stores are read again once a sync has finished', async () => {
-    const states = [{ catalogVersion: 'c1', stored: [], lastSync: 'one' }];
+    const states = [{ catalogVersion: 'c1', stored: [], syncStamp: 'one' }];
     const page = await started('offline-page-mobile.js', { ids: MOBILE, ...LIVE, queries: { sol: rows(1) }, states });
     expect(page.log.dictReads).toBe(1);
     page.type('sol');
     await page.settle();
     const env = page.log.env;
-    states.push({ catalogVersion: 'c1', stored: [], lastSync: 'one' });
+    states.push({ catalogVersion: 'c1', stored: [], syncStamp: 'one' });
     await env.searchState();
     expect(page.log.dictReads).toBe(1);
-    states.push({ catalogVersion: 'c1', stored: [], lastSync: 'two' });
+    states.push({ catalogVersion: 'c1', stored: [], syncStamp: 'two' });
     await env.searchState();
     expect(page.log.dictReads).toBe(2);
 });
