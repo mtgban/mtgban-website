@@ -287,6 +287,8 @@
                     </span>
                 </div>
                 <div class="m-card-badges">
+                    {{- if index $.FoundEbay $cardId}}
+                    <a class="m-ebay-jump" href="#ebay-{{$cardId}}" data-track="ui.graded.ebay_jump">eBay <i data-lucide="arrow-down"></i></a>{{end}}
                     <button class="m-actions-btn" onclick="event.stopPropagation(); window.toggleActionsMenu && toggleActionsMenu(this);" title="More actions" data-track="ui.result.icon_menu" data-track-value="open"><i data-lucide="more-vertical"></i></button>
                 </div>
             </div>
