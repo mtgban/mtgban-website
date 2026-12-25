@@ -63,7 +63,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         top: auto;
         flex: none;
         order: 1;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid var(--border-moderate);
         border-bottom: 0;
         padding-bottom: var(--m-safe-bottom, env(safe-area-inset-bottom));
     }
@@ -110,7 +110,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         box-sizing: border-box;
         margin: 0;
         padding: 0 12px;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid var(--border-moderate);
         border-radius: 16px 16px 0 0;
         background: var(--background);
         box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
@@ -521,7 +521,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     align-items: center;
     gap: 0.4em;
     padding: 0.5em 0.75em;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-moderate);
     min-height: 40px;
 }
 
@@ -826,7 +826,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     padding: 0.3em 0.65em;
     font-size: 0.75rem;
     font-weight: 600;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 4px;
     background: none;
     color: var(--greytext);
@@ -1352,7 +1352,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     font-size: 0.7rem;
     font-weight: 600;
     padding: 0.25em 0.6em;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 4px;
     background: none;
     color: var(--greytext);
@@ -1367,7 +1367,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     font-size: 0.7rem;
     font-weight: 600;
     padding: 0.25em 1.5em 0.25em 0.6em;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 4px;
     background: none;
     color: var(--text);
@@ -1885,7 +1885,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 .m-settings-bulk button {
     font-size: 0.75rem;
     padding: 0.35em 0.7em;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.04);
     color: var(--greytext);
@@ -2076,7 +2076,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         box-sizing: border-box;
         object-fit: contain;
         align-self: start;
-        border-right: 1px solid var(--border);
+        border-right: 1px solid var(--border-moderate);
     }
 
     .m-card:has(.m-tab-panel):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel:not([id^="sales"]) {
@@ -2093,7 +2093,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         font-size: 0.8rem;
         font-weight: 600;
         color: var(--greytext);
-        border-bottom: 1px solid var(--border);
+        border-bottom: 1px solid var(--border-moderate);
         text-align: center;
         background: rgba(30, 144, 255, 0.05);
     }
@@ -2125,7 +2125,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         box-sizing: border-box;
         object-fit: contain;
         align-self: start;
-        border-right: 1px solid var(--border);
+        border-right: 1px solid var(--border-moderate);
     }
 
     /* Force both panels visible regardless of .active state; the sales stay
@@ -2142,7 +2142,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 
     .m-card:has(> [id^="sellers"] ~ [id^="buyers"]) > .m-tab-panel[id^="buyers"] {
         grid-area: buyers;
-        border-left: 1px solid var(--border);
+        border-left: 1px solid var(--border-moderate);
     }
 
     /* Column headers naming each list */
@@ -2153,7 +2153,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         font-size: 0.8rem;
         font-weight: 600;
         color: var(--greytext);
-        border-bottom: 1px solid var(--border);
+        border-bottom: 1px solid var(--border-moderate);
         text-align: center;
         background: rgba(30, 144, 255, 0.05);
     }
@@ -2173,7 +2173,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 
     .m-card:has(> [id^="auctions"]) > .m-tab-panel[id^="auctions"] {
         grid-area: auctions;
-        border-left: 1px solid var(--border);
+        border-left: 1px solid var(--border-moderate);
     }
 
     .m-card:has(> [id^="auctions"]) > .m-tab-panel[id^="auctions"]::before {
@@ -2196,7 +2196,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
 
     .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel[id^="buyers"] {
         grid-area: buyers;
-        border-left: 1px solid var(--border);
+        border-left: 1px solid var(--border-moderate);
     }
 
     .m-card:has(.m-tab-panel):has(> [id^="auctions"]):not(:has(> [id^="sellers"] ~ [id^="buyers"])) > .m-tab-panel[id^="auctions"]::before {
@@ -2210,7 +2210,7 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
         grid-area: auto;
         grid-column: 1 / -1;
         border-left: 0;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid var(--border-moderate);
     }
 
     .m-card:has(> [id^="ebay"]) > .m-tab-panel[id^="ebay"]:not([id^="sales"]):not([id^="buyers"])::before {
