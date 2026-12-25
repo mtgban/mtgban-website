@@ -9,6 +9,9 @@
     };
     // The finish a query's last character asks for, as online
     var SUFFIX_FINISH = {'&': 'nonfoil', '*': 'foil', '~': 'etched', '`': 'foil'};
+    // The keys online reads as filters: in: and FilterOperations
+    // (searchfilter.go). A word with any other before its colon is a name's.
+    var FILTER_KEY = /^(in|format|legal|sm|skip|sort|edition|set|e|s|se|ee|number|cn|cns|cne|date|year|name|namee|r|t|f|c|color|unpack|contents|container|decklist|variable|ci|identity|cond|condr|condb|grader|score|id|is|not|on|price|buy_price|arb_price|rev_price|ratio|store|seller|vendor|region|quantity|qty|v|velocity)$/;
     // INTEGER is what online's strconv.Atoi takes
     var INTEGER = /^[+-]?\d+$/;
 
@@ -52,6 +55,14 @@
             if (sets[code] || name === '') return code;
             return Object.keys(sets).find(function (key) { return foldSetName(sets[key].n) === name; }) || code;
         });
+    }
+
+    // namesNoSet says a filter is a set list with no set of the catalog in it,
+    // which online reads as words (setFilterNamesNothing): Yu-Gi-Oh names a
+    // card S:P Little Knight.
+    function namesNoSet(key, val, sets) {
+        return /^(s|e|set|edition)$/.test(key) && Object.keys(sets).length > 0 &&
+            !readSets(val, sets).some(function (code) { return sets[code]; });
     }
 
     // tokenize splits on whitespace honoring double-quoted phrases, the quoted
@@ -170,11 +181,11 @@
     }
 
     // readShortcut reads the free words of a query the way online's
-    // parseSearchOptionsDepth does, reporting whether they were all taken:
-    // "neo 234", "234 neo" and "plst c16-177" are a set and a number,
-    // "info-en067" a number as Yu-Gi-Oh prints it, "222/236" a number with its
-    // set total, and "123" or "17a" a number alone. A number after a name is
-    // left in the name, for execute to take if the whole name finds nothing.
+    // parseSearchOptionsDepth does: "neo 234", "234 neo" and "plst c16-177"
+    // are a set and a number, "info-en067" a number as Yu-Gi-Oh prints it,
+    // "222/236" a number with its set total, and "123" or "17a" a number alone.
+    // A number after a name is left in the name, for execute to take if the
+    // whole name finds nothing.
     function readShortcut(out, words, sets) {
         var last = words[words.length - 1];
         var filter;
@@ -187,7 +198,7 @@
                 out.printed = last.toLowerCase();
                 out.number.push(filter);
                 out.names = [];
-                return true;
+                return;
             }
         }
         // "66 spm" is "spm 66" the other way round, unless 66 is a set too.
@@ -202,7 +213,7 @@
                 out.set = [code.toUpperCase()];
                 out.number.push(filter);
                 out.names = [];
-                return true;
+                return;
             }
         }
         if (words.length === 1 && writtenAsNumber(last)) {
@@ -211,18 +222,17 @@
                 out.bareNumber = last;
                 out.number.push(filter);
                 out.names = [];
-                return true;
+                return;
             }
         }
         if (typesSetTotal(last) && !namesASetCode(last, sets)) {
             out.number.push(wordNumber(last, sets));
             out.names.pop();
-            return false;
+            return;
         }
         if (words.length > 1 && writtenAsNumber(last)) {
             out.trailingNumber = wordNumber(last, sets);
         }
-        return false;
     }
 
     // stillTyping says a query's last filter can't be read yet: s:ne is on its
@@ -285,7 +295,6 @@
         if (query.indexOf('|') !== -1) query = expandBotSyntax(query);
         var tokens = tokenize(query);
         var words = [];
-        var digits = [];
         var quoted = false;
         var lastTokenNumbers = 0;
         var endsInWord = false;
@@ -299,34 +308,24 @@
                 }
                 continue;
             }
-            var colon = tok.text.indexOf(':');
-            var operatorish = colon > 0 || /[<>=]/.test(tok.text);
-            if (!operatorish) {
-                words.push(tok.text);
-                endsInWord = i === tokens.length - 1;
-                if (/^\d+$/.test(tok.text)) {
-                    digits.push(tok.text);
-                } else {
-                    out.names.push(tok.text);
-                }
-                continue;
-            }
             // Split where online does: at the first operator, with the = after
             // a < or > part of it
-            var at = tok.text.search(/[:<>=]/);
-            if (at <= 0) {
-                out.unsupported.push(tok.text);
+            var split = /^(-?)([^:<>=]*)([<>]=?|[:=]|$)/.exec(tok.text);
+            // A leading - negates the filter, as it does online
+            var negate = split[1] !== '';
+            var key = split[2].toLowerCase();
+            var op = split[3];
+            var val = tok.text.slice(split[0].length);
+            // readSets splits a set list by its quotes
+            if (!/^(s|e|set|edition)$/.test(key)) val = val.replace(/^"|"$/g, '');
+            var isFilter = op !== '' && FILTER_KEY.test(key);
+            if (isFilter && draft && i === tokens.length - 1 && (val === '' || stillTyping(key, val, known, ladder, sets))) continue;
+            if (!isFilter || val === '' || (!negate && namesNoSet(key, val, sets))) {
+                words.push(tok.text);
+                out.names.push(tok.text);
+                endsInWord = i === tokens.length - 1;
                 continue;
             }
-            var key = tok.text.slice(0, at).toLowerCase();
-            var op = /^[<>]=?|^[:=]/.exec(tok.text.slice(at))[0];
-            var val = tok.text.slice(at + op.length);
-            // A leading - negates the filter, as it does online
-            var negate = key.charAt(0) === '-';
-            if (negate) key = key.slice(1);
-            // A set list is split by its quotes
-            if (!/^(s|e|set|edition)$/.test(key)) val = val.replace(/^"|"$/g, '');
-            if (draft && i === tokens.length - 1 && stillTyping(key, val, known, ladder, sets)) continue;
             // Online reads = as : on the keys it compares (FilterOperations)
             if (op === '=' && /^(cn|number|r)$/.test(key)) op = ':';
             if (op !== ':') {
@@ -380,16 +379,9 @@
         }
         // Only the last thing typed can be a number still being typed
         var held = out.number.length > lastTokenNumbers ? out.number[out.number.length - 1] : null;
-        // A name's last word stays in the name, digits too, as it does online
-        var trailing = !quoted && words.length > 1 && /^\d+$/.test(words[words.length - 1]);
-        if (trailing) out.names.push(digits.pop());
         var taken = out.number.length;
-        var shortcut = !quoted && words.length && readShortcut(out, words, sets);
+        if (!quoted && words.length) readShortcut(out, words, sets);
         if (endsInWord && out.number.length > taken) held = out.number[taken];
-        if (!shortcut) {
-            digits.forEach(function (text) { out.number.push(readNumber(text, false)); });
-            if (endsInWord && !trailing && /^\d+$/.test(words[words.length - 1])) held = out.number[out.number.length - 1];
-        }
         if (out.names.length) out.setsNamed = setsNamed(out.names.join(' '), sets);
         if (draft) {
             out.unsupported = [];
