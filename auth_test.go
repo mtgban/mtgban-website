@@ -338,9 +338,10 @@ func TestACallbackPatreonFailedIsCounted(t *testing.T) {
 	handoffSetup(t)
 	rows := withFeatureCounter(t)
 	state := handoffStatePrefix + url.Values{"p": {apihandoff.PurposeTrial}, "n": {"n1"}}.Encode()
-	for _, q := range []string{"code=x", url.Values{"code": {"x"}, "state": {state}}.Encode()} {
+	for _, q := range []string{"code=x&state=%2F%3Bn1", url.Values{"code": {"x"}, "state": {state}}.Encode()} {
 		r := httptest.NewRequest(http.MethodGet, "/auth?"+q, nil)
 		r.Host = "mtgban.com"
+		r.AddCookie(&http.Cookie{Name: loginCookie, Value: "n1"})
 		testSite.Auth(httptest.NewRecorder(), r)
 	}
 	got := rows.rows()
@@ -500,16 +501,17 @@ func TestALoginIsCountedByItsEnd(t *testing.T) {
 	rig.stub.token = &stubAnswer{http.StatusOK, `{"access_token":"access-x","refresh_token":"refresh-x","expires_in":100,"scope":"identity","token_type":"Bearer"}`}
 	rows := withFeatureCounter(t)
 
-	testSite.Auth(httptest.NewRecorder(), rig.request(http.MethodGet, "/auth?code=x&state=%2F"))
+	nonce := &http.Cookie{Name: loginCookie, Value: "n1"}
+	testSite.Auth(httptest.NewRecorder(), rig.request(http.MethodGet, "/auth?code=x&state=%2F%3Bn1", nonce))
 	rig.stub.member = &stubAnswer{http.StatusBadGateway, ""}
 	failed := httptest.NewRecorder()
-	testSite.Auth(failed, rig.request(http.MethodGet, "/auth?code=x&state=%2F"))
+	testSite.Auth(failed, rig.request(http.MethodGet, "/auth?code=x&state=%2F%3Bn1", nonce))
 	if where := failed.Header().Get("Location"); where != "/?errmsg=TierNotFound" {
 		t.Errorf("a failed tier lookup went to %q", where)
 	}
 	rig.stub.member = nil
 	rig.stub.membership = false
-	testSite.Auth(httptest.NewRecorder(), rig.request(http.MethodGet, "/auth?code=x&state=%2F"))
+	testSite.Auth(httptest.NewRecorder(), rig.request(http.MethodGet, "/auth?code=x&state=%2F%3Bn1", nonce))
 
 	got := rows.rows()
 	wantRow(t, got, "", "auth.login", "ok", 1)
@@ -1187,6 +1189,122 @@ func TestAuthRedirect(t *testing.T) {
 				t.Fatalf("authRedirect(%q) = %q, want %q", tt.state, got, tt.want)
 			}
 		})
+	}
+}
+
+// startLogin follows a Log in link for path on mtgban.com, as a browser
+// holding cookies, and returns the state it sends Patreon and the nonce
+// cookie it sets.
+func startLogin(t *testing.T, path string, cookies ...*http.Cookie) (string, *http.Cookie) {
+	t.Helper()
+	req := siteRequest("/auth?login=" + url.QueryEscape(path))
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	testSite.Auth(rec, req)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || rec.Code != http.StatusFound || !strings.HasPrefix(loc.String(), patreonAuthorizeURL+"?") {
+		t.Fatalf("status %d location %q, want Patreon's authorize page", rec.Code, rec.Header().Get("Location"))
+	}
+	if got := loc.Query().Get("redirect_uri"); got != "https://mtgban.com/auth" {
+		t.Errorf("redirect_uri = %q", got)
+	}
+	nonce := setCookies(rec)[loginCookie]
+	if nonce == nil {
+		t.Fatal("no login cookie set")
+	}
+	return loc.Query().Get("state"), nonce
+}
+
+// A site login finishes in the browser that started it, back at the page it
+// began on, and in no other: that one lands on the home page's message with
+// nothing exchanged and nobody signed in.
+func TestALoginFinishesWhereItStarted(t *testing.T) {
+	signingEnabled(t, true)
+	captureAdminLog(t)
+	renewalConfig(t, renewalBlock, "client-id")
+	savedDB := UserStateDB
+	t.Cleanup(func() { UserStateDB = savedDB })
+	UserStateDB = nil
+	stub := newPatreonStub(t, nil, ann)
+	stub.token = &stubAnswer{http.StatusOK, `{"access_token":"access-x","refresh_token":"refresh-x","expires_in":100,"scope":"identity","token_type":"Bearer"}`}
+	state, nonce := startLogin(t, "/search?q=sol ring&errmsg=TierNotFound#top")
+	if !nonce.HttpOnly || !nonce.Secure || nonce.SameSite != http.SameSiteLaxMode || nonce.Path != "/auth" || nonce.Domain != "" || nonce.MaxAge <= 0 {
+		t.Errorf("login cookie %+v", nonce)
+	}
+	// A second tab's login leaves the first one's able to finish
+	second, again := startLogin(t, "/graded?q=a;b", nonce)
+	if again.Value != nonce.Value {
+		t.Error("a second login replaced the first one's nonce")
+	}
+	_, other := startLogin(t, "/")
+	if other.Value == nonce.Value {
+		t.Error("two browsers were given one nonce")
+	}
+
+	for _, tc := range []struct {
+		name, state string
+		cookie      *http.Cookie
+		want        string
+	}{
+		{"first tab", state, nonce, "/search?q=sol+ring#top"},
+		{"second tab", second, nonce, "/graded?q=a"},
+		{"no cookie", state, nil, "/?errmsg=LoginNotStarted"},
+		{"another browser", state, other, "/?errmsg=LoginNotStarted"},
+		{"state with no nonce", "/search;", nonce, "/?errmsg=LoginNotStarted"},
+		{"no nonce and no cookie", "/search;", nil, "/?errmsg=LoginNotStarted"},
+		{"no state", "", nil, "/?errmsg=LoginNotStarted"},
+	} {
+		calls := stub.calls()
+		req := siteRequest("/auth?code=x&state=" + url.QueryEscape(tc.state))
+		if tc.cookie != nil {
+			req.AddCookie(tc.cookie)
+		}
+		rec := httptest.NewRecorder()
+		testSite.Auth(rec, stub.reach(req))
+		refused := strings.Contains(tc.want, "errmsg")
+		if got := rec.Header().Get("Location"); rec.Code != http.StatusFound || got != tc.want {
+			t.Errorf("%s: status %d location %q, want %q", tc.name, rec.Code, got, tc.want)
+		}
+		if signedIn := setCookies(rec)[signatureCookie] != nil; signedIn == refused {
+			t.Errorf("%s: signed in %v", tc.name, signedIn)
+		}
+		if refused && stub.calls() != calls {
+			t.Errorf("%s: Patreon was asked", tc.name)
+		}
+	}
+}
+
+// The page a refused login lands on says so and offers a new one, on a
+// desktop and on a phone.
+func TestALoginNotStartedHereCanBeRetried(t *testing.T) {
+	handoffSetup(t)
+	withSigMode(t, true, true) // dev, to render from the templates on disk
+	for ua, retry := range map[string]string{
+		"": `return "/auth?login=" + `,
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1": `<a href="/auth?login=/"`,
+	} {
+		req := siteRequest("/?errmsg=LoginNotStarted")
+		req.Header.Set("User-Agent", ua)
+		rec := httptest.NewRecorder()
+		testSite.Home(rec, req)
+		for _, want := range []string{"That login did not finish in this browser.", retry} {
+			if !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("user agent %q: the page lacks %q", ua, want)
+			}
+		}
+	}
+}
+
+// A login that cannot be sent to Patreon goes home with the reason.
+func TestALoginWithNoPatreonClientGoesHome(t *testing.T) {
+	handoffSetup(t)
+	Config().Patreon.Client = nil
+	rec := httptest.NewRecorder()
+	testSite.Auth(rec, siteRequest("/auth?login=%2Fsearch"))
+	if got := rec.Header().Get("Location"); rec.Code != http.StatusFound || got != "/?errmsg=TokenNotFound" {
+		t.Errorf("status %d location %q, want home with the reason", rec.Code, got)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mtgban/mtgban-website/apihandoff"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/internal/access"
 	"github.com/mtgban/mtgban-website/internal/pledge"
@@ -71,10 +72,18 @@ var Pledge = pledge.New(pledge.Hooks{
 // token exchange and lookups together.
 const patreonTimeout = 10 * time.Second
 
+// Auth is both ends of a site login: ?login= names the page it starts from
+// and goes to Patreon, whose answer comes back here with a code. A handoff
+// to the API gateway starts elsewhere and comes back here too.
 func (s *site) Auth(w http.ResponseWriter, r *http.Request) {
 	origin := siteorigin.Of(r)
 	if origin == "" {
 		http.Error(w, "invalid host", http.StatusBadRequest)
+		return
+	}
+
+	if r.URL.Query().Has("login") {
+		startSiteLogin(w, r, origin)
 		return
 	}
 
@@ -92,6 +101,13 @@ func (s *site) Auth(w http.ResponseWriter, r *http.Request) {
 		}
 		observe(r, "auth.login", "no_code")
 		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+
+	// Before the code is spent: it may be from somebody else's account
+	if !isHandoff && !startedLogin(r, r.FormValue("state")) {
+		LogPages["Admin"].Printf("auth: login not started in this browser: cookie=%v", readCookie(r, loginCookie) != "")
+		http.Redirect(w, r, "/?errmsg=LoginNotStarted", http.StatusFound)
 		return
 	}
 
@@ -167,6 +183,58 @@ func (s *site) Auth(w http.ResponseWriter, r *http.Request) {
 		refreshToken: tokens.RefreshToken,
 		exchanged:    exchanged,
 	})
+}
+
+// loginCookie holds the nonce a site login's OAuth state ends with, so the
+// callback signs a browser in only to a login it started.
+const loginCookie = "BAN_LOGIN"
+
+// loginWindow is how long a reader has on Patreon's pages, where they may
+// have to sign up or reset a password first.
+const loginWindow = 24 * time.Hour
+
+// startSiteLogin sends the reader to Patreon to log in, and back to the page
+// ?login= names. A browser keeps one nonce for all its tabs, so a login begun
+// in a second one does not undo the first's.
+func startSiteLogin(w http.ResponseWriter, r *http.Request, origin string) {
+	patreonConfig := Infrastructure().Patreon
+	clientID := patreonConfig.Client[patreonConfig.Source]
+	nonce := readCookie(r, loginCookie)
+	var err error
+	if nonce == "" {
+		nonce, err = apihandoff.NewNonce()
+	}
+	if err != nil || clientID == "" {
+		log.Printf("auth: cannot start a login: client=%v err=%v", clientID != "", err)
+		http.Redirect(w, r, "/?errmsg=TokenNotFound", http.StatusFound)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     loginCookie,
+		Value:    nonce,
+		Path:     "/auth",
+		MaxAge:   int(loginWindow.Seconds()),
+		HttpOnly: true,
+		Secure:   true,
+		// Lax, so the cookie rides the redirect back from patreon.com
+		SameSite: http.SameSiteLaxMode,
+	})
+	q := url.Values{
+		"response_type": {"code"},
+		"client_id":     {clientID},
+		"redirect_uri":  {origin + "/auth"},
+		"scope":         {"identity identity[email] campaigns campaigns.members"},
+		"state":         {authRedirect(r.FormValue("login")) + ";" + nonce},
+	}
+	http.Redirect(w, r, patreonAuthorizeURL+"?"+q.Encode(), http.StatusFound)
+}
+
+// startedLogin says whether r's browser holds the nonce state ends with.
+func startedLogin(r *http.Request, state string) bool {
+	cookie := readCookie(r, loginCookie)
+	_, nonce, _ := strings.Cut(state, ";")
+	return cookie != "" && hmac.Equal([]byte(cookie), []byte(nonce))
 }
 
 // patreonLogin is the refresh token a login's code exchange returned, the
@@ -262,7 +330,7 @@ func authRedirect(state string) string {
 		return "/"
 	}
 
-	// The login templates put only the current path in state. Normalize
+	// The login links put only the current path in ?login=. Normalize
 	// backslashes because browsers can treat them as URL separators, then
 	// reject anything that could name another host or scheme.
 	redir = strings.ReplaceAll(redir, `\`, "/")

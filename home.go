@@ -18,6 +18,8 @@ func (s *site) Home(w http.ResponseWriter, r *http.Request) {
 	switch errmsg {
 	case "TokenNotFound":
 		message = "There was a problem authenticating you with Patreon."
+	case "LoginNotStarted":
+		message = "That login did not finish in this browser. Log in again from here, with cookies allowed."
 	case "UserNotFound", "TierNotFound":
 		message = ErrMsg
 	case "LogoutHere":
