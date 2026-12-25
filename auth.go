@@ -107,6 +107,7 @@ func (s *site) Auth(w http.ResponseWriter, r *http.Request) {
 	// Before the code is spent: it may be from somebody else's account
 	if !isHandoff && !startedLogin(r, r.FormValue("state")) {
 		LogPages["Admin"].Printf("auth: login not started in this browser: cookie=%v", readCookie(r, loginCookie) != "")
+		observe(r, "auth.login", "not_started")
 		http.Redirect(w, r, "/?errmsg=LoginNotStarted", http.StatusFound)
 		return
 	}

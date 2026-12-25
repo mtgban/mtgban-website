@@ -324,12 +324,19 @@ func TestHandoffPurpose(t *testing.T) {
 	}
 }
 
-func TestACallbackWithNoCodeIsCounted(t *testing.T) {
+// A callback with no code, or for a login this browser did not start.
+func TestACallbackThatCannotLogInIsCounted(t *testing.T) {
+	captureAdminLog(t)
 	rows := withFeatureCounter(t)
 	r := httptest.NewRequest(http.MethodGet, "/auth", nil)
 	r.Host = "mtgban.com"
 	testSite.Auth(httptest.NewRecorder(), r)
-	wantRow(t, rows.rows(), "", "auth.login", "no_code", 1)
+	r = httptest.NewRequest(http.MethodGet, "/auth?code=x&state=%2F%3Bn1", nil)
+	r.Host = "mtgban.com"
+	testSite.Auth(httptest.NewRecorder(), r)
+	got := rows.rows()
+	wantRow(t, got, "", "auth.login", "no_code", 1)
+	wantRow(t, got, "", "auth.login", "not_started", 1)
 }
 
 // A code Patreon will not exchange is a failed login; a handoff's is not one.
