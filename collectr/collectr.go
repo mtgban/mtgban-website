@@ -212,10 +212,9 @@ func Load(ctx context.Context, proxyBase, link string, game matcher.Game, maxRow
 
 				newFound := false
 				for _, item := range items {
-					key := item.ProductID
-					if key == "" {
-						key = item.Name + "|" + item.SetName + "|" + item.Number + "|" + fmt.Sprintf("%v|%v", item.IsFoil, item.IsSealed)
-					}
+					// As parseProducts tells them apart: the product id may
+					// name no finish
+					key := item.Name + "|" + item.SetName + "|" + item.Number + "|" + fmt.Sprintf("%v|%v", item.IsFoil, item.IsSealed)
 					if seen[key] {
 						continue
 					}
