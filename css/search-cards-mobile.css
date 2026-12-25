@@ -92,6 +92,9 @@ html:has(.m-landing) {
         -webkit-line-clamp: 2;
         overflow: hidden;
         line-height: 1.05;
+        /* Room for the descenders of the font shown until Geist is cached */
+        padding-bottom: 0.15em;
+        margin-bottom: -0.15em;
         white-space: normal;
     }
 
