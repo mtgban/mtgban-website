@@ -283,6 +283,24 @@ test("updateSidebar inserts the template wrapper's children, not the wrapper its
     expect(productsStub.lastReplace.some(n => n.cls === 'products-child')).toBe(true);
 });
 
+test('two finishes of one card, alike in all but their id, each show their own', () => {
+    const dom = fakeDom();
+    const hover = JSON.stringify(['img1', true, false, 'BS2', false, 0, '2000', 'Charizard']);
+    dom.h1.setAttribute('data-hover', hover);
+    dom.h1.setAttribute('data-card-id', 'charizard_holofoil');
+    dom.h2.setAttribute('data-hover', hover);
+    dom.h2.setAttribute('data-card-id', 'charizard_reverse');
+    const { w, calls, velocityStub } = load(dom); // the seed shows the first result
+    expect(velocityStub.lastReplace).toHaveLength(1);
+
+    dom.listeners.mouseover({ target: dom.h2 });
+    expect(calls).toHaveLength(1);
+    w.updateSidebar.apply(null, calls[0]);
+    expect(velocityStub.lastReplace).toHaveLength(0);
+    dom.listeners.mouseover({ target: dom.h2 });
+    expect(calls).toHaveLength(1);
+});
+
 test("the Graded page's Sales Velocity follows the card on show, and empties for one without", () => {
     const dom = fakeDom();
     const { w, velocityStub } = load(dom);
