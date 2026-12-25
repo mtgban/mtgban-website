@@ -342,6 +342,22 @@ test('Tab on a name completes it', async () => {
     expect(dom.inp.value).toBe('Animate Wall');
 });
 
+test('after Esc closes the list, Tab and Right arrow act as in any field', async () => {
+    const dom = await openDropdown(['Animate Wall']);
+    dom.inp.value = 'anim';
+    dom.inp.fire('input');
+    dom.inp.fire('keydown', { keyCode: 40, preventDefault() {} });
+    dom.inp.fire('keydown', { keyCode: 27, preventDefault() {} });
+    expect(rows(dom)).toHaveLength(0);
+
+    for (const keyCode of [9, 39]) {
+        let held = false;
+        dom.inp.fire('keydown', { keyCode, preventDefault() { held = true; } });
+        expect([keyCode, held]).toEqual([keyCode, false]);
+    }
+    expect(dom.inp.value).toBe('anim');
+});
+
 test('picking a filter value counts its prefix without the minus', async () => {
     const providers = {
         detectPrefix: (token) => (token === '-s:m' ? { prefix: '-s:', query: 'm' } : null),
