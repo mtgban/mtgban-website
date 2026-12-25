@@ -718,9 +718,13 @@ func TestRisingNamesCardEvents(t *testing.T) {
 	}
 }
 
-// Rising Sales says how many days it compares with, in both views.
-func TestRisingSubtitleNamesTheTrendBase(t *testing.T) {
-	want := fmt.Sprintf("than in the %d days before", salesvelocity.TrendBase)
+// Rising Sales says "this week" of the days its trend is read from, in both
+// views.
+func TestRisingSubtitleNamesTheWeek(t *testing.T) {
+	if salesvelocity.TrendDays != 7 {
+		t.Errorf("the trend is of %d days, which the subtitle calls a week", salesvelocity.TrendDays)
+	}
+	want := "sold this week than usual, compared with the rest of the market"
 	for _, mobile := range []bool{false, true} {
 		pv := PageVars{Subtitle: "Rising Sales", UserNav: &NavElem{}}
 		pv.SleepersNotes = map[string]string{"card": "2x"}
