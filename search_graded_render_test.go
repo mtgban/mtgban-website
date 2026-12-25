@@ -281,10 +281,10 @@ func TestGradedLiveAuctionsColumn(t *testing.T) {
 		for _, want := range []string{
 			`href="https://lots.example/later" target="_blank" rel="nofollow" data-track-price="500" data-track="ui.graded.lot" data-track-value="ZZFAN">Zz Fanatics</a>`,
 			`data-track="ui.graded.lot" data-track-value="ZZALT">Zz Alt</a>`,
-			`<span class="cur">$</span><span class="amt">5.00</span></span> <span class="auction-kind">bid</span>`,
+			`<span class="cur">$</span><span class="amt">5.00</span></span> <span class="auction-kind">bid</span><span class="auction-kind auction-count">3 bids</span>`,
 			`<span class="amt">7.00</span></span> <span class="auction-kind">opening bid</span>`,
-			"<span>3 bids</span>", "<span>1 bid</span>",
-			"&#43;20% buyer&#39;s premium",
+			`<span class="auction-bids">3 bids</span>`, `<span class="auction-bids">1 bid</span>`,
+			`<span>&#43;20%<span class="auction-whose"> buyer's</span> premium</span>`,
 			`<time class="auction-ends" datetime="`,
 			`class="price-row auction-row" data-ends="`,
 		} {

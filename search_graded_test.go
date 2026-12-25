@@ -1185,8 +1185,8 @@ func TestAuctionRowWords(t *testing.T) {
 		entry                      SearchEntry
 		word, count, premium, text string
 	}{
-		{SearchEntry{Bids: 3, PremiumPct: 20, EndsAt: ends}, "bid", "3 bids", "+20% buyer's premium", "ends Dec 6, 18:30 UTC"},
-		{SearchEntry{Bids: 1, PremiumPct: 17.5, EndsAt: ends}, "bid", "1 bid", "+17.5% buyer's premium", "ends Dec 6, 18:30 UTC"},
+		{SearchEntry{Bids: 3, PremiumPct: 20, EndsAt: ends}, "bid", "3 bids", "+20%", "ends Dec 6, 18:30 UTC"},
+		{SearchEntry{Bids: 1, PremiumPct: 17.5, EndsAt: ends}, "bid", "1 bid", "+17.5%", "ends Dec 6, 18:30 UTC"},
 		{SearchEntry{Bids: 0, EndsAt: ends.In(time.FixedZone("EST", -5*3600))}, "opening bid", "", "", "ends Dec 6, 18:30 UTC"},
 	} {
 		e := tc.entry

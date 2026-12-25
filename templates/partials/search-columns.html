@@ -174,8 +174,8 @@
                 {{else}}
                     <a class="store-name" href="{{.URL}}" target="_blank" rel="nofollow"{{with .ClickCents}} data-track-price="{{.}}"{{end}} data-track="ui.graded.lot" data-track-value="{{.Shorthand}}">{{.ScraperName}}</a>
                 {{end}}
-                <span class="auction-bid"><span class="price">{{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span></span> <span class="auction-kind">{{.BidWord}}</span></span>
-                <span class="auction-meta">{{with .BidCount}}<span>{{.}}</span>{{end}}<time class="auction-ends" datetime="{{.EndsISO}}" title="{{.EndsText}}">{{.EndsText}}</time>{{with .PremiumNote}}<span>{{.}}</span>{{end}}</span>
+                <span class="auction-bid"><span class="price">{{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span></span> <span class="auction-kind">{{.BidWord}}</span>{{with .BidCount}}<span class="auction-kind auction-count">{{.}}</span>{{end}}</span>
+                <span class="auction-meta">{{with .BidCount}}<span class="auction-bids">{{.}}</span>{{end}}<time class="auction-ends" datetime="{{.EndsISO}}" title="{{.EndsText}}">{{.EndsText}}</time>{{with .PremiumNote}}<span>{{.}}<span class="auction-whose"> buyer's</span> premium</span>{{end}}</span>
             </div>
         {{end}}
     {{end}}
