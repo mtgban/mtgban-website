@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -569,8 +570,10 @@ func rebuildCKSignals(p *prices) {
 
 	lastKnown, _ := p.vendorBuylist("CKBLLast")
 	var cash []mtgban.BuylistRecord
+	// An offer the site hides is not one the reader could go and take
+	hidden := Config().siteBuylistBlockList()
 	for _, vendor := range p.vendors {
-		if ckCashBuylist(vendor.Info()) {
+		if ckCashBuylist(vendor.Info()) && !slices.Contains(hidden, vendor.Info().Shorthand) {
 			cash = append(cash, vendor.Buylist())
 		}
 	}
