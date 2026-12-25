@@ -669,3 +669,88 @@ test('a recent search keeps its label and link here and on another device, its a
     const far = await openTab(other, server);
     expect(far.read('mtgban_recent_searches')[0]).toEqual({ q: '0a1b-uuid', d: 'Black Lotus LEA 232', u: '/sealed?q=0a1b-uuid', t: now, m: now });
 });
+
+// twoAccounts signs A in on a browser with A's lists, and gives B's server.
+async function twoAccounts() {
+    const m = {}, session = {};
+    const a = fakeServer({ version: 40, favorites: [favorite('a-fav', 5)], recents: [{ q: 'a search', t: 5, m: 5 }], backpack: [card('a-card', 5)],
+        preferences: { theme: 'dark', mtgban_arbit_filters: '{"arbit":{"q":"a","t":5}}' } });
+    const b = fakeServer({ version: 3, favorites: [favorite('b-fav', 4)], preferences: { theme: 'light' } });
+    const tab = await openTab(m, a, { user: 'aaa', session });
+    return { m, session, a, b, tab };
+}
+
+test('another account in the same tab starts from its own lists', async () => {
+    const { m, session, a, b } = await twoAccounts();
+    await openTab(m, a, { signedIn: false, session });
+    const tab = await openTab(m, b, { user: 'bbb', session });
+    expect(live(tab.read('mtgban_favorites'))).toEqual(['b-fav']);
+    tab.save('mtgban_recent_searches', [{ q: 'b search', t: Date.now(), m: Date.now() }]);
+    await tab.fire();
+    expect(live(b.state.favorites)).toEqual(['b-fav']);
+    expect(b.state.recents.map((s) => s.q)).toEqual(['b search']);
+    expect(b.state.backpack).toEqual([]);
+    expect(b.state.preferences.theme).toBe('light');
+    expect(b.state.preferences.mtgban_arbit_filters).toBeUndefined();
+    // A finds everything back
+    await openTab(m, b, { signedIn: false, session });
+    const back = await openTab(m, a, { user: 'aaa', session });
+    expect([live(back.read('mtgban_favorites')), live(back.read('mtgban_backpack')), m.theme]).toEqual([['a-fav'], ['a-card'], 'dark']);
+    expect(a.writes()).toEqual([]);
+});
+
+test('a login renewed under a new email, with no signed-out page between, takes the lists along', async () => {
+    const { m, session } = await twoAccounts();
+    const renamed = fakeServer({});
+    const tab = await openTab(m, renamed, { user: 'bbb', session });
+    await tab.fire();
+    expect(live(tab.read('mtgban_favorites'))).toEqual(['a-fav']);
+    expect([live(renamed.state.favorites), live(renamed.state.backpack), renamed.state.preferences.theme]).toEqual([['a-fav'], ['a-card'], 'dark']);
+    expect(m.mtgban_userstate_synced).toBe('bbb');
+});
+
+test('what was added signed out goes to whoever signs in next, the last account\'s lists only to it', async () => {
+    for (const user of ['aaa', 'bbb']) {
+        const { m, a, b } = await twoAccounts();
+        const out = await openTab(m, a, { signedIn: false });
+        const now = Date.now() + 1; // past the millisecond the page opened in
+        out.save('mtgban_favorites', [favorite('new', now), favorite('a-fav', 5)]);
+        out.save('mtgban_backpack', [card('new-card', now), card('a-card', 5, { del: now, m: now })]);
+        await openTab(m, a, { signedIn: false }); // a second signed-out page
+        const server = user === 'aaa' ? a : b;
+        const tab = await openTab(m, server, { user });
+        expect(live(server.state.favorites)).toEqual(user === 'aaa' ? ['new', 'a-fav'] : ['new', 'b-fav']);
+        expect(server.state.backpack.map((e) => e.id)).toEqual(user === 'aaa' ? ['new-card', 'a-card'] : ['new-card']);
+        expect(live(tab.read('mtgban_backpack'))).toEqual(['new-card']);
+        expect(server.state.preferences.theme).toBe(user === 'aaa' ? 'dark' : 'light');
+    }
+});
+
+test('what an account added after a signed-out page does not go to the next one', async () => {
+    const { m, a, b } = await twoAccounts();
+    await openTab(m, a, { signedIn: false });
+    const tab = await openTab(m, a, { user: 'aaa' });
+    tab.save('mtgban_favorites', [favorite('late', Date.now()), favorite('a-fav', 5)]);
+    await tab.fire();
+    await openTab(m, a, { signedIn: false });
+    await openTab(m, b, { user: 'bbb' });
+    expect(live(JSON.parse(m.mtgban_favorites))).toEqual(['b-fav']);
+    expect(b.writes()).toEqual([]);
+});
+
+test('back on the first account after a login that could not sync, a new favorite joins its list', async () => {
+    const { m, session, a } = await twoAccounts();
+    await openTab(m, { fetch: async () => { throw new Error('down'); } }, { user: 'bbb', session });
+    const tab = await openTab(m, a, { user: 'aaa', session });
+    tab.save('mtgban_favorites', [favorite('new', Date.now())].concat(tab.read('mtgban_favorites')));
+    await tab.fire();
+    expect(live(a.state.favorites)).toEqual(['new', 'a-fav']);
+});
+
+test('a browser that did not note its account keeps its lists, and notes it', async () => {
+    const m = { mtgban_userstate_synced: '1', mtgban_favorites: JSON.stringify([favorite('mine', Date.now())]) };
+    const server = fakeServer({});
+    await openTab(m, server, { user: 'aaa' });
+    expect(live(server.state.favorites)).toEqual(['mine']);
+    expect(m.mtgban_userstate_synced).toBe('aaa');
+});

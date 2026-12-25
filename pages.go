@@ -19,6 +19,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
+	"github.com/mtgban/mtgban-website/userstate"
 )
 
 type NavElem struct {
@@ -431,6 +432,10 @@ type PageVars struct {
 	// signature itself.
 	ScriptSignedIn    bool
 	ScriptOfflineMode bool
+	// ScriptUser tells js/user-state.js one login's lists from another's: a
+	// short hash of the cookie's email, empty with no cookie, so the shell
+	// the service worker precaches names nobody.
+	ScriptUser string
 
 	IsMobile bool
 
@@ -587,6 +592,10 @@ func genPageNav(s *site, r *http.Request, activeTab, sig string) PageVars {
 		ScriptOfflineMode: cookieParams.Get("SearchOfflineMode") == "true" || (DevMode && !SigCheck),
 
 		MetricsVars: MetricsVars{MetricsOn: FeatureCounter != nil, MetricsBuild: metricsBuild()},
+	}
+	email := cookieParams.Get("UserEmail")
+	if email != "" {
+		pageVars.ScriptUser = userstate.HashEmail(email)[:12]
 	}
 	if r != nil {
 		pageVars.Currency = s.displayCurrency(r)
