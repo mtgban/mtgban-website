@@ -45,8 +45,10 @@ type Sales struct {
 	UsualOrders, UsualDays int32
 	// The first and last sale over the lookback.
 	FirstSale, LastSale time.Time
-	// The newest order's price per copy and its condition abbreviated, 0 and empty with none.
+	// The newest order's price per copy, whether that is approximate, and its
+	// condition abbreviated, all empty with none.
 	LastPrice     float64
+	LastApprox    bool
 	LastCondition string
 	// The median sale price over the window, weighted by orders.
 	Price float64
@@ -259,10 +261,16 @@ const LastQuery = `
 	   AND product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $3)
 	 GROUP BY 1, 2`
 
-// LastOrderQuery is the newest order per product and printing of one game, whatever its date.
+// LastOrderQuery is the newest order per product and printing of one game,
+// whatever its date, with its listing from the recent sales.
 const LastOrderQuery = `
-	SELECT product_id, variant, order_date, condition, purchase_price::float8
-	  FROM tcgplayerlastsalemodel
+	SELECT product_id, variant, order_date, condition, round(purchase_price * 100)::bigint,
+	       coalesce((SELECT max(r.custom_listing_id)
+	                   FROM tcgplayerrecentsalemodel r
+	                  WHERE r.product_id = l.product_id AND r.variant = l.variant
+	                    AND r.condition = l.condition AND r.order_date = l.order_date
+	                    AND r.purchase_price = l.purchase_price), '')
+	  FROM tcgplayerlastsalemodel l
 	 WHERE product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $1)
 	 ORDER BY product_id, variant`
 
@@ -286,7 +294,7 @@ type lastRow struct {
 	UsualOrders int32
 }
 
-// orderRow is a product and printing's newest order.
+// orderRow is a product and printing's newest order, at an approximate price.
 type orderRow struct {
 	ProductID int64
 	Variant   string
@@ -430,7 +438,9 @@ func readLastRows(ctx context.Context, q salesQuerier, game string, day time.Tim
 	return all, rows.Err()
 }
 
-// readOrderRows reads game's newest orders, per product and printing.
+// readOrderRows reads game's newest orders, per product and printing. Each is
+// priced by newOrder as the Sales column's is: two prices near one paid would
+// narrow it down.
 func readOrderRows(ctx context.Context, q salesQuerier, game string) ([]orderRow, error) {
 	rows, err := q.QueryContext(ctx, LastOrderQuery, game)
 	if err != nil {
@@ -442,7 +452,9 @@ func readOrderRows(ctx context.Context, q salesQuerier, game string) ([]orderRow
 	for rows.Next() {
 		var row orderRow
 		var condition sql.NullString
-		err := rows.Scan(&row.ProductID, &row.Variant, &row.At, &condition, &row.Price)
+		var cents int64
+		var listing string
+		err := rows.Scan(&row.ProductID, &row.Variant, &row.At, &condition, &cents, &listing)
 		if err != nil {
 			return nil, err
 		}
@@ -451,6 +463,8 @@ func readOrderRows(ctx context.Context, q salesQuerier, game string) ([]orderRow
 		y, m, d := row.At.Date()
 		hh, mm, ss := row.At.Clock()
 		row.At = time.Date(y, m, d, hh, mm, ss, row.At.Nanosecond(), time.UTC)
+		o, _ := newOrder(recentRow{ProductID: row.ProductID, Variant: row.Variant, At: row.At, Cents: cents, ListingID: listing})
+		row.Price = float64(o.Cents) / 100
 		all = append(all, row)
 	}
 	return all, rows.Err()
@@ -630,6 +644,7 @@ func build(rows []salesRow, last []lastRow, orders []orderRow, match func(produc
 	for v, o := range newest {
 		v.LastSale = startOfDay(o.At)
 		v.LastPrice = o.Price
+		v.LastApprox = true
 		v.LastCondition = shortCondition(o.Condition)
 	}
 	for _, row := range rows {
@@ -708,12 +723,16 @@ func shortCondition(condition string) string {
 	return condition
 }
 
-// priceText is the last sale's price and condition, "$ 12.34 LP", empty with no price.
+// priceText is the last sale's price and condition, "$ 12.34 LP", with a ~ before
+// an approximate one, empty with no price.
 func priceText(v Sales, d currency.Display) string {
 	if v.LastPrice <= 0 {
 		return ""
 	}
 	price := d.Format(v.LastPrice)
+	if v.LastApprox {
+		price = "~" + price
+	}
 	if c := v.LastCondition; c != "" {
 		price += " " + c
 	}

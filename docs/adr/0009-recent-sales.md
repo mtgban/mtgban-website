@@ -143,8 +143,9 @@ What exists:
      mislead by $50 on a $1,000 one. It is always the same for one order,
      since one that changed would average out to the price paid. It is set as
      the order is loaded, so the price paid is never in memory and Median
-     Sales is approximate too. The median is of the prices shown, with a
-     `~` of its own.
+     Sales is approximate too, as is the last sale in the Sales Velocity
+     details, at the price shown for it here. The median is of the prices
+     shown, with a `~` of its own.
    - A condition with more folds the rest under "N more (show)", which
      becomes a "Hide" drawn after the last of them. In the page the fold
      comes first, so a keyboard or screen reader goes on from it to the

@@ -88,8 +88,9 @@ first week both read a little high, since cards slow after their release.
 `text` (`internal/salesvelocity`) writes both. The counts sit in label and
 value pairs, `copies 458 · days 30/30` over `orders 391 · 7-day trend
 3.4×`, and a rule sets the last sale off below them:
-`last sale | $12.34 LP · Nov 17`. The date carries its year only when that
-is not the year of the window's last day. The rule is a blank line in the
+`last sale | ~$12.34 LP · Nov 17`. The `~` marks a price as approximate, the
+same one the Sales column shows for that order (ADR-0009). Mana Pool's is
+exact and has none. The date carries its year only when that is not the year of the window's last day. The rule is a blank line in the
 tooltip format, which ends a table (`tipBlocks`, templates.go). The row's
 name says what the details count, so they have no heading; the other pages'
 tooltip adds `Sold in the last 30 days` (`salesvelocity.Heading`).
@@ -329,8 +330,9 @@ the window grouped by product and printing, and the last sale per pair
 over the year. Another, `LastOrderQuery`, runs after the transaction ends:
 the last-sale table is overwritten in place, and a failed statement
 would abort the transaction. It reads the newest order per pair, whatever
-its date. A missing table or a denied read loads the rates and dates
-without prices and says so on the job's dashboard row; that row also counts
+its date, and finds that order's listing in the recent sales table, which its
+approximate price depends on. A missing table or a denied read loads the
+rates and dates without prices and says so on the job's dashboard row; that row also counts
 the cards with a price. The count and the note are kept on the snapshot, so
 the row keeps them on the loads that find the day already loaded.
 

@@ -603,6 +603,8 @@ func TestText(t *testing.T) {
 			"no sale in 30 days\n|last sale|Nov 20, 2025"},
 		{"a price and condition", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 12.34, LastCondition: "LP"}, 30, "", "2.3/day",
 			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$ 12.34 LP · Oct 11"},
+		{"an approximate price", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 12.34, LastApprox: true, LastCondition: "LP"}, 30, "", "2.3/day",
+			"|copies|69|days|18/30\n|orders|31\n\n|last sale|~$ 12.34 LP · Oct 11"},
 		{"a price with no condition", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 12.34}, 30, "", "2.3/day",
 			"|copies|69|days|18/30\n|orders|31\n\n|last sale|$ 12.34 · Oct 11"},
 		{"a price under a dollar", Sales{Copies: 69, Orders: 31, Days: 18, LastSale: last, LastPrice: 0.5}, 30, "", "2.3/day",

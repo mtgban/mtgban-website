@@ -466,7 +466,7 @@ func TestLoadSalesVelocityEndsOnEveryGamesCompleteDay(t *testing.T) {
 				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1), int64(3)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
-			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
+			return &fakeRows{cols: []string{"p", "v", "at", "c", "cents", "listing"}}, nil
 		}
 		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", gameNewest, gameNewest, int64(3)}}}, nil
 	}}
@@ -513,7 +513,7 @@ func TestLoadSalesVelocityAfterADatastoreReload(t *testing.T) {
 				{productID, "Normal", int64(3), int64(2), int64(1), 1.5, int64(1), int64(3)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
-			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}}, nil
+			return &fakeRows{cols: []string{"p", "v", "at", "c", "cents", "listing"}}, nil
 		}
 		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", newest, newest, int64(3)}}}, nil
 	}}
@@ -689,6 +689,8 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 	cardID, productID := counterspellProduct(t, backend())
 	day := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
 	lastSale := day.AddDate(0, 0, -1)
+	// 23:30 on the last sale day, in a zone where that instant is the next UTC day.
+	soldAt := time.Date(2026, 10, 11, 23, 30, 0, 0, time.FixedZone("EST", -5*3600))
 	f := &fakeNewspaper{answer: func(query string) (*fakeRows, error) {
 		switch query {
 		case salesvelocity.DayQuery, salesvelocity.GlobalDayQuery:
@@ -698,9 +700,12 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 				{productID, "Normal", int64(69), int64(31), int64(18), 1.5, int64(6), int64(9)},
 			}}, nil
 		case salesvelocity.LastOrderQuery:
-			return &fakeRows{cols: []string{"p", "v", "at", "c", "price"}, vals: [][]driver.Value{
-				// 23:30 on the last sale day, in a zone where that instant is the next UTC day.
-				{productID, "Normal", time.Date(2026, 10, 11, 23, 30, 0, 0, time.FixedZone("EST", -5*3600)), "Lightly Played", 12.34},
+			return &fakeRows{cols: []string{"p", "v", "at", "c", "cents", "listing"}, vals: [][]driver.Value{
+				{productID, "Normal", soldAt, "Lightly Played", int64(1234), "7"},
+			}}, nil
+		case salesvelocity.RecentQuery:
+			return &fakeRows{cols: []string{"p", "v", "c", "at", "cents", "qty", "listing", "pulled"}, vals: [][]driver.Value{
+				{productID, "Normal", "Lightly Played", soldAt, int64(1234), int64(1), "7", day},
 			}}, nil
 		}
 		return &fakeRows{cols: []string{"p", "v", "l", "f", "usual"}, vals: [][]driver.Value{{productID, "Normal", lastSale, lastSale, int64(3)}}}, nil
@@ -713,9 +718,20 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 		t.Fatalf("got %d queries, want the two days, the window, the lookback and the orders", n)
 	}
 	got, found := salesVelocityStore.Snapshot().For(cardID)
+	// The last sale's price is the one the Sales column shows for it, not the one paid.
+	var recent salesvelocity.RecentStore
+	recent.Load(t.Context(), NewNewspaperDB, s.backend(), "Magic: The Gathering", day)
+	sales, sold := recent.Snapshot().For(cardID)
+	if !sold || len(sales.Grades[1]) != 1 {
+		t.Fatalf("recent sales: got %+v, want the one order", sales)
+	}
+	shown := float64(sales.Grades[1][0].Cents) / 100
+	if shown == 12.34 {
+		t.Error("the last sale is at the price paid")
+	}
 	// The only card outsells none of its band. First sold on the window's last
 	// day, it is counted over that one.
-	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 1, New: true, RecentOrders: 6, RecentCopies: 9, UsualOrders: 3, FirstSale: lastSale, LastSale: lastSale, LastPrice: 12.34, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
+	want := salesvelocity.Sales{Copies: 69, Orders: 31, Days: 18, Span: 1, New: true, RecentOrders: 6, RecentCopies: 9, UsualOrders: 3, FirstSale: lastSale, LastSale: lastSale, LastPrice: shown, LastApprox: true, LastCondition: "LP", Price: 1.5, Pace: salesvelocity.PaceSlow}
 	if !found || got != want {
 		t.Errorf("%s: got %+v, %v; want %+v", cardID, got, found, want)
 	}
@@ -723,10 +739,11 @@ func TestLoadSalesVelocityPublishes(t *testing.T) {
 		t.Errorf("snapshot: got %+v, want one for the day before %s", snap, day.Format(time.DateOnly))
 	}
 
+	before := len(f.seen())
 	s.loadSalesVelocity()
-	queries := f.seen()
-	if len(queries) != 7 || queries[5].sql != salesvelocity.DayQuery || queries[6].sql != salesvelocity.GlobalDayQuery {
-		t.Errorf("second run on the same day: got %d queries, want only the two day queries after the first 5", len(queries))
+	queries := f.seen()[before:]
+	if len(queries) != 2 || queries[0].sql != salesvelocity.DayQuery || queries[1].sql != salesvelocity.GlobalDayQuery {
+		t.Errorf("second run on the same day: got %d queries, want only the two day queries", len(queries))
 	}
 }
 
