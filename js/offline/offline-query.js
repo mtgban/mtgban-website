@@ -872,10 +872,17 @@
         }
     }
 
-    function bestPrice(section) {
+    // The stores the price sorts read, online's defaultSellerPriorityOpt and
+    // defaultVendorPriorityOpt (search.go).
+    var RETAIL_STORES = ['TCGMarket', 'TCGLow', 'TCGSealed'];
+    var BUYLIST_STORES = ['CK', 'SCG', 'SS'];
+
+    // bestPrice is the highest price of a row at the given stores, or 0.
+    function bestPrice(section, stores) {
         var best = 0;
-        for (var store in section) {
-            var e = section[store];
+        for (var s = 0; s < stores.length; s++) {
+            var e = section[stores[s]];
+            if (!e) continue;
             var vals = [e.regular, e.foil, e.etched, e.sealed];
             for (var i = 0; i < vals.length; i++) {
                 if (vals[i] > 0 && (best === 0 || vals[i] > best)) {
@@ -893,11 +900,22 @@
         return a < b ? -1 : a > b ? 1 : 0;
     }
 
-    function sortResults(results, mode, reverse, sets) {
+    // sortResults orders rows by mode. preferred is the reader's own stores,
+    // {seller, vendor}, which the price sorts read beside the usual ones.
+    function sortResults(results, mode, reverse, sets, preferred) {
         function date(r) {
             var s = sets[r.card.set];
             return (s && s.d) || '';
         }
+        // Newest set first, then collector number
+        function chrono(a, b) {
+            var da = date(a);
+            var db = date(b);
+            if (da !== db) return da < db ? 1 : -1;
+            return numCompare(a.card.num || '', b.card.num || '');
+        }
+        var sellers = RETAIL_STORES.concat((preferred && preferred.seller) || []);
+        var vendors = BUYLIST_STORES.concat((preferred && preferred.vendor) || []);
         var cmp;
         switch (mode) {
         case 'alpha':
@@ -912,18 +930,18 @@
             cmp = function (a, b) { return numCompare(a.card.num || '', b.card.num || ''); };
             break;
         case 'retail':
-            cmp = function (a, b) { return bestPrice(b.retail) - bestPrice(a.retail); };
+            cmp = function (a, b) {
+                return bestPrice(b.retail, sellers) - bestPrice(a.retail, sellers) || chrono(a, b);
+            };
             break;
         case 'buylist':
-            cmp = function (a, b) { return bestPrice(b.buylist) - bestPrice(a.buylist); };
-            break;
-        default: // chrono, newest set first then collector number
             cmp = function (a, b) {
-                var da = date(a);
-                var db = date(b);
-                if (da !== db) return da < db ? 1 : -1;
-                return numCompare(a.card.num || '', b.card.num || '');
+                return bestPrice(b.buylist, vendors) - bestPrice(a.buylist, vendors) ||
+                    bestPrice(b.retail, RETAIL_STORES) - bestPrice(a.retail, RETAIL_STORES) || chrono(a, b);
             };
+            break;
+        default:
+            cmp = chrono;
         }
         results.sort(function (a, b) {
             var v = cmp(a, b);
