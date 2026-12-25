@@ -887,9 +887,9 @@ type SearchVars struct {
 	// the Graded page would list for this reader.
 	CanSwitchGraded bool
 	HasGraded       map[string]bool
-	// VelocityNotice says a velocity filter needs a higher tier, for the phone's
-	// empty page, which quotes the query instead of listing the notices.
-	VelocityNotice string
+	// FilterNotices are the notices about a filter the search did not use, for
+	// the phone's empty page, which quotes the query instead of listing them all.
+	FilterNotices []string
 
 	// Printings is the results' printings rows for the sidebar, from
 	// cardPrintings, each distinct row once.
@@ -1165,10 +1165,31 @@ func fillSearchAccess(pageVars *PageVars, r *http.Request, sig string) {
 	pageVars.CanDownloadCSV = pageVars.CanDownloadCSV && !pageVars.IsGraded
 }
 
+// unsupportedFilters is the filters of a query the search passed over because
+// their key does not take the operator, as typed. A scryfall query is
+// Scryfall's syntax, and an in: term is parsed on its own.
+func unsupportedFilters(config SearchConfig) []string {
+	if config.SearchMode == "scryfall" {
+		return nil
+	}
+	var out []string
+	for _, token := range config.AppliedFilters {
+		_, pool := poolKeyAt(token, 0)
+		if pool {
+			continue
+		}
+		_, _, _, _, ok := splitFilterToken(token)
+		if !ok && !slices.Contains(out, token) {
+			out = append(out, token)
+		}
+	}
+	return out
+}
+
 // gateSearchConfig sets what the search reads by the reader's tier and the
 // page: sales velocity, the sealed mode, the slabs' sales, and a notice for
-// each filter left locked. It returns the sales of the marketplace the reader
-// puts second, which only the rows show.
+// each filter left locked or unsupported. It returns the sales of the
+// marketplace the reader puts second, which only the rows show.
 func gateSearchConfig(pageVars *PageVars, config *SearchConfig, r *http.Request, sig string) *salesvelocity.Snapshot {
 	sales, otherSales := velocityFor(r)
 	config.Sales = sales
@@ -1177,8 +1198,14 @@ func gateSearchConfig(pageVars *PageVars, config *SearchConfig, r *http.Request,
 		unlockVelocity(config.CardFilters, config.Sales)
 		config.VelocitySort = true
 	} else if lockedVelocity(config.CardFilters) {
-		pageVars.VelocityNotice = VelocityLockedMessage
+		pageVars.FilterNotices = append(pageVars.FilterNotices, VelocityLockedMessage)
 		pageVars.Notices = append(pageVars.Notices, VelocityLockedMessage)
+	}
+	unsupported := unsupportedFilters(*config)
+	if len(unsupported) != 0 {
+		notice := "Unsupported operator: " + strings.Join(unsupported, ", ")
+		pageVars.FilterNotices = append(pageVars.FilterNotices, notice)
+		pageVars.Notices = append(pageVars.Notices, notice)
 	}
 	if pageVars.IsSealed {
 		config.SearchMode = "sealed"
