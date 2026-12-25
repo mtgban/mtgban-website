@@ -247,6 +247,7 @@
             if (u.host === 'archidekt.com' || u.host === 'www.archidekt.com') return { label: 'Archidekt deck', slug: 'archidekt' };
             if (u.host === 'cubecobra.com' || u.host === 'www.cubecobra.com') return { label: 'CubeCobra cube', slug: 'cubecobra' };
             if (u.host === 'mythic.tools' || u.host === 'www.mythic.tools')   return { label: 'Mythic Tools list', slug: 'mythictools' };
+            if (u.host === 'app.getcollectr.com')                             return { label: 'Collectr showcase', slug: 'collectr' };
             if (u.host === 'docs.google.com')                                 return { label: 'Google Sheets', slug: 'sheets' };
             return null;
         } catch (e) {
