@@ -159,8 +159,8 @@
                         applied = read;
                         version = state.catalogVersion;
                         cards = loaded;
-                        var synced = sync !== undefined && sync !== state.lastSync;
-                        sync = state.lastSync;
+                        var synced = sync !== undefined && sync !== state.syncStamp;
+                        sync = state.syncStamp;
                         if (synced) await readDicts();
                     }
                     return state;

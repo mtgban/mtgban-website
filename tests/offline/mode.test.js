@@ -311,3 +311,40 @@ test('a forced resync keeps the list of images each edition holds', async () => 
     await OfflineMode.forceResync();
     expect(stored).toEqual([['imgstate', { code: 'NEO', hash: 'h', done: false, keys: ['a'] }]]);
 });
+
+// --- The date the banner gives the prices ---
+
+// Runs one sync ending in done, and gives the metas it left.
+async function metaAfterDone(done, meta) {
+    let worker;
+    const db = {
+        getMeta: async (k) => meta[k],
+        setMeta: async (k, v) => { meta[k] = v; },
+        countSets: async () => 0,
+    };
+    const OfflineMode = loadOfflineMode('false', { addEventListener: () => {}, removeEventListener: () => {} }, {
+        localStorage: { getItem: (k) => (k === 'offline_mode' ? 'true' : null) },
+        OfflineDB: db,
+        Worker: class { constructor() { worker = this; } postMessage() {} },
+        CustomEvent: class {},
+    });
+    await OfflineMode.refreshUsage();
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    OfflineMode.sync();
+    await settle();
+    worker.onmessage({ data: { type: 'done', images: false, ...done } });
+    await settle();
+    expect(meta.syncStamp).toBeDefined();
+    return meta;
+}
+
+test('only a sync that left no old prices moves their date', async () => {
+    const then = '2026-07-11T12:00:00Z';
+    const dated = async (done, lastSync) => (await metaAfterDone(done, lastSync ? { lastSync } : {})).lastSync;
+    expect(await dated({ current: true, changedSets: 0 }, then)).not.toBe(then);
+    expect(await dated({ current: false, changedSets: 0, failedSets: 2 }, then)).toBe(then);
+    expect(await dated({ current: false, changedSets: 5, failedSets: 2 }, then)).toBe(then);
+    // The first sync's prices are all its own, unless it fetched none
+    expect(await dated({ current: false, changedSets: 5, failedSets: 2 })).toBeDefined();
+    expect(await dated({ current: false, changedSets: 0, failedSets: 2 })).toBeUndefined();
+});

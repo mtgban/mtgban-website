@@ -258,7 +258,14 @@
             if (pendingImages) window.addEventListener('beforeunload', onBeforeUnload);
             state.bytes = m.bytes || 0;
             var done = doneStatusText(m, state, true);
-            OfflineDB.setMeta('lastSync', new Date().toISOString()).then(refreshStatus).then(function() {
+            var now = new Date().toISOString();
+            // lastSync dates the prices, so a sync that left old ones in place
+            // does not move it. The first one has none: missingSets tells the rest.
+            var dated = m.current || (!state.lastSync && m.changedSets > 0);
+            // syncStamp says the stored sets may have changed, for the open pages
+            OfflineDB.setMeta('syncStamp', now).then(function() {
+                if (dated) return OfflineDB.setMeta('lastSync', now);
+            }).then(refreshStatus).then(function() {
                 updateAuthNotice();
                 setSyncStatus(done);
                 paintUsage();

@@ -255,12 +255,13 @@ test('ensureKey leaves everything alone when there is a key', async () => {
 
 // What the lost key encrypted can't be read, and the banner must not call it fresh.
 test('a new key takes the rows it cannot read and the record of their sync', async () => {
-    seed({ lastSync: 'then', missingSets: 2, catalogVersion: 'c1' });
+    seed({ lastSync: 'then', syncStamp: 'then', missingSets: 2, catalogVersion: 'c1' });
     crypto.subtle.generateKey = async () => 'new';
     expect(await globalThis.OfflineDB.ensureKey()).toBe('new');
     expect(stores.meta.get('aesKey').v).toBe('new');
     expect(stores.sets.size).toBe(0);
     expect(stores.meta.has('lastSync')).toBe(false);
+    expect(stores.meta.has('syncStamp')).toBe(false);
     expect(stores.meta.has('missingSets')).toBe(false);
     expect(stores.meta.get('catalogVersion').v).toBe('c1');
     crypto.subtle.generateKey = realGenerate;
@@ -287,10 +288,10 @@ test('only the database creates the key', () => {
 });
 
 test('a search reads what it needs in one go', async () => {
-    seed({ lastSync: 'then', catalogVersion: 'c1', aesKey: 'k' });
-    expect(await globalThis.OfflineDB.searchState()).toEqual({ lastSync: 'then', catalogVersion: 'c1', stored: ['NEO', 'MH2'] });
+    seed({ syncStamp: 'then', catalogVersion: 'c1', aesKey: 'k' });
+    expect(await globalThis.OfflineDB.searchState()).toEqual({ syncStamp: 'then', catalogVersion: 'c1', stored: ['NEO', 'MH2'] });
     seed({});
-    expect(await globalThis.OfflineDB.searchState()).toEqual({ lastSync: undefined, catalogVersion: undefined, stored: ['NEO', 'MH2'] });
+    expect(await globalThis.OfflineDB.searchState()).toEqual({ syncStamp: undefined, catalogVersion: undefined, stored: ['NEO', 'MH2'] });
 });
 
 test('the catalog is read once per version', async () => {
