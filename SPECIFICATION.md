@@ -1106,7 +1106,10 @@ build, 403 otherwise.
   shipping ("shipping unknown" where the listing names none), a Best
   Offer mark and how long ago it was seen, linking to eBay
   (`rel="sponsored nofollow noopener noreferrer"`, counted as
-  `ui.graded.ebay`); a reader without the flag gets no block. They are
+  `ui.graded.ebay`). A reader not logged in (`ListingLocked`)
+  gets each of these sections' sources alone, as locked rows with Join and Log
+  in (`hiddenGraded`, `LockedSources`); a phone puts eBay and
+  Live Auctions under Sellers. The listings are
   display only: no figure is computed across them, one never orders slabs
   or is a slab's price, a card with only eBay listings is not brought onto the page, and
   nothing but `ebaylistings.Store.For` reads them, so they are in no

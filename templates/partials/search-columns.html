@@ -13,6 +13,34 @@
 </span>
 {{end}}
 
+{{/* A Graded section locked for a reader not logged in: the sources it has the
+     card from, each a locked row, and none of their data (LockedSources).
+     locked-section is the same as a column with its heading. Called with dict
+     "Page" $ "Sources" $names, and "Title" and "Class" for the column. */}}
+{{define "locked-sources"}}{{$page := .Page}}
+{{range .Sources}}
+<div class="price-row price-row-locked" title="Join BAN to unlock additional stores and tools!">
+    <span class="store-name dim">{{.}}</span>
+    {{template "locked-cta" $page}}
+</div>
+{{end}}
+{{end}}
+
+{{define "locked-section"}}
+<div class="result-col {{.Class}} locked-col">
+    <div class="result-col-header">{{.Title}}</div>
+    {{template "locked-sources" .}}
+</div>
+{{end}}
+
+{{/* The phone's locked eBay and Live Auctions, under the Sellers, or under
+     Last Sold where no store has the card, rather than as panes to swipe
+     through for a name each. Called with dict "Page" $ "CardID" $cardId. */}}
+{{define "m-locked-for-sale"}}{{$locked := index .Page.GradedLocked .CardID}}
+{{- if $locked.Ebay}}{{template "locked-section" dict "Page" .Page "Title" "eBay" "Class" "ebay-col" "Sources" $locked.Ebay}}{{end}}
+{{- if $locked.Auctions}}{{template "locked-section" dict "Page" .Page "Title" "Live Auctions" "Class" "auctions-col" "Sources" $locked.Auctions}}{{end}}
+{{- end}}
+
 {{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
 <div class="result-col">
     <div class="result-col-header">Sellers</div>
@@ -274,6 +302,8 @@
         {{with index $page.GradedSales $cardId}}<div class="sales-pane">{{template "sales-pane" .Shown}}
         {{- with .More}}<details class="sales-more-grades"><summary><span class="sales-more-open">{{plural (len .) "more grade"}} (show)</span><span class="sales-more-close">Hide</span></summary>
         {{template "sales-pane" .}}</details>{{end}}</div>{{end}}
+    {{else if (index $page.GradedLocked $cardId).Sales}}
+        {{template "locked-sources" dict "Page" $page "Sources" (index $page.GradedLocked $cardId).Sales}}
     {{else if and $page.ShowUpsell (or $card.Velocity (index $page.GradedSales $cardId).Shown)}}
         <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="sales_upsell">Increase your tier to unlock graded sales</a>
     {{else}}

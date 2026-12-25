@@ -85,9 +85,10 @@ shape was considered for eBay and is not used.
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
    `ui.graded.ebay`.
 6. The block is shown to a signature carrying `SearchEbayListings`, a flag
-   on the ACL's Search entry. A reader without it, a reader with no
-   signature included, gets no block, and the page is the one drawn with no
-   snapshot.
+   on the ACL's Search entry. A reader not logged in gets one locked row
+   naming eBay for a card it has listings of (`LockedSources`), with no
+   listing, slab, count or link; one logged in without the flag gets the page
+   drawn with no snapshot.
 7. An eBay price never orders slabs and never becomes a slab's price. A slab
    with eBay listings is listed though no store or house has it, but a card
    with only eBay listings is not brought onto the page: the block adds to
@@ -96,9 +97,7 @@ shape was considered for eBay and is not used.
 8. `ebay_listing_max_age_hours` (infrastructure file; zero or less means
    `ebaylistings.DefaultMaxAge`, and more than `ebaylistings.MaxMaxAge` is
    held to it) sets the oldest listing shown. The admin editors refuse an
-   age below 0 or above that. For a reader without the flag the Graded page
-   is unchanged
-   (`TestEbayBlockOnlyWithTheACLFlag`).
+   age below 0 or above that.
 9. A 10 asking less than half of what the card's 8s sell for, shipping
    counted, says so in its row ("far below PSA 8 sales"): it is likely a fake
    or another card, and the cheapest-first order puts it on top. It keeps its

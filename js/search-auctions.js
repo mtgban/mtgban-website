@@ -94,7 +94,7 @@
     // listing's age. A time the page cannot read is left as the server wrote
     // it.
     function tick(root, now) {
-        var cols = root.querySelectorAll('.auctions-col');
+        var cols = root.querySelectorAll('.auctions-col[data-now]');
         for (var c = 0; c < cols.length; c++) {
             var rows = cols[c].querySelectorAll('[data-ends]');
             for (var i = 0; i < rows.length; i++) {
@@ -113,7 +113,7 @@
             }
             tidy(cols[c]);
         }
-        var ebay = root.querySelectorAll('.ebay-col');
+        var ebay = root.querySelectorAll('.ebay-col[data-now]');
         for (var e = 0; e < ebay.length; e++) {
             var times = ebay[e].querySelectorAll('time[datetime]');
             for (var t = 0; t < times.length; t++) {
@@ -134,7 +134,7 @@
     }
 
     var first = typeof document !== 'undefined' && document.querySelector &&
-        (document.querySelector('.auctions-col') || document.querySelector('.ebay-col'));
+        (document.querySelector('.auctions-col[data-now]') || document.querySelector('.ebay-col[data-now]'));
     if (first) {
         var gap = offset(Date.parse(first.getAttribute('data-now')), Date.now(), restoredFromHistory());
         var run = function () {
