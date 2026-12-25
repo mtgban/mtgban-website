@@ -16,7 +16,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
     sets = { NEO: { code: 'NEO', version: 'v1', blob: 'neo' }, DMU: { code: 'DMU', version: 'v1', blob: 'dmu' } } } = {}) {
     const control = { cancelAtFirstPrice, onDone: null };
     const fetched = [];
-    const meta = { aesKey, storesKey: '', catalogVersion };
+    const meta = { aesKey, catalogVersion };
     const index = {};
     const pairs = {};
     const labels = {};
@@ -95,21 +95,21 @@ test('the worker imports its scripts at its page\'s build', () => {
 
 test('a price-only sync keeps the downloaded images', async () => {
     const w = loadWorker();
-    await w.runSync({ type: 'sync', stores: [], editions: [], imgEditions: [] });
+    await w.runSync({ type: 'sync', imgEditions: [] });
     expect(Object.keys(w.imgstate)).toEqual(['NEO']);
     expect(w.posts.at(-1)).toMatchObject({ type: 'done', images: false });
 });
 
 test('an image sync with nothing selected releases the images', async () => {
     const w = loadWorker();
-    await w.runSync({ type: 'sync', images: true, stores: [], editions: [], imgEditions: [] });
+    await w.runSync({ type: 'sync', images: true, imgEditions: [] });
     expect(Object.keys(w.imgstate)).toEqual([]);
     expect(w.posts.at(-1)).toMatchObject({ type: 'done', images: true });
 });
 
 test('a full resync that loses the network keeps the old prices, unstamped', async () => {
     const w = loadWorker({ pricesFail: true });
-    await w.runSync({ type: 'sync', full: true, stores: [], editions: [], imgEditions: [] });
+    await w.runSync({ type: 'sync', full: true, imgEditions: [] });
     expect(w.sets.NEO).toMatchObject({ version: null, blob: 'neo' });
     expect(w.sets.DMU).toMatchObject({ version: null, blob: 'dmu' });
     expect(w.posts.at(-1)).toMatchObject({ type: 'done', failedSets: 2 });
@@ -117,11 +117,11 @@ test('a full resync that loses the network keeps the old prices, unstamped', asy
 
 test('a failed set goes when a new key cannot decrypt it', async () => {
     const w = loadWorker({ pricesFail: true, aesKey: null });
-    await w.runSync({ type: 'sync', stores: [], editions: [], imgEditions: [] });
+    await w.runSync({ type: 'sync', imgEditions: [] });
     expect(w.sets).toEqual({});
 });
 
-const SYNC = { type: 'sync', stores: [], editions: [], imgEditions: [] };
+const SYNC = { type: 'sync', imgEditions: [] };
 
 test('a sync with every set stored records none missing', async () => {
     const w = loadWorker({ extraSets: { MH2: 'v1' } });
@@ -192,12 +192,6 @@ test('two tabs syncing together fetch each set once', async () => {
     await Promise.all(tabs.map((w) => w.sync(SYNC)));
     expect(tabs.map((w) => w.fetched.length)).toEqual([2, 0]);
     expect(Object.keys(shared.sets).sort()).toEqual(['DMU', 'NEO']);
-});
-
-test('only the selected editions can be missing', async () => {
-    const w = loadWorker({ pricesFail: true, extraSets: { MH2: 'v1', ONE: 'v1' } });
-    await w.runSync({ ...SYNC, editions: ['NEO', 'MH2'] });
-    expect(w.meta.missingSets).toBe(1);
 });
 
 // An index stamped by an earlier normName is rebuilt though the catalog is
