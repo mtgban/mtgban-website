@@ -51,6 +51,42 @@ func TestSleepersPresetsMatchTheTemplates(t *testing.T) {
 	}
 }
 
+// Every reader of the page gets the preset pairs; any other pair takes the
+// SleepersCYOA grant, and answers the index without it, in both views.
+func TestSleepersGapPairsByTier(t *testing.T) {
+	quietSleepersLog(t)
+	signingEnabled(t, true)
+	const custom = "/sleepers?page=gap&ref=CK&target=SCG"
+	type visit struct{ target, cyoa, want string }
+	visits := []visit{
+		{custom, "", "Index"},
+		{custom, "false", "Index"},
+		{custom, "true", "Ocean Gap"},
+		{"/sleepers?page=gap&ref=MKMLow&target=TCGLow", "", "Index"},
+	}
+	for _, pair := range sleepersGapPresets {
+		visits = append(visits, visit{"/sleepers?page=gap&ref=" + pair[0] + "&target=" + pair[1], "", "Ocean Gap"})
+	}
+	for _, tt := range visits {
+		for _, mobile := range []string{"false", "true"} {
+			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			grants := map[string]map[string]string{"Sleepers": {}}
+			if tt.cyoa != "" {
+				grants["Sleepers"]["SleepersCYOA"] = tt.cyoa
+			}
+			req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sign("", nil, grants, time.Hour)})
+			req.AddCookie(&http.Cookie{Name: "MobileView", Value: mobile})
+			rec := httptest.NewRecorder()
+			testSite.Sleepers(rec, req)
+			_, title, _ := strings.Cut(rec.Body.String(), "<title>")
+			title, _, _ = strings.Cut(title, "</title>")
+			if !strings.HasSuffix(strings.TrimSpace(title), " - "+tt.want) {
+				t.Errorf("%s, SleepersCYOA %q, mobile %s: titled %q, want %q", tt.target, tt.cyoa, mobile, title, tt.want)
+			}
+		}
+	}
+}
+
 // A hide list counts only when its cookie names something.
 func TestSleepersListKept(t *testing.T) {
 	for in, want := range map[string]bool{"": false, ",": false, "CK": true, ",CK,": true} {

@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// sleepersGapPresets are the Ocean Gap pairs the page links, reference first.
+// sleepersGapPresets are the Ocean Gap pairs the page links, reference first,
+// open to every reader of the page.
 var sleepersGapPresets = [][2]string{{"TCGLow", "MKMLow"}, {"TCGLow", "MKMTrend"}, {"MKMTrend", "CK"}, {"MKMTrend", "SCG"}, {"MKMTrend", "MP"}}
 
 // sleepersRun is what one sleepers page was built with.

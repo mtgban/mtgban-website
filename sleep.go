@@ -129,6 +129,13 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	if (page == "velocity" || page == "rising") && !pageVars.HasVelocity {
 		page = ""
 	}
+	if page == "gap" {
+		ref, target = r.FormValue("ref"), r.FormValue("target")
+		// A pair of the reader's own is a tier perk; the presets are everyone's
+		if !pageVars.CanShowAll && !slices.Contains(sleepersGapPresets, [2]string{ref, target}) {
+			page = ""
+		}
+	}
 	switch page {
 	default:
 		pageVars.Subtitle = "Index"
@@ -153,7 +160,6 @@ func (s *site) Sleepers(w http.ResponseWriter, r *http.Request) {
 	case "gap":
 		pageVars.Subtitle = "Ocean Gap"
 
-		ref, target = r.FormValue("ref"), r.FormValue("target")
 		tiers = getGap(b, p, blocklistRetail, ref, target, skipEditions)
 	case "hotlist":
 		pageVars.Subtitle = "Highest buylist growth"
