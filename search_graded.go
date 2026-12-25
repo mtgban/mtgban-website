@@ -562,6 +562,10 @@ type EbayRow struct {
 	// SeenISO is when the listing was last seen, in UTC, and SeenText how
 	// long before the page was drawn: "seen 3 h ago".
 	SeenISO, SeenText string
+	// Doubt says a price is too low for the slab by the card's own sales,
+	// "far below PSA 8 sales", "" where it is not or there is nothing to
+	// judge by.
+	Doubt string
 	// Slab is the listing's own slab under Other slabs ("KSA 10"), "" under
 	// a grade.
 	Slab string
@@ -591,8 +595,9 @@ func (b EbayBlock) TotalText() string {
 // ebayBlocks is the eBay block of each of cardIDs' slabs with a listing seen
 // within maxAge of now that passes filters, by card and by the slab's group
 // (slabGroup, as a lot's), in the display currency d; the slabs found, for the
-// page to give them groups. Both are nil where no card has a listing.
-func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, cardIDs []string, filters []FilterEntryElem,
+// page to give them groups. Both are nil where no card has a listing. sales is
+// what a listing's price is doubted by.
+func ebayBlocks(store *ebaylistings.Store, sales *salesvelocity.GradedSnapshot, game string, maxAge time.Duration, cardIDs []string, filters []FilterEntryElem,
 	d currency.Display, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab) {
 	for _, cardID := range dedupeKeys(cardIDs) {
 		for held, group := range store.For(game, cardID, maxAge, now) {
@@ -607,7 +612,8 @@ func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, ca
 			if blocks[cardID] == nil {
 				blocks[cardID] = map[mtgban.Condition]EbayBlock{}
 			}
-			blocks[cardID][key] = ebayBlock(group, d, now)
+			under, lower := sales.For(cardID).Doubt(slab, now)
+			blocks[cardID][key] = ebayBlock(group, under, lower, d, now)
 			if !slices.Contains(slabs, slab) {
 				slabs = append(slabs, slab)
 			}
@@ -617,8 +623,9 @@ func ebayBlocks(store *ebaylistings.Store, game string, maxAge time.Duration, ca
 }
 
 // ebayBlock is one slab's listings as its block draws them: ebayShown, then
-// the rest the snapshot holds of a slab.
-func ebayBlock(group ebaylistings.Group, d currency.Display, now time.Time) EbayBlock {
+// the rest the snapshot holds of a slab. A listing that asks less than under
+// cents, its shipping counted, is doubted by what the slab lower sells for.
+func ebayBlock(group ebaylistings.Group, under uint32, lower mtgban.Slab, d currency.Display, now time.Time) EbayBlock {
 	block := EbayBlock{Total: group.Total}
 	for i, listing := range group.Listings {
 		row := EbayRow{
@@ -630,6 +637,9 @@ func ebayBlock(group ebaylistings.Group, d currency.Display, now time.Time) Ebay
 			SeenISO:   listing.SeenAt.UTC().Format(time.RFC3339),
 			SeenText:  seenText(now.Sub(listing.SeenAt)),
 			Slab:      listing.Slab,
+		}
+		if (listing.Price+listing.Shipping)*100 < float64(under) {
+			row.Doubt = "far below " + slabName(&lower) + " sales"
 		}
 		if i < ebayShown {
 			block.Shown = append(block.Shown, row)

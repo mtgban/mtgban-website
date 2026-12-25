@@ -97,7 +97,13 @@ shape was considered for eBay and is not used.
    age below 0 or above that. For a reader without the flag the Graded page
    is unchanged
    (`TestEbayBlockOnlyWithTheACLFlag`).
-9. The header is the text "eBay"; there is no logo file yet.
+9. A 10 asking less than half of what the card's 8s sell for, shipping
+   counted, says so in its row ("far below PSA 8 sales"): it is likely a fake
+   or another card, and the cheapest-first order puts it on top. It keeps its
+   place. The price is held against the card's sales (ADR-0012,
+   `GradedCard.Doubt`), never against other listings, so it is no figure
+   across them.
+10. The header is the text "eBay"; there is no logo file yet.
 
 ## Alternatives considered
 

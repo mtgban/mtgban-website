@@ -15,6 +15,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/ebaylistings"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
 // The slabs of the eBay fixtures: the PSA 10 the fixture store also lists,
@@ -617,6 +618,48 @@ func TestEbayPricesInDisplayCurrency(t *testing.T) {
 		}
 		if strings.Contains(block, "$") {
 			t.Errorf("%q: the eBay block still prints dollars:\n%s", agent, block)
+		}
+	}
+}
+
+// A listing asking under half of what the card's 8s sell for says so, its
+// shipping counted; one of a slab that is not a 10, or of a card whose 8s have
+// not sold, does not.
+func TestEbayBlockDoubtsCheapTens(t *testing.T) {
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	t.Cleanup(func() { gradedSalesStore.Publish(nil) })
+	shipped := ebayListing(2, 45, time.Hour)
+	shipped.Shipping, shipped.ShippingKnown = 5, true
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{
+		ebayPSA10: ebayGroup(2, ebayListing(1, 45, time.Hour), shipped),
+		ebayBGS95: ebayGroup(1, ebayListing(3, 1, time.Hour)),
+	})
+
+	eights := &salesvelocity.GradeSales{}
+	for i := range 5 {
+		at := uint32(time.Now().AddDate(0, 0, -i).Unix())
+		eights.Sales = append(eights.Sales, salesvelocity.GradedSale{At: at, Cents: 10000})
+	}
+	for _, c := range []struct {
+		name  string
+		sales *salesvelocity.GradedSnapshot
+		want  int
+	}{
+		{"8s sold", &salesvelocity.GradedSnapshot{Cards: map[string]*salesvelocity.GradedCard{
+			ebayCard: {Grades: map[mtgban.Slab]*salesvelocity.GradeSales{{Grader: "PSA", Score: 8}: eights}},
+		}}, 1},
+		{"no sales", nil, 0},
+	} {
+		gradedSalesStore.Publish(c.sales)
+		for _, agent := range []string{"", iPhone} {
+			block := ebayCol(renderGraded(t, s, agent))
+			if n := strings.Count(block, "far below PSA 8 sales"); n != c.want {
+				t.Errorf("%s, %q: %d listings doubted, want %d:\n%s", c.name, agent, n, c.want, block)
+			}
+			if c.want > 0 && strings.Index(block, "far below") > strings.Index(block, "fixture00002") {
+				t.Errorf("%s, %q: the listing doubted is not the cheap one", c.name, agent)
+			}
 		}
 	}
 }

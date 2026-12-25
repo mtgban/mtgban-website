@@ -1246,6 +1246,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	// The auction houses' open lots, in a column of their own beside the
 	// stores' asks and never among them, for the readers the ACL shows them to
 	drawn := time.Now()
+	graded := gradedSalesStore.Snapshot()
 	var lots map[string]map[mtgban.Condition][]SearchEntry
 	if config.GradedLots {
 		lots = liveLots(p, shown.keys, config, drawn)
@@ -1263,7 +1264,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	if canSeeEbay(sig) {
 		game, _ := auctionmatch.StoredName(datastoreGame())
 		maxAge := ebaylistings.MaxAge(Infrastructure().EbayListingMaxAgeHours)
-		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
+		pageVars.FoundEbay, ebayFound = ebayBlocks(ebayListingsStore, graded, game, maxAge, shown.keys, slabFilters(config), pageVars.Currency, drawn)
 		pageVars.EbayAt = drawn.UTC().Format(time.RFC3339)
 	}
 	grades := gradedGroups(result.sellers, lots, byPrice, ebayFound...)
@@ -1276,7 +1277,6 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	// Filled for every reader: the template shows a locked reader the
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
-	graded := gradedSalesStore.Snapshot()
 	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), search, pageVars.Currency)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
