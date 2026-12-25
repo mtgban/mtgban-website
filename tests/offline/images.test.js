@@ -162,9 +162,10 @@ test('syncImages unpacks a bundle into the cache under local urls', async () => 
         'http://localhost/api/offline/images/p-NEO-9.webp',
     ]);
     expect(cache.store.find(e => e.req.url.endsWith('.webp')).resp.headers.get('Content-Type')).toBe('image/webp');
-    expect(states[0]).toEqual({ code: 'NEO', hash: 'aaaa', done: false });
-    expect(states[1].done).toBe(true);
-    expect(states[1].keys.sort()).toEqual(['key-a', 'p-NEO-9']);
+    expect(states[0]).toEqual({ code: 'NEO', hash: 'aaaa', done: false, keys: [] });
+    // The images are listed before they are stored, so an interrupted unpack leaves none unlisted
+    expect(states[1]).toEqual({ code: 'NEO', hash: 'aaaa', done: false, keys: ['key-a', 'p-NEO-9'] });
+    expect(states[2]).toEqual({ code: 'NEO', hash: 'aaaa', done: true, keys: ['key-a', 'p-NEO-9'] });
 });
 
 // The whole point of the rework: image bytes come from the bucket, and the
@@ -258,4 +259,36 @@ test('syncImages pauses between sets when cancelled', async () => {
         cancelled: () => { calls++; return calls > 2; },
     }));
     expect(res.paused).toBe(true);
+});
+
+// Runs a sync of NEO over the images of an earlier bundle, then deselects it,
+// and says which images the cache still holds.
+async function leftAfterDeselect(fetchFn, putFails) {
+    const held = new Set(['old', 'kept'].map(OfflineImages.imageURL));
+    const cache = {
+        put: async (req) => {
+            const path = new URL(req.url).pathname;
+            if (putFails && path === OfflineImages.imageURL('kept')) throw new Error('write failed');
+            held.add(path);
+        },
+        delete: async (url) => held.delete(url),
+    };
+    const rows = { NEO: { code: 'NEO', hash: 'before', done: true, keys: ['old', 'kept'] } };
+    const mod = loadWithExtras({ caches: { open: async () => cache }, fetch: fetchFn, setTimeout: fn => fn() });
+    await mod.syncImages(syncDeps({ states: { ...rows }, putImgState: async (row) => { rows[row.code] = row; } }));
+    await mod.evictImages({
+        sel: [],
+        getImgStates: async () => Object.values(rows),
+        deleteImgState: async (code) => { delete rows[code]; },
+    });
+    expect(rows).toEqual({});
+    return [...held];
+}
+
+test('deselecting a set removes its images however its last refresh went', async () => {
+    const refreshed = zip({ 'new.webp': [1], 'kept.webp': [2] });
+    expect(await leftAfterDeselect(async () => new Response(null, { status: 500 }))).toEqual([]);
+    expect(await leftAfterDeselect(async () => new Response(null, { status: 404 }))).toEqual([]);
+    expect(await leftAfterDeselect(async () => new Response(refreshed))).toEqual([]);
+    expect(await leftAfterDeselect(async () => new Response(refreshed), true)).toEqual([]);
 });
