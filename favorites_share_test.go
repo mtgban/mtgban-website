@@ -322,6 +322,32 @@ func TestSharedRowsTakeArtFromTheDatastore(t *testing.T) {
 	}
 }
 
+// Behind the App Platform ingress, whose own hop ends X-Forwarded-For, each
+// reader keeps a budget of their own.
+func TestSharedFavoritesLimitTheConnectingClient(t *testing.T) {
+	saved := sharedPageLimiter
+	t.Cleanup(func() { sharedPageLimiter = saved })
+	sharedPageLimiter = ratelimit.NewLimiter(0, 1)
+	withSigMode(t, true, false)
+	t.Setenv("BAN_CLIENT_IP_HEADER", "DO-Connecting-IP")
+	store := &fakeShareStore{favorites: map[string]string{liveShareID: "[]"}}
+
+	for _, tc := range []struct {
+		client string
+		want   int
+	}{
+		{"203.0.113.1", http.StatusOK},
+		{"203.0.113.1", http.StatusTooManyRequests},
+		{"203.0.113.2", http.StatusOK},
+	} {
+		rec := httptest.NewRecorder()
+		testSite.favoritesShared(rec, viaAppPlatform("/search/shared?id="+liveShareID, "", tc.client), store)
+		if rec.Code != tc.want {
+			t.Errorf("client %s: status %d, want %d", tc.client, rec.Code, tc.want)
+		}
+	}
+}
+
 // A list shown and a link that has ended are counted per page view; a
 // script's fetch and a refused request count neither.
 func TestSharedFavoritesAreCounted(t *testing.T) {
