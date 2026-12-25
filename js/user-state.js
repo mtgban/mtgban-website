@@ -1002,6 +1002,24 @@
         });
         window.addEventListener('pagehide', flushPending);
 
+        // The answer to a Log out ends the login, and a write sent after it is
+        // refused: one still unsaved goes first, held a few seconds at most.
+        var saveBefore = function(e, go) {
+            if (!isDirty()) return;
+            e.preventDefault();
+            var wait = new Promise(function(done) { setTimeout(done, 3000); });
+            Promise.race([window.UserStateSync.flush(), wait]).then(go, go);
+        };
+        document.addEventListener('click', function(e) {
+            var link = e.target.closest && e.target.closest('a[href="/?errmsg=logout"]');
+            if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            saveBefore(e, function() { window.location.href = link.href; });
+        });
+        document.addEventListener('submit', function(e) {
+            if (!e.target.querySelector('input[name="action"][value="logout-everywhere"]')) return;
+            saveBefore(e, function() { e.target.submit(); });
+        });
+
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', hydrateAndSettle);
         } else {
