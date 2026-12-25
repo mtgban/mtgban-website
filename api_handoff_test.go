@@ -319,6 +319,8 @@ func TestAPIHandoffFailingAtPatreonEndsOnTheAPIPage(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/auth?"+query, nil)
 		req.Host = "mtgban.com"
 		req.Header.Set("X-Forwarded-Proto", "https")
+		// The phone's base offers a login beside an error
+		req.Header.Set("User-Agent", iPhoneUserAgent)
 		req.AddCookie(&http.Cookie{Name: handoffCookie, Value: "n1"})
 		rec := httptest.NewRecorder()
 		testSite.Auth(rec, req)
@@ -336,6 +338,9 @@ func TestAPIHandoffFailingAtPatreonEndsOnTheAPIPage(t *testing.T) {
 		}
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), html.EscapeString(ErrMsgAPIHandoffNoAnswer)) {
 			t.Errorf("%s: status %d location %q, want the API page's message", name, rec.Code, rec.Header().Get("Location"))
+		}
+		if strings.Contains(rec.Body.String(), "getPatreonURL") {
+			t.Errorf("%s: the page offers the site's own login", name)
 		}
 		cleared := false
 		for _, c := range rec.Result().Cookies() {

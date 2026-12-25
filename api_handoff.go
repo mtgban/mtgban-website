@@ -258,6 +258,8 @@ func clearHandoffCookie(w http.ResponseWriter) {
 func (s *site) renderAPIHandoffError(w http.ResponseWriter, r *http.Request, msg string) {
 	pageVars := genPageNav(s, r, "API", verifiedSignature(r))
 	pageVars.ErrorMessage = msg
+	// The site's own login is not the gateway's, which this reader wanted
+	pageVars.PatreonLogin = false
 	render(w, "api-plans.html", pageVars)
 }
 
