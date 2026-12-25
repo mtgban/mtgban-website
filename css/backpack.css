@@ -457,7 +457,7 @@ body.mobile .backpack-panel {
     left: 0;
     width: auto;
     max-height: 80vh;
-    padding: 0.5em 0 0;
+    padding: 0.5em env(safe-area-inset-right) 0 env(safe-area-inset-left);
     background: rgba(20, 20, 35, 0.92);
     backdrop-filter: blur(20px) saturate(1.5);
     -webkit-backdrop-filter: blur(20px) saturate(1.5);
