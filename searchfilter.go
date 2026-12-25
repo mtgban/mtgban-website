@@ -3396,6 +3396,52 @@ func storeSelected(filters []FilterPostElem, shorthand string, seller bool) bool
 	return false
 }
 
+// refuseStores returns the search without the stores its reader may not see,
+// given by side: a price filter naming one compares with no price, as one
+// naming an unknown store does, and a pool of one holds no cards. Stores a
+// reader hid from their own results are not among them: those stay fair to
+// compare against. config is left as it was.
+func (config SearchConfig) refuseStores(retail, buylist []string) SearchConfig {
+	config.PriceFilters = slices.Clone(config.PriceFilters)
+	for i, filter := range config.PriceFilters {
+		var refused []string
+		switch strings.SplitAfter(filter.Name, "price")[0] {
+		case "price", "rev_price":
+			refused = retail
+		case "buy_price", "arb_price":
+			refused = buylist
+		}
+		allowed := *filter
+		allowed.Stores = slices.Clone(filter.Stores)
+		for j := range allowed.Stores {
+			if listsStore(refused, allowed.Stores[j]) {
+				allowed.Stores[j] = ""
+			}
+		}
+		config.PriceFilters[i] = &allowed
+	}
+	config.CardFilters = slices.Clone(config.CardFilters)
+	for i := range config.CardFilters {
+		if config.CardFilters[i].Pool == nil {
+			continue
+		}
+		pool := config.CardFilters[i].Pool.refuseStores(retail, buylist)
+		pool.StoreFilters = append(slices.Clip(pool.StoreFilters), FilterStoreElem{
+			Name:          "seller",
+			Negate:        true,
+			Values:        strings.Split(strings.ToLower(strings.Join(retail, ",")), ","),
+			OnlyForSeller: true,
+		}, FilterStoreElem{
+			Name:          "vendor",
+			Negate:        true,
+			Values:        strings.Split(strings.ToLower(strings.Join(buylist, ",")), ","),
+			OnlyForVendor: true,
+		})
+		config.CardFilters[i].Pool = &pool
+	}
+	return config
+}
+
 // priceFilterCompare keeps the prices that pass the comparison name ends with
 // against any of the prices it is given.
 func priceFilterCompare(name string, filters []float64, refPrice float64) bool {

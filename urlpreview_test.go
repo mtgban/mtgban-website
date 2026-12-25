@@ -240,33 +240,35 @@ func TestOEmbedLeavesOutTheCustomBuylist(t *testing.T) {
 		defer delete(LogPages, "Search")
 	}
 
-	// One store stocks Counterspell and the blocklist hides it, so in a
-	// search that skips cards nobody offers, only a custom buylist priced
-	// off that store keeps the card.
+	// Only TCGLow prices Counterspell and the blocklist hides it, so in a
+	// search that skips cards nobody offers, only a custom buylist falling
+	// back on it, as every reader's may, keeps the card.
 	ids, _ := backend().SearchEquals("Counterspell")
 	inventory := mtgban.InventoryRecord{}
 	for _, id := range ids {
 		inventory.Add(id, &mtgban.InventoryEntry{Conditions: "NM", Price: 10, Quantity: 1})
 	}
 	sellers := []mtgban.Seller{
-		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "HIDDENSTORE", Name: "Hidden Store"}),
+		mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: "TCGLow", Name: "TCG Low"}),
+		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{}, mtgban.ScraperInfo{Shorthand: "SHOP", Name: "Shop"}),
 	}
 	vendors := []mtgban.Vendor{}
 	withPrices(t, sellers, vendors)
 
 	withConfigCopy(t)
-	Config().Stores.SearchRetailBlockList = []string{"HIDDENSTORE"}
+	Config().Stores.SearchRetailBlockList = []string{"TCGLow"}
 
 	expires := time.Now().Add(time.Hour)
 	signed := signedAs(t, url.Values{"UserName": {"Reader"}, "UserTier": {"Pro"}, "UploadCustom": {"true"}}, expires)
 	forged := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("Expires=%d&UploadCustom=true", expires.Unix())))
 	withCookies := func(req *http.Request, sig string) *http.Request {
 		for name, value := range map[string]string{
-			"BAN_SIG":           sig,
-			"SearchMiscOpts":    "skipEmpty",
-			"UploadCustomOpts":  "enabled",
-			"UploadCustomRate":  "0.5",
-			"UploadCustomBuyer": "HIDDENSTORE",
+			"BAN_SIG":                     sig,
+			"SearchMiscOpts":              "skipEmpty",
+			"UploadCustomOpts":            "enabled",
+			"UploadCustomRate":            "0.5",
+			"UploadCustomBuyer":           "SHOP",
+			"UploadCustomSinglesFallback": "TCGLow",
 		} {
 			req.AddCookie(&http.Cookie{Name: name, Value: value})
 		}

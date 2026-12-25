@@ -186,6 +186,7 @@ func parseMessage(ds *datastore, p *prices, content string, sealed bool) (*Embed
 	// numbers snapshot: a bare number would leave no name for the check
 	// below, where as an id it embeds its product.
 	config := parseSearchOptionsNG(ds.backend, p, content, nil, nil, nil)
+	config = config.refuseStores(Config().siteRetailBlockList(), Config().siteBuylistBlockList())
 	query := config.CleanQuery
 
 	// Enable sealed mode

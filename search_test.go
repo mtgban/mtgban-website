@@ -32,6 +32,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/internal/access"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
 	"github.com/mtgban/mtgban-website/internal/currency"
@@ -1158,6 +1159,196 @@ func TestListingPriorityNeedsASignature(t *testing.T) {
 				t.Errorf("ListingLocked = %v, want %v", v.ListingLocked, tc.locked)
 			}
 		})
+	}
+}
+
+// A store hidden from the reader answers no search, whichever filter, pool or
+// sort names it, while one the reader hid is still compared against. An API
+// key reads the stores outside its scope no more than that.
+func TestRefusedStoresAnswerNoSearch(t *testing.T) {
+	b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{
+		{"Fixture Card Alpha", "1"}, {"Fixture Card Beta", "2"},
+	})
+	b.Hashes = map[string][]string{
+		matcher.Normalize("Fixture Card Alpha"): {"FIXTUREA-1"},
+		matcher.Normalize("Fixture Card Beta"):  {"FIXTUREA-2"},
+	}
+	b.Sets["FIXTUREA"].ReleaseDateTime = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	seller := func(shorthand string, listed map[string]float64) mtgban.Seller {
+		inventory := mtgban.InventoryRecord{}
+		for id, price := range listed {
+			inventory.Add(id, &mtgban.InventoryEntry{Conditions: "NM", Price: price, Quantity: 1})
+		}
+		return mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Shorthand: shorthand, Name: shorthand})
+	}
+	buylist := mtgban.BuylistRecord{}
+	buylist.Add("FIXTUREA-2", &mtgban.BuylistEntry{Conditions: "NM", BuyPrice: 40, Quantity: 1})
+	s := fixtureSite(t, b, []mtgban.Seller{
+		seller("VIS", map[string]float64{"FIXTUREA-1": 10, "FIXTUREA-2": 10}),
+		seller("REF", map[string]float64{"FIXTUREA-2": 40}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(buylist, mtgban.ScraperInfo{Shorthand: "REFBL", Name: "REFBL"}),
+	})
+	signingEnabled(t, true)
+	withAPIUserSecret(t, "plan@example.com", "plan-secret")
+	withConfigCopy(t)
+	savedLogs := LogPages
+	t.Cleanup(func() { LogPages = savedLogs })
+	LogPages = map[string]*log.Logger{"Search": log.New(io.Discard, "", 0)}
+
+	// found is the cards a page or an API answer holds, in its order.
+	cardID := regexp.MustCompile(`FIXTUREA-\d`)
+	found := func(handler http.HandlerFunc, target string, cookies map[string]string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		for name, value := range cookies {
+			req.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+		req.RemoteAddr = "192.0.2.91:1234"
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return strings.Join(dedupeKeys(cardID.FindAllString(rec.Body.String(), -1)), " ")
+	}
+	key := func(scope string) string {
+		return "&sig=" + url.QueryEscape(apisig.Mint([]byte("plan-secret"), signatureLink(), apisig.Claims{
+			API:     scope,
+			Fields:  url.Values{"APImode": {"all"}, "UserEmail": {"plan@example.com"}},
+			Expires: time.Now().Add(time.Hour).Unix(),
+		}))
+	}
+	const both = "FIXTUREA-1 FIXTUREA-2"
+
+	for _, tt := range []struct {
+		query, cookie string
+		// What a reader the store is shown to finds, and one it is not
+		shown, refused string
+	}{
+		{"s:FIXTUREA price<REF*0.26", "", "FIXTUREA-2", ""},
+		{"s:FIXTUREA price<REF*0.24", "", "", ""},
+		{"s:FIXTUREA -price<REF*0.26 -store:REF", "", "FIXTUREA-1", both},
+		{"s:FIXTUREA price<VIS,REF", "", "FIXTUREA-2", ""},
+		{"s:FIXTUREA arb_price<REFBL*0.26", "", "FIXTUREA-2", ""},
+		{"in:(store:REF)", "", "FIXTUREA-2", ""},
+		{"s:FIXTUREA -in:(store:REF)", "", "FIXTUREA-1", both},
+		{"in:(in:(store:REF))", "", "FIXTUREA-2", ""},
+		{"in:(vendor:REFBL)", "", "FIXTUREA-2", ""},
+		{"s:FIXTUREA sort:retail", "SearchSellersPriority", "FIXTUREA-2 FIXTUREA-1", both},
+		{"s:FIXTUREA sort:buylist", "SearchVendorsPriority", "FIXTUREA-2 FIXTUREA-1", both},
+	} {
+		cookies := map[string]string{}
+		switch tt.cookie {
+		case "SearchSellersPriority":
+			cookies[tt.cookie] = "REF"
+		case "SearchVendorsPriority":
+			cookies[tt.cookie] = "REFBL"
+		}
+		targets := []string{"/search?q=" + url.QueryEscape(tt.query)}
+		// A pinned bar's sort is not read
+		if tt.cookie == "" {
+			targets = append(targets, "/search?scope="+url.QueryEscape(tt.query))
+		}
+
+		Config().Stores = StoresConfig{}
+		cookies["SearchSellersList"], cookies["SearchVendorsList"] = "REF", "REFBL"
+		for _, target := range targets {
+			got := found(s.Search, target, cookies)
+			if got != tt.shown {
+				t.Errorf("%s: a reader who hid the store finds %q, want %q", target, got, tt.shown)
+			}
+		}
+		delete(cookies, "SearchSellersList")
+		delete(cookies, "SearchVendorsList")
+
+		for name, stores := range map[string]StoresConfig{
+			"on the block lists": {SearchRetailBlockList: []string{"REF"}, SearchBuylistBlockList: []string{"REFBL"}},
+			"API only":           {APIOnlyStores: []string{"REF", "REFBL"}},
+		} {
+			Config().Stores = stores
+			for _, target := range targets {
+				got := found(s.Search, target, cookies)
+				if got != tt.refused {
+					t.Errorf("%s: a store %s finds %q, want %q", target, name, got, tt.refused)
+				}
+			}
+		}
+
+		// JSON keys its cards in their own order, so a sort does not show
+		if tt.cookie != "" {
+			continue
+		}
+		Config().Stores = StoresConfig{}
+		api := "/api/v2/search/retail/" + url.PathEscape(tt.query) + ".json?id=ban"
+		got := found(s.SearchAPI, api+key("VIS,REF,REFBL"), nil)
+		if got != tt.shown {
+			t.Errorf("%s: a key sold the store finds %q, want %q", tt.query, got, tt.shown)
+		}
+		got = found(s.SearchAPI, api+key("VIS"), nil)
+		if got != tt.refused {
+			t.Errorf("%s: a key not sold the store finds %q, want %q", tt.query, got, tt.refused)
+		}
+	}
+
+	// The bot, a link's preview, a custom buylist and the did-you-mean keep to
+	// the same stores.
+	openSearch(t)
+	const pooled = "fixture in:(store:REF)"
+	customRules := func() []customBuylistRule {
+		return []customBuylistRule{{rate: 0.5, seller: "ref"}, {rate: 0.5, seller: "VIS"}, {rate: 0.5, seller: "REF", sealed: true, fallback: "VIS"}, {rate: 0.5, seller: "VIS", sealed: true, fallback: "REF"}}
+	}
+	for _, tt := range []struct {
+		name    string
+		stores  StoresConfig
+		card    string
+		price   float64
+		sellers []string
+	}{
+		{"shown", StoresConfig{}, "FIXTUREA-2", 20, []string{"ref", "VIS", "REF/VIS", "VIS/REF"}},
+		{"refused", StoresConfig{APIOnlyStores: []string{"REF", "REFBL"}}, "", 5, []string{"", "VIS", "", "VIS"}},
+		// Settings still offers sealed rules a store only search hides
+		{"hidden from search", StoresConfig{SearchRetailBlockList: []string{"REF"}}, "", 5, []string{"", "VIS", "REF/VIS", "VIS/REF"}},
+	} {
+		Config().Stores = tt.stores
+		bot, _ := parseMessage(s.datastore(), s.prices(), pooled, false)
+		var card string
+		if bot != nil {
+			card = bot.CardID
+		}
+		if card != tt.card {
+			t.Errorf("%s: the bot finds %q, want %q", tt.name, card, tt.card)
+		}
+
+		wantCode := http.StatusOK
+		if tt.card == "" {
+			wantCode = http.StatusNotFound
+		}
+		rec := httptest.NewRecorder()
+		s.SearchOEmbed(rec, httptest.NewRequest(http.MethodGet, "/search/oembed?url="+url.QueryEscape("https://mtgban.com/search?q="+url.QueryEscape(pooled)), nil))
+		if rec.Code != wantCode {
+			t.Errorf("%s: the preview answers %d, want %d", tt.name, rec.Code, wantCode)
+		}
+
+		rules := withCustomEditions(httptest.NewRequest(http.MethodGet, "/search", nil), customRules())
+		var sellers []string
+		for _, rule := range rules {
+			sellers = append(sellers, strings.TrimSuffix(rule.seller+"/"+rule.fallback, "/"))
+		}
+		if !slices.Equal(sellers, tt.sellers) {
+			t.Errorf("%s: the rules price off %q, want %q", tt.name, sellers, tt.sellers)
+		}
+		offers := customBuylistOffers(b, s.prices(), rules, []string{"FIXTUREA-2"})
+		if len(offers) != 1 || offers[0].price != tt.price {
+			t.Errorf("%s: the custom buylist offers %+v, want one at %v", tt.name, offers, tt.price)
+		}
+	}
+	for query, want := range map[string]string{
+		"beta sm:any r:fixturea in:(s:FIXTUREA)":            "rekeyed",
+		"beta sm:any r:fixturea in:(store:REF)":             "as typed",
+		"beta sm:any r:fixturea in:(in:(store:REF) r:rare)": "as typed",
+	} {
+		got, _ := searchSuggestions(s.datastore(), s.prices(), query, parseSearchOptionsNG(b, s.prices(), query, nil, nil, nil), nil, nil, false)
+		if (len(got) > 0) != (want == "rekeyed") {
+			t.Errorf("%q: did-you-mean %q, want the filters %s", query, got, want)
+		}
 	}
 }
 
