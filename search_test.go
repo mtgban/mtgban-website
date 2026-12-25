@@ -1232,6 +1232,9 @@ func TestRefusedStoresAnswerNoSearch(t *testing.T) {
 		{"s:FIXTUREA -in:(store:REF)", "", "FIXTUREA-1", both},
 		{"in:(in:(store:REF))", "", "FIXTUREA-2", ""},
 		{"in:(vendor:REFBL)", "", "FIXTUREA-2", ""},
+		{"in:(s:FIXTUREA store:REF)", "", "FIXTUREA-2", ""},
+		{"in:(s:FIXTUREA price>20)", "", "FIXTUREA-2", ""},
+		{"in:(s:FIXTUREA price<REF*0.26)", "", "FIXTUREA-2", ""},
 		{"s:FIXTUREA sort:retail", "SearchSellersPriority", "FIXTUREA-2 FIXTUREA-1", both},
 		{"s:FIXTUREA sort:buylist", "SearchVendorsPriority", "FIXTUREA-2 FIXTUREA-1", both},
 	} {
@@ -1344,6 +1347,7 @@ func TestRefusedStoresAnswerNoSearch(t *testing.T) {
 		"beta sm:any r:fixturea in:(s:FIXTUREA)":            "rekeyed",
 		"beta sm:any r:fixturea in:(store:REF)":             "as typed",
 		"beta sm:any r:fixturea in:(in:(store:REF) r:rare)": "as typed",
+		"beta sm:any r:fixturea in:(s:FIXTUREA price>20)":   "as typed",
 	} {
 		got, _ := searchSuggestions(s.datastore(), s.prices(), query, parseSearchOptionsNG(b, s.prices(), query, nil, nil, nil), nil, nil, false)
 		if (len(got) > 0) != (want == "rekeyed") {
@@ -1768,8 +1772,6 @@ func TestPoolEqualsFilters(t *testing.T) {
 		{"sm:any dragon in:CMR", "sm:any dragon s:CMR"},
 		// What a product can hold minus what it always holds is variable:.
 		{`contents:"` + product + `" -in:(decklist:"` + product + `")`, `variable:"` + product + `"`},
-		// Store and price terms in a subquery do not shape membership.
-		{"r:mythic in:(s:CMR store:CK price>1000)", "r:mythic in:(s:CMR)"},
 		// A negated empty pool excludes nothing.
 		{"r:mythic s:CMR -in:(s:CMR cn:99999)", "r:mythic s:CMR"},
 	}
@@ -1778,6 +1780,54 @@ func TestPoolEqualsFilters(t *testing.T) {
 		plain := mustPoolSearch(t, tt.plain)
 		if !slices.Equal(pooled, plain) {
 			t.Errorf("%q gave %d keys, %q gave %d", tt.pooled, len(pooled), tt.plain, len(plain))
+		}
+	}
+}
+
+// A pool holds the cards its subquery finds searched on its own, the store,
+// price and quantity terms in it included.
+func TestPoolJudgesOffers(t *testing.T) {
+	b := fixtureBackend("FIX", "Fixture Edition", "2020-01-01", [][2]string{{"Card One", "1"}, {"Card Two", "2"}, {"Card Three", "3"}})
+	seller := func(shorthand string, graded bool, inventory mtgban.InventoryRecord) mtgban.Seller {
+		return mtgban.NewSellerFromInventory(inventory, mtgban.ScraperInfo{Name: shorthand, Shorthand: shorthand, GradedMode: graded})
+	}
+	s := fixtureSite(t, b, []mtgban.Seller{
+		seller("SHOP", false, mtgban.InventoryRecord{
+			"FIX-1": {{Conditions: "NM", Price: 5, Quantity: 4}},
+			"FIX-2": {{Conditions: "NM", Price: 90, Quantity: 1}},
+		}),
+		seller("OTHER", false, mtgban.InventoryRecord{"FIX-3": {{Conditions: "NM", Price: 60, Quantity: 1}}}),
+		seller("SLABS", true, mtgban.InventoryRecord{"FIX-1": {{Conditions: "NM", Price: 40, Quantity: 1}}}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{"FIX-1": {{Conditions: "NM", BuyPrice: 3, Quantity: 1}}}, mtgban.ScraperInfo{Name: "BUYS", Shorthand: "BUYS"}),
+	})
+	for query, want := range map[string]string{
+		"in:(store:SHOP)":                      "FIX-1 FIX-2",
+		"in:(s:FIX store:SHOP)":                "FIX-1 FIX-2",
+		"in:(s:FIX seller:OTHER)":              "FIX-3",
+		"in:(s:FIX vendor:BUYS)":               "FIX-1",
+		"in:(s:FIX price>50)":                  "FIX-2 FIX-3",
+		"in:(price>50)":                        "FIX-2 FIX-3",
+		"in:(s:FIX store:SHOP price>50)":       "FIX-2",
+		"in:(s:FIX buy_price>2)":               "FIX-1",
+		"in:(s:FIX qty>=4)":                    "FIX-1",
+		"in:(s:FIX is:graded)":                 "FIX-1",
+		"in:(in:(s:FIX price>50) store:OTHER)": "FIX-3",
+		"in:(s:FIX store:SHOP) in:(price>50)":  "FIX-2",
+		"s:FIX -in:(s:FIX store:SHOP)":         "FIX-3",
+		"s:FIX -in:(s:FIX price>50)":           "FIX-1",
+		"s:FIX -in:(s:FIX price>1000)":         "FIX-1 FIX-2 FIX-3",
+		"in:(s:FIX price>1000)":                "",
+		"in:(s:FIX cond:HP)":                   "FIX-1 FIX-2 FIX-3",
+	} {
+		keys, err := searchAndFilter(s.datastore(), s.prices(), parseSearchOptionsNG(b, s.prices(), query, nil, nil, nil))
+		if err != nil && !errors.Is(err, errEmptyPool) {
+			t.Errorf("%q: %v", query, err)
+		}
+		slices.Sort(keys)
+		got := strings.Join(keys, " ")
+		if got != want {
+			t.Errorf("%q holds %q, want %q", query, got, want)
 		}
 	}
 }
@@ -2186,9 +2236,11 @@ func TestPoolResolvedOncePerSearch(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		uuids []string
+		// The store is read to seed the pool, and to judge what it holds
+		reads int32
 	}{
-		{"a pool the fallback cannot answer from", lea[:1]},
-		{"an empty pool", nil},
+		{"a pool the fallback cannot answer from", lea[:1], 2},
+		{"an empty pool", nil, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reads := registerCountingSeller(t, "POOLCOUNT", tc.uuids)
@@ -2197,8 +2249,8 @@ func TestPoolResolvedOncePerSearch(t *testing.T) {
 			if len(result.keys) != 0 || result.message != NoCardsMessage {
 				t.Fatalf("got %d keys, message %q; want no cards", len(result.keys), result.message)
 			}
-			if reads.Load() != 1 {
-				t.Errorf("pool resolved %d times, want 1", reads.Load())
+			if reads.Load() != tc.reads {
+				t.Errorf("the store was read %d times, want %d", reads.Load(), tc.reads)
 			}
 		})
 	}

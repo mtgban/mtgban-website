@@ -97,7 +97,7 @@ Filter by well-known land cycles and set groupings using <code>is:VALUE</code>:
 
 <template data-section="search-pools">
 <p>An <code>in:</code> term sets the pool the rest of the query runs inside. <code>in:(SUBQUERY)</code> takes a whole query in parentheses and pools its results; <code>in:CODE</code> pools a set's printings; <code>in:"Name"</code> pools everything a sealed product can hold. Several <code>in:</code> terms intersect, <code>-in:</code> excludes the pool, and a subquery may carry an <code>in:</code> of its own, three deep. A deeper one, or a ninth in one query, is read as words of the name; an <code>in:</code> given nothing is ignored, and alone it finds nothing.</p>
-<p>A pool is a set of cards: store, price and sort terms inside a subquery are read but do not change which cards it holds. A pool that holds nothing answers no cards. On the sealed tab a pool with no search mode of its own names products.</p>
+<p>A pool holds the cards its subquery finds searched on its own, so <code>in:(s:NEO price&gt;50)</code> is the cards of the set a store sells for more than $50. It is a set of cards, not of offers: the rows shown for them are the outer query's to narrow, and a sort inside a pool does nothing. A pool that holds nothing answers no cards. On the sealed tab a pool with no search mode of its own names products.</p>
 </template>
 
 <template data-section="sorting">

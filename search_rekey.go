@@ -120,9 +120,9 @@ func rekeyFilters(ds *datastore, p *prices, name, filters []string, pinned []Fil
 	if sealed {
 		config.SearchMode = "sealed"
 	}
-	// What a pool of a store's cards holds depends on the stores the reader
+	// What a pool judged by offers holds depends on the stores the reader
 	// may see, which only the search itself knows.
-	if poolsAStore(config.CardFilters) {
+	if poolsByOffers(config.CardFilters) {
 		return filters, false
 	}
 	applyBackpacks(ds.backend, &config, packs)
@@ -200,12 +200,11 @@ func rekeyFilters(ds *datastore, p *prices, name, filters []string, pinned []Fil
 	return out, rekeyed
 }
 
-// poolsAStore reports whether an in: among the filters, or nested in one,
-// pools the cards of a store.
-func poolsAStore(filters []FilterElem) bool {
+// poolsByOffers reports whether an in: among the filters, or nested in one,
+// holds what stores offer.
+func poolsByOffers(filters []FilterElem) bool {
 	return slices.ContainsFunc(filters, func(filter FilterElem) bool {
-		return filter.Pool != nil && (poolsAStore(filter.Pool.CardFilters) ||
-			slices.ContainsFunc(filter.Pool.PostFilters, func(post FilterPostElem) bool { return post.Name == "any" }))
+		return filter.Pool != nil && (len(filter.Pool.PostFilters) > 0 || filter.Pool.GradedOnly || poolsByOffers(filter.Pool.CardFilters))
 	})
 }
 
