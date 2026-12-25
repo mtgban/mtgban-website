@@ -350,7 +350,7 @@ func TestServerNamesAccept(t *testing.T) {
 		{"redirect.discord", "", ""}, {"redirect.partner", "", ""}, {"view.toggle", "", "to_desktop"},
 		{"api.call", "api.v2", "csv"}, {"api.option", "", "conditions"}, {"api.refuse", "api.v2", "plan"},
 		{"offlineapi.fetch", "", "bucket_auth"},
-		{"discord.message", "", "gatherer_link"}, {"discord.store_link", "", "amzn"}, {"discord.guild_join", "", ""},
+		{"discord.message", "", "pricefall"}, {"discord.store_link", "", "amzn"}, {"discord.guild_join", "", ""},
 	} {
 		n, ok := Lookup(c.name)
 		if !ok {

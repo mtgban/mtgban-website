@@ -802,8 +802,6 @@ func discordForm(content string, bracketChannel bool) string {
 		return "brackets"
 	case strings.Contains(content, "{{"):
 		return "pricefall"
-	case strings.Contains(content, "gatherer.wizards.com"):
-		return "gatherer_link"
 	}
 	return ""
 }
@@ -857,8 +855,6 @@ func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCre
 		observeJob("discord", "", "discord.message", "brackets")
 	case "pricefall":
 		observeJob("discord", "", "discord.message", "pricefall")
-	case "gatherer_link":
-		observeJob("discord", "", "discord.message", "gatherer_link")
 	}
 	if !strings.HasPrefix(m.Content, "!") &&
 		!strings.HasPrefix(m.Content, "?") &&
@@ -877,28 +873,6 @@ func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCre
 			for _, field := range fields {
 				m.Content = "!" + strings.Trim(field, "{}")
 				s.discordLookup(session, m, ds, p)
-			}
-		// Check if we can intercept Gatherer requests
-		case "gatherer_link":
-			fields := strings.Fields(m.Content)
-			for _, field := range fields {
-				if !strings.Contains(field, "gatherer.wizards.com") {
-					continue
-				}
-				u, err := url.Parse(field)
-				if err != nil {
-					continue
-				}
-				mid := u.Query().Get("multiverseid")
-				uuids := b.GetUUIDs()
-				for _, uuid := range uuids {
-					co, _ := b.GetUUID(uuid)
-					if co.Identifiers["multiverseId"] == mid {
-						m.Content = fmt.Sprintf("!%s|%s|%s", co.Name, co.SetCode, co.Number)
-						s.discordLookup(session, m, ds, p)
-						return
-					}
-				}
 			}
 		// Check if the message contains potential links
 		default:
