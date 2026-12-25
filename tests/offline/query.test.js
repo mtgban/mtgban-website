@@ -613,8 +613,8 @@ test('unset sealed mode returns singles and sealed mixed', async () => {
 test('sortResults modes', () => {
     const sets = {NEO: {d: '2022-02-18'}, MH2: {d: '2021-06-18'}};
     const rs = [
-        {uuid: 'a', card: {n: 'Zeta', num: '2', set: 'MH2'}, retail: {CK: {regular: 5}}, buylist: {}},
-        {uuid: 'b', card: {n: 'Alpha', num: '10', set: 'NEO'}, retail: {CK: {regular: 1}}, buylist: {CK: {regular: 9}}},
+        {uuid: 'a', card: {n: 'Zeta', num: '2', set: 'MH2'}, retail: {TCGLow: {regular: 5}}, buylist: {}},
+        {uuid: 'b', card: {n: 'Alpha', num: '10', set: 'NEO'}, retail: {TCGLow: {regular: 1}}, buylist: {CK: {regular: 9}}},
     ];
     Q.sortResults(rs, 'alpha', false, sets);
     expect(rs[0].uuid).toBe('b');
@@ -628,6 +628,36 @@ test('sortResults modes', () => {
     expect(rs[0].uuid).toBe('b'); // highest buylist first
     Q.sortResults(rs, 'alpha', true, sets);
     expect(rs[0].uuid).toBe('a'); // reverse flips
+});
+
+// The price sorts read the stores online's do, and the reader's own beside them.
+test('the price sorts read the stores online sorts by', () => {
+    const sets = {NEO: {d: '2022-02-18'}, MH2: {d: '2021-06-18'}};
+    const row = (uuid, set, retail, buylist) => ({uuid, card: {n: uuid, num: '1', set}, retail, buylist});
+    const rows = [
+        row('cheap', 'NEO', {TCGMarket: {foil: 1}, ABU: {foil: 50}}, {CK: {foil: 0.5}, ABU: {foil: 40}}),
+        row('unpriced', 'MH2', {ABU: {regular: 90}}, {}),
+        row('unpricedNew', 'NEO', {}, {}),
+        row('dear', 'MH2', {TCGLow: {regular: 20}, TCGMarket: {regular: 18}}, {SCG: {regular: 10}}),
+        row('dearer', 'MH2', {TCGMarket: {regular: 30}}, {CK: {regular: 10}}),
+    ];
+    const sorted = (mode, preferred) => {
+        Q.sortResults(rows, mode, false, sets, preferred);
+        return rows.map((r) => r.uuid);
+    };
+    expect(sorted('retail')).toEqual(['dearer', 'dear', 'cheap', 'unpricedNew', 'unpriced']);
+    expect(sorted('buylist')).toEqual(['dearer', 'dear', 'cheap', 'unpricedNew', 'unpriced']);
+    expect(sorted('retail', {seller: 'ABU', vendor: ''})).toEqual(['unpriced', 'cheap', 'dearer', 'dear', 'unpricedNew']);
+    expect(sorted('buylist', {seller: '', vendor: 'ABU'})).toEqual(['cheap', 'dearer', 'dear', 'unpricedNew', 'unpriced']);
+});
+
+test('the sort stores are the ones online reads', () => {
+    const source = readFileSync(join(import.meta.dir, '..', '..', 'search.go'), 'utf8');
+    const query = readFileSync(join(import.meta.dir, '..', '..', 'js', 'offline', 'offline-query.js'), 'utf8');
+    for (const [online, offline] of [['defaultSellerPriorityOpt', 'RETAIL_STORES'], ['defaultVendorPriorityOpt', 'BUYLIST_STORES']]) {
+        const want = source.match(new RegExp(online + '\\s*= \\[\\]string\\{(.*)\\}'))[1].replaceAll('"', '');
+        expect(query.match(new RegExp(offline + ' = \\[(.*)\\]'))[1].replaceAll("'", '')).toBe(want);
+    }
 });
 
 // One set per code, each holding one findable card plus padding store prices.

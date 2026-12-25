@@ -109,7 +109,7 @@
         // A price sort needs every row priced, so it waits for the pause.
         function order(results, draft) {
             if (draft && needsAllPrices()) OfflineQuery.sortResults(results, 'chrono', false, ctx.sets);
-            else OfflineQuery.sortResults(results, sortMode, reverse, ctx.sets);
+            else OfflineQuery.sortResults(results, sortMode, reverse, ctx.sets, ctx.preferred);
         }
 
         // Draw the last answer again, as a new sort asks, which also ends typing.
@@ -180,6 +180,7 @@
                 hiddenSellers: hiddenList(graded ? 'SearchGradedSellersList' : 'SearchSellersList'),
                 hiddenVendors: hiddenList('SearchVendorsList'),
                 byStore: getCookie('SearchListingPriority') === 'stores',
+                preferred: {seller: getCookie('SearchSellersPriority'), vendor: getCookie('SearchVendorsPriority')},
                 buylistSecondary: getCookie('SearchBuylistSecondary') || '',
                 graded: graded
             };
