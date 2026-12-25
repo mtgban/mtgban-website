@@ -296,3 +296,18 @@ test('a pause drops an image sync still queued behind a price refresh', async ()
     await settle();
     expect(posted.map((m) => m.type + ':' + m.images)).toEqual(['sync:false']);
 });
+
+test('a forced resync keeps the list of images each edition holds', async () => {
+    const stored = [];
+    const db = {
+        getAllRows: async () => [{ code: 'NEO', hash: 'h', done: true, keys: ['a'] }],
+        putRow: async (store, row) => { stored.push([store, row]); },
+    };
+    const OfflineMode = loadOfflineMode('false', { addEventListener: () => {}, removeEventListener: () => {} }, {
+        localStorage: { getItem: (k) => (k === 'offline_mode' ? 'true' : null) },
+        OfflineDB: new Proxy(db, { get: (t, k) => t[k] || (() => Promise.resolve([])) }),
+        Worker: class { postMessage() {} },
+    });
+    await OfflineMode.forceResync();
+    expect(stored).toEqual([['imgstate', { code: 'NEO', hash: 'h', done: false, keys: ['a'] }]]);
+});

@@ -119,11 +119,9 @@
         return null;
     }
 
-    // Unpacks one bundle into the cache, returning the keys it stored.
-    async function unpackBundle(cache, code, buf) {
-        var entries = self.fflate.unzipSync(buf);
+    // Unpacks one bundle's entries into the cache.
+    async function unpackBundle(cache, code, entries) {
         var names = Object.keys(entries);
-        var keys = [];
         for (var j = 0; j < names.length; j++) {
             var meta = entryMeta(names[j]);
             if (!meta) continue;
@@ -137,9 +135,7 @@
                 }
                 throw err;
             }
-            keys.push(meta.key);
         }
-        return keys;
     }
 
     // Downloads and unpacks each stale set's bundle; imgstate rows are the
@@ -177,14 +173,23 @@
             deps.post({ type: 'progress', stage: 'images', done: done, total: total, code: item.code, bytes: bytes });
 
             // Mark in progress first so an interrupted unpack retries next sync.
-            await deps.putImgState({ code: item.code, hash: item.hash, done: false });
+            // The row lists every image the cache may hold for the set, those of
+            // an earlier bundle too, which is what evictImages removes.
+            var old = deps.states && deps.states[item.code];
+            var keys = (old && old.keys) || [];
+            await deps.putImgState({ code: item.code, hash: item.hash, done: false, keys: keys });
 
             var buf = null;
+            var entries = null;
             try {
                 buf = await fetchBundle(auth, item);
                 if (buf !== null) {
                     bytes += buf.byteLength;
-                    var keys = await unpackBundle(cache, item.code, buf);
+                    entries = self.fflate.unzipSync(buf);
+                    keys = Array.from(new Set(keys.concat(Object.keys(entries).map(entryMeta).filter(Boolean)
+                        .map(function (meta) { return meta.key; }))));
+                    await deps.putImgState({ code: item.code, hash: item.hash, done: false, keys: keys });
+                    await unpackBundle(cache, item.code, entries);
                     await deps.putImgState({ code: item.code, hash: item.hash, done: true, keys: keys });
                 }
             } catch (err) {
@@ -195,6 +200,7 @@
             }
             // Two bundles must not be co-resident across the next await.
             buf = null;
+            entries = null;
 
             done++;
             deps.post({ type: 'progress', stage: 'images', done: done, total: total, code: item.code, bytes: bytes });

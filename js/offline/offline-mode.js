@@ -419,14 +419,15 @@
 
     // Re-download everything currently selected, whatever the local state
     // says. The price side is a flag the worker reads; images track their own
-    // per-edition rows, so those are dropped here to give the diff work to do.
+    // per-edition rows, so those are marked not done here to give the diff work
+    // to do, still listing the images they hold.
     function forceResync() {
         if (syncing || !enabled()) return Promise.resolve();
         if (window.BAN && window.BAN.track) window.BAN.track('ui.offline.data', 'resync');
         setSyncStatus('Syncing: starting');
         return OfflineDB.getAllRows('imgstate').then(function (rows) {
             return Promise.all(rows.map(function (r) {
-                return OfflineDB.deleteRow('imgstate', r.code);
+                return OfflineDB.putRow('imgstate', Object.assign({}, r, { done: false }));
             }));
         }).catch(function () {}).then(function () {
             sync({ full: true, images: true });
