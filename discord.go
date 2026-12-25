@@ -806,6 +806,9 @@ func discordForm(content string, bracketChannel bool) string {
 	return ""
 }
 
+// maxMessageLookups is how many bracketed cards of one message are looked up.
+const maxMessageLookups = 5
+
 // This function will be called (due to AddHandler above) every time a new
 // message is created on any channel that the authenticated bot has access to.
 func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCreate) {
@@ -862,14 +865,14 @@ func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCre
 		switch form {
 		// Check if selected channels can replace scryfall searches
 		case "brackets":
-			fields := squareBracketsRE.FindAllString(m.Content, -1)
+			fields := squareBracketsRE.FindAllString(m.Content, maxMessageLookups)
 			for _, field := range fields {
 				m.Content = "!" + strings.Trim(field, "[]")
 				s.discordLookup(session, m, ds, p)
 			}
 		// Check if the message uses the Pricefall syntax
 		case "pricefall":
-			fields := curlyBracketsRE.FindAllString(m.Content, -1)
+			fields := curlyBracketsRE.FindAllString(m.Content, maxMessageLookups)
 			for _, field := range fields {
 				m.Content = "!" + strings.Trim(field, "{}")
 				s.discordLookup(session, m, ds, p)
