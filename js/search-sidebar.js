@@ -321,14 +321,15 @@ function updateSetValueMode() {
 }
 
 // What tells one card on show from another, so updateSidebar leaves the
-// card it already shows alone.
-function sidebarCardKey(src, isFoil, isEtched, setCode, cardName) {
-    return [src || '', isFoil ? 'foil' : '', isEtched ? 'etched' : '', setCode || '', cardName || ''].join('\u001f');
+// card it already shows alone. Two finishes of a card can share all but
+// the card id.
+function sidebarCardKey(src, isFoil, isEtched, setCode, cardName, cardId) {
+    return [src || '', isFoil ? 'foil' : '', isEtched ? 'etched' : '', setCode || '', cardName || '', cardId || ''].join('\u001f');
 }
 
-function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasWarning, productsCount, releaseDate, cardName, velocity, graded) {
+function updateSidebar(src, printings, products, isFoil, isEtched, setCode, hasWarning, productsCount, releaseDate, cardName, velocity, graded, cardId) {
     var img = document.getElementById('cardImage');
-    var cardKey = sidebarCardKey(src, isFoil, isEtched, setCode, cardName);
+    var cardKey = sidebarCardKey(src, isFoil, isEtched, setCode, cardName, cardId);
     if (img && img.__sidebarCardKey === cardKey) return;
     if (img) img.__sidebarCardKey = cardKey;
     // The sidebar image is reused across hover targets; let a
@@ -457,10 +458,12 @@ function hoverDataFor(el) {
     if (!raw) return null;
     var args;
     try { args = JSON.parse(raw); } catch (e) { return null; }
+    var cardId = header.getAttribute('data-card-id');
     header.__hoverData = {
         args: args,
+        cardId: cardId,
         tpl: header.querySelector('.result-hover'),
-        key: sidebarCardKey(httpURL(args[0]), args[1], args[2], args[3], args[7]),
+        key: sidebarCardKey(httpURL(args[0]), args[1], args[2], args[3], args[7], cardId),
     };
     return header.__hoverData;
 }
@@ -484,7 +487,7 @@ function hoverArgsFrom(data) {
         velocity = frag.querySelector('.hover-velocity');
         graded = frag.querySelector('.hover-switch');
     }
-    return [httpURL(a[0]), printings, products, a[1], a[2], a[3], a[4], a[5], a[6], a[7], velocity, graded];
+    return [httpURL(a[0]), printings, products, a[1], a[2], a[3], a[4], a[5], a[6], a[7], velocity, graded, data.cardId];
 }
 
 // The result header whose card the sidebar shows, for the backpack keys.
