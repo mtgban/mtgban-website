@@ -6,7 +6,7 @@
     padding: 0 0.75em;
     height: 48px;
     background: var(--background);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-moderate);
     position: fixed;
     top: 0;
     left: 0;
@@ -183,7 +183,7 @@
 
 .m-menu-divider {
     border: none;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-moderate);
     margin: 0.75em 0;
 }
 

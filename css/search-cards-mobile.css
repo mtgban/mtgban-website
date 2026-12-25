@@ -313,7 +313,7 @@ html:has(.m-landing) {
         top: auto;
         flex: none;
         order: 1;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid var(--border-moderate);
         border-bottom: 0;
         padding-bottom: var(--m-safe-bottom);
     }
@@ -407,7 +407,7 @@ html:has(.m-landing) {
         right: 3px;
         width: 3px;
         border-radius: 2px;
-        background: var(--border);
+        background: var(--border-moderate);
         opacity: 0.6;
     }
 
@@ -455,7 +455,7 @@ html:has(.m-landing) {
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         border-radius: 6px;
         background: var(--background);
-        border: 1px solid var(--border);
+        border: 1px solid var(--border-moderate);
         color: var(--text);
         font-size: 0.8rem;
         font-variant-numeric: tabular-nums;
@@ -637,7 +637,7 @@ html:has(.m-landing) {
         align-items: center;
         height: 30px;
         background: var(--background);
-        border-bottom: 1px solid var(--border);
+        border-bottom: 1px solid var(--border-moderate);
     }
 
     .m-layout-cards .m-pane-side {
@@ -692,7 +692,7 @@ html:has(.m-landing) {
         margin: 0.25em 0.5em 0.5em;
         padding: 0.35em 0.6em;
         min-height: 44px;
-        border: 1px solid var(--border);
+        border: 1px solid var(--border-moderate);
         border-radius: 22px;
         background: rgba(255, 255, 255, 0.04);
         color: inherit;
@@ -800,7 +800,7 @@ html:has(.m-landing) {
         gap: 0.25em;
         padding: 0.7em 1em 0.35em;
         box-sizing: border-box;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid var(--border-moderate);
         border-radius: 16px 16px 0 0;
         background: var(--background);
         box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
@@ -830,7 +830,7 @@ html:has(.m-landing) {
         height: 4px;
         margin-left: -18px;
         border-radius: 2px;
-        background: var(--border);
+        background: var(--border-moderate);
     }
 
     .m-layout-cards .m-results-end .m-end-line {

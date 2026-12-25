@@ -145,7 +145,7 @@
     font-size: 0.7rem;
     font-weight: 600;
     white-space: nowrap;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 4px;
     background: none;
     color: var(--greytext);
@@ -203,7 +203,7 @@
     width: 100%;
     padding: 0.4em;
     font-size: 0.8rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 6px;
     background: var(--background);
     color: var(--text);
@@ -226,7 +226,7 @@
 .m-news-filter-range input {
     padding: 0.4em;
     font-size: 0.85rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-moderate);
     border-radius: 6px;
     background: var(--background);
     color: var(--text);
