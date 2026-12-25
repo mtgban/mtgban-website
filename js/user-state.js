@@ -70,6 +70,17 @@
     }
     function fpMatches(section, payloadJSON) { return readFPs()[section] === hashStr(payloadJSON); }
 
+    // hasUnsent says whether a list here is not the one last synced: added to
+    // on a signed-out page, or in a tab that closed before its write landed.
+    function hasUnsent() {
+        return ['favorites', 'recents', 'backpack'].some(function(section) {
+            try {
+                var payload = payloadForSection(section);
+                return payload !== null && payload.length > 0 && !fpMatches(section, JSON.stringify(payload));
+            } catch (e) { return false; }
+        });
+    }
+
     var version = 0;
     var rawSetItem = localStorage.setItem.bind(localStorage);
     var pending = {}; // section -> true
@@ -404,6 +415,8 @@
         timer = setTimeout(flush, DEBOUNCE_MS);
     }
 
+    function scheduleAll() { ['favorites', 'recents', 'backpack', 'preferences'].forEach(schedule); }
+
     // Merge server+local, push back, adopt version; attempt bounds 409 retries.
     var MAX_RECONCILE_ATTEMPTS = 5;
     function reconcile(serverState, attempt) {
@@ -477,6 +490,9 @@
             }
             if (!r.ok) {
                 if (r.status === 413) tooLarge();
+                // A backpack over the tier's limit refuses the whole state;
+                // one at a time, the other sections still land.
+                if (r.status === 400) scheduleAll();
                 console.warn('mtgban sync: reconcile write failed (' + r.status + ')');
                 return false;
             }
@@ -878,7 +894,7 @@
                 localBackpack().some(function(e) { return e && !e.del; });
             rawSetItem(SYNCED_KEY, '1');
             var done = null;
-            if (isDirty() || (firstSync && hasLocal)) {
+            if (isDirty() || (firstSync ? hasLocal : hasUnsent())) {
                 done = reconcile(state);
             } else {
                 applyState(state);
