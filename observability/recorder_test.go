@@ -1,10 +1,16 @@
 package observability
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"os"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -51,6 +57,29 @@ func TestRecordNonBlockingWhenFull(t *testing.T) {
 	}
 	if r.Dropped() != 1 {
 		t.Fatalf("expected 1 dropped, got %d", r.Dropped())
+	}
+}
+
+// The flush reports drops when there are new ones, not on every tick after.
+func TestDropsAreLoggedOnlyWhenTheyGrow(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder(&fakeStore{}, recorderCfg{bufferSize: 1, batchSize: 10, flushInterval: time.Second})
+		r.Record(Event{})
+		r.Record(Event{})
+		r.start()
+		time.Sleep(3500 * time.Millisecond)
+		atomic.AddInt64(&r.dropped, 1)
+		time.Sleep(2 * time.Second)
+		err := r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	if n := strings.Count(out.String(), "dropped"); n != 2 {
+		t.Errorf("two drops were logged %d times over five ticks, want 2:\n%s", n, out.String())
 	}
 }
 
