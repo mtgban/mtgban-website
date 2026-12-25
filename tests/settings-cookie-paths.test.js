@@ -342,3 +342,15 @@ test('Ctrl+Comma with settings.js loaded is counted there, and a bare comma is n
     m.press({ key: ',' });
     expect(m.tracked.filter(t => t[0] === 'ui.key')).toHaveLength(1);
 });
+
+test('a number field refuses text that is not a number, and says so', async () => {
+    const m = await openModal({ pathname: '/search', cookie: '', values: { '/arbit': {}, '/upload': {} } });
+    m.find('#opt-margin').value = '15%';
+    await m.save();
+    expect(m.writes.filter(w => w.startsWith('UploadMargin='))).toEqual([]);
+    expect(m.find('[data-role="save-error"]').hidden).toBe(false);
+    expect(m.find('[data-role="save-error"]').textContent).toContain('"15%" is not a number.');
+    m.find('#opt-margin').value = '15';
+    await m.save();
+    expect(m.writes.some(w => w.startsWith('UploadMargin=15;'))).toBe(true);
+});

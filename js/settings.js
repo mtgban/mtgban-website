@@ -276,7 +276,11 @@
                 const unset = el.dataset.unset;
                 el.value = readSetting(cookieName) || (unset && readSetting(unset)) || el.defaultValue || '';
             },
-            save: function () { writeSetting(cookieName, el.value, owner); },
+            // Every one of these fields is a number, or empty for its default
+            save: function () {
+                if (isNaN(Number(el.value))) throw new Error('"' + el.value + '" is not a number.');
+                writeSetting(cookieName, el.value, owner);
+            },
             serialize: function () { return cookieName + '=' + el.value; },
         });
     }
