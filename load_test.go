@@ -1223,8 +1223,8 @@ func TestAuctionSellerChangesNoSearchFilterResult(t *testing.T) {
 	// sends a search too) changes by its Live Auctions alone: the Sellers and
 	// Last Sold columns are the same to the byte, the bid is in the new column
 	// and nowhere else, and the page without that column, its script and its
-	// body's mark (on a phone: without the pane, and with the picture's right
-	// edge and Last Sold's back arrow pointing where they did) is the page
+	// body's mark (on a phone: without the pane, with the sellers' arrow pointing
+	// at the picture, and the left edge button aside, which opens the lots) is the page
 	// without the auction house, but for whitespace.
 	shownLots := map[string]int{}
 	for _, agent := range []string{"", iPhone} {
@@ -1264,7 +1264,7 @@ func TestAuctionSellerChangesNoSearchFilterResult(t *testing.T) {
 				bare, err := withoutLiveAuctions(got)
 				if err != nil {
 					t.Errorf("%q %s %q: %v", agent, path, query, err)
-				} else if strings.Join(strings.Fields(bare), " ") != strings.Join(strings.Fields(want), " ") {
+				} else if strings.Join(strings.Fields(bare), " ") != strings.Join(strings.Fields(leftEdge.ReplaceAllString(want, "")), " ") {
 					t.Errorf("%q %s %q: the page changes by more than its Live Auctions\nwithout: %.600s\nwith: %.600s", agent, path, query, want, bare)
 				}
 			}

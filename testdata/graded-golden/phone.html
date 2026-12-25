@@ -563,7 +563,7 @@ data-crop-url="">
 </div>
 </div>
 
-<script>document.querySelectorAll('.m-results > .m-card').forEach(function(c){if(c.querySelector(':scope > [id^="sellers"]'))c.scrollLeft=c.clientWidth;});</script>
+<script>document.querySelectorAll('.m-results > .m-card').forEach(function(c){c.scrollLeft=c.querySelectorAll(':scope > :is([id^="ebay"],[id^="sellers"],[id^="auctions"])').length*c.clientWidth;});</script>
 <script type="text/javascript" src="/js/search-cards.js?hash=HASH" defer></script>
 
 <div class="m-filter-overlay" id="m-filter-overlay" onclick="this.classList.remove('open'); document.getElementById('m-filter-sheet').classList.remove('open');"></div>

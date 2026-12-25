@@ -1095,11 +1095,12 @@ build, 403 otherwise.
   open (`SearchConfig.GradedLots`) or, for one carrying
   `SearchSales`, a slab of which has a sale on record
   (`SearchConfig.GradedSales`), the lots in a Live Auctions column of
-  their own between Sellers and Last Sold, never among the offers
+  their own between Sellers and Last Sold (on a phone held upright, a
+  pane beside the picture, on the sellers' side), never among the offers
   (`liveLots`, `gradedGroups`, `js/search-auctions.js`; ADR-0015 decision 7),
   and, for a signature carrying `SearchEbayListings`, each slab's fixed-price
   eBay listings in a block of their own headed "eBay" (a frame after the
-  columns on a desktop, a pane between Live Auctions and Last Sold on a
+  columns on a desktop, a pane between the sellers and Live Auctions on a
   phone; `ebayBlocks`, `ebayBlock`, `result-ebay`; ADR-0016): a slab's first
   listings and the rest it holds under "N more", each with its price,
   shipping ("shipping unknown" where the listing names none), a Best
