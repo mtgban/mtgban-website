@@ -850,11 +850,12 @@
         };
     }
 
-    // Recents sync identity and intent only; the card art (img, crop, foil, cw)
-    // is re-derived on each device from the search results page.
+    // Recents sync identity, intent, the label (d) and the link (u), which
+    // readers pass through sameSiteURL; the card art (img, crop, foil, cw) is
+    // re-derived on each device from the search results page.
     function trimRecent(s) {
         return {
-            q: s.q, sc: s.sc, t: s.t, m: s.m, del: s.del, pinned: s.pinned,
+            q: s.q, d: s.d, u: s.u, sc: s.sc, t: s.t, m: s.m, del: s.del, pinned: s.pinned,
             set: s.set, keyrune: s.keyrune
         };
     }
