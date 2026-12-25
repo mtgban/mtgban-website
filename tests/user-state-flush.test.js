@@ -617,3 +617,42 @@ test('a merged backpack over the tier\'s cap stays here whole, and the other lis
     const next = await openTab(m, server);
     expect(live(next.read('mtgban_backpack'))).toEqual(['l1', 's2', 's1']);
 });
+
+test('a search recorded here leaves the preferences another device changed', async () => {
+    const now = Date.now(), m = {};
+    const mine = { theme: 'light', mtgban_store_factors: '{"CK":{"r":0}}', UploadCustomEditions: 'old' };
+    const theirs = { theme: 'dark', mtgban_store_factors: '{"CK":{"r":10}}', UploadCustomEditions: 'new' };
+    const server = fakeServer({ preferences: mine });
+    const tab = await openTab(m, server);
+    Object.assign(server.state, { preferences: theirs, version: 2 });
+    tab.save('mtgban_recent_searches', [{ q: 'lotus', t: now, m: now }]);
+    await tab.fire(); // on version 1, so a 409 and a reconcile
+    expect(server.state.preferences).toEqual(theirs);
+    expect(m.theme).toBe('dark');
+    expect(server.state.recents.map((s) => s.q)).toEqual(['lotus']);
+});
+
+test('a preference changed here since the last sync wins, alone', async () => {
+    const m = {};
+    const server = fakeServer({ preferences: { theme: 'light', chartDateRange: '30' } });
+    const tab = await openTab(m, server);
+    Object.assign(server.state, { preferences: { theme: 'dark', chartDateRange: '60' }, version: 2 });
+    tab.save('chartDateRange', '90');
+    await tab.fire();
+    expect(server.state.preferences).toEqual({ theme: 'dark', chartDateRange: '90' });
+});
+
+test('a preference change whose write failed still wins at the next merge, and one taken in it does not', async () => {
+    const m = {};
+    const server = fakeServer({ preferences: { theme: 'light', chartDateRange: '30' } });
+    const tab = await openTab(m, server);
+    Object.assign(server.state, { preferences: { theme: 'dark', chartDateRange: '30' }, version: 2 });
+    server.down = true;
+    tab.save('chartDateRange', '90');
+    await openTab(m, server); // merges, and its write fails
+    expect(m.theme).toBe('dark');
+    server.down = false;
+    Object.assign(server.state, { preferences: { theme: 'light', chartDateRange: '60' }, version: 3 });
+    await openTab(m, server);
+    expect(server.state.preferences).toEqual({ theme: 'light', chartDateRange: '90' });
+});
