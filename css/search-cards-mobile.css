@@ -85,7 +85,7 @@ html:has(.m-landing) {
 
 /* A landscape column's store names, and the Sales Velocity's, take a second
    line rather than being cut short beside the price */
-@container search-results (width < 310px) {
+@container search-results (width < 360px) {
     .m-layout-cards .m-tab-panel .price-row:not(.auction-row) .store-name {
         display: -webkit-box;
         -webkit-box-orient: vertical;
@@ -100,6 +100,20 @@ html:has(.m-landing) {
 
     .m-layout-cards .m-tab-panel .price-row:not(.sales-row, .auction-row, .ebay-row) {
         padding-block: 2px;
+    }
+
+    /* A listing count or a grade goes under a name it does not fit beside */
+    .m-layout-cards .m-tab-panel .store-cell:has(> :is(.tcg-listings, .slab-name)) {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+}
+
+/* A small phone's: a graded copy's store and grade take smaller type, to keep
+   to a line each */
+@container search-results (width < 260px) {
+    .m-layout-cards .m-tab-panel .store-cell:has(> .slab-name) {
+        font-size: var(--text-sm);
     }
 }
 
