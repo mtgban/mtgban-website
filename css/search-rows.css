@@ -820,7 +820,7 @@
 /* A phone's landscape column, beside the Sellers: a lot is a price row's
    height, with the bid count under the price, as a seller's quantity is, and
    the end and the premium a line each */
-@container search-results (width < 300px) {
+@container search-results (width < 310px) {
     .m-tab-panel .auctions-col .rows-main > .auction-row {
         height: var(--price-row-h, 42px);
         padding-block: 0;
@@ -829,6 +829,7 @@
     }
     .auction-row > .store-name {
         line-height: 15px;
+        font-size: 0.85rem;
     }
     .auction-bid {
         flex-direction: column;
@@ -852,7 +853,7 @@
     }
 }
 /* The smallest phones' */
-@container search-results (width < 200px) {
+@container search-results (width < 210px) {
     .auction-meta,
     .auction-kind {
         font-size: 0.5625rem;
@@ -862,25 +863,26 @@
     }
 }
 /* Beside the Sellers a lot is a price row's height, so the columns' rows stay
-   in step: the word goes under the price, which leaves the facts one line, or
-   two in the narrowest columns */
+   in step, on a desktop and in a landscape phone's wider columns: the word
+   goes under the price, which leaves the facts one line, or two in the
+   narrowest columns */
 @media (min-width: 801px) {
-    .result-body .auction-row.price-row {
+    :is(.result-body, .m-layout-cards .m-tab-panel) .auction-row.price-row {
         height: var(--price-row-h, 42px);
         padding-block: 0;
         row-gap: 0;
         align-content: center;
     }
-    .result-body .auction-row > .store-name {
+    :is(.result-body, .m-layout-cards .m-tab-panel) .auction-row > .store-name {
         line-height: 15px;
     }
-    .result-body .auction-bid {
+    :is(.result-body, .m-layout-cards .m-tab-panel) .auction-bid {
         flex-direction: column;
         align-items: flex-end;
         gap: 0;
     }
-    .result-body .auction-meta,
-    .result-body .auction-meta > * {
+    :is(.result-body, .m-layout-cards .m-tab-panel) .auction-meta,
+    :is(.result-body, .m-layout-cards .m-tab-panel) .auction-meta > * {
         line-height: 1.05;
     }
 }
