@@ -127,6 +127,24 @@ func TestFetchPageOversizeBodyErrors(t *testing.T) {
 	}
 }
 
+// A printing held in two finishes is an item in each, though they share the
+// product id, and one found again under another sort order is not repeated.
+func TestLoadKeepsBothFinishes(t *testing.T) {
+	nonfoil := strings.Replace(productJSON, `"Foil"`, `"Normal"`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"products":[` + nonfoil + `,` + productJSON + `]}`))
+	}))
+	defer srv.Close()
+
+	items, err := Load(context.Background(), srv.URL, "https://app.getcollectr.com/showcase/profile/@handle", matcher.GameMagic, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].IsFoil || !items[1].IsFoil {
+		t.Errorf("got %+v, want the nonfoil and the foil once each", items)
+	}
+}
+
 // Every page of a walk shares the one deadline, so a showcase whose pages
 // all stall fails once it passes, not after each page's own timeout.
 func TestLoadWalkSharesOneDeadline(t *testing.T) {
