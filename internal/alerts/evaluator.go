@@ -393,7 +393,6 @@ func runEvaluation(ctx context.Context, deps EvalDeps, sides []Side) evalSummary
 		for _, f := range dg.Firings {
 			id := f.Alert.ID
 			res := resultFor(results, id)
-			recordEvents(wctx, deps, &sum, id, f.Decision, now, res.Err, res.MessageID)
 			outcome := deliveryOutcome(res.Err)
 			switch k.kind {
 			case ChannelDiscord:
@@ -401,8 +400,9 @@ func runEvaluation(ctx context.Context, deps EvalDeps, sides []Side) evalSummary
 			case ChannelEmail:
 				deps.Observe("email", "alerts.delivered", outcome)
 			}
-			// A deferred firing is claimed again and counted once it is settled.
+			// A deferred firing is claimed again: it is recorded and counted once it is settled.
 			if outcome != "deferred" {
+				recordEvents(wctx, deps, &sum, id, f.Decision, now, res.Err, res.MessageID)
 				deps.Observe("", "alerts.fired", sideValue(f.Alert.Side))
 			}
 			switch {

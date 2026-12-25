@@ -842,7 +842,7 @@ func TestRunAlertEvaluationDeadlineRetriesAtOnce(t *testing.T) {
 	if st.Status != StatusActive || !st.AboveArmed || !st.BelowArmed || st.LastError != "run ran out of time, will retry" || st.LastFiredAt != nil {
 		t.Fatalf("state = %+v", st)
 	}
-	if sum.err == nil || sum.skipped != 1 || len(store.events) != 1 || store.events[0].Delivered {
+	if sum.err == nil || sum.skipped != 1 || len(store.events) != 0 {
 		t.Fatalf("summary = %+v events = %+v", sum, store.events)
 	}
 
@@ -1046,9 +1046,8 @@ func TestRunKeepsDailyLimitedAlertsActive(t *testing.T) {
 	if st.Status != StatusActive || !st.AboveArmed || !st.BelowArmed || st.LastFiredAt != nil || st.LastError != "daily email limit reached, will retry" {
 		t.Fatalf("state = %+v", st)
 	}
-	ev := eventsFor(store, 1)
-	if len(ev) != 1 || ev[0].Delivered || ev[0].Error == "" {
-		t.Fatalf("events = %+v", ev)
+	if len(store.events) != 0 {
+		t.Fatalf("a held firing wrote events: %+v", store.events)
 	}
 	if sum.skipped != 1 || sum.sent != 0 || sum.deferred != 1 || sum.problem() != "" {
 		t.Fatalf("summary = %s, problem %q", sum, sum.problem())
