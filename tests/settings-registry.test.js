@@ -87,7 +87,7 @@ const COOKIE_INDIRECT = {
     'js/upload-presets.js': () => quoted(read('js/upload-presets.js')).filter((s) => /^(Upload|enabled[A-Z])[A-Za-z]*$/.test(s)),
     'js/upload-tabs.js': () => quoted(read('js/upload-tabs.js')).filter((s) => /^Upload[A-Za-z]*$/.test(s)),
     // The phone drawer's save writes each name writeDrawer hands it.
-    'js/mobile-search.js': () => [...read('js/mobile-search.js').matchAll(/\bset\('([A-Za-z]+)'/g)].map((m) => m[1]),
+    'js/mobile-search.js': () => [...read('js/mobile-search.js').matchAll(/(?<![.\w])set\('([A-Za-z]+)'/g)].map((m) => m[1]),
 };
 const LOCAL_INDIRECT = {
     'js/chartopts.js': () => ['BANChart', 'BANChartSealed'],
