@@ -811,7 +811,7 @@
             </td>
             <td class="ures-price pc-key ures-yours" data-label="Your Price" data-sort="{{if ne .OriginalPrice 0.0}}{{printf "%.2f" .OriginalPrice}}{{end}}">$ {{printf "%.2f" .OriginalPrice}}{{template "offer-link" dict "Notes" .Notes}}</td>
             <td style="text-align:center" data-label="Cond" data-sort="{{cond_rank .OriginalCondition}}"><span class="cond-badge">{{.OriginalCondition}}</span></td>
-            <td style="text-align:center" data-label="Qty">{{.Quantity}}</td>
+            <td style="text-align:center" data-label="Qty">{{if .HasQuantity}}{{.Quantity}}{{else}}1{{end}}</td>
         </tr>
         {{end}}
     </tbody>

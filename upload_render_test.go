@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html/template"
 	"os"
@@ -282,7 +283,8 @@ func TestResultsRowMarksAMarketPrice(t *testing.T) {
 	}
 }
 
-// A row whose source gave no quantity shows the one copy it is priced as.
+// A row whose source gave no quantity shows the one copy it is priced as,
+// and so does one whose card was not found.
 func TestResultsRowQuantity(t *testing.T) {
 	entries := []UploadEntry{{CardID: "a"}, {CardID: "b", Quantity: 3, HasQuantity: true}}
 	out := renderUpload(t, PageVars{UploadVars: UploadVars{UploadEntries: entries, SinglesEntries: entries}})
@@ -291,6 +293,16 @@ func TestResultsRowQuantity(t *testing.T) {
 		if !strings.Contains(row, `title="Change the copies">`+want+`</button>`) {
 			t.Errorf("row %s does not show %s", id, want)
 		}
+	}
+
+	lost := []UploadEntry{{MismatchError: errors.New("no such card")}, {MismatchError: errors.New("no such card"), Quantity: 3, HasQuantity: true}}
+	out = renderUpload(t, PageVars{UploadVars: UploadVars{UploadEntries: lost, NotFoundEntries: lost}})
+	var got []string
+	for _, cell := range regexp.MustCompile(`style="text-align:center" data-label="Qty">(\d+)</td>`).FindAllStringSubmatch(out, -1) {
+		got = append(got, cell[1])
+	}
+	if !slices.Equal(got, []string{"1", "3"}) {
+		t.Errorf("cards not found show quantities %v, want 1 and 3", got)
 	}
 }
 
