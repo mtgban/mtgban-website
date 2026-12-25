@@ -83,9 +83,61 @@ html:has(.m-landing) {
     clip-path: inset(50%);
 }
 
+/* A landscape column's store names, and the Sales Velocity's, take a second
+   line rather than being cut short beside the price */
+@container search-results (width < 310px) {
+    .m-layout-cards .m-tab-panel .price-row:not(.auction-row) .store-name {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        line-height: 1.05;
+        white-space: normal;
+    }
+
+    .m-layout-cards .m-tab-panel .price-row:not(.sales-row, .auction-row, .ebay-row) {
+        padding-block: 2px;
+    }
+}
+
+/* The smallest phones' take smaller type, and the velocity goes under its
+   name */
+@container search-results (width < 210px) {
+    .m-layout-cards .m-tab-panel .price-row:not(.auction-row) .store-name {
+        font-size: var(--text-xs);
+    }
+
+    .m-layout-cards .m-tab-panel .rows-main .price {
+        font-size: var(--text-sm);
+    }
+
+    .m-layout-cards .m-tab-panel .rows-main > .price-row,
+    .m-layout-cards .m-tab-panel .rows-main > .price-cond-header {
+        padding-inline: 8px;
+    }
+
+    .m-layout-cards .sales-velocity summary {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-content: center;
+        gap: 2px 8px;
+    }
+
+    .m-layout-cards .sales-velocity summary > .price {
+        grid-row: 2;
+        justify-self: start;
+    }
+
+    .m-layout-cards .sales-velocity-chevron {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: center;
+    }
+}
+
 /* A slab's sale in a landscape column has no room for the name either: the
    icon alone, the name still read out */
-@container search-results (width < 300px) {
+@container search-results (width < 310px) {
     .m-layout-cards .sales-slab-rows .sales-src:has(.sales-src-icon) {
         flex: none;
     }
@@ -120,7 +172,7 @@ html:has(.m-landing) {
 
 /* The smallest phones' column takes smaller type too, to keep the date off
    the price and a grade and its median on one line */
-@container search-results (width < 200px) {
+@container search-results (width < 210px) {
     .m-layout-cards .sales-slab-rows .sales-row {
         padding-right: 5px;
         font-size: 0.5625rem;
