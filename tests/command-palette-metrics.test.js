@@ -595,3 +595,20 @@ test('removing a recent search from the palette', () => {
     p.key({ key: 'Delete', shiftKey: true });
     expect(p.named('ui.palette.recent')).toEqual([['delete']]);
 });
+
+test('a filter followed by a name runs as typed', async () => {
+    for (const q of ['is:foil lightning bolt', 'f:foil bolt', 'cond:NM bolt', 'is:foil,showcase', '-f:foil bolt']) {
+        const p = open();
+        await p.settle();
+        p.type(q);
+        p.key({ key: 'Enter' });
+        expect(p.location.href).toBe('/search?q=' + encodeURIComponent(q));
+        expect(p.named('ui.palette.pick')).toEqual([['enter', 'search']]);
+    }
+    // A bare filter with a value on offer still picks the value
+    const p = open();
+    await p.settle();
+    p.type('is:foi');
+    p.key({ key: 'Tab' });
+    expect(p.named('ui.palette.pick')).toEqual([['tab', 'filter_candidate']]);
+});
