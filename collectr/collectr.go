@@ -378,7 +378,7 @@ func extractWithMarker(body, marker string, unescape bool, categoryName string, 
 				Rarity:    p.Rarity,
 				Quantity:  qty,
 				Condition: mapCondition(p.CardCondition),
-				IsFoil:    p.ProductSubType == "Foil",
+				IsFoil:    p.ProductSubType != "Normal",
 				IsSealed:  !p.IsCard,
 				Price:     price,
 			})
