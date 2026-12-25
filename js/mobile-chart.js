@@ -2,6 +2,9 @@
 (function() {
     var currentChart = null;
     var currentCardId = null;
+    // Counts the drawer's openings, so an answer to an earlier one is dropped
+    // even when both were for the same card.
+    var currentOpen = 0;
     var currentMaxLoaded = 0;
     var prefetchPromise = null;
     // The ceiling's answer, fetched ahead and kept off the chart until a range
@@ -424,6 +427,7 @@
             currentChart = null;
         }
         currentCardId = cardId;
+        var open = ++currentOpen;
         currentMaxLoaded = 0;
         prefetchPromise = null;
         prefetched = null;
@@ -437,14 +441,14 @@
                 .then(function(data) {
                     // An empty window may only mean the card's prices all predate
                     // it, as a retired printing's do: ask for all the tier allows.
-                    if (currentCardId === cardId && data.datasets && !data.datasets.length && data.maxLookbackDays > initialRange) {
+                    if (currentOpen === open && data.datasets && !data.datasets.length && data.maxLookbackDays > initialRange) {
                         loaded = data.maxLookbackDays;
                         return fetchChart(cardId, loaded);
                     }
                     return data;
                 })
                 .then(function(data) {
-                    if (currentCardId !== cardId) return;
+                    if (currentOpen !== open) return;
                     loading.style.display = 'none';
                     if (!data.datasets || data.datasets.length === 0) {
                         loading.style.display = 'block';
@@ -463,7 +467,7 @@
                 })
                 .catch(function(err) {
                     console.error(err);
-                    if (currentCardId !== cardId) return;
+                    if (currentOpen !== open) return;
                     loading.style.display = 'block';
                     loading.textContent = chartFailureText(err);
                 });
