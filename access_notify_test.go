@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/mtgban/mtgban-website/internal/access"
+	"github.com/mtgban/mtgban-website/timeseries"
 	"github.com/mtgban/mtgban-website/userstate"
 )
 
@@ -458,5 +460,30 @@ func TestDispatchAccessNotification(t *testing.T) {
 		if !slices.Equal(ran, tc.want) {
 			t.Errorf("%s: reloaded %v, want %v", tc.name, ran, tc.want)
 		}
+	}
+}
+
+// The site starts whether or not the shared database takes the LISTEN
+// connection: subscribing never holds up the caller.
+func TestAccessReloadListenerDoesNotHoldUpStart(t *testing.T) {
+	withConfigCopy(t)
+	refusing, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := refusing.Addr().(*net.TCPAddr).Port
+	err = refusing.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	Config().SQLConfig = &timeseries.SQLConfig{Host: "127.0.0.1", Port: port, User: "u", DBName: "prices"}
+
+	returned := make(chan *pq.Listener, 1)
+	go func() { returned <- startAccessReloadListener() }()
+	select {
+	case listener := <-returned:
+		listener.Close()
+	case <-time.After(10 * time.Second):
+		t.Fatal("still waiting on a database that refuses the connection")
 	}
 }

@@ -734,7 +734,8 @@ func main() {
 	// Pick up access table / grant saves made by the peer deployments
 	// sharing the price database.
 	startAccessReloadListener()
-	// Read once listening, so none ended in between is missed
+	// Read here so the site never serves without them; the listener reads
+	// them again once it is subscribed, for those ended in between.
 	if UserStateDB != nil {
 		runAccessReload(endedLoginsChannel, "start", reloadEndedLogins)
 	}

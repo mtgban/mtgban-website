@@ -176,11 +176,13 @@ var emailHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // startAccessReloadListener subscribes to the channel of every value
 // accessReloads reloads and keeps that value in sync with the peers' saves,
 // and to the channel the webhook's pokes arrive on. It needs the shared
-// database to listen on.
-func startAccessReloadListener() {
+// database to listen on, and returns before the subscription is in place:
+// every value is read again once it is. The listener it returns is for a
+// test to close, nil with no database.
+func startAccessReloadListener() *pq.Listener {
 	sqlConfig := Infrastructure().SQLConfig
 	if sqlConfig == nil {
-		return
+		return nil
 	}
 	reloads := accessReloads()
 
@@ -193,22 +195,32 @@ func startAccessReloadListener() {
 				log.Println("access reload: listener:", err)
 			}
 		})
-	for channel := range reloads {
-		err := listener.Listen(channel)
+	// Listen waits for its connection, for as long as the database refuses
+	// one, so the subscribing is done off the caller's goroutine.
+	go func() {
+		defer recoverJob("access reload listener")
+		for channel := range reloads {
+			err := listener.Listen(channel)
+			if err != nil {
+				log.Println("access reload: listen failed, peer saves won't be picked up:", err)
+				listener.Close()
+				return
+			}
+		}
+		err := listener.Listen(patreonPokeChannel)
 		if err != nil {
-			log.Println("access reload: listen failed, peer saves won't be picked up:", err)
+			log.Println("access reload: listen failed, Patreon pokes won't be picked up:", err)
 			listener.Close()
 			return
 		}
-	}
-	err := listener.Listen(patreonPokeChannel)
-	if err != nil {
-		log.Println("access reload: listen failed, Patreon pokes won't be picked up:", err)
-		listener.Close()
-		return
-	}
+		log.Println("access reload: listening for", len(reloads)+1, "channels")
 
-	go func() {
+		// A save notified before the subscription was in place is lost, and
+		// lib/pq announces no reconnect for its first connection.
+		for channel, reload := range reloads {
+			runAccessReload(channel, "listening", reload)
+		}
+
 		for {
 			select {
 			case n := <-listener.Notify:
@@ -220,7 +232,7 @@ func startAccessReloadListener() {
 			}
 		}
 	}()
-	log.Println("access reload: listening for", len(reloads)+1, "channels")
+	return listener
 }
 
 // accessReloads is the reload of each value this deployment reads from a file
