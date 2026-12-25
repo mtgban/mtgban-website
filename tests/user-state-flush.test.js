@@ -546,15 +546,17 @@ async function openTab(m, server, { signedIn = true, session = {}, user } = {}) 
     };
 }
 
-test('favorites, recents and backpack cards added signed out reach the account at the next sign-in', async () => {
-    const now = Date.now(), m = {};
+// The tab that signed out and back in still holds its marker of a fresh sync.
+test.each([['a new tab', false], ['the same tab', true]])('favorites, recents and backpack cards added signed out reach the account at the next sign-in, in %s', async (_, same) => {
+    const now = Date.now(), m = {}, session = {};
     const server = fakeServer({ favorites: [favorite('old', 5)], backpack: [card('kept', 5)], recents: [{ q: 'lotus', t: 5, m: 5 }] });
-    await openTab(m, server);
-    const out = await openTab(m, server, { signedIn: false });
+    await openTab(m, server, { session });
+    const out = await openTab(m, server, { signedIn: false, session });
     out.save('mtgban_favorites', [favorite('new', now), favorite('old', 5)]);
     out.save('mtgban_backpack', [card('added', now), card('kept', 5)]);
     out.save('mtgban_recent_searches', [{ q: 'mox', t: now, m: now }, { q: 'lotus', t: 5, m: 5 }]);
-    const tab = await openTab(m, server);
+    const tab = await openTab(m, server, same ? { session } : {});
+    await tab.fire();
     expect(live(tab.read('mtgban_favorites'))).toEqual(['new', 'old']);
     expect(live(tab.read('mtgban_backpack'))).toEqual(['added', 'kept']);
     expect(live(server.state.favorites)).toEqual(['new', 'old']);
@@ -787,4 +789,21 @@ test('past the cap a merge keeps the newest favorites, in their order', async ()
     tab.save('mtgban_favorites', old.slice(1).concat(old[0]));
     await tab.fire();
     expect(live(server.state.favorites)).toEqual(['far'].concat(old.slice(1).map((f) => f.id)));
+});
+
+test('a change whose write failed is sent by the next page, the server unchanged', async () => {
+    const now = Date.now(), m = {}, session = {};
+    const server = fakeServer({ backpack: [card('kept', 5)], preferences: { theme: 'light' } });
+    const tab = await openTab(m, server, { session });
+    server.down = true;
+    tab.save('mtgban_backpack', [card('unsent', now), card('kept', 5)]);
+    await tab.fire();
+    server.down = false;
+    server.calls.length = 0;
+    const next = await openTab(m, server, { session });
+    await next.fire();
+    expect(server.calls).toEqual(['GET', 'PATCH backpack']);
+    expect(live(server.state.backpack)).toEqual(['unsent', 'kept']);
+    expect(server.state.preferences).toEqual({ theme: 'light' });
+    expect(m.mtgban_userstate_dirty).toBe('0');
 });
