@@ -189,7 +189,7 @@ func TestMarkets(t *testing.T) {
 	}
 	day := recentAt(1, 0).Format(time.DateOnly)
 	want := []Line{
-		{Date: day, Source: "TCGplayer", Price: shownPrice(both.Grades[0][0]), Link: "TCGplayer NM", Note: approxNote, Approx: true},
+		{Date: day, Source: "TCGplayer", Price: shownPrice(both.Grades[0][0]), Link: "TCGplayer NM", Approx: true},
 		{Date: day, Source: "Mana Pool", Price: "1.00", Link: "Mana Pool NM"},
 	}
 	if got := groups[0].Shown[:2]; !slices.Equal(got, want) {

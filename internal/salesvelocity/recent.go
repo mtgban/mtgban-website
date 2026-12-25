@@ -712,13 +712,9 @@ func orderLine(o Order, d currency.Display) Line {
 	}
 	if o.Market == TCGplayer {
 		line.Approx = true
-		line.Note = approxNote
 	}
 	return line
 }
-
-// approxNote explains an approximate price.
-const approxNote = "Approximate, within 5% of the sale's price"
 
 // approximate is o's price moved up or down: by 1 to 5 cents under a dollar,
 // else by a share of itself that shrinks as the price grows. It is always the

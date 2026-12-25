@@ -206,6 +206,9 @@ func TestSalesPaneAPI(t *testing.T) {
 	if strings.Contains(panes["sold"], "TCGplayer") {
 		t.Errorf("sold pane names the approximate prices' store:\n%s", panes["sold"])
 	}
+	if strings.Contains(panes["sold"], `<span class="sales-price" title=`) {
+		t.Errorf("an approximate price has a tooltip:\n%s", panes["sold"])
+	}
 	// The fixture's card is in no datastore, so its name links nowhere.
 	if strings.Contains(panes["sold"], "href") {
 		t.Errorf("a card with no product has a link:\n%s", panes["sold"])
