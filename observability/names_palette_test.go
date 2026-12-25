@@ -28,7 +28,7 @@ func TestPaletteNames(t *testing.T) {
 		{"ui.palette.recent", f("run delete"), nil},
 		{"ui.palette.help", f("copy open_guide"), nil},
 		{"ui.palette.sealed", f("search contents unpack"), nil},
-		{"ui.palette.upload", f("url file page_results export"), f("tcgplayer moxfield manabox archidekt cubecobra mythictools sheets picker page download estimate deckbox tcgplayer_csv")},
+		{"ui.palette.upload", f("url file page_results export"), f("tcgplayer moxfield manabox archidekt cubecobra mythictools collectr sheets picker page download estimate deckbox tcgplayer_csv")},
 		{"ui.palette.nav", f("home changelog account search sets sealed graded newspaper syp screener sleepers upload global arbitrage reverse alerts api other"), f("leaf parent sub")},
 		{"ui.key", f("type_to_focus paste_to_search settings_hotkey backpack_tab_move backpack_tab_switch"), nil},
 		{"ui.search.key", f("tab_to_search result_page_down result_page_up pack_add pack_take"), nil},
@@ -172,8 +172,8 @@ func TestPaletteModeValuesCoverTheModes(t *testing.T) {
 // Every slug in the palette is a registered command value or upload scope.
 func TestPaletteSlugsAreRegistered(t *testing.T) {
 	slugs := matches(`slug: '([a-z_]+)'`, jsSource(t, "command-palette.js"))
-	if len(slugs) != 14 {
-		t.Fatalf("command-palette.js: %d slugs found, want 14 (seven commands, seven hosts); has the file's shape changed?", len(slugs))
+	if len(slugs) != 15 {
+		t.Fatalf("command-palette.js: %d slugs found, want 15 (seven commands, eight hosts); has the file's shape changed?", len(slugs))
 	}
 	commands := lookup(t, "ui.palette.command").Enum
 	var hosts []string

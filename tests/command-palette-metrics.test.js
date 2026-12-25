@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test';
+import { readFileSync } from 'fs';
 import { palette } from './palette-harness.js';
 
 const open = (opts) => { const p = palette(opts); p.doc({ key: '/' }); return p; };
@@ -385,6 +386,18 @@ test('upload rows: the host of a url, the file picker, the page results, an expo
 });
 
 // The alerts page lists a card watched on both sides in two forms.
+test('upload takes a link from every host the Upload page does', () => {
+    const src = readFileSync(new URL('../upload_metrics.go', import.meta.url), 'utf8');
+    const table = src.match(/var uploadURLHosts = map\[string\]string\{([\s\S]*?)\n\}/)[1];
+    const hosts = [...table.matchAll(/^\s*"([^"]+)":/gm)].map(m => m[1]);
+    expect(hosts).toContain('app.getcollectr.com');
+    for (const host of hosts) {
+        const p = open();
+        p.type('+https://' + host + '/a');
+        expect([host, p.html().includes('Unsupported URL')]).toEqual([host, false]);
+    }
+});
+
 test('page results count and send each card once', () => {
     const p = open({ path: '/alerts', hashes: ['a', 'b', 'a'] });
     p.type('+ ');
@@ -421,7 +434,7 @@ const SENDABLE = {
     'ui.palette.recent': 'run delete',
     'ui.palette.help': 'copy open_guide',
     'ui.palette.sealed': 'search contents unpack',
-    'ui.palette.upload': 'url file page_results export tcgplayer moxfield manabox archidekt cubecobra mythictools sheets picker page download estimate deckbox tcgplayer_csv',
+    'ui.palette.upload': 'url file page_results export tcgplayer moxfield manabox archidekt cubecobra mythictools collectr sheets picker page download estimate deckbox tcgplayer_csv',
     'ui.palette.nav': 'home changelog account search sets sealed newspaper syp screener sleepers upload global arbitrage reverse alerts api other leaf parent sub',
 };
 
