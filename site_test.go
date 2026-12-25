@@ -449,6 +449,9 @@ func currentPrices() *prices       { return testSite.prices() }
 func waitForDatastoreJobs(t *testing.T) {
 	t.Helper()
 	waitForGoroutines(t, 0, "created by github.com/mtgban/mtgban-website.(*site).installDatastore ")
+	// The stacks order nothing for the race detector. Each job ends under this
+	// lock, so taking it puts their reads before the test's cleanups.
+	backgroundJobs.Rows()
 }
 
 // A datastore load runs the eBay listings job and the auction lots job once
