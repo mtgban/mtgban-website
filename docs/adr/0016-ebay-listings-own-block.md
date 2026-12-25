@@ -74,7 +74,9 @@ shape was considered for eBay and is not used.
    asks or the lots. It has a group per slab, under the slab headers the
    Sellers use. Each slab draws `ebayShown`
    listings and holds the rest it has under "N more", which also
-   says how many others eBay had. A row is eBay's image, the price in the
+   says how many others eBay had. A phone closes each slab to its name and
+   count, but draws the first listing of each grader's best slab on the
+   card, and of the other slabs, so no grader is hidden behind a tap. A row is eBay's image, the price in the
    reader's display currency, the shipping apart from it ("shipping
    unknown" where eBay calculates it at checkout or names none), a Best Offer
    mark and how long ago the listing was seen, kept current in the reader's

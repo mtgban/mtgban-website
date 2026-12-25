@@ -548,6 +548,9 @@ const ebayShown = 5
 type EbayBlock struct {
 	Shown, More []EbayRow
 	Total       int
+	// Leads marks the best of its grader's slabs on the card: the one a
+	// phone leaves its first listing out of the fold for.
+	Leads bool
 }
 
 // EbayRow is one listing as its row draws it.
@@ -569,6 +572,13 @@ type EbayRow struct {
 	// Slab is the listing's own slab under Other slabs ("KSA 10"), "" under
 	// a grade.
 	Slab string
+}
+
+// Top is the block with its first listing alone drawn, the others under
+// "N more".
+func (b EbayBlock) Top() EbayBlock {
+	b.Shown, b.More = b.Shown[:1], slices.Concat(b.Shown[1:], b.More)
+	return b
 }
 
 // MoreCount is how many listings past those drawn the slab has: the ones
@@ -600,6 +610,7 @@ func (b EbayBlock) TotalText() string {
 func ebayBlocks(store *ebaylistings.Store, sales *salesvelocity.GradedSnapshot, game string, maxAge time.Duration, cardIDs []string, filters []FilterEntryElem,
 	d currency.Display, now time.Time) (blocks map[string]map[mtgban.Condition]EbayBlock, slabs []mtgban.Slab) {
 	for _, cardID := range dedupeKeys(cardIDs) {
+		best := map[string]mtgban.Slab{} // by grader, "" the other slabs
 		for held, group := range store.For(game, cardID, maxAge, now) {
 			slab := mtgban.Slab{Grader: held.Grader, Score: held.Grade, Label: held.Label}
 			if !keepsSlab(filters, slab) {
@@ -617,6 +628,16 @@ func ebayBlocks(store *ebaylistings.Store, sales *salesvelocity.GradedSnapshot, 
 			if !slices.Contains(slabs, slab) {
 				slabs = append(slabs, slab)
 			}
+			first, found := best[slab.Grader]
+			if !found || slabOrder(slab, first) < 0 {
+				best[slab.Grader] = slab
+			}
+		}
+		for _, slab := range best {
+			key, _ := slabGroup(&slab)
+			block := blocks[cardID][key]
+			block.Leads = true
+			blocks[cardID][key] = block
 		}
 	}
 	return blocks, slabs
