@@ -2812,7 +2812,7 @@ func fetchUploadPrices(r *http.Request, b *matcher.Backend, p *prices, blMode bo
 			if slices.ContainsFunc(rules, func(rule customBuylistRule) bool { return !rule.sealed && rule.seller != "" }) {
 				for _, cardID := range ids.cardIDs {
 					entries, rule := uploadCustomBuylistEntries(b, refs, cardID)
-					processEntry(b, p, results, entries, "", "", cardID, customStore, false, ids.shouldCheckForConditions, false, rule)
+					processEntry(b, p, results, entries, "", "", cardID, customStore, false, ids.shouldCheckForConditions, true, rule)
 				}
 				enabledStores = append(enabledStores, customStore)
 				customTips[customStore] = customBuylistTips(p, rules, false)
@@ -2933,6 +2933,11 @@ func uploadCustomBuylistEntries(b *matcher.Backend, refs []customBuylistRef, car
 		}
 		rule.MinPrice = ref.rule.minPrice
 		rule.Rate = ref.rule.at(co).rate
+		if ref.isIndex {
+			// One price whatever the grade, so it names none for getPrice
+			entries = []mtgban.InventoryEntry{entries[first]}
+			entries[0].Conditions = ""
+		}
 		return entries, rule
 	}
 	return nil, rule
