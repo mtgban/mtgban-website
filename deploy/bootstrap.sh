@@ -23,7 +23,7 @@ set -euo pipefail
 # --- config (override via env if needed) -----------------------------------
 GAME=${GAME:-magic}
 PORTS=(8081 8082)
-BOOT_PORT=${PORTS[0]}                            # the instance enabled at boot
+BOOT_PORT=${PORTS[0]}                            # enabled at boot, unless the host already serves (step 5)
 UNIT=${UNIT:-mtgban}                             # systemd template: ${UNIT}@<port>
 UPSTREAM_NAME=${UPSTREAM_NAME:-mtgban}           # what the server block proxy_passes to
 UPSTREAM_CONF=${UPSTREAM_CONF:-/etc/nginx/conf.d/mtgban_upstream.conf}
@@ -196,7 +196,11 @@ sudo visudo -cf "$SUDOERS_FILE"
 
 # 5. nginx upstream include (create if missing; point at the boot port).
 if [ -f "$UPSTREAM_CONF" ]; then
-    echo "==> upstream include exists, leaving its port: $UPSTREAM_CONF"
+    # The live port, whichever the last deploy left: starting the other one
+    # would run a second instance beside it.
+    BOOT_PORT=$(grep -oE '127\.0\.0\.1:[0-9]+' "$UPSTREAM_CONF" | cut -d: -f2) \
+        || { echo "!! no port in $UPSTREAM_CONF" >&2; exit 1; }
+    echo "==> upstream include exists, leaving its port: $UPSTREAM_CONF (-> $BOOT_PORT)"
 else
     echo "==> creating upstream include -> $UPSTREAM_CONF (-> $BOOT_PORT)"
     echo "upstream ${UPSTREAM_NAME} { server 127.0.0.1:${BOOT_PORT}; }" | sudo tee "$UPSTREAM_CONF" >/dev/null
