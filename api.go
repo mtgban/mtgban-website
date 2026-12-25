@@ -723,18 +723,26 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		return
 	}
 
-	// A key sees only the stores it was sold, as on the price API. Its scope
-	// is one more store filter, so the query's own still narrow within it.
+	// A key sees only the stores it was sold, as on the price API, and the
+	// query's own store filters narrow within them.
 	// A site login signs API=true for the API page, which names no store.
 	storesOpt := GetParamFromSig(sig, "API")
 	keyScoped := storesOpt != "" && storesOpt != "true" && isAPI
 
-	// A key's scope is its whole store policy, as on the price API: the
-	// seller and vendor filters below take apiEnabledStores, which heeds
-	// each side's search block list only for ALL_ACCESS and BASE_ACCESS.
+	// A key's scope is its whole store policy, as on the price API: every
+	// store apiEnabledStores leaves out is blocked, and it heeds each side's
+	// search block list only for ALL_ACCESS and BASE_ACCESS.
 	// The rest get the site's, which hide the API-only stores.
 	var blocklistRetail, blocklistBuylist []string
-	if !keyScoped {
+	if keyScoped {
+		sellers, vendors := apiEnabledStores(p, storesOpt)
+		blocklistRetail = p.filterSellers(func(info mtgban.ScraperInfo) bool {
+			return !listsStore(sellers, info.Shorthand)
+		})
+		blocklistBuylist = p.filterVendors(func(info mtgban.ScraperInfo) bool {
+			return !listsStore(vendors, info.Shorthand)
+		})
+	} else {
 		blocklistRetail, blocklistBuylist = getDefaultBlocklists(sig)
 	}
 	// Every API search but graded leaves the sellers of slabs out
@@ -742,6 +750,7 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		blocklistRetail = slices.Concat(blocklistRetail, gradedStores(p))
 	}
 
+	refusedRetail, refusedBuylist := blocklistRetail, blocklistBuylist
 	blocklistRetail, blocklistBuylist = appendSearchListCookies(r, blocklistRetail, blocklistBuylist)
 
 	isRetail := strings.Contains(r.URL.Path, "/retail/")
@@ -801,6 +810,7 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		stores := pageStores(p, page, blocklistRetail, blocklistBuylist, false)
 		applySearchScope(&config, storeConfig(ds, p, pickedStore(stores, r.FormValue("store"))))
 	}
+	config = config.refuseStores(refusedRetail, refusedBuylist)
 	if isSealed {
 		config.SearchMode = "sealed"
 		// v2 keeps an id the request asks for
@@ -853,19 +863,6 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 	}
 	if isGraded {
 		canRetail = canAccessMode(enabledModes, "graded")
-	}
-
-	if keyScoped {
-		sellers, vendors := apiEnabledStores(p, storesOpt)
-		config.StoreFilters = append(config.StoreFilters, FilterStoreElem{
-			Name:          "seller",
-			Values:        fixupStoreCodeNG(p, strings.Join(sellers, ",")),
-			OnlyForSeller: true,
-		}, FilterStoreElem{
-			Name:          "vendor",
-			Values:        fixupStoreCodeNG(p, strings.Join(vendors, ",")),
-			OnlyForVendor: true,
-		})
 	}
 
 	if isCSV {

@@ -1663,7 +1663,12 @@ from every reader, a key signed into the site included: the search page,
 its export, every surface reading the search block lists, Arbitrage,
 Reverse and Global as a source or a table whatever `ArbitEnabled` grants,
 their settings grids, the search and upload store lists, the palette's,
-and the guide's store reference. `TCGItemLow` alone reaches the search page,
+and the guide's store reference. Nor can a search read a hidden store
+(`refuseStores()`, searchfilter.go): a price filter comparing with one finds
+no price, a pool of one is empty, and the sorts' preferred store skips it. A
+custom buylist rule reads only the stores Settings offers for it. The same holds for a store outside an API key's scope;
+a store the reader hid for themselves stays fair to compare against.
+`TCGItemLow` alone reaches the search page,
 as the second price on the TCGplayer row, never as a row of its own.
 
 `/api/v2/newspaper/` (`NewspaperAPI`, `api_news.go`) serves the live

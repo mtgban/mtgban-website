@@ -26,7 +26,8 @@ import (
 // name is what the query searches by name and pinned the scope bar's
 // filters; the cards are looked up once for every key. An on: naming one
 // of the reader's backpacks, packs, stays as typed and the rest of the
-// query is measured inside it.
+// query is measured inside it. A query that pools a store's cards is not
+// rekeyed.
 //
 // The page is public, so the work is bounded: a query with more than
 // maxRekeyFilters filters is not rekeyed, nor a filter of more than
@@ -119,6 +120,11 @@ func rekeyFilters(ds *datastore, p *prices, name, filters []string, pinned []Fil
 	if sealed {
 		config.SearchMode = "sealed"
 	}
+	// What a pool of a store's cards holds depends on the stores the reader
+	// may see, which only the search itself knows.
+	if poolsAStore(config.CardFilters) {
+		return filters, false
+	}
 	applyBackpacks(ds.backend, &config, packs)
 	// The default mode answers a name's exact cards where the filters keep
 	// one and every name it begins otherwise, so the search runs by prefix
@@ -192,6 +198,15 @@ func rekeyFilters(ds *datastore, p *prices, name, filters []string, pinned []Fil
 		}
 	}
 	return out, rekeyed
+}
+
+// poolsAStore reports whether an in: among the filters, or nested in one,
+// pools the cards of a store.
+func poolsAStore(filters []FilterElem) bool {
+	return slices.ContainsFunc(filters, func(filter FilterElem) bool {
+		return filter.Pool != nil && (poolsAStore(filter.Pool.CardFilters) ||
+			slices.ContainsFunc(filter.Pool.PostFilters, func(post FilterPostElem) bool { return post.Name == "any" }))
+	})
 }
 
 // droppedBy counts the filters tried that drop a card, and names the last

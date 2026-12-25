@@ -1654,6 +1654,13 @@ func getDefaultBlocklists(sig string) ([]string, []string) {
 	return blocklistsFromValues(parseSig(sig))
 }
 
+// listsStore reports whether a store list names the shorthand, in any case.
+func listsStore(stores []string, shorthand string) bool {
+	return slices.ContainsFunc(stores, func(store string) bool {
+		return strings.EqualFold(store, shorthand)
+	})
+}
+
 // requestBlocklists is getDefaultBlocklists for the request's verified
 // signature.
 func requestBlocklists(r *http.Request) ([]string, []string) {

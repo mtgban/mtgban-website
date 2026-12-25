@@ -1016,6 +1016,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	overridden := applySearchScope(&config, pinnedConfig)
 	applySearchScope(&config, storeConfig(ds, p, pageVars.SearchStore))
+	config = config.refuseStores(getDefaultBlocklists(sig))
 	// is:graded asks for the Graded page's search, which that page draws:
 	// its slabs' sales and velocity, and none of the raw copies' extras.
 	if config.GradedOnly && r.URL.Path == "/search" {
@@ -1784,6 +1785,9 @@ func sortSearchKeys(r *http.Request, ds *datastore, p *prices, allKeys []string,
 		negateFinishes(sortData)
 	}
 
+	// A price API caller has no saved store: a key reads only its scope
+	isAPI := strings.HasPrefix(r.URL.Path, "/api/")
+
 	var less func(i, j int) bool
 	switch sortMode {
 	case "odds":
@@ -1841,7 +1845,8 @@ func sortSearchKeys(r *http.Request, ds *datastore, p *prices, allKeys []string,
 	case "retail":
 		retSellers := defaultSellerPriorityOpt
 		retSeller := readCookie(r, "SearchSellersPriority")
-		if retSeller != "" {
+		refused, _ := getDefaultBlocklists(verifiedRequestSignature(r))
+		if retSeller != "" && !isAPI && !listsStore(refused, retSeller) {
 			retSellers = append([]string{retSeller}, defaultSellerPriorityOpt...)
 		}
 
@@ -1856,7 +1861,8 @@ func sortSearchKeys(r *http.Request, ds *datastore, p *prices, allKeys []string,
 	case "buylist":
 		blVendors := defaultVendorPriorityOpt
 		blVendor := readCookie(r, "SearchVendorsPriority")
-		if blVendor != "" {
+		_, refused := getDefaultBlocklists(verifiedRequestSignature(r))
+		if blVendor != "" && !isAPI && !listsStore(refused, blVendor) {
 			blVendors = append([]string{blVendor}, defaultVendorPriorityOpt...)
 		}
 
@@ -2822,8 +2828,9 @@ func parseCustomEditionRates(raw string) *customEditionRates {
 }
 
 // withCustomEditions gives rules the edition rates the reader has synced,
-// the singles rules theirs and the sealed ones theirs. It reads the
-// database, so only what prices cards calls it.
+// the singles rules theirs and the sealed ones theirs, and drops from them
+// the stores Settings would not offer the reader. It reads the database, so
+// only what prices cards calls it.
 func withCustomEditions(r *http.Request, rules []customBuylistRule) []customBuylistRule {
 	if len(rules) == 0 {
 		return rules
@@ -2831,10 +2838,25 @@ func withCustomEditions(r *http.Request, rules []customBuylistRule) []customBuyl
 	sig := verifiedSignature(r)
 	singles := parseCustomEditionRates(syncedPreference(r.Context(), sig, "UploadCustomEditions"))
 	sealed := parseCustomEditionRates(syncedPreference(r.Context(), sig, "UploadCustomSealedEditions"))
+	hidden, _ := getDefaultBlocklists(sig)
+	// The index prices are offered to everyone, and sealed has its own list
+	hidden = slices.DeleteFunc(slices.Clone(hidden), func(store string) bool {
+		return listsStore(UploadIndexComparePriceList, store)
+	})
+	hiddenSealed := slices.Concat(Config().Stores.UploadSealedBlockList, Config().Stores.APIOnlyStores)
 	for i := range rules {
 		rules[i].editions = singles
+		refused := hidden
 		if rules[i].sealed {
 			rules[i].editions = sealed
+			refused = hiddenSealed
+		}
+		// A rule with no reference prices nothing, its fallback included
+		if listsStore(refused, rules[i].seller) {
+			rules[i].seller, rules[i].fallback = "", ""
+		}
+		if listsStore(refused, rules[i].fallback) {
+			rules[i].fallback = ""
 		}
 	}
 	return rules
@@ -3474,7 +3496,8 @@ func numberSeedUUIDs(numbers *numbersSnapshot, filters []FilterElem) ([]string, 
 // Disqualified the same way a number filter is when negated: -vendor:TEST
 // names what a card must not have among possibly many others it does, which
 // is not a set this can name by enumerating one store's keys - and a
-// negated store filter carries no Values to enumerate regardless.
+// negated store filter carries no Values to enumerate regardless. A store the
+// search's own store filters drop seeds nothing.
 func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]string, bool) {
 	var f *FilterPostElem
 	for i := range config.PostFilters {
@@ -3490,7 +3513,7 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 	var inventories []mtgban.InventoryRecord
 	if !f.OnlyForVendor {
 		for _, seller := range p.storeSellers() {
-			if slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) {
+			if slices.Contains(f.Values, strings.ToLower(seller.Info().Shorthand)) && !shouldSkipStoreNG(seller, config.StoreFilters) {
 				inventories = append(inventories, seller.Inventory())
 			}
 		}
@@ -3498,7 +3521,7 @@ func storeSeedUUIDs(b *matcher.Backend, p *prices, config SearchConfig) ([]strin
 	var buylists []mtgban.BuylistRecord
 	if !f.OnlyForSeller {
 		for _, vendor := range p.vendors {
-			if slices.Contains(f.Values, strings.ToLower(vendor.Info().Shorthand)) {
+			if slices.Contains(f.Values, strings.ToLower(vendor.Info().Shorthand)) && !shouldSkipStoreNG(vendor, config.StoreFilters) {
 				buylists = append(buylists, vendor.Buylist())
 			}
 		}
