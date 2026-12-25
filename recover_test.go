@@ -344,8 +344,11 @@ func TestDiscordHandlersRecover(t *testing.T) {
 	t.Run("messageCreate", func(t *testing.T) {
 		posts := serverWebhook(t)
 
-		// The handler ignores messages until scrapers are loaded: a stub store
-		// each gets past that check, then a message with no author panics.
+		// The handler ignores messages until the stores are loaded: that flag
+		// and a stub store each get past the check, then a message with no
+		// author panics.
+		loaded := testSite.pricesLoaded.Swap(true)
+		t.Cleanup(func() { testSite.pricesLoaded.Store(loaded) })
 		sellers := []mtgban.Seller{mtgban.NewSellerFromInventory(nil, mtgban.ScraperInfo{Shorthand: "STUB"})}
 		vendors := []mtgban.Vendor{mtgban.NewVendorFromBuylist(nil, mtgban.ScraperInfo{Shorthand: "STUB"})}
 		withPrices(t, sellers, vendors)

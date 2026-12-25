@@ -108,8 +108,8 @@ func fakeSession(t *testing.T, discord *fakeDiscord) *discordgo.Session {
 type lastSoldFetch = func(context.Context, *matcher.Backend, *prices, string, bool) ([]tcgplayer.LatestSalesData, error)
 
 // lastSoldSite is a site holding one English card, whose $$ lookup fetches
-// through fetch. It loads a seller and a vendor too: until some are, the
-// handler ignores every message.
+// through fetch. Its startup load is done, with a seller and a vendor: until
+// then the handler ignores every message.
 func lastSoldSite(t *testing.T, fetch lastSoldFetch) *site {
 	t.Helper()
 	info := mtgban.ScraperInfo{Name: "Test Store", Shorthand: "TEST"}
@@ -121,6 +121,7 @@ func lastSoldSite(t *testing.T, fetch lastSoldFetch) *site {
 
 	s := fixtureSite(t, b, sellers, vendors)
 	s.fetchLastSold = fetch
+	s.pricesLoaded.Store(true)
 	return s
 }
 
@@ -900,6 +901,21 @@ func TestDiscordStoresMatchTheCode(t *testing.T) {
 	}
 	if len(seen) != len(entry.Enum) {
 		t.Errorf("the registry lists %d stores, the code answers for %d", len(entry.Enum), len(seen))
+	}
+}
+
+// The bot says nothing until the startup load is done, stores or not.
+func TestBotIsQuietWhileStoresLoad(t *testing.T) {
+	withBotGuild(t)
+	s := lastSoldSite(t, nil)
+	for _, loaded := range []bool{false, true} {
+		s.pricesLoaded.Store(loaded)
+		discord := &fakeDiscord{}
+		postToBot(t, s, discord, "chat", "!Fixture Card Alpha")
+		answered := len(discord.sent) > 0
+		if answered != loaded {
+			t.Errorf("loaded %v: answered %v", loaded, answered)
+		}
 	}
 }
 

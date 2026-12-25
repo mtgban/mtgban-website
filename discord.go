@@ -820,8 +820,9 @@ func (s *site) messageCreate(session *discordgo.Session, m *discordgo.MessageCre
 	ds := s.datastore()
 	p := s.prices()
 	b := ds.backend
-	// Ignore requests if starting up
-	if len(p.storeSellers()) == 0 || len(p.vendors) == 0 {
+	// Ignore requests if starting up: until every store is in, an answer is
+	// partial, and in a deploy the instance being replaced gives a full one
+	if !s.pricesLoaded.Load() || len(p.storeSellers()) == 0 || len(p.vendors) == 0 {
 		return
 	}
 
