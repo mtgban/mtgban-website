@@ -719,7 +719,7 @@ test('what was added signed out goes to whoever signs in next, the last account\
         await openTab(m, a, { signedIn: false }); // a second signed-out page
         const server = user === 'aaa' ? a : b;
         const tab = await openTab(m, server, { user });
-        expect(live(server.state.favorites)).toEqual(user === 'aaa' ? ['new', 'a-fav'] : ['new', 'b-fav']);
+        expect(live(server.state.favorites)).toEqual(user === 'aaa' ? ['new', 'a-fav'] : ['b-fav', 'new']);
         expect(server.state.backpack.map((e) => e.id)).toEqual(user === 'aaa' ? ['new-card', 'a-card'] : ['new-card']);
         expect(live(tab.read('mtgban_backpack'))).toEqual(['new-card']);
         expect(server.state.preferences.theme).toBe(user === 'aaa' ? 'dark' : 'light');
@@ -753,4 +753,38 @@ test('a browser that did not note its account keeps its lists, and notes it', as
     await openTab(m, server, { user: 'aaa' });
     expect(live(server.state.favorites)).toEqual(['mine']);
     expect(m.mtgban_userstate_synced).toBe('aaa');
+});
+
+test('a merge keeps the dragged order of favorites, the server\'s unless they changed here', async () => {
+    const [a, b, c, d] = [favorite('a', 1), favorite('b', 3), favorite('c', 2), favorite('d', 9)];
+    const search = [{ q: 'lotus', t: 1, m: 1 }];
+    // dragged here, dragged on the server, a search recorded; the order both end on
+    for (const [here, there, searched, want] of [
+        [[a, b, c], [a, b, c], true, ['a', 'b', 'c']],
+        [[a, b, c], [c, d, a, b], true, ['c', 'd', 'a', 'b']],
+        [[c, a, b], [a, b, c], false, ['c', 'a', 'b']],
+        [[c, a, b], [a, d, b, c], false, ['c', 'a', 'd', 'b']],
+    ]) {
+        const m = {};
+        const server = fakeServer({ favorites: [a, b, c] });
+        const tab = await openTab(m, server);
+        if (here[0] !== a) tab.save('mtgban_favorites', here);
+        if (searched) tab.save('mtgban_recent_searches', search);
+        Object.assign(server.state, { favorites: there, version: 2 });
+        const next = await openTab(m, server); // the last page left before its write
+        await next.fire();
+        expect(live(next.read('mtgban_favorites'))).toEqual(want);
+        expect(live(server.state.favorites)).toEqual(want);
+    }
+});
+
+test('past the cap a merge keeps the newest favorites, in their order', async () => {
+    const m = {};
+    const old = Array.from({ length: 50 }, (_, i) => favorite('f' + i, 10 + i));
+    const server = fakeServer({ favorites: old });
+    const tab = await openTab(m, server);
+    Object.assign(server.state, { favorites: [favorite('far', 100)].concat(old.slice(0, 49)), version: 2 });
+    tab.save('mtgban_favorites', old.slice(1).concat(old[0]));
+    await tab.fire();
+    expect(live(server.state.favorites)).toEqual(['far'].concat(old.slice(1).map((f) => f.id)));
 });
