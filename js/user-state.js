@@ -85,7 +85,11 @@
 
     // hasUnsent says whether a list here is not the one last synced: added to
     // on a signed-out page, or in a tab that closed before its write landed.
+    // Fingerprints with no base beside them were taken over recents without
+    // their label and link, so they cannot tell, and the server's copy stands.
     function hasUnsent() {
+        var f = readFPs();
+        if ('favorites' in f && !f.base) return false;
         return ['favorites', 'recents', 'backpack'].some(function(section) {
             try {
                 var payload = payloadForSection(section);
@@ -923,6 +927,9 @@
             rawSetItem(RECENTS_KEY, JSON.stringify(localRecents().filter(added)));
             rawSetItem(BACKPACK_KEY, JSON.stringify(localBackpack().filter(added)));
             [PRESETS_KEY, ARBIT_KEY, NEWS_KEY, ARBIT_PRESETS_KEY, ARBIT_PINS_KEY, TABS_KEY, GAP_KEY].forEach(function(k) { localStorage.removeItem(k); });
+            // The arbitrage pages would save these as the new account's
+            document.cookie = 'ArbitFilters=;max-age=0;path=/;SameSite=Strict';
+            document.cookie = 'GlobalFilters=;max-age=0;path=/;SameSite=Strict';
             f = { base: buildPreferences() };
             markClean();
             rawSetItem(SYNCED_KEY, account);
