@@ -67,6 +67,16 @@
             f[section] = hashStr(payloadJSON);
             rawSetItem(FP_KEY, JSON.stringify(f));
         } catch (e) {}
+        if (section === 'preferences') keepBase(JSON.parse(payloadJSON));
+    }
+    // base holds each preference's value as of the last sync, kept beside the
+    // fingerprints: one that still reads the same was not changed here since.
+    function keepBase(prefs) {
+        try {
+            var f = readFPs();
+            f.base = Object.assign(f.base || {}, prefs);
+            rawSetItem(FP_KEY, JSON.stringify(f));
+        } catch (e) {}
     }
     function fpMatches(section, payloadJSON) { return readFPs()[section] === hashStr(payloadJSON); }
 
@@ -255,6 +265,7 @@
                 Object.keys(prefs).forEach(function(k) {
                     if (PREF_KEYS.indexOf(k) >= 0) rawSetItem(k, String(prefs[k]));
                 });
+                keepBase(buildPreferences());
                 // A list the merge repaired goes back to the server
                 if (canonJSON(prefs) !== canonJSON(state.preferences)) { markDirty(); schedule('preferences'); }
             }
@@ -428,7 +439,7 @@
         // Clear removed from a backpack kept over a lowered tier.
         var localPack = localBackpack(), serverPack = serverState.backpack || [];
         var mergedPack = mergeList(localPack, serverPack, ListStorage.backpackKey, 0, Math.max(BACKPACK_MAX * BACKPACK_TABS, localPack.length + serverPack.length));
-        var mergedPrefs = mergePrefs(buildPreferences(), serverState.preferences || {});
+        var mergedPrefs = mergePrefs(buildPreferences(), serverState.preferences || {}, readFPs().base);
         // Must run before the write below: it reads the pre-merge local copies.
         mergedRecents = keepRecentArt(mergedRecents);
 
@@ -439,6 +450,7 @@
             Object.keys(mergedPrefs).forEach(function(k) {
                 if (PREF_KEYS.indexOf(k) >= 0) rawSetItem(k, String(mergedPrefs[k]));
             });
+            keepBase(serverState.preferences || {});
         } catch (e) {}
 
         version = typeof serverState.version === 'number' ? serverState.version : version;
@@ -608,18 +620,21 @@
         return canon(a) === canon(b);
     }
 
-    // Preferences: last-write-wins per key (local wins on first merge), but
+    // Preferences: the server's value of a key stands unless the local one
+    // changed since base, the last sync (local wins with no base), but
     // the upload and arbitrage presets, lists of their own, merge preset by
     // preset, the saved arbitrage filters page group by page group, the
     // newspaper's report by report, the arbitrage pins store by store, and
     // the backpack tabs tab by tab. A
     // list on one side only goes through its merge too, to be repaired.
-    function mergePrefs(localPrefs, serverPrefs) {
+    function mergePrefs(localPrefs, serverPrefs, base) {
         localPrefs = localPrefs || {};
         serverPrefs = serverPrefs || {};
         var out = {};
         Object.keys(serverPrefs).forEach(function(k) { out[k] = serverPrefs[k]; });
-        Object.keys(localPrefs).forEach(function(k) { out[k] = localPrefs[k]; });
+        Object.keys(localPrefs).forEach(function(k) {
+            if (!(k in out) || !base || localPrefs[k] !== base[k]) out[k] = localPrefs[k];
+        });
         if (PRESETS_KEY in out) out[PRESETS_KEY] = mergePresets(localPrefs[PRESETS_KEY], serverPrefs[PRESETS_KEY]);
         if (ARBIT_PRESETS_KEY in out) out[ARBIT_PRESETS_KEY] = mergeArbitPresets(localPrefs[ARBIT_PRESETS_KEY], serverPrefs[ARBIT_PRESETS_KEY]);
         if (ARBIT_KEY in out) out[ARBIT_KEY] = mergeSavedStates(localPrefs[ARBIT_KEY], serverPrefs[ARBIT_KEY]);
