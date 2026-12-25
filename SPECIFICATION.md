@@ -1296,7 +1296,9 @@ product).
   for its Median Sales section). Global buys at the source, singles and
   sealed alike, and each section is a reference: on sealed the EV indexes
   are sections, never sources, and "only Stable" applies to them alone
-  (`sectionMode`).
+  (`sectionMode`). A copy is compared with the section's price for its own
+  grade; only where the section lists none are its other grades' prices
+  scaled to the copy's (`sameGrade`).
   Each table is cut to `MaxArbitResults` after sorting; Global
   shuffles and keeps `MaxResultsGlobal`, or a
   `MaxResultsGlobalLimit` preview for a reader without `AnyEnabled`.
