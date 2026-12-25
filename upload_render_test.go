@@ -282,6 +282,18 @@ func TestResultsRowMarksAMarketPrice(t *testing.T) {
 	}
 }
 
+// A row whose source gave no quantity shows the one copy it is priced as.
+func TestResultsRowQuantity(t *testing.T) {
+	entries := []UploadEntry{{CardID: "a"}, {CardID: "b", Quantity: 3, HasQuantity: true}}
+	out := renderUpload(t, PageVars{UploadVars: UploadVars{UploadEntries: entries, SinglesEntries: entries}})
+	for id, want := range map[string]string{"a": "1", "b": "3"} {
+		row := regexp.MustCompile(`(?s)<tr data-hash="` + id + `".*?</tr>`).FindString(out)
+		if !strings.Contains(row, `title="Change the copies">`+want+`</button>`) {
+			t.Errorf("row %s does not show %s", id, want)
+		}
+	}
+}
+
 // TestOptimizerShareButton draws the share button of a store, Not bought
 // and Filtered out for a reader who may share, and their rows carry what
 // the button sends, each with the box that picks it; the backpack's buttons

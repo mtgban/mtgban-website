@@ -3514,7 +3514,7 @@ func loadHashes(hashes, qtys, cond, prices, notes, from, fromQtys []string) ([]U
 
 		if len(qtys) > i {
 			qty, err := strconv.Atoi(qtys[i])
-			entry.HasQuantity = (err == nil)
+			entry.HasQuantity = err == nil && qty > 0
 			entry.Quantity = qty
 		}
 
