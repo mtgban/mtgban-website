@@ -7,6 +7,7 @@ document.querySelectorAll('.m-filter-pills').forEach(function(group) {
         pill.addEventListener('click', function() {
             group.querySelectorAll('.m-filter-pill').forEach(function(p) { p.classList.remove('active'); });
             this.classList.add('active');
+            group.dataset.picked = 'true';
         });
     });
 });
@@ -16,6 +17,7 @@ function selectSet(e) {
     var picker = document.getElementById('m-filter-set');
     var current = document.getElementById('m-filter-set-current');
     picker.dataset.value = li.dataset.value;
+    picker.dataset.picked = 'true';
     current.textContent = li.dataset.name;
     closeSetPicker();
 }
@@ -50,10 +52,13 @@ function filterSetList(term) {
 
 function applyFilters() {
     var query = document.getElementById('searchbox').value.trim();
-    // Strip old set/finish modifiers from query
-    query = query.replace(/\s+s:"[^"]*"/g, '').replace(/\s+s:\S+/g, '').replace(/\s+f:\S+/g, '').trim();
+    var picker = document.getElementById('m-filter-set');
+    // The sheet always opens on All Sets and All, so only a choice made in it
+    // replaces the query's own set or finish.
+    if (picker.dataset.picked) query = query.replace(/(^|\s)s:(?:"[^"]*"|[^\s"])+/g, '');
+    if (document.getElementById('m-finish-pills').dataset.picked) query = query.replace(/(^|\s)f:(?:"[^"]*"|[^\s"])+/g, '');
 
-    var setVal = (document.getElementById('m-filter-set').dataset.value || '').trim();
+    var setVal = (picker.dataset.value || '').trim();
     var finishPill = document.querySelector('#m-finish-pills .m-filter-pill.active');
     var finish = finishPill ? finishPill.getAttribute('data-val') : '';
     if (window.BAN && window.BAN.track) window.BAN.track('ui.mfilter.apply', setVal && finish ? 'both' : setVal ? 'set' : finish ? 'finish' : 'none');
@@ -72,8 +77,12 @@ function applyFilters() {
     document.getElementById('m-filter-overlay').classList.remove('open');
     document.getElementById('m-filter-sheet').classList.remove('open');
 
-    // Navigate
-    window.location.href = '?q=' + encodeURIComponent(query);
+    // Navigate, keeping the pinned filters, the store and the sort
+    var url = new URL(window.location.href);
+    url.searchParams.set('q', query.trim());
+    url.searchParams.delete('p');
+    url.searchParams.delete('chart');
+    window.location.href = url.toString();
 }
 
 // Per-card actions menu
