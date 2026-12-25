@@ -889,7 +889,17 @@
     font-weight: 600;
     color: var(--search-text);
 }
-.ebay-meta > * + *::before {
+.ebay-doubt {
+    flex: 0 0 100%;
+    color: var(--search-text);
+}
+.ebay-doubt .lucide {
+    width: 1.1em;
+    height: 1.1em;
+    margin-right: 0.3em;
+    vertical-align: -0.15em;
+}
+.ebay-meta > *:not(.ebay-doubt) + *::before {
     content: "\00b7";
     padding: 0 0.45em;
 }
