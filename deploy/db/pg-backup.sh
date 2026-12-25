@@ -6,8 +6,9 @@
 set -u
 # cron's PATH has no sbin, where runuser lives
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-. /etc/pg-backup.env
-. /etc/disk-alert.env
+# dash ends the script on a . of a missing file, before fail could post it
+[ -r /etc/disk-alert.env ] && . /etc/disk-alert.env
+[ -r /etc/pg-backup.env ] && . /etc/pg-backup.env
 DIR=/var/backups/postgres
 DBS="userstate apiaccess"
 
@@ -19,6 +20,7 @@ fail() {
     exit 1
 }
 
+[ -n "${B2_DEST:-}" ] || fail "no B2_DEST in /etc/pg-backup.env"
 mkdir -p "$DIR" && chmod 700 "$DIR" || fail "cannot create $DIR"
 stamp=$(date -u +%Y%m%dT%H%MZ)
 failed=
