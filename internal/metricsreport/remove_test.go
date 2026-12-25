@@ -10,9 +10,10 @@ import (
 	"github.com/mtgban/mtgban-website/observability"
 )
 
+// tot is a row whose days are spread over its whole period.
 func tot(period int, name, scope, value string, n int64, days int) observability.DayTotal {
 	last := time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -period*30)
-	return observability.DayTotal{Period: period, Name: name, Scope: scope, Value: value, N: n, Days: days, First: last.AddDate(0, 0, -(days - 1)), Last: last}
+	return observability.DayTotal{Period: period, Name: name, Scope: scope, Value: value, N: n, Days: days, First: last.AddDate(0, 0, -(periodDays - 1)), Last: last}
 }
 
 func find(cs []Candidate, name, scope, value string) (Candidate, bool) {
@@ -125,6 +126,43 @@ func TestRemoveRareControl(t *testing.T) {
 	got := Remove([]observability.Name{ctl}, nil, totals, nil, w30)
 	if len(got) != 1 || got[0].Value != "sellers" || got[0].Class != "rare" || got[0].Denom != 5000 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// A control or setting first counted partway through the window is judged on the days since.
+func TestRemoveJudgesANewUnitFromItsFirstDay(t *testing.T) {
+	ctl := observability.Name{Name: "ui.new.control", Family: observability.FamilyUI, Area: "search", Page: "search",
+		Report: observability.ReportCandidate, Kind: "control", Help: "h"}
+	setting := observability.Setting{Name: "NewSetting", Storage: "cookie", Path: "root", Kind: "flag", Default: "off", Class: "preference", Area: "search"}
+	for _, c := range []struct {
+		desc    string
+		since   int   // days since the first row
+		n       int64 // uses since
+		class   string
+		denom   int64
+		days    int
+		setting string
+	}{
+		{"first used yesterday", 1, 20, "not_measured", 2000, 1, "not_measured"},
+		{"one day short", 13, 1, "not_measured", 26000, 13, "not_measured"},
+		{"in use since", 15, 45, "", 0, 0, "rare"}, // 1.5 per 1,000 of 30,000 loads, 0.75 of the window's
+		{"rare since", 15, 15, "rare", 30000, 15, "rare"},
+		{"rare all window", 30, 45, "rare", 60000, 30, "rare"},
+	} {
+		used := tot(0, "ui.new.control", "", "", c.n, 1)
+		used.First = used.Last.AddDate(0, 0, 1-c.since)
+		set := tot(0, "state.set", "NewSetting", "on", 1, 1)
+		set.First = used.First
+		totals := []observability.DayTotal{tot(0, "ui.load", "search", "", 60000, 30), tot(0, "state.reader", "root", "", 60000, 30), used, set}
+		got := Remove([]observability.Name{ctl}, []observability.Setting{setting}, totals, nil, w30)
+		row, _ := find(got, "ui.new.control", "", "")
+		if row.Class != c.class || row.Denom != c.denom || row.DaysMeasured != c.days {
+			t.Errorf("%s: %q of %d over %d days, want %q of %d over %d", c.desc, row.Class, row.Denom, row.DaysMeasured, c.class, c.denom, c.days)
+		}
+		row, _ = find(got, "state.set", "NewSetting", "")
+		if row.Class != c.setting {
+			t.Errorf("%s: the setting is %q, want %q", c.desc, row.Class, c.setting)
+		}
 	}
 }
 
@@ -848,10 +886,11 @@ func settingsTotals() []observability.DayTotal {
 		tot(0, "state.reader", "sleepers", "", 50, 10),            // under 14 days
 		tot(0, "state.set", "UploadSorting", "highprice", 40, 30), // 40 of 900: in use
 		tot(0, "state.set", "UploadMaxQty", "set", 1, 1),
-		tot(2, "state.set", "UploadMaxQty", "set", 1, 1),          // 2 of 900: rare
-		tot(0, "state.set", "UploadMargin", "set", 5, 5),          // 5 of 900: under 1% but 3 or more reader-days
-		tot(3, "state.set", "UploadMinVal", "set", 4, 4),          // only before the window
-		tot(0, "state.set", "SearchMiscOpts.noSussy", "on", 2, 2), // 2 of 1800: rare
+		tot(2, "state.set", "UploadMaxQty", "set", 1, 1), // 2 of 900: rare
+		tot(0, "state.set", "UploadMargin", "set", 5, 5), // 5 of 900: under 1% but 3 or more reader-days
+		tot(3, "state.set", "UploadMinVal", "set", 4, 4), // only before the window
+		tot(0, "state.set", "SearchMiscOpts.noSussy", "on", 1, 1),
+		tot(2, "state.set", "SearchMiscOpts.noSussy", "on", 1, 1), // 2 of 1800: rare
 		tot(0, "ui.settings.change", "UploadMaxQty", "set", 4, 1),
 		tot(0, "upload.value_set", "", "maxqty", 31, 9),
 		tot(0, "upload.value_set", "", "minval", 7, 3),

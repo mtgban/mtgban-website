@@ -256,7 +256,7 @@ func renderRemoveViewFor(t *testing.T, p metricsParams) *MetricsView {
 	rows := fullRows("metrics.flush", "", "", 1440, 3)
 	rows = append(rows, fullRows("page.view", "", "sets", 100, 3)...)
 	rows = append(rows, observability.DayTotal{Name: "page.view", Value: "search", N: 5, Days: 9, First: loaderTestDay.AddDate(0, 0, -8), Last: loaderTestDay})
-	rows = append(rows, fullRows("search.sort", "", "alpha", 1, 1)...)
+	rows = append(rows, fullRows("search.sort", "", "alpha", 1, 3)[2])
 	rows = append(rows, fullRows("bot.cmd", "", "price", 5, 3)...)
 	reviews := []observability.Review{{Name: "bot.cmd", Value: "price", Verdict: "keep", Note: "used by the guide"}}
 	v := metricsShellFor("remove")
@@ -271,6 +271,7 @@ func TestRemoveRenders(t *testing.T) {
 	wantAll(t, html, "the remove view",
 		// one line counts every area's rows; each area is a closed details whose summary counts its rows
 		`<p class="admin-metrics-total">4 candidates: 3 unused, 1 rare. Open an area to see its rows.</p>`,
+		"check when a control shipped before removing it",
 		`<details class="admin-section admin-metrics-area">`+"\n"+`<summary class="admin-section-header"><h2>site</h2> <span class="count">1 unused</span></summary>`,
 		`<summary class="admin-section-header"><h2>search</h2> <span class="count">1 unused, 1 rare</span></summary>`,
 		`<summary class="admin-section-header"><h2>bot</h2> <span class="count">1 unused</span></summary>`,
@@ -767,7 +768,7 @@ func settingRemoveView(t *testing.T) *MetricsView {
 	rows = append(rows, fullRows("page.view", "", "sets", 100, 3)...)
 	rows = append(rows, fullRows("state.reader", "upload", "", 300, 3)...)
 	rows = append(rows, fullRows("upload.value_set", "", "maxqty", 31, 1)...)
-	rows = append(rows, observability.DayTotal{Name: "state.set", Scope: "UploadMaxQty", Value: "set", N: 2, Days: 2, First: loaderTestDay.AddDate(0, 0, -1), Last: loaderTestDay})
+	rows = append(rows, observability.DayTotal{Name: "state.set", Scope: "UploadMaxQty", Value: "set", N: 2, Days: 2, First: loaderTestDay.AddDate(0, 0, -89), Last: loaderTestDay})
 	v := metricsShellFor("remove")
 	v.Remove = buildMetricsRemove(names, metricsTestLists, rows, nil, true, nil, 60, p)
 	v.Remove.Counted = true

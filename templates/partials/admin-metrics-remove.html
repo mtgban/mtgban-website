@@ -3,7 +3,7 @@
 {{if .ReviewsFailed}}<div class="admin-msg">Review marks could not be read, so rows already reviewed may appear again.</div>{{end}}
 {{with .ReviewsCap}}<div class="admin-msg">{{.}}</div>{{end}}
 {{with $.Metrics.PagesNote}}<p class="admin-metrics-dim">{{.}}</p>{{end}}
-{{with .Total}}<p class="admin-metrics-total">{{.}}. Open an area to see its rows.</p>{{end}}
+{{with .Total}}<p class="admin-metrics-total">{{.}}. Open an area to see its rows.</p>{{template "admin-metrics-shipped"}}{{end}}
 {{range .Areas}}
 <details class="admin-section admin-metrics-area"{{if .Open}} open{{end}}>
     <summary class="admin-section-header"><h2>{{if .Area}}{{.Area}}{{else}}No area{{end}}</h2> <span class="count">{{.Summary}}</span></summary>
@@ -79,6 +79,9 @@
 </details>
 {{end}}
 {{end}}
+
+{{/* No count says when a never-used control shipped, so the lists that name one say so. */}}
+{{define "admin-metrics-shipped"}}<p class="admin-metrics-dim">Something never used may have just shipped: check when a control shipped before removing it.</p>{{end}}
 
 {{/* A setting row's three numbers side by side; a name's row has none. */}}
 {{define "admin-metrics-numbers"}}{{with .Numbers}}<span class="admin-metrics-help">{{range $i, $n := .}}{{if $i}}; {{end}}{{$n}}{{end}}</span>{{end}}{{end}}

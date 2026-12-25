@@ -38,14 +38,14 @@ type Candidate struct {
 	Area, Kind, Help   string // from the registry, Help unshortened
 	Class              string // unused, rare, unused_so_far, not_measured, reviewed
 	Count              int64  // the unit's uses in the window
-	Denom              int64  // the denominator rows' sum in the window; 0 when it has none
+	Denom              int64  // the denominator rows' sum in the window, a rare unit's cut by sinceFirst; 0 when it has none
 	// Rate is Count over Denom as a fraction (0.005 is 0.5%), 0 when Denom is 0.
 	Rate         float64
 	RateText     string    // "0.8 per 1,000 loads", "0.49% of requests", "0.50% of upload.mode", or ""
 	NoRate       string    // why RateText is "": NoRateDays or NoRateEmpty; "" when there is a rate
 	Basis        string    // what the days measured were counted on, as a sentence
 	On           CountedOn // the same as a value, for the page to put in its own words
-	DaysMeasured int       // days in the window its denominator had rows, a floor over several keys
+	DaysMeasured int       // days in the window its denominator had rows, a floor over several keys, a rare unit's cut by sinceFirst
 	LastSeen     time.Time // newest day with a row of the unit in either window; zero if none
 	Verdict      string    // the review's, when Class is reviewed
 	Note         string    // the review's, when Class is reviewed
@@ -59,16 +59,16 @@ type period struct {
 	days int // the most days any one contributing row has
 }
 
-// series is one key's window periods and the newest day of any period given.
+// series is one key's window periods and the oldest and newest days of any period given.
 type series struct {
-	periods []period
-	last    time.Time
+	periods     []period
+	first, last time.Time
 }
 
 // index maps every key a row matches, its wildcards included, to its sums.
 type index map[Unit]*series
 
-// newIndex sums totals once by key; periods 0 to k-1 are summed, any period sets last.
+// newIndex sums totals once by key, the zero Unit being every row; periods 0 to k-1 are summed, any period sets last.
 func newIndex(totals []observability.DayTotal, k int) index {
 	idx := index{}
 	for _, t := range totals {
@@ -77,6 +77,7 @@ func newIndex(totals []observability.DayTotal, k int) index {
 			{t.Name, "", t.Value},
 			{t.Name, t.Scope, ""},
 			{t.Name, "", ""},
+			{},
 		}
 		for i, key := range keys {
 			if slices.Contains(keys[:i], key) {
@@ -84,8 +85,11 @@ func newIndex(totals []observability.DayTotal, k int) index {
 			}
 			s := idx[key]
 			if s == nil {
-				s = &series{periods: make([]period, k)}
+				s = &series{periods: make([]period, k), first: t.First}
 				idx[key] = s
+			}
+			if t.First.Before(s.first) {
+				s.first = t.First
 			}
 			if t.Last.After(s.last) {
 				s.last = t.Last
@@ -106,6 +110,20 @@ func (idx index) window(u Unit) []period {
 		return s.periods
 	}
 	return nil
+}
+
+// sinceFirst cuts a rare unit's denominator and days measured to the days since its first row
+// in either window: a control shipped partway through is judged on the days it was there to be used.
+func (idx index) sinceFirst(u Unit, denom int64, days int) (int64, int) {
+	s := idx[u]
+	if s.first.IsZero() {
+		return denom, days
+	}
+	since := int(idx[Unit{}].last.Sub(s.first).Hours()/24) + 1
+	if since >= days {
+		return denom, days
+	}
+	return denom * int64(since) / int64(days), since
 }
 
 // denominator is what a candidate name is measured against.
@@ -286,6 +304,10 @@ func Remove(names []observability.Name, settings []observability.Setting,
 			}
 			if s := idx[u]; s != nil {
 				c.LastSeen = s.last
+			}
+			if classify(c, n.Family, wider, marks, w) == ClassRare {
+				denom, c.DaysMeasured = idx.sinceFirst(u, denom, days)
+				c.Denom = denom
 			}
 			if denom > 0 {
 				c.Rate = float64(c.Count) / float64(denom)
@@ -495,6 +517,9 @@ func settingRows(names []observability.Name, settings []observability.Setting, i
 		for _, p := range idx.window(Unit{Name: stateReader, Scope: s.Path}) {
 			c.Denom += p.n
 			c.DaysMeasured += p.days
+		}
+		if classifySetting(c, marks, w) == ClassRare {
+			c.Denom, c.DaysMeasured = idx.sinceFirst(u, c.Denom, c.DaysMeasured)
 		}
 		if changes {
 			c.Changes = windowSum(idx, Unit{Name: settingChange, Scope: s.Name})
