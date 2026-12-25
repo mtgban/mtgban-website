@@ -106,3 +106,11 @@ test('favorites price query names only the picked stores', () => {
         expect(loadCookies({ cookie }).api.favoritesPriceQuery()).toBe(want);
     }
 });
+
+test('a value with a bare "%" reads as stored, and the others still decode', () => {
+    const { api } = loadCookies({ cookie: 'UploadCustomRate=80%; SearchSellersList=CK%2CSCG; SearchDefaultSort=alpha' });
+    expect(api.getCookie('UploadCustomRate')).toBe('80%');
+    expect(api.getCookie('SearchSellersList')).toBe('CK,SCG');
+    expect(api.getCookie('SearchDefaultSort')).toBe('alpha');
+    expect(api.getCookie('Missing')).toBe('');
+});
