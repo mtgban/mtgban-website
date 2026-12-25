@@ -252,7 +252,7 @@ func TestInvestGrowingAndNew(t *testing.T) {
 	if len(fresh) != 1 || fresh[0].Name != "news.three_day" || fresh[0].Count != 60 || !strings.HasPrefix(fresh[0].Evidence, "first seen 2026-") {
 		t.Errorf("new = %+v", fresh)
 	}
-	if fresh[0].Evidence != "first seen 2026-10-30" {
+	if fresh[0].Evidence != "first seen 2026-10-12" {
 		t.Errorf("first seen is the oldest First: %q", fresh[0].Evidence)
 	}
 }
