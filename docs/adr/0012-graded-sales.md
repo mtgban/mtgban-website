@@ -75,7 +75,8 @@ Outliers stay listed: about 0.24% of sales are ten times off their median,
 and dropping one would mean deciding a real sale is wrong. A 10 sold for
 under half the card's median 8 under the same grader is marked and left out
 of the median (`markDoubtful`), where the 8s have `medianMin` sales to judge
-by. A card with fewer 8s, or a grade other than 10, is not judged.
+by. A card with fewer 8s, or a grade other than 10, is not judged. The
+sidebar's last sale is the newest one not marked.
 
 Each card and grade keeps its newest sales, as many as the recent TCGplayer
 orders keep of a condition (ADR-0009), and Last Sold draws them with the same

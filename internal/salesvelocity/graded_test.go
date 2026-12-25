@@ -720,20 +720,27 @@ func TestGradedBuilderDoubtsCheapTens(t *testing.T) {
 		grader   string
 		doubtful int
 		median   string
+		last     uint32
 	}{
-		{"enough eights", medianMin, "PSA", 2, "5300.00"},
-		{"too few eights", medianMin - 1, "PSA", 0, "600.00"},
-		{"another grader's eights", medianMin, "CGC", 0, "600.00"},
+		{"enough eights", medianMin, "PSA", 2, "5300.00", 120000},
+		{"too few eights", medianMin - 1, "PSA", 0, "600.00", 15000},
+		{"another grader's eights", medianMin, "CGC", 0, "600.00", 15000},
 	} {
 		gb := newGradedBuilder(gradedMatch, gradedNumbers, gradedNow)
 		for i := range c.eights {
-			gb.add(gradedSale(1, c.grader, 8, "", i, 120000, title))
+			gb.add(gradedSale(1, c.grader, 8, "", i+1, 120000, title))
 		}
 		// Half the 8s' price is believed, a cent less is not.
 		for i, cents := range []int64{15000, 59999, 60000, 1000000} {
 			gb.add(gradedSale(1, "PSA", 10, "", i, cents, title))
 		}
-		sales := gb.snapshot().For("charizard").Grades[psa10]
+		card := gb.snapshot().For("charizard")
+		// The newest sale is the cheapest 10, and the day before it has an 8
+		// and another cheap 10.
+		if card.Last.Cents != c.last {
+			t.Errorf("%s: last sale %d %v, want %d", c.name, card.Last.Cents, card.LastSlab, c.last)
+		}
+		sales := card.Grades[psa10]
 		doubtful := 0
 		for _, sold := range sales.Sales {
 			if sold.Doubtful {

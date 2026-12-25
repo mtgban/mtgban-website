@@ -95,7 +95,7 @@ type GradedSale struct {
 	// BasisUnknown is a price the house does not say includes its premium.
 	BasisUnknown bool
 	// Doubtful is a price too low for the grade, by what the card's lower
-	// grade sells for (markDoubtful).
+	// grade sells for (Doubt).
 	Doubtful bool
 	// ListingID is the source's id for the listing, and its page on Mana Pool.
 	ListingID string
@@ -133,29 +133,52 @@ type GradedCard struct {
 	Sales, Days int
 	// The window's sales by source.
 	BySource [sourceCount]int
-	// The newest sale, of any age and slab, and its slab.
+	// The newest sale that is not doubtful, of any age and slab, and its slab.
 	Last     GradedSale
 	LastSlab mtgban.Slab
 }
 
-// markDoubtful marks the card's sales at topScore that went for under
-// 1/doubtShare of its median at doubtScore under the same grader, where that
-// is of medianMin sales.
+// Doubt is the price in cents a slab at topScore is doubtful under, 1/doubtShare
+// of the card's median as of now at doubtScore under the same grader, and that
+// lower slab. It is 0, which no price is under, for another score or where the
+// median is of fewer than medianMin sales.
+func (c *GradedCard) Doubt(slab mtgban.Slab, now time.Time) (under uint32, lower mtgban.Slab) {
+	lower = mtgban.Slab{Grader: slab.Grader, Score: doubtScore}
+	if c == nil || slab.Score != topScore || c.Grades[lower] == nil {
+		return 0, lower
+	}
+	usual := c.Grades[lower].median(now)
+	if usual.Orders < medianMin {
+		return 0, lower
+	}
+	return usual.Cents / doubtShare, lower
+}
+
+// markDoubtful marks the card's sales too low for their grade (Doubt), and
+// makes Last the newest of the rest where it is one of them. There is always
+// one: a sale is only doubted beside the lower grade's.
 func (c *GradedCard) markDoubtful(now time.Time) {
 	for slab, grade := range c.Grades {
-		if slab.Score != topScore {
-			continue
-		}
-		lower := c.Grades[mtgban.Slab{Grader: slab.Grader, Score: doubtScore}]
-		if lower == nil {
-			continue
-		}
-		usual := lower.median(now)
-		if usual.Orders < medianMin {
-			continue
-		}
+		under, _ := c.Doubt(slab, now)
 		for i := range grade.Sales {
-			grade.Sales[i].Doubtful = grade.Sales[i].Cents < usual.Cents/doubtShare
+			grade.Sales[i].Doubtful = grade.Sales[i].Cents < under
+		}
+	}
+	under, _ := c.Doubt(c.LastSlab, now)
+	if c.Last.Cents >= under {
+		return
+	}
+	c.Last = GradedSale{}
+	for slab, grade := range c.Grades {
+		for _, sold := range grade.Sales {
+			if sold.Doubtful {
+				continue
+			}
+			// The listing settles a tie, since the map has no order.
+			if sold.At > c.Last.At || sold.At == c.Last.At && sold.ListingID < c.Last.ListingID {
+				c.Last, c.LastSlab = sold, slab
+			}
+			break
 		}
 	}
 }
