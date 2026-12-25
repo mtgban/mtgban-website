@@ -125,6 +125,7 @@ func (r *Recorder) runFlush() {
 		batch = batch[:0:0]
 	}
 
+	var logged int64 // the dropped count last reported
 	for {
 		select {
 		case ev := <-r.ch:
@@ -134,7 +135,8 @@ func (r *Recorder) runFlush() {
 			}
 		case <-flushTicker.C:
 			flush()
-			if d := atomic.LoadInt64(&r.dropped); d > 0 {
+			if d := atomic.LoadInt64(&r.dropped); d > logged {
+				logged = d
 				log.Printf("observability: dropped %d events (buffer full)", d)
 			}
 		case <-r.done:
