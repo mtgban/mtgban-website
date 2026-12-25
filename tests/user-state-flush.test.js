@@ -532,8 +532,9 @@ async function openTab(m, server, { signedIn = true, session = {}, user, cookies
     const sessionStorage = { getItem: (k) => (k in session ? session[k] : null), setItem: (k, v) => { session[k] = String(v); }, removeItem: (k) => { delete session[k]; } };
     const window = { addEventListener() {}, Storage, localStorage: storage };
     const dataset = { signedIn: String(signedIn) };
+    const listeners = {};
     if (user) dataset.user = user;
-    const document = { documentElement: { dataset }, readyState: 'complete', addEventListener() {}, set cookie(c) { cookies.push(c.split(';')[0]); } };
+    const document = { documentElement: { dataset }, readyState: 'complete', addEventListener: (type, fn) => { listeners[type] = fn; }, set cookie(c) { cookies.push(c.split(';')[0]); } };
     let timer = null;
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
         window, document, storage, sessionStorage, server.fetch, realListStorage(), (fn) => { timer = fn; return 1; }, () => { timer = null; });
@@ -543,7 +544,7 @@ async function openTab(m, server, { signedIn = true, session = {}, user, cookies
         save: (key, v) => storage.setItem(key, typeof v === 'string' ? v : JSON.stringify(v)),
         read: (key) => JSON.parse(m[key]),
         fire: async () => { for (let i = 0; timer && i < 5; i++) { const fn = timer; timer = null; fn(); await settle(); } },
-        settle,
+        settle, window, listeners,
     };
 }
 
@@ -703,6 +704,30 @@ test('another account in the same tab starts from its own lists', async () => {
     const back = await openTab(m, a, { user: 'aaa', session });
     expect([live(back.read('mtgban_favorites')), live(back.read('mtgban_backpack')), m.theme]).toEqual([['a-fav'], ['a-card'], 'dark']);
     expect(a.writes()).toEqual([]);
+});
+
+test('a Log out waits for a change not saved yet, and only then', async () => {
+    for (const everywhere of [false, true]) {
+        const { m, a } = await twoAccounts();
+        const tab = await openTab(m, a, { user: 'aaa' });
+        const went = [];
+        tab.window.location = { set href(url) { went.push([url, live(a.state.favorites)]); } };
+        const logout = () => {
+            let held = false;
+            const link = { href: '/?errmsg=logout' };
+            const target = everywhere
+                ? { querySelector: () => ({}), submit: () => went.push(['submit', live(a.state.favorites)]) }
+                : { closest: () => link };
+            tab.listeners[everywhere ? 'submit' : 'click']({ target, preventDefault: () => { held = true; } });
+            return held;
+        };
+        expect(logout()).toBe(false); // nothing to save: the browser goes on
+        tab.save('mtgban_favorites', [favorite('late', Date.now()), favorite('a-fav', 5)]);
+        expect(logout()).toBe(true);
+        expect(went).toEqual([]);
+        await tab.settle();
+        expect(went).toEqual([[everywhere ? 'submit' : '/?errmsg=logout', ['late', 'a-fav']]]);
+    }
 });
 
 test('a login renewed under a new email, with no signed-out page between, takes the lists along', async () => {
