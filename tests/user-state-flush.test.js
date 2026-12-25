@@ -656,3 +656,16 @@ test('a preference change whose write failed still wins at the next merge, and o
     await openTab(m, server);
     expect(server.state.preferences).toEqual({ theme: 'light', chartDateRange: '90' });
 });
+
+test('a recent search keeps its label and link here and on another device, its art only here', async () => {
+    const now = Date.now(), m = {}, other = {};
+    const server = fakeServer({});
+    const tab = await openTab(m, server);
+    tab.save('mtgban_recent_searches', [{ q: '0a1b-uuid', d: 'Black Lotus LEA 232', u: '/sealed?q=0a1b-uuid', img: 'https://x/i.jpg', t: now, m: now }]);
+    await tab.fire();
+    server.state.version++;
+    const again = await openTab(m, server);
+    expect(again.read('mtgban_recent_searches')[0]).toEqual({ q: '0a1b-uuid', d: 'Black Lotus LEA 232', u: '/sealed?q=0a1b-uuid', img: 'https://x/i.jpg', t: now, m: now });
+    const far = await openTab(other, server);
+    expect(far.read('mtgban_recent_searches')[0]).toEqual({ q: '0a1b-uuid', d: 'Black Lotus LEA 232', u: '/sealed?q=0a1b-uuid', t: now, m: now });
+});
