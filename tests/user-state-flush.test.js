@@ -521,7 +521,8 @@ function fakeServer(state, max = 100) {
 
 // openTab loads user-state.js on a page over the browser's localStorage, the
 // plain object m; fire runs the debounced flush, as often as one is queued.
-async function openTab(m, server, { signedIn = true, session = {}, user } = {}) {
+// cookies collects the ones the script writes.
+async function openTab(m, server, { signedIn = true, session = {}, user, cookies = [] } = {}) {
     class Storage {
         getItem(k) { return k in m ? m[k] : null; }
         setItem(k, v) { m[k] = String(v); }
@@ -532,7 +533,7 @@ async function openTab(m, server, { signedIn = true, session = {}, user } = {}) 
     const window = { addEventListener() {}, Storage, localStorage: storage };
     const dataset = { signedIn: String(signedIn) };
     if (user) dataset.user = user;
-    const document = { documentElement: { dataset }, readyState: 'complete', addEventListener() {} };
+    const document = { documentElement: { dataset }, readyState: 'complete', addEventListener() {}, set cookie(c) { cookies.push(c.split(';')[0]); } };
     let timer = null;
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
         window, document, storage, sessionStorage, server.fetch, realListStorage(), (fn) => { timer = fn; return 1; }, () => { timer = null; });
@@ -684,8 +685,11 @@ async function twoAccounts() {
 
 test('another account in the same tab starts from its own lists', async () => {
     const { m, session, a, b } = await twoAccounts();
-    await openTab(m, a, { signedIn: false, session });
-    const tab = await openTab(m, b, { user: 'bbb', session });
+    const cookies = [];
+    await openTab(m, a, { signedIn: false, session, cookies });
+    expect(cookies).toEqual([]);
+    const tab = await openTab(m, b, { user: 'bbb', session, cookies });
+    expect(cookies).toEqual(['ArbitFilters=', 'GlobalFilters=']);
     expect(live(tab.read('mtgban_favorites'))).toEqual(['b-fav']);
     tab.save('mtgban_recent_searches', [{ q: 'b search', t: Date.now(), m: Date.now() }]);
     await tab.fire();
@@ -747,6 +751,42 @@ test('back on the first account after a login that could not sync, a new favorit
     tab.save('mtgban_favorites', [favorite('new', Date.now())].concat(tab.read('mtgban_favorites')));
     await tab.fire();
     expect(live(a.state.favorites)).toEqual(['new', 'a-fav']);
+});
+
+// What a browser holds whose last sync kept no base and took the recents'
+// fingerprint without their label and link.
+async function syncedWithNoBase(server) {
+    const m = {};
+    await openTab(m, server);
+    const f = JSON.parse(m.mtgban_userstate_fp);
+    delete f.base;
+    f.recents = 'over fewer fields';
+    m.mtgban_userstate_fp = JSON.stringify(f);
+    return m;
+}
+
+test('fingerprints with no base take the server\'s state once, and tell a change apart from then on', async () => {
+    const now = Date.now(), recents = [{ q: 'lotus', d: 'Black Lotus', u: '/search?q=lotus', t: 5, m: 5 }];
+    const server = fakeServer({ favorites: [favorite('a', 5), favorite('gone', 4)], recents, preferences: { theme: 'light' } });
+    const m = await syncedWithNoBase(server);
+    Object.assign(server.state, { favorites: [favorite('a', 5)], preferences: { theme: 'dark' }, version: 2 });
+    const tab = await openTab(m, server);
+    expect([m.theme, live(tab.read('mtgban_favorites'))]).toEqual(['dark', ['a']]);
+    expect(server.writes()).toEqual([]);
+    const out = await openTab(m, server, { signedIn: false });
+    out.save('mtgban_favorites', [favorite('new', now), favorite('a', 5)]);
+    await openTab(m, server);
+    expect(live(server.state.favorites)).toEqual(['new', 'a']);
+});
+
+test('lists synced with no base and no account noted do not reach another account', async () => {
+    const m = await syncedWithNoBase(fakeServer({ favorites: [favorite('a-fav', 5)], recents: [{ q: 'a search', d: 'A', t: 5, m: 5 }], backpack: [card('a-card', 5)] }));
+    const b = fakeServer({ favorites: [favorite('b-fav', 4)] });
+    await openTab(m, b, { signedIn: false });
+    const tab = await openTab(m, b, { user: 'bbb' });
+    await tab.fire();
+    expect([live(tab.read('mtgban_favorites')), tab.read('mtgban_backpack'), tab.read('mtgban_recent_searches')]).toEqual([['b-fav'], [], []]);
+    expect(b.writes()).toEqual([]);
 });
 
 test('a browser that did not note its account keeps its lists, and notes it', async () => {
