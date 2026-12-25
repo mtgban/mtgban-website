@@ -83,6 +83,64 @@ html:has(.m-landing) {
     clip-path: inset(50%);
 }
 
+/* A slab's sale in a landscape column has no room for the name either: the
+   icon alone, the name still read out */
+@container search-results (width < 300px) {
+    .m-layout-cards .sales-slab-rows .sales-src:has(.sales-src-icon) {
+        flex: none;
+    }
+
+    .m-layout-cards .sales-slab-rows .sales-src-icon + .sales-src-name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .m-layout-cards .sales-slab-rows .sales-price {
+        gap: 3px;
+    }
+
+    /* A long grade gives way to its median */
+    .m-layout-cards .sales-cond-header > span:not(.sales-median) {
+        min-width: 0;
+        overflow: hidden;
+        overflow: clip visible;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        /* the italic's overhang */
+        padding-right: 2px;
+    }
+
+    .m-layout-cards .sales-cond-header .grade-link {
+        display: inline;
+    }
+}
+
+/* The smallest phones' column takes smaller type too, to keep the date off
+   the price and a grade and its median on one line */
+@container search-results (width < 200px) {
+    .m-layout-cards .sales-slab-rows .sales-row {
+        padding-right: 5px;
+        font-size: 0.5625rem;
+    }
+
+    .m-layout-cards .sales-slab-rows .sales-src {
+        padding: 0 4px 0 6px;
+    }
+
+    .m-layout-cards .m-tab-panel .sales-cond-header {
+        padding-inline: 6px 5px;
+        gap: 4px;
+        font-size: 0.5625rem;
+    }
+
+    .m-layout-cards .sales-cond-header > .sales-median {
+        font-size: inherit;
+    }
+}
+
 .m-layout-cards .sales-rows:not(.sales-slab-rows) .sales-qty {
     display: none;
 }
