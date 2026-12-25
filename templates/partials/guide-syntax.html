@@ -25,7 +25,7 @@
 </template>
 
 <template data-section="colors">
-<p>Filter by card color with <code>c:COLOR</code> or by color identity with <code>ci:COLOR</code> (alias <code>identity:</code>). Each game names its own colors (<code>c:fire</code>, <code>c:fury</code>), and <code>c:colorless</code> and <code>c:multicolor</code> work in every game. In Magic, combine WUBRG letters directly (<code>c:rg</code>), or use any color name or named group. The table lists the colors of the game this site serves; options with more than one accepted spelling list every alias together.</p>
+<p>Filter by card color with <code>c:COLOR</code> or by color identity with <code>ci:COLOR</code> (alias <code>identity:</code>). Each game names its own colors (<code>c:fire</code>, <code>c:fury</code>), and <code>c:colorless</code> and <code>c:multicolor</code> work in every game. In Magic, combine WUBRG letters directly (<code>c:rg</code>), or use any color name or named group. A comma-separated list reads as one set of colors: <code>c:W,U</code> is <code>c:WU</code>, not either color. The table lists the colors of the game this site serves; options with more than one accepted spelling list every alias together.</p>
 </template>
 
 <template data-section="format">
@@ -82,7 +82,7 @@ Filter by well-known land cycles and set groupings using <code>is:VALUE</code>:
 
 <template data-section="stores">
 <p>Filter by seller or vendor with <code>store:shorthand</code>, <code>seller:shorthand</code> (retail), or <code>vendor:shorthand</code> (buylist). You can pass either a store's full name in quotes or its shorthand. These drop results where the store is absent. To show only that store, use <code>store:only:shorthand</code>. The complete, always-current list of every store shorthand is shown at the bottom of this section.</p>
-<p>The <code>skip:</code> filter hides entire result categories. Note: store filters leave index results visible - use <code>skip:index</code> to hide them.</p>
+<p>The <code>skip:</code> filter hides entire result categories, one or a comma-separated list (<code>skip:index,empty</code>). Note: store filters leave index results visible - use <code>skip:index</code> to hide them.</p>
 </template>
 
 <template data-section="modes">
