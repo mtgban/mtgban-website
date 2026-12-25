@@ -940,6 +940,19 @@ func TestBracketsCountOnce(t *testing.T) {
 	}
 }
 
+// One message starts at most five lookups, however many cards it names.
+func TestOneMessageStartsFewLookups(t *testing.T) {
+	s := lastSoldSite(t, nil)
+	withBotGuild(t)
+	for _, card := range []string{"[[Fixture Card Alpha]]", "{{Fixture Card Alpha}}"} {
+		discord := &fakeDiscord{}
+		postToBot(t, s, discord, "chat", strings.Repeat(card, 8))
+		if len(discord.sent) != 5 {
+			t.Errorf("eight %s got %d replies, want 5", card, len(discord.sent))
+		}
+	}
+}
+
 // A store link answered with an affiliate link counts the store, not a message.
 func TestAStoreLinkIsCounted(t *testing.T) {
 	s := lastSoldSite(t, nil)
