@@ -3240,6 +3240,10 @@ func shouldSkipCard(b *matcher.Backend, p *prices, co *matcher.CardObject, filte
 	for i := range filters {
 		skip := shouldSkipCard(b, p, co, filters[i].Subfilters)
 		if skip {
+			// A negated filter drops only what it holds whole
+			if filters[i].Negate {
+				continue
+			}
 			return true
 		}
 

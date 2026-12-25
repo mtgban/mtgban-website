@@ -477,11 +477,8 @@
         var plain = typeof card.pn === 'string' ? card.pn.toLowerCase() : printed;
         if (filter.range) {
             var value = numberValue(plain);
-            // Online files a range's lower bound as a filter of its own that
-            // no negation reaches, so a negated range keeps only what lies
-            // past its upper bound
-            if (filter.negate) return value > filter.range[1];
-            return filter.range[0] <= value && value <= filter.range[1];
+            var within = filter.range[0] <= value && value <= filter.range[1];
+            return filter.negate ? !within : within;
         }
         var matched;
         switch (filter.compare) {

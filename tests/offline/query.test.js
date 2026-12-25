@@ -480,9 +480,7 @@ test('negated filters drop what they name', async () => {
     expect(await uuids('boseiju -cn<=12')).toEqual(['u-neo-1', 'u-neo-1f']);
 });
 
-// Online keeps a range's lower bound out of the negation's reach: -cn:10-50
-// keeps only what lies past 50, so a card numbered 5 is dropped too.
-test('a negated range keeps what lies past its upper bound', async () => {
+test('a negated range keeps what lies on either side of it', async () => {
     Q.resetCaches();
     const env = fakeEnv();
     const getCard = env.getCard;
@@ -491,7 +489,7 @@ test('a negated range keeps what lies past its upper bound', async () => {
         return card && card.uuid === 'u-mh2-1' ? {...card, num: '5'} : card;
     };
     let out = await Q.execute(Q.parse('boseiju -cn:10-50'), env);
-    expect(out.results.map(r => r.uuid).sort()).toEqual(['u-neo-1', 'u-neo-1f']);
+    expect(out.results.map(r => r.uuid).sort()).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
     Q.resetCaches();
     out = await Q.execute(Q.parse('boseiju -cn:10-200'), fakeEnv());
     expect(out.results.map(r => r.uuid)).toEqual([]);

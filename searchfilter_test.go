@@ -317,6 +317,30 @@ func TestCollectorNumberRange(t *testing.T) {
 		}
 	})
 
+	t.Run("a range keeps what it names, negated the rest", func(t *testing.T) {
+		b := fixtureBackend("FIXTUREA", "Fixture Edition Alpha", "2020-01-01", [][2]string{
+			{"Fixture Card One", "1"}, {"Fixture Card Two", "2"}, {"Fixture Card Three", "3"}, {"Fixture Card Four", "4"},
+		})
+		for query, want := range map[string]string{
+			"cn:2-3":           "2 3",
+			"-cn:2-3":          "1 4",
+			"-cn:2 -cn:3":      "1 4",
+			"-cn:FIXTUREA:2-3": "1 4",
+			"-cn:OTHER:2-3":    "1 2 3 4",
+			"-cn:1-2 -cn:3-4":  "",
+		} {
+			filters := parseSearchOptionsNG(b, emptyPrices, query, nil, nil, nil).CardFilters
+			var kept []string
+			for _, uuid := range filterUUIDs(b, emptyPrices, b.GetUUIDs(), filters) {
+				kept = append(kept, strings.TrimPrefix(uuid, "FIXTUREA-"))
+			}
+			got := strings.Join(kept, " ")
+			if got != want {
+				t.Errorf("%q keeps %q, want %q", query, got, want)
+			}
+		}
+	})
+
 	t.Run("year-prefixed number stays literal", func(t *testing.T) {
 		config := parseSearchOptionsNG(backend(), currentPrices(), "cn:2002-1", nil, nil, nil)
 		elem := findFilter(config, "number")
