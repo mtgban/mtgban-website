@@ -923,14 +923,15 @@ func soldSlabs() []soldSlab {
 
 // newestSlabSales is each card's newest sale, newest first, and the
 // slabShowcaseSize newest of them. A sale whose price is not what was paid, a
-// best offer's ask, a hammer price or one of unknown basis, is passed over.
+// best offer's ask, a hammer price or one of unknown basis, is passed over, and
+// so is one too cheap for its grade.
 func newestSlabSales(snap *salesvelocity.GradedSnapshot) []soldSlab {
 	var out []soldSlab
 	for cardID, card := range snap.Cards {
 		var newest *soldSlab
 		for slab, grade := range card.Grades {
 			for _, sale := range grade.Sales {
-				if !sale.Paid() {
+				if !sale.Paid() || sale.Doubtful {
 					continue
 				}
 				if newest == nil || cmp.Or(cmp.Compare(sale.At, newest.Sale.At), slabOrder(newest.Slab, slab)) > 0 {
