@@ -146,11 +146,26 @@ func TestComparisons(t *testing.T) {
 			t.Errorf("%s read as %q beside the name %q", token, config.AppliedFilters, config.CleanQuery)
 		}
 	}
-	// Only the keys of valueOperations take an =, and an operator needs a value.
-	for _, query := range []string{"vendor=CK", "s=MH2", "price=5", "-buy_price=TCGLow", "qty=4", "-quantity=4", "ratio=50", "v=1", "-velocity=1", "cn>", "cn>=", "price<=", "-date>=", "r="} {
+	// A = or a colon on a key that takes none filters nothing and is no word
+	// of the name.
+	for key, operations := range FilterOperations {
+		for _, op := range []string{":", "="} {
+			if slices.Contains(operations, op) {
+				continue
+			}
+			for _, token := range []string{key + op + "5", "-" + key + op + "5", strings.ToUpper(key) + op + `"TCG Low"`} {
+				config := parseSearchOptionsNG(b, p, "bolt "+token, nil, nil, nil)
+				if config.CleanQuery != "bolt" || len(config.CardFilters)+len(config.StoreFilters)+len(config.PriceFilters)+len(config.EntryFilters)+len(config.PostFilters) != 0 {
+					t.Errorf("%s was not ignored: name %q, config %+v", token, config.CleanQuery, config)
+				}
+			}
+		}
+	}
+	// An operator needs a value.
+	for _, query := range []string{"cn>", "cn>=", "price<=", "-date>=", "r="} {
 		config := parseSearchOptionsNG(b, p, query, nil, nil, nil)
-		if len(config.AppliedFilters) != 0 {
-			t.Errorf("%s read as %q", query, config.AppliedFilters)
+		if len(config.AppliedFilters) != 0 || config.CleanQuery != query {
+			t.Errorf("%s read as %q and the name %q", query, config.AppliedFilters, config.CleanQuery)
 		}
 	}
 }

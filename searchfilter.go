@@ -1342,21 +1342,11 @@ const maxPools = 8
 // reach restoreProtected and the pool loop.
 var stripMarks = strings.NewReplacer(protectedMark, "", poolMark, "")
 
-// equalsNothing reports whether a token's = compares nothing, which leaves the
-// token words: its key takes none, "s=NEO", or no value follows, "cn>=".
-func equalsNothing(field string) bool {
+// comparesNothing reports whether a token compares with no value, "cn>=",
+// which leaves it words.
+func comparesNothing(field string) bool {
 	index := strings.IndexAny(field, filterOperators)
-	if index == -1 {
-		return false
-	}
-	if field[index:] == ">=" || field[index:] == "<=" {
-		return true
-	}
-	if field[index] != '=' {
-		return false
-	}
-	key := strings.ToLower(strings.TrimPrefix(field[:index], "-"))
-	return !slices.Contains(FilterOperations[key], "=")
+	return index != -1 && (field[index:] == ">=" || field[index:] == "<=")
 }
 
 // splitFilterToken reads one token the filter regexp matched.
@@ -1489,9 +1479,10 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 	// Iterate over the various possible filters. A set filter no edition
 	// answers to is dropped first, so the words it is made of stay in the
 	// query and are read as part of the name - see setFilterNamesNothing. So
-	// is an = that gives its key nothing to compare.
+	// is a comparison with no value. One whose key does not take its operator,
+	// "price:10" or "s=NEO", is taken out and filters nothing.
 	fields := slices.DeleteFunc(re.FindAllString(query, -1), func(field string) bool {
-		return setFilterNamesNothing(b, field) || equalsNothing(field)
+		return setFilterNamesNothing(b, field) || comparesNothing(field)
 	})
 	config.AppliedFilters = fields
 	for _, field := range fields {
