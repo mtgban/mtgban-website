@@ -1363,7 +1363,8 @@ product).
   tiers (`SleeperLetters`), the `MaxSleepers` priciest
   cards per tier and how many it found when more. A seller of
   slabs (`GradedMode`) is left out. Its pages are `reprint`, `mismatch`,
-  `gap` (with `ref` and `target` stores), `hotlist`, `velocity` and `rising` beside
+  `gap` (with `ref` and `target` stores, a preset pair unless the signature
+  carries `SleepersCYOA`), `hotlist`, `velocity` and `rising` beside
   the index. Hidden stores come from `SleepersSellersList`/
   `SleepersVendorsList`, skipped sets from the synced
   `SleepersEditionList`, and the tiers are cached per pair of stores on the
