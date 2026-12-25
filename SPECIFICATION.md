@@ -316,7 +316,9 @@ Boot sequence (`main()`):
    each a few seconds.
    `/healthz` returns 200 only when the datastore has cards, at least one
    store seller is loaded (an auction house's seller does not count) and at
-   least one vendor is; otherwise 503.
+   least one vendor is; otherwise 503. `/healthz?stores=all`, which the
+   droplets' deploy asks, also waits for `s.pricesLoaded`: every store was
+   tried, so one that never loads delays it by its retries at most.
 
 ### 2.2 Global state & concurrency model
 

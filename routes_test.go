@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
 )
 
 // A static file requested with the running build's hash never changes at
@@ -110,5 +113,39 @@ func TestAssetHashReachesPagesAndWorker(t *testing.T) {
 	DevMode, BuildCommit = true, "abc"
 	if got, want := assetHash(), "abc-"+strconv.FormatInt(StartTime.UnixNano(), 10); got != want {
 		t.Errorf("dev asset hash %q, want the commit plus the start in nanoseconds, %q", got, want)
+	}
+}
+
+// /healthz answers from the first stores in; with stores=all, which a deploy
+// asks before it sends readers to an instance, once every store was tried.
+func TestHealthzWaitsForEveryStore(t *testing.T) {
+	seller := mtgban.NewSellerFromInventory(nil, mtgban.ScraperInfo{Shorthand: "ZZ"})
+	vendor := mtgban.NewVendorFromBuylist(nil, mtgban.ScraperInfo{Shorthand: "ZZ"})
+	cards := &matcher.Backend{AllUUIDs: []string{"u1"}}
+	for _, tc := range []struct {
+		name    string
+		b       *matcher.Backend
+		sellers []mtgban.Seller
+		vendors []mtgban.Vendor
+		loaded  bool
+		want    int // with stores=all
+		plain   int // without
+	}{
+		{"first stores in, load running", cards, []mtgban.Seller{seller}, []mtgban.Vendor{vendor}, false, http.StatusServiceUnavailable, http.StatusOK},
+		{"load over", cards, []mtgban.Seller{seller}, []mtgban.Vendor{vendor}, true, http.StatusOK, http.StatusOK},
+		{"load over, no store came in", cards, nil, nil, true, http.StatusServiceUnavailable, http.StatusServiceUnavailable},
+		{"load over, no cards", &matcher.Backend{}, []mtgban.Seller{seller}, []mtgban.Vendor{vendor}, true, http.StatusServiceUnavailable, http.StatusServiceUnavailable},
+	} {
+		s := newSite()
+		s.ds.Store(&datastore{backend: tc.b})
+		sitePrices(t, s, tc.sellers, tc.vendors)
+		s.pricesLoaded.Store(tc.loaded)
+		for url, want := range map[string]int{"/healthz?stores=all": tc.want, "/healthz": tc.plain} {
+			rec := httptest.NewRecorder()
+			s.Healthz(rec, httptest.NewRequest(http.MethodGet, url, nil))
+			if rec.Code != want {
+				t.Errorf("%s: %s = %d, want %d", tc.name, url, rec.Code, want)
+			}
+		}
 	}
 }

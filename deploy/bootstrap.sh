@@ -31,7 +31,7 @@ ERRORS_DIR=${ERRORS_DIR:-/var/www/mtgban/errors}
 SUDOERS_FILE=${SUDOERS_FILE:-/etc/sudoers.d/mtgban-deploy}
 UNIT_FILE=${UNIT_FILE:-/etc/systemd/system/${UNIT}@.service}
 ENV_FILE=${ENV_FILE:-/etc/mtgban.env}
-READY_TIMEOUT=${READY_TIMEOUT:-300}
+READY_TIMEOUT=${READY_TIMEOUT:-600}     # max seconds to wait for the datastore and every store, as in deploy.sh
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-5}      # max seconds one /healthz request may take
 # The one name a game decides. Every game reads its own config from the bucket
 # under its own name, so all a droplet holds is the key to that bucket.
@@ -264,7 +264,7 @@ echo "==> waiting for :${BOOT_PORT}/healthz (up to ${READY_TIMEOUT}s)"
 ready=0
 start=$SECONDS
 while (( SECONDS-start < READY_TIMEOUT )); do
-    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${BOOT_PORT}/healthz" >/dev/null 2>&1; then ready=1; break; fi
+    if curl -fs --max-time "$HEALTH_TIMEOUT" "http://127.0.0.1:${BOOT_PORT}/healthz?stores=all" >/dev/null 2>&1; then ready=1; break; fi
     sleep 1
 done
 if [ "$ready" = 1 ]; then
