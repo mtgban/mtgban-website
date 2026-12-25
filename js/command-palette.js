@@ -1233,6 +1233,8 @@
         }
         if (items.length === 0 || (items.length === 1 && items[0].type === 'header')) {
             items = [{ type: 'header', title: provider.name + ' - no matches' }];
+            // A value with more typed after it, "f:foil bolt", is a search of its own.
+            if (ctx.query.trim()) items = items.concat(buildSearchItems(ctx.prefix + ctx.query));
         }
         return items;
     }
