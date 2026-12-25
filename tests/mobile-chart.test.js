@@ -49,7 +49,11 @@ async function openDrawer(answer, cookie = '', tracked = undefined) {
     };
     const window = { getComputedStyle: () => ({ getPropertyValue: () => '' }) };
     if (tracked) window.BAN = { track: (...a) => tracked.push(a) };
+    // Chart.js refuses a canvas whose last chart was not destroyed.
+    let onCanvas = null;
     function Chart(ctx, config) {
+        if (onCanvas) throw new Error('Canvas is already in use');
+        onCanvas = this;
         this.data = config.data;
         this.options = config.options;
         this.drawnFrom = config.data.labels;
@@ -66,6 +70,7 @@ async function openDrawer(answer, cookie = '', tracked = undefined) {
         shown.set(this.data.datasets[i], visible);
     };
     Chart.prototype.update = () => {};
+    Chart.prototype.destroy = () => { onCanvas = null; };
     // The zoom plugin reports its own resetZoom as a finished zoom, when given a callback.
     Chart.prototype.resetZoom = function() {
         const done = this.options.plugins.zoom.zoom.onZoomComplete;
@@ -489,4 +494,22 @@ test('a legend tap counts the way it went, not the store', async () => {
     legend.buttons[0].tap();
 
     expect(tracked.filter((c) => c[0] === 'ui.chart.legend')).toEqual([['ui.chart.legend', 'hide'], ['ui.chart.legend', 'show']]);
+});
+
+test('a card reopened before its prices arrive draws them once', async () => {
+    const answers = [];
+    const { window, charts, errors, loading } = await openDrawer((range) => new Promise((done) => {
+        answers.push(() => done({ ...priced(range), maxLookbackDays: range }));
+    }));
+    window.hideChartDrawer();
+    window.showChartDrawer('ban:1', false, 'Black Lotus');
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(answers).toHaveLength(2);
+    answers.forEach((send) => send());
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(charts).toHaveLength(1);
+    expect(errors).toEqual([]);
+    expect(loading.style.display).toBe('none');
 });
