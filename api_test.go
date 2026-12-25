@@ -238,6 +238,11 @@ func TestTCGCSVSealedConditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A card past the quantities and conditions is one NM copy
+	rows := mergeCSVRows([]string{"a", "b"}, []string{"3"}, []string{"SP"}, []float64{2})
+	if !slices.Equal(rows, []csvRow{{id: "a", cond: "SP", qty: 3, price: 2}, {id: "b", cond: "NM", qty: 1}}) {
+		t.Errorf("short lists merge into %+v", rows)
+	}
 
 	// The prices export's sku column
 	sku := uuid2TCGSKU(p, "FIXTUREA-box", true, "SP")
