@@ -1,4 +1,6 @@
 import { test, expect } from 'bun:test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 // Shared modules attach to self; give bun one.
 globalThis.self = globalThis.self || globalThis;
@@ -34,10 +36,36 @@ test('every spelling of the set operator is read', () => {
     }
 });
 
-test('cn operator and bare digits both set number', () => {
+test('cn operator and digits alone both set number', () => {
     expect(p('cn:123').number).toMatchObject([{values: ['123'], strict: false}]);
-    expect(p('4 sol ring').number).toMatchObject([{values: ['4'], strict: false}]);
-    expect(p('4 sol ring').names).toEqual(['sol', 'ring']);
+    expect(p('4').number).toMatchObject([{values: ['4'], strict: false}]);
+});
+
+// Online keeps digits before other words in the name: "7 Completed" is a card.
+test('digits before a name stay in the name', () => {
+    expect(p('1996 world champion')).toMatchObject({names: ['1996', 'world', 'champion'], number: []});
+    expect(p('7 Completed f:foil')).toMatchObject({names: ['7', 'Completed'], number: [], finish: [['foil']]});
+});
+
+// Online takes a word for a filter only by its key and with a value after it,
+// and a set filter only when it names a set, so a name's colon stays in it.
+test('a colon in a name leaves it a name', () => {
+    const sets = {MH2: {n: 'Modern Horizons 2'}};
+    for (const name of ['Circle of Protection: Red', 'Number 39: Utopia', 'Type: Null', 'S:P Little Knight', 'Ratchet=Clank']) {
+        expect(Q.parse(name, [], magic, sets)).toMatchObject({names: name.split(' '), set: [], number: [], unsupported: []});
+        expect(Q.parse(name + ' s:mh2', [], magic, sets)).toMatchObject({names: name.split(' '), set: ['MH2']});
+    }
+    expect(Q.parse('-s:P knight', [], magic, sets)).toMatchObject({names: ['knight'], not: {set: ['P']}});
+    expect(Q.parse('s:P,mh2 knight', [], magic, sets)).toMatchObject({names: ['knight'], set: ['P', 'MH2']});
+});
+
+test('the filter keys are the ones online reads', () => {
+    const source = readFileSync(join(import.meta.dir, '..', '..', 'searchfilter.go'), 'utf8');
+    const listed = source.split('var FilterOperations = map[string][]string{')[1].split('\n}')[0];
+    const online = [...listed.matchAll(/^\t"(\w+)":/gm)].map((m) => m[1]).concat('in');
+    const query = readFileSync(join(import.meta.dir, '..', '..', 'js', 'offline', 'offline-query.js'), 'utf8');
+    const offline = query.match(/FILTER_KEY = \/\^\(([\w|]+)\)\$\//)[1].split('|');
+    expect(offline.sort()).toEqual(online.sort());
 });
 
 // Online reads "pyromancy 101" as a name before a name and a number, so a
@@ -812,7 +840,7 @@ const SETS = {
     SPM: {n: "Marvel's Spider-Man"}, NEO: {n: 'Kamigawa: Neon Dynasty'}, PLST: {n: 'The List'},
     '10E': {n: 'Tenth Edition'}, '30A': {n: '30th Anniversary Edition'}, C16: {n: 'Commander 2016'},
     SOI: {n: 'Shadows over Innistrad'}, SIR: {n: 'Shadows over Innistrad Remastered'},
-    INFO: {n: 'The Infinite Forbidden'},
+    INFO: {n: 'The Infinite Forbidden'}, LEA: {n: 'Limited Edition Alpha'},
 };
 function ps(q) { return Q.parse(q, [], magic, SETS); }
 
@@ -844,7 +872,7 @@ test('words that are not a set and a number stay a name', () => {
     expect(ps('sol ring').set).toEqual([]);
     expect(ps('sol 66')).toMatchObject({names: ['sol', '66'], set: [], number: [], trailingNumber: {values: ['66']}});
     // A quoted name is a name, and a set already asked for is not replaced
-    expect(ps('"spm" 66')).toMatchObject({names: ['spm'], set: []});
+    expect(ps('"spm" 66')).toMatchObject({names: ['spm', '66'], set: []});
     expect(ps('spm 66 s:neo')).toMatchObject({names: ['spm', '66'], set: ['NEO']});
     // 30A is both a set code and a number's shape: as the second word, a number
     expect(ps('neo 30a')).toMatchObject({names: [], set: ['NEO'], number: [{values: ['30a']}]});
@@ -1173,7 +1201,7 @@ test.each([
 });
 
 test('a filter is only held back as the last thing typed', () => {
-    expect(draft('s:ne sol').set).toEqual(['NE']);
+    expect(draft('s:ne sol')).toMatchObject({names: ['s:ne', 'sol'], set: []});
     expect(draft('f:fo sol').finish).toEqual([]);
 });
 
@@ -1186,7 +1214,7 @@ test('nothing is said about what offline cannot answer until typing stops', () =
 
 test('an ordinary parse is not affected', () => {
     const typed = Q.parse('sol s:ne', DRAFT_FINISHES, magic, DRAFT_SETS);
-    expect(typed.set).toEqual(['NE']);
+    expect(typed).toMatchObject({names: ['sol', 's:ne'], set: []});
     expect(typed.heldWord).toBeUndefined();
     expect(typed.heldNumber).toBeUndefined();
 });
@@ -1226,15 +1254,16 @@ function typingEnv(extra) {
     ].concat(extra || []);
     const byId = Object.fromEntries(all.map(c => [c.uuid, c]));
     const keys = {};
+    const normName = (t) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
     all.forEach((c) => {
-        const key = c.n.toLowerCase();
+        const key = normName(c.n);
         (keys[key] = keys[key] || []).push(c.uuid);
     });
     const names = Object.entries(keys).map(([key, uuids]) => ({key, uuids}));
     const section = (code) => Object.fromEntries(all.filter(c => c.set === code).map(c => [c.uuid, {CK: {regular: 1}}]));
     const payloads = {NEO: {retail: section('NEO'), buylist: {}}, SPM: {retail: section('SPM'), buylist: {}}, INFO: {retail: section('INFO'), buylist: {}}};
     return {
-        normName: (t) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(),
+        normName,
         searchState: async () => ({stored: Object.keys(payloads)}),
         lookupName: async (key) => keys[key] || [],
         allNames: async () => names,
@@ -1308,6 +1337,20 @@ test('digits after a name are the name first, as online', async () => {
     expect(await settled('sol ring 161', env)).toEqual(['sr1']);
     expect(await settled('sol ring 66', env)).toEqual(['sr2']);
     expect(await settled('pyromancy 120', env)).toEqual(['pyro']);
+});
+
+test('a name with a colon or a leading number is found', async () => {
+    const env = typingEnv([
+        {uuid: 'cop', n: 'Circle of Protection: Red', num: '15', set: 'NEO', r: 'common', f: false},
+        {uuid: 'utopia', n: 'Number 39: Utopia', num: '39', set: 'INFO', r: 'rare', f: false},
+        {uuid: 'champ', n: '1996 World Champion', num: '1', set: 'NEO', r: 'rare', f: false},
+        {uuid: 'knight', n: 'S:P Little Knight', num: '2', set: 'INFO', r: 'rare', f: false},
+    ]);
+    for (const [name, uuid] of [['Circle of Protection: Red', 'cop'], ['Number 39: Utopia', 'utopia'],
+        ['1996 World Champion', 'champ'], ['S:P Little Knight', 'knight']]) {
+        expect(await settled(name, env)).toEqual([uuid]);
+        expect(await drafted(name, env)).toEqual([uuid]);
+    }
 });
 
 test('a query settles to what it showed while typed', async () => {
