@@ -26,6 +26,7 @@ test('every base template renders both flags on the html element', () => {
         const html = readFileSync(join(import.meta.dir, '..', 'templates', base), 'utf8');
         const root = html.slice(html.indexOf('<html'), html.indexOf('>', html.indexOf('<html')) + 1);
         expect(root).toContain('data-signed-in="{{.ScriptSignedIn}}"');
+        expect(root).toContain('{{if .ScriptUser}} data-user="{{.ScriptUser}}"{{end}}');
         expect(root).toContain('data-offline-mode="{{.ScriptOfflineMode}}"');
     }
 });

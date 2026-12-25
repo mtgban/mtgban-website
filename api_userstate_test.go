@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -174,5 +175,12 @@ func TestPageLimitsComeOffTheCookie(t *testing.T) {
 	pageVars := genPageNav(testSite, req, "Home", verifiedSignature(req))
 	if !pageVars.ScriptSignedIn || pageVars.BackpackMax != 1000 || pageVars.BackpackTabs != 7 {
 		t.Errorf("signed in %v, limits %d x %d, want true, 1000 x 7", pageVars.ScriptSignedIn, pageVars.BackpackMax, pageVars.BackpackTabs)
+	}
+	if len(pageVars.ScriptUser) != 12 || strings.Contains(pageVars.ScriptUser, "grace") {
+		t.Errorf("ScriptUser = %q, want 12 characters of a hash", pageVars.ScriptUser)
+	}
+	anon := genPageNav(testSite, httptest.NewRequest(http.MethodGet, "/offline", nil), "Offline", "")
+	if anon.ScriptUser != "" {
+		t.Errorf("ScriptUser = %q with no cookie, want none", anon.ScriptUser)
 	}
 }

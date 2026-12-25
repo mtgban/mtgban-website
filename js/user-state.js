@@ -49,7 +49,10 @@
 
     // Local-only bookkeeping keys (never synced).
     var DIRTY_KEY = 'mtgban_userstate_dirty';
+    // SYNCED_KEY names the account last synced here, '1' when unknown, and
+    // account is this page's, a hash the server renders.
     var SYNCED_KEY = 'mtgban_userstate_synced';
+    var account = document.documentElement.dataset.user || '';
 
     // Fingerprints of the last payload synced per section, to skip no-op writes.
     var FP_KEY = 'mtgban_userstate_fp';
@@ -157,12 +160,16 @@
     }
     window.UserState = { now: serverNow, clamp: clampStamp, later: later };
 
+    // The marker counts only for the account that left it, and over lists that
+    // came from the server: a change of account drops them, fingerprints too.
     function readMarker() {
-        try { var s = sessionStorage.getItem(FETCH_KEY); return s ? JSON.parse(s) : null; }
-        catch (e) { return null; }
+        try {
+            var m = JSON.parse(sessionStorage.getItem(FETCH_KEY));
+            return m && (m.u || '') === account && 'favorites' in readFPs() ? m : null;
+        } catch (e) { return null; }
     }
     function writeMarker(v) {
-        try { sessionStorage.setItem(FETCH_KEY, JSON.stringify({ v: v, ts: Date.now() })); }
+        try { sessionStorage.setItem(FETCH_KEY, JSON.stringify({ v: v, ts: Date.now(), u: account })); }
         catch (e) {}
     }
 
@@ -882,6 +889,36 @@
         try { window.localStorage.removeItem('setItem'); } catch (e) {}
     }
 
+    // adoptAccount runs before anything reads the lists. The first signed-out
+    // page after a sync notes when the reader left (out). A login by another
+    // account then keeps only what was added since: the rest is the last
+    // one's, and its server copy has it. Single preferences stay until the
+    // new account's replace them; the ones that merge as lists go.
+    function adoptAccount() {
+        var last = readLocal(SYNCED_KEY, null), f = readFPs();
+        if (last === null || (signedIn ? !account : f.out)) return;
+        if (!signedIn) {
+            f.out = Date.now();
+        } else if (last === '1' || last === account) {
+            if (!f.out) return;
+            delete f.out;
+        } else if (!f.out) {
+            // Never signed out: the same reader, renewed under a new email
+            f = {};
+            rawSetItem(SYNCED_KEY, account);
+        } else {
+            var added = function(e) { return e && !e.del && e.t > f.out; };
+            rawSetItem(FAVORITES_KEY, JSON.stringify(localFavorites().filter(added)));
+            rawSetItem(RECENTS_KEY, JSON.stringify(localRecents().filter(added)));
+            rawSetItem(BACKPACK_KEY, JSON.stringify(localBackpack().filter(added)));
+            [PRESETS_KEY, ARBIT_KEY, NEWS_KEY, ARBIT_PRESETS_KEY, ARBIT_PINS_KEY, TABS_KEY, GAP_KEY].forEach(function(k) { localStorage.removeItem(k); });
+            f = { base: buildPreferences() };
+            markClean();
+            rawSetItem(SYNCED_KEY, account);
+        }
+        rawSetItem(FP_KEY, JSON.stringify(f));
+    }
+
     function hydrate() {
         var marker = readMarker();
         // Fresh and clean: local is current and already rendered; no request.
@@ -908,7 +945,7 @@
             var firstSync = readLocal(SYNCED_KEY, null) === null;
             var hasLocal = localFavorites().length > 0 || localRecents().length > 0 ||
                 localBackpack().some(function(e) { return e && !e.del; });
-            rawSetItem(SYNCED_KEY, '1');
+            rawSetItem(SYNCED_KEY, account || readLocal(SYNCED_KEY, '1'));
             var done = null;
             if (isDirty() || (firstSync ? hasLocal : hasUnsent())) {
                 done = reconcile(state);
@@ -927,6 +964,8 @@
         try { p = hydrate(); } catch (e) {}
         Promise.resolve(p).then(markReady, markReady);
     }
+
+    try { adoptAccount(); } catch (e) {}
 
     // Anonymous visitors get no sync layer (no shim, listeners, or hydrate).
     if (signedIn) {

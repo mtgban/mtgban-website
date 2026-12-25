@@ -169,7 +169,7 @@ var notSettings = []string{
 	"mtgban_recent_searches",  // the reader's list
 	"mtgban_backpack",         // the reader's list
 	"mtgban_userstate_dirty",  // sync bookkeeping flag
-	"mtgban_userstate_synced", // sync bookkeeping time
+	"mtgban_userstate_synced", // sync bookkeeping account
 	"mtgban_userstate_fp",     // sync bookkeeping fingerprint
 	"mtgban_userstate_clock",  // sync bookkeeping clock
 	"offline_available",       // server flag left
