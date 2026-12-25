@@ -272,7 +272,9 @@
                 Object.keys(prefs).forEach(function(k) {
                     if (PREF_KEYS.indexOf(k) >= 0) rawSetItem(k, String(prefs[k]));
                 });
-                keepBase(buildPreferences());
+                var held = buildPreferences();
+                keepBase(held);
+                if (canonJSON(held) === canonJSON(state.preferences)) writeFP('preferences', JSON.stringify(held));
                 // A list the merge repaired goes back to the server
                 if (canonJSON(prefs) !== canonJSON(state.preferences)) { markDirty(); schedule('preferences'); }
             }
@@ -930,8 +932,9 @@
 
     function hydrate() {
         var marker = readMarker();
-        // Fresh and clean: local is current and already rendered; no request.
-        if (!isDirty() && marker && typeof marker.ts === 'number' && (Date.now() - marker.ts) < TTL_MS) {
+        // Fresh, clean and all sent: local is current and already rendered; no
+        // request.
+        if (!isDirty() && marker && typeof marker.ts === 'number' && (Date.now() - marker.ts) < TTL_MS && !hasUnsent()) {
             if (typeof marker.v === 'number') version = marker.v;
             return;
         }
@@ -945,7 +948,13 @@
         var sent = performance.now();
         return fetch(BASE, { method: 'GET', headers: headers }).then(function(r) {
             noteServerClock(r, sent);
-            if (r.status === 304) { writeMarker(version); return null; } // unchanged
+            if (r.status === 304) {
+                writeMarker(version);
+                // What an earlier page left unsent goes on top of this
+                // version; the fingerprints skip the sections it holds.
+                if (isDirty() || hasUnsent()) scheduleAll();
+                return null;
+            }
             if (r.status === 401 || r.status === 503) return null; // anon / unavailable
             if (!r.ok) return null;
             return r.json();
