@@ -224,7 +224,7 @@ func TestLoadDatastoreQueuesBehindTheRunningReload(t *testing.T) {
 	<-started
 	running := s.reloads.Status()
 
-	body := `{"ts": 1}`
+	body := fmt.Sprintf(`{"ts": %d}`, time.Now().Unix())
 	mac := hmac.New(sha256.New, []byte("test-secret"))
 	mac.Write([]byte(body))
 	req := httptest.NewRequest(http.MethodPost, "/api/load/datastore", strings.NewReader(body))

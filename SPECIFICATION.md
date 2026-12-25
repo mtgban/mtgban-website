@@ -448,7 +448,7 @@ one per core, the same way: a share whose walk panics drops nothing.
   fleshandblood, pokemon, gundam, palworld).
   Reloadable from the admin page's `datastore` tool (a POST naming
   `tool=datastore`) and from `/api/load/datastore`, which checks an
-  `X-Signature`/`X-Timestamp` HMAC and answers 202 with `started` or
+  `X-Signature` HMAC of a timestamped body and answers 202 with `started` or
   `queued` before the load ends. A reload (`s.startDatastoreReload`) that
   succeeds posts to the server channel, requests an offline refresh and
   queues an alert evaluation.
@@ -753,8 +753,9 @@ They count as `browser.trapped`, `browser.check`, `browser.retry` and
 `ratelimit.reject` (`open`). Dev mode without `-sig` skips the first two.
 
 `/api/load/datastore` instead uses its own HMAC-SHA256 scheme (`verify()` in
-api.go) over the request body with `X-Signature`/`X-Timestamp` headers,
-rejecting a timestamp too old.
+api.go): `X-Signature` signs the request body, whose `ts` is the time it was
+signed at, and one too old is rejected. The `X-Timestamp` header the senders
+also set is not read.
 
 A fifth wrapper, `adminOnly`, composes behind `enforceSigning` on the
 `/debug` pprof handler: it 404s (not 401s, so the endpoint's existence isn't

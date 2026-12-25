@@ -1083,20 +1083,14 @@ func (s *site) LoadDatastoreFromCloud(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"status": "ok", "state": "started"}`))
 }
 
-// Simple function to check a simple signature, the body is just the timestamp
+// verify checks a reload request: X-Signature is an HMAC of the body, which
+// holds only the Unix time it was signed at, good for a minute.
 func verify(r *http.Request) error {
 	defer r.Body.Close()
 
 	sig := r.Header.Get("X-Signature")
-	ts := r.Header.Get("X-Timestamp")
-	if sig == "" || ts == "" {
+	if sig == "" {
 		return errors.New("bad headers")
-	}
-
-	// Reject old requests (e.g., > 1 minute)
-	t, err := strconv.ParseInt(ts, 10, 64)
-	if err != nil || time.Since(time.Unix(t, 0)) > 1*time.Minute {
-		return errors.New("expired")
 	}
 
 	body, err := io.ReadAll(r.Body)
@@ -1110,6 +1104,18 @@ func verify(r *http.Request) error {
 
 	if !hmac.Equal([]byte(expected), []byte(sig)) {
 		return errors.New("unauthorized")
+	}
+
+	// The signed time, never the X-Timestamp header, which nothing signs
+	var signed struct {
+		TS int64 `json:"ts"`
+	}
+	err = json.Unmarshal(body, &signed)
+	if err != nil {
+		return errors.New("bad body")
+	}
+	if time.Since(time.Unix(signed.TS, 0)) > 1*time.Minute {
+		return errors.New("expired")
 	}
 
 	return nil
