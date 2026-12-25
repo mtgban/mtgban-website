@@ -40,7 +40,9 @@ if [ ! -x "$REPO_DIR/deploy/deploy.sh" ]; then
 fi
 DEPLOY_USER=${DEPLOY_USER:-$(stat -c '%U' "$REPO_DIR")}
 
-if ! needrestart -b 2>/dev/null | grep -q "^NEEDRESTART-SVC: ${UNIT}@"; then
+# Not grep -q, which leaves at the first match: needrestart's next line then
+# fails, and pipefail reads that as no match.
+if ! needrestart -b 2>/dev/null | grep "^NEEDRESTART-SVC: ${UNIT}@" >/dev/null; then
     exit 0
 fi
 
