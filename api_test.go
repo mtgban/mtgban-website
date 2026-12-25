@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
@@ -1672,6 +1674,40 @@ func TestFailedExportIsNotADownload(t *testing.T) {
 		disp := rec.Header().Get("Content-Disposition")
 		if disp != "" {
 			t.Errorf("%s: failed export answered %d %s with %q", c.name, rec.Code, rec.Header().Get("Content-Type"), disp)
+		}
+	}
+}
+
+// A reload request holds for a minute from the time its signed body gives,
+// whatever its X-Timestamp header says.
+func TestVerifyReloadRequest(t *testing.T) {
+	t.Setenv("BAN_SECRET", "test-secret")
+	now := time.Now()
+	// The multi-line body jq prints, as the publishing workflows send it
+	bodyAt := func(at time.Time) string { return fmt.Sprintf("{\n  \"ts\": %d\n}", at.Unix()) }
+
+	for _, tc := range []struct {
+		name, body, signed string
+		want               string
+	}{
+		{"fresh", bodyAt(now), bodyAt(now), ""},
+		{"old body under a fresh header", bodyAt(now.Add(-time.Hour)), bodyAt(now.Add(-time.Hour)), "expired"},
+		{"body changed after signing", bodyAt(now), bodyAt(now.Add(-time.Hour)), "unauthorized"},
+		{"no time in the body", "{}", "{}", "expired"},
+		{"body that is not JSON", "x", "x", "bad body"},
+	} {
+		mac := hmac.New(sha256.New, []byte("test-secret"))
+		mac.Write([]byte(tc.signed))
+		req := httptest.NewRequest(http.MethodPost, "/api/load/datastore", strings.NewReader(tc.body))
+		req.Header.Set("X-Signature", base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-Timestamp", strconv.FormatInt(now.Unix(), 10))
+		got := ""
+		err := verify(req)
+		if err != nil {
+			got = err.Error()
+		}
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
