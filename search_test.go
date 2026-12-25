@@ -1345,6 +1345,10 @@ func TestSearchPageShowsEveryNotice(t *testing.T) {
 		{"on a phone, a capped roster and a search that finds too much", "/search?q=" + url.QueryEscape("t:creature") + "&chart=" + eleven, true, []string{capped, TooManyMessage, TransferCutMessage}},
 		{"a capped roster, an unmatched card and no chart data", "/search?chart=" + strings.Join(ids[:9], ",") + "," + unmatched + "," + strings.Join(ids[9:], ","), false, []string{capped, dropped, "No chart data available"}},
 		{"a capped roster in the chart picker with a pinned bar that finds nothing", "/search?modal=1&scope=" + url.QueryEscape("s:LEA cn:99999") + "&chart=" + eleven, true, []string{capped, NoResultsMessage}},
+		{"operators no key takes", "/search?q=" + url.QueryEscape("Lightning Bolt price:10 s=NEO s=NEO in:(qty:4) cn>=1"), false, []string{"Unsupported operator: price:10, s=NEO</i>"}},
+		{"on a phone, an operator its key does not take", "/search?q=" + url.QueryEscape("Lightning Bolt -qty=4"), true, []string{"Unsupported operator: -qty=4</p>"}},
+		{"an unsupported operator and a search that finds nothing", "/search?q=zzzqx+price:10", false, []string{"Unsupported operator: price:10", NoCardsMessage}},
+		{"on a phone, an unsupported operator and a search that finds nothing", "/search?q=zzzqx+price:10", true, []string{"Unsupported operator: price:10</p>"}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, probe.page, nil)
 		if probe.mobile {
