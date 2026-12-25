@@ -491,3 +491,129 @@ test('a keepalive write that throws leaves the other sections sent and itself qu
     expect(sent).toEqual(['/api/userstate/favorites', '/api/userstate/backpack']);
     expect(m.mtgban_userstate_dirty).toBe('0');
 });
+
+const favorite = (id, t, extra) => Object.assign({ id, name: 'N ' + id, t, m: t }, extra);
+const card = (id, t, extra) => Object.assign({ id, qty: 1, t, m: t }, extra);
+const live = (list) => list.filter((e) => !e.del).map((e) => e.id);
+
+// fakeServer keeps one account's state and answers as userstate/api.go does:
+// 304 on the version it holds, 409 with its state on another one, and 400
+// for a backpack that grows past max. down fails every write.
+function fakeServer(state, max = 100) {
+    const s = { state: Object.assign({ version: 1, favorites: [], recents: [], preferences: {}, backpack: [] }, state), calls: [], down: false };
+    const answer = (status, v) => ({ status, ok: status === 200, headers: { get: () => null }, json: () => Promise.resolve(structuredClone(v)) });
+    s.fetch = async (url, o) => {
+        const section = url.replace('/api/userstate/', '');
+        s.calls.push((o.method + ' ' + section).trim());
+        if (o.method === 'GET') return o.headers['If-None-Match'] === '"' + s.state.version + '"' ? answer(304) : answer(200, s.state);
+        if (s.down) throw new Error('down');
+        const body = JSON.parse(o.body);
+        const sent = section ? { [section]: body.data } : { favorites: body.favorites, recents: body.recents, preferences: body.preferences, backpack: body.backpack };
+        const count = live(sent.backpack || []).length;
+        if (count > max && count > live(s.state.backpack).length) return answer(400, { error: 'backpack is full' });
+        if (body.version !== s.state.version) return answer(409, s.state);
+        Object.assign(s.state, sent, { version: s.state.version + 1 });
+        return answer(200, { version: s.state.version });
+    };
+    s.writes = () => s.calls.filter((c) => !c.startsWith('GET'));
+    return s;
+}
+
+// openTab loads user-state.js on a page over the browser's localStorage, the
+// plain object m; fire runs the debounced flush, as often as one is queued.
+async function openTab(m, server, { signedIn = true, session = {}, user } = {}) {
+    class Storage {
+        getItem(k) { return k in m ? m[k] : null; }
+        setItem(k, v) { m[k] = String(v); }
+        removeItem(k) { delete m[k]; }
+    }
+    const storage = new Storage();
+    const sessionStorage = { getItem: (k) => (k in session ? session[k] : null), setItem: (k, v) => { session[k] = String(v); }, removeItem: (k) => { delete session[k]; } };
+    const window = { addEventListener() {}, Storage, localStorage: storage };
+    const dataset = { signedIn: String(signedIn) };
+    if (user) dataset.user = user;
+    const document = { documentElement: { dataset }, readyState: 'complete', addEventListener() {} };
+    let timer = null;
+    new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
+        window, document, storage, sessionStorage, server.fetch, realListStorage(), (fn) => { timer = fn; return 1; }, () => { timer = null; });
+    const settle = async () => { for (let i = 0; i < 10; i++) await turn(); };
+    await settle();
+    return {
+        save: (key, v) => storage.setItem(key, typeof v === 'string' ? v : JSON.stringify(v)),
+        read: (key) => JSON.parse(m[key]),
+        fire: async () => { for (let i = 0; timer && i < 5; i++) { const fn = timer; timer = null; fn(); await settle(); } },
+        settle,
+    };
+}
+
+test('favorites, recents and backpack cards added signed out reach the account at the next sign-in', async () => {
+    const now = Date.now(), m = {};
+    const server = fakeServer({ favorites: [favorite('old', 5)], backpack: [card('kept', 5)], recents: [{ q: 'lotus', t: 5, m: 5 }] });
+    await openTab(m, server);
+    const out = await openTab(m, server, { signedIn: false });
+    out.save('mtgban_favorites', [favorite('new', now), favorite('old', 5)]);
+    out.save('mtgban_backpack', [card('added', now), card('kept', 5)]);
+    out.save('mtgban_recent_searches', [{ q: 'mox', t: now, m: now }, { q: 'lotus', t: 5, m: 5 }]);
+    const tab = await openTab(m, server);
+    expect(live(tab.read('mtgban_favorites'))).toEqual(['new', 'old']);
+    expect(live(tab.read('mtgban_backpack'))).toEqual(['added', 'kept']);
+    expect(live(server.state.favorites)).toEqual(['new', 'old']);
+    expect(live(server.state.backpack)).toEqual(['added', 'kept']);
+    expect(server.state.recents.map((s) => s.q)).toEqual(['mox', 'lotus']);
+});
+
+test('a list untouched since the last sync takes the server\'s, removals and all', async () => {
+    const m = {};
+    const server = fakeServer({ favorites: [favorite('a', 5), favorite('b', 4)], backpack: [card('c', 5)] });
+    await openTab(m, server);
+    Object.assign(server.state, { favorites: [favorite('b', 4)], backpack: [], version: 2 });
+    await openTab(m, server, { signedIn: false });
+    const tab = await openTab(m, server);
+    expect(live(tab.read('mtgban_favorites'))).toEqual(['b']);
+    expect(tab.read('mtgban_backpack')).toEqual([]);
+    expect(server.writes()).toEqual([]);
+});
+
+test('a removal made signed out stands over the server\'s copy, and a newer one there over it', async () => {
+    const now = Date.now(), m = {};
+    const server = fakeServer({ favorites: [favorite('gone', now - 90), favorite('again', now - 90)] });
+    await openTab(m, server);
+    const out = await openTab(m, server, { signedIn: false });
+    out.save('mtgban_favorites', ['gone', 'again'].map((id) => favorite(id, now - 90, { del: now - 50, m: now - 50 })));
+    Object.assign(server.state, { favorites: [favorite('gone', now - 90), favorite('again', now - 10)], version: 2 });
+    await openTab(m, server);
+    expect(live(server.state.favorites)).toEqual(['again']);
+});
+
+test('a write in another tab does not hide what this one left unsent', async () => {
+    const now = Date.now(), m = {};
+    const server = fakeServer({});
+    const session = {};
+    const one = await openTab(m, server);
+    const two = await openTab(m, server, { session });
+    one.save('mtgban_favorites', [favorite('unsent', now)]);
+    two.save('theme', 'dark');
+    await two.fire();
+    expect(m.mtgban_userstate_dirty).toBe('0');
+    server.state.version++; // another device's write
+    const next = await openTab(m, server);
+    expect(live(next.read('mtgban_favorites'))).toEqual(['unsent']);
+    expect(live(server.state.favorites)).toEqual(['unsent']);
+});
+
+test('a merged backpack over the tier\'s cap stays here whole, and the other lists still sync', async () => {
+    const now = Date.now(), m = {};
+    const server = fakeServer({ backpack: [card('s1', 1), card('s2', 2)] }, 2);
+    await openTab(m, server);
+    const out = await openTab(m, server, { signedIn: false });
+    out.save('mtgban_backpack', [card('l1', now), card('s2', 2), card('s1', 1)]);
+    out.save('mtgban_favorites', [favorite('f', now)]);
+    server.state.version++;
+    const tab = await openTab(m, server);
+    await tab.fire();
+    expect(live(tab.read('mtgban_backpack'))).toEqual(['l1', 's2', 's1']);
+    expect(live(server.state.backpack)).toEqual(['s1', 's2']);
+    expect(live(server.state.favorites)).toEqual(['f']);
+    const next = await openTab(m, server);
+    expect(live(next.read('mtgban_backpack'))).toEqual(['l1', 's2', 's1']);
+});
