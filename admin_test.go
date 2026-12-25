@@ -890,6 +890,36 @@ func TestAdminViewsAnswerAGet(t *testing.T) {
 	}
 }
 
+// A page's log is served whole: the rotated file, then the current one.
+func TestAdminServesTheRotatedLogThenTheCurrent(t *testing.T) {
+	s, _ := withInertAdminTools(t)
+	oldDir, oldPages := LogDir, LogPages
+	t.Cleanup(func() { LogDir, LogPages = oldDir, oldPages })
+	quiet := log.New(io.Discard, "", 0)
+	LogDir, LogPages = t.TempDir(), map[string]*log.Logger{"Admin": quiet, "Search": quiet}
+	// A real server, since a recorder does not hold a body to its Content-Length.
+	server := httptest.NewServer(http.HandlerFunc(s.Admin))
+	defer server.Close()
+	for _, c := range []struct{ file, text, want string }{
+		{"Search.log", "newer\n", "newer\n"},
+		{"Search.log.1", "older\n", "older\nnewer\n"},
+	} {
+		err := os.WriteFile(filepath.Join(LogDir, c.file), []byte(c.text), 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.Get(server.URL + "/admin?logs=Search")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK || string(body) != c.want {
+			t.Errorf("with %s: status %d, body %q, error %v, want %q", c.file, resp.StatusCode, body, err, c.want)
+		}
+	}
+}
+
 // The tcgcsv ingest runs from its workflow: the site offers no button for
 // it, and a posted tool=tcgcsv is an unknown tool, answered with the page.
 func TestAdminHasNoTCGCSVTool(t *testing.T) {
