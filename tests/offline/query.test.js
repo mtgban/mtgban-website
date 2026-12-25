@@ -192,6 +192,23 @@ test('quoted operator value', () => {
     expect(p('s:"MH2"').set).toEqual(['MH2']);
 });
 
+// The guide's own s:"Set Name" form: a set by its name, whole.
+test('a set is read by its name', () => {
+    const sets = {ELD: {n: 'Throne of Eldraine'}, KHM: {n: 'Kaldheim'}, AKR: {n: 'Amonkhet, Remastered'}};
+    for (const [query, want] of [
+        ['s:"Throne of Eldraine"', {set: ['ELD'], names: []}],
+        ['e:"throne of eldraine" urza', {set: ['ELD'], names: ['urza']}],
+        ['s:kaldheim', {set: ['KHM']}],
+        ['s:"Throne of Eldraine","Amonkhet, Remastered"', {set: ['ELD', 'AKR']}],
+        ['-s:"Throne of Eldraine"', {set: [], not: {set: ['ELD']}}],
+        ['bolt|"Throne of Eldraine"', {set: ['ELD'], names: ['bolt']}],
+    ]) {
+        expect(Q.parse(query, [], magic, sets)).toMatchObject(want);
+        expect(Q.parse(query, [], magic, sets, {draft: true})).toMatchObject(want);
+    }
+    expect(p('contents:"Bundle Box"')).toMatchObject({names: [], unsupported: ['contents:"Bundle Box"']});
+});
+
 test('empty and whitespace input', () => {
     expect(p('')).toEqual({names: [], set: [], number: [], finish: [], rarity: [], not: {set: [], finish: [], rarity: []}, unsupported: []});
     expect(p('   ').names).toEqual([]);

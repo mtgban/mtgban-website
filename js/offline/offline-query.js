@@ -36,12 +36,31 @@
         return out;
     }
 
-    // tokenize splits on whitespace honoring double-quoted phrases and a
-    // key:(...) value to its matching paren. Online reads only in:(...) that
-    // way; here any key does, so a pool's filters stay one token.
+    // foldSetName spells a set's name to compare it, letters and digits alone.
+    function foldSetName(name) {
+        return String(name || '').normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    }
+
+    // readSets reads an s: list as online's fixupEditionNG does: each value is
+    // a set's code or, quoted when it has spaces or commas, its name. One that
+    // is neither stays as written.
+    function readSets(val, sets) {
+        // The commas with every quote after them closed
+        return val.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(function (field) {
+            var code = field.replace(/^"|"$/g, '').trim().toUpperCase();
+            var name = foldSetName(code);
+            if (sets[code] || name === '') return code;
+            return Object.keys(sets).find(function (key) { return foldSetName(sets[key].n) === name; }) || code;
+        });
+    }
+
+    // tokenize splits on whitespace honoring double-quoted phrases, the quoted
+    // values of a key, key:"A B","C D", and a key:(...) value to its matching
+    // paren. Online reads only in:(...) that last way; here any key does, so a
+    // pool's filters stay one token.
     function tokenize(str) {
         var tokens = [];
-        var re = /"([^"]*)"|(-?[a-zA-Z_]+:\()|(\S+)/g;
+        var re = /"([^"]*)"|(-?[a-zA-Z_]+:\()|(-?[a-zA-Z_]+(?:[<>]=?|[:=])"[^"]+"(?:,"[^"]+")*(?:\*\S+)?|\S+)/g;
         var m;
         while ((m = re.exec(str)) !== null) {
             if (m[1] !== undefined) {
@@ -215,7 +234,7 @@
         case 'e':
         case 'set':
         case 'edition':
-            return !list.every(function (code) { return sets[code.toUpperCase()]; });
+            return !readSets(val, sets).every(function (code) { return sets[code]; });
         case 'cn':
         case 'cns':
         case 'number':
@@ -301,10 +320,12 @@
             }
             var key = tok.text.slice(0, at).toLowerCase();
             var op = /^[<>]=?|^[:=]/.exec(tok.text.slice(at))[0];
-            var val = tok.text.slice(at + op.length).replace(/^"|"$/g, '');
+            var val = tok.text.slice(at + op.length);
             // A leading - negates the filter, as it does online
             var negate = key.charAt(0) === '-';
             if (negate) key = key.slice(1);
+            // A set list is split by its quotes
+            if (!/^(s|e|set|edition)$/.test(key)) val = val.replace(/^"|"$/g, '');
             if (draft && i === tokens.length - 1 && stillTyping(key, val, known, ladder, sets)) continue;
             // Online reads = as : on the keys it compares (FilterOperations)
             if (op === '=' && /^(cn|number|r)$/.test(key)) op = ':';
@@ -322,7 +343,7 @@
             case 'set':
             case 'edition':
                 // A comma list names any of its sets, as it does online
-                var codes = val.split(',').filter(Boolean).map(function (code) { return code.toUpperCase(); });
+                var codes = readSets(val, sets).filter(Boolean);
                 if (negate) {
                     out.not.set = out.not.set.concat(codes);
                 } else {
