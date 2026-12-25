@@ -404,10 +404,20 @@ func (s *site) adminActions(w http.ResponseWriter, r *http.Request, p *prices, p
 			w.Header().Set("Content-Type", "text/plain")
 			w.Header().Set("Content-Disposition", "inline; filename="+logs+".log")
 
-			if fileExists(logfilePath + ".1") {
-				http.ServeFile(w, r, logfilePath+".1")
+			if !fileExists(logfilePath + ".1") {
+				http.ServeFile(w, r, logfilePath)
+				return true
 			}
-			http.ServeFile(w, r, logfilePath)
+			// Written in turn: ServeFile would end the response at one file's length
+			for _, name := range []string{logfilePath + ".1", logfilePath} {
+				file, err := os.Open(name)
+				if err != nil {
+					LogPages["Admin"].Println("Serving", name, err)
+					continue
+				}
+				io.Copy(w, file)
+				file.Close()
+			}
 			return true
 		}
 
