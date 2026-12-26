@@ -219,8 +219,10 @@ func (s *SupplySnapshot) RunningLow(sales *Snapshot, now time.Time) map[string]L
 			continue
 		}
 		low[cardID] = LowStock{
-			DaysLeft: int(days + 0.5),
-			Change:   100*supply.Copies/supply.CopiesThen - 100,
+			// Never up to the limit the card is under
+			DaysLeft: min(int(days+0.5), lowMaxDays-1),
+			// Rounded toward zero, so -100 means none are left
+			Change: -(100 * (supply.CopiesThen - supply.Copies) / supply.CopiesThen),
 		}
 	}
 	return low
