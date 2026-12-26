@@ -33,6 +33,7 @@ const (
 	ProviderCSIBuylist   int16 = 12
 	ProviderSealedEV     int16 = 13
 	ProviderHABuylist    int16 = 14
+	ProviderMKMMarket    int16 = 15
 )
 
 // TCGCSVProviders are the provider ids the tcgcsv ingest writes.

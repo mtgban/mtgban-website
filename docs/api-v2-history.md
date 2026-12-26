@@ -123,6 +123,7 @@ one two overrides want goes to the first, so no two sources share a key:
 | CSIBuylist (12) | buylist | `CSI` |
 | SealedEV (13) | retail | `TCGLowEV` |
 | HABuylist (14) | buylist | `HA` |
+| MKMMarket (15) | retail | `MKM` |
 
 TCGMid (5), TCGHigh (6) and TCGDirectLow (7) are in the table like every
 other provider. No store carries them, so their key is the provider's
@@ -133,6 +134,11 @@ product's history is filed under the same providers (`CKSealed`,
 
 HABuylist (14) is Hareruya's yen buylist converted to USD at each day's
 scrape, so its series also moves with the yen against the dollar.
+
+MKMMarket (15) is the cheapest near mint copy the Cardmarket scraper finds in
+the live listings, not the price guide that MKMLow and MKMTrend publish. The
+scraper only checks the cards worth a live call, mostly those trending above
+$7, so most cards have no series here, and one near the cutoff has gaps.
 
 **Other games have only TCGplayer's history, with holes.** The Lorcana and
 One Piece deployments list no datasets of their own, so their history is
