@@ -9,7 +9,7 @@ before fees and shipping. The page's filters apply as to any other section.
 
 A card runs low when all of these hold (`internal/salesvelocity/runninglow.go`):
 
-- The copies listed would last under 60 days at the pace they sell. **Supply**
+- The copies listed would last under 30 days at the pace they sell. **Supply**
   shows how many. The pace is the sales velocity's, which must rest on at least
   8 orders.
 - At least 15% fewer copies are listed than four weeks before. **Listed** shows
@@ -35,10 +35,12 @@ weeks after each of nine dates, the cards the rule picked were compared with
 all the others by their market price:
 
 - They beat the average on all nine dates.
-- About a quarter rose 20% or more in the slower half of the year and a third
-  in the faster one, where of all cards a twentieth and a tenth did.
-- About one in a hundred fell 15% or more, where of all cards 7 to 10 in a hundred
-  did.
+- Over a third rose 20% or more in the slower half of the year and over four in
+  ten in the faster one, where of all cards a twentieth and a tenth did.
+- Under two in a hundred fell 15% or more, where of all cards 7 to 10 in a
+  hundred did.
+- The less supply left, the more of them rose. Cards with 30 to 60 days left
+  still beat the average, but far fewer of them rose.
 
 So most picks do not jump. The thresholds were chosen on the same dates, so new
 ones may do a little worse. After selling fees, a copy bought at the market

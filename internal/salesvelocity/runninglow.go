@@ -25,7 +25,7 @@ var RunningLowTip = fmt.Sprintf("NM copies under the market price, of cards gett
 const (
 	// The days the listed copies would last at the pace they sell, and the
 	// orders in the window that show a pace.
-	lowMaxDays   = 60
+	lowMaxDays   = 30
 	lowMinOrders = 8
 	// The most copies still listed, and the least the price may have moved to,
 	// in percent of supplyDays before.
