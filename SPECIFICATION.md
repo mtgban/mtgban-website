@@ -2154,6 +2154,8 @@ prices into the browser and searches them with no connection. §2.1 and
 - **Browser.** `sw.js` keeps the page shell in `SHELL_CACHE`
   (`mtgban-shell-<build>`) and card images in `IMAGE_CACHE`;
   `js/offline/` keeps catalog and prices in IndexedDB (`mtgban-offline`).
+  A page load syncs them only once they are older than `SYNC_INTERVAL_MS`
+  (`offline-mode.js`), or sets are missing; Force Resync always does.
 
 ### 5.14 Store carts (`cartload.go`, `js/ban-to-cart.js`)
 
