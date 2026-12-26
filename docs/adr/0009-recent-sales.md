@@ -130,8 +130,9 @@ What exists:
      of every page (`docs/search-sales-velocity.md`, "The median"). A sealed
      product's header is the median alone, since it only sells unopened. The third
      column shows the grade without the word, for room.
-   - A row is the source (a plain shop icon and "5% approximate", with no
-     link, or Mana Pool's own, linked, by ADR-0018), the date
+   - A row is the source (a plain shop icon and "Default", the Sales
+     Velocity setting's name for it, with no link, or Mana Pool's own,
+     linked, by ADR-0018), the date
      (white, centred: `2026-11-19`), and the
      price per copy with the quantity
      beside it above one copy. Rows are half the height of a buyer's,
