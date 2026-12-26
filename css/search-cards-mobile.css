@@ -133,14 +133,14 @@ html:has(.m-landing) {
         padding-inline: 8px;
     }
 
-    .m-layout-cards .sales-velocity summary {
+    .m-layout-cards :is(.sales-velocity summary, .sales-velocity-none) {
         display: grid;
         grid-template-columns: 1fr auto;
         align-content: center;
         gap: 2px 8px;
     }
 
-    .m-layout-cards .sales-velocity summary > .price {
+    .m-layout-cards :is(.sales-velocity summary, .sales-velocity-none) > .price {
         grid-row: 2;
         justify-self: start;
     }

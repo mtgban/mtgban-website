@@ -860,7 +860,7 @@ func (s *Snapshot) For(cardID string) (Sales, bool) {
 	return *v, true
 }
 
-// Shown reports whether a card's rate is worth a row: it sold in the last
+// Shown reports whether a card's rate is worth showing: it sold in the last
 // quietAfter days.
 func (s *Snapshot) Shown(cardID string) bool {
 	v, found := s.For(cardID)

@@ -363,7 +363,7 @@
 
             {{$hasSellers := (index $.FoundSellers $cardId)}}
             {{$hasBuyers := (index $.FoundVendors $cardId)}}
-            {{$salesRow := and $card.VelocityRows (or $.CanVelocity $.ShowUpsell)}}
+            {{$salesRow := and $card.HasVelocity (or $.CanVelocity $.ShowUpsell)}}
             {{/* The recent sales, for a card with orders on record: a list after
                  the buyers, or before them where the reader's Buyers column
                  opens on Sales (docs/adr/0009-recent-sales.md) */}}
