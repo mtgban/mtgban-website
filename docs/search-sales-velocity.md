@@ -80,8 +80,8 @@ first week both read a little high, since cards slow after their release.
 
 | State | When | Rate | Details |
 |---|---|---|---|
-| No data | no sale in the lookback | no row | none |
-| Zero | sales in the year, none in the window | `0/day` | `no sale in 30 days`, then the last sale with its price and condition when known |
+| No row | no sale in the last `quietAfter` days | no row | none |
+| Zero | sales in those days, none in the window | `0/day` | `no sale in 30 days`, then the last sale with its price and condition when known |
 | Zero, new | a new card with none in the last `TrendDays` days | `0/day` | as for a rate |
 | A rate | copies in the window | `2.3/day`, or `<0.1/day` under a tenth | copies, days with a sale, orders, the trend when there is one, then the last sale with its price, condition and date |
 
@@ -214,8 +214,9 @@ newspaper reads it every night and writes a row in `manapoolrunmodel` when done;
 the window ends on that pull's `through_date`, the last whole day.
 
 **None sold and not known are told apart.** Every card the pull reads has an
-entry, so one that sold nothing reads `0/day` and fails `v>1`; the
-marketplace's table cannot tell the two, as it holds sales alone.
+entry, so with Mana Pool first one that sold nothing passes `v<1`, though it
+shows no row; the marketplace's table cannot tell the two, as it holds sales
+alone.
 
 **A rate is over the days known.** Mana Pool's API gives a card's newest 200
 sales, so the first pull reached back less than 30 days for the fastest
@@ -295,7 +296,8 @@ sales loaded, their cards are not on the index.
 `v>1` or `velocity>1` finds the cards selling more than once a day, and `<`
 those selling less, by the same rate the row shows, to the tenth; `>=` and
 `<=` take a card at the rate given too. A card with no data matches neither,
-and `-v>1` keeps it. Each printing is judged on its own finish.
+and `-v>1` keeps it. A card whose last sale is too old for a row
+still counts as a rate of 0. Each printing is judged on its own finish.
 
 The filter parses locked, and a locked one matches nothing, negated or not,
 because the parser has readers that check no tier: Discord, oEmbed, the API,

@@ -1050,9 +1050,9 @@ build, 403 otherwise.
 - **Sales velocity** (`internal/salesvelocity`, `salesvelocity.go`, `docs/search-sales-velocity.md`):
   a collapsible row atop each result's Buyers with the copies sold
   a day over its window, from the newspaper's daily totals:
-  `0/day` for a card that sold in the year but not the window, nothing for one with
-  no sale in the year. On Magic a second row has Mana Pool's, `0/day` for any
-  card that sold none, and the `SalesVelocityMarket` cookie picks the one that
+  `0/day` for a card that sold in the last 90 days but not the window, nothing for
+  one that sold in neither. On Magic a second row has Mana Pool's, by the same
+  rule, and the `SalesVelocityMarket` cookie picks the one that
   comes first, which filters, sorts and the other pages go by
   (`velocityFor()`). Shown only to the Newspaper tiers (`newspaperTier`,
   news.go, through `SearchVars.CanVelocity`); other readers get an upsell
