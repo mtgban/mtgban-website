@@ -41,12 +41,12 @@ func TestBuildSupply(t *testing.T) {
 	}
 }
 
-// A dwindling card runs low when its copies last under 60 days at a pace that
+// A dwindling card runs low when its copies last under 30 days at a pace that
 // 8 orders show, and nothing does once the supply is days old.
 func TestRunningLow(t *testing.T) {
 	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	supply := &SupplySnapshot{Day: day, Cards: map[string]Supply{
-		"low": {Copies: 20, CopiesThen: 50}, "slow": {Copies: 60, CopiesThen: 100},
+		"low": {Copies: 20, CopiesThen: 50}, "slow": {Copies: 30, CopiesThen: 100},
 		"seldom": {Copies: 1, CopiesThen: 10}, "unsold": {Copies: 1, CopiesThen: 10},
 		"stopped": {Copies: 0, CopiesThen: 10}, "gone": {Copies: 0, CopiesThen: 10},
 	}}
