@@ -171,8 +171,15 @@ html:has(.m-landing) {
         gap: 3px;
     }
 
+    /* No room for the count, and a cut one would read as another number */
+    .m-layout-cards .sales-cond-header .grade-pop {
+        display: none;
+    }
+
     /* A long grade gives way to its median */
     .m-layout-cards .sales-cond-header > span:not(.sales-median) {
+        display: block;
+        height: auto;
         min-width: 0;
         overflow: hidden;
         overflow: clip visible;

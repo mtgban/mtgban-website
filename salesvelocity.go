@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/mtgban-website/internal/gradedpop"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
@@ -203,6 +204,31 @@ func (s *site) loadGradedSales() {
 	result, problem := gradedSalesStore.Load(ctx, NewNewspaperDB, b, game, time.Now())
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobGradedSales, result, problem)
+	}
+}
+
+// gradedPopStore holds the graders' counts, for the Graded page's headings and
+// nothing else (docs/adr/0019-graded-population.md).
+var gradedPopStore = &gradedpop.Store{}
+
+// loadGradedPop reads the population counts the newspaper pulls.
+func (s *site) loadGradedPop() {
+	game, found := gameMap[Config().Game]
+	if !found || SkipNewspaper || NewNewspaperDB == nil {
+		return
+	}
+	b := s.backend()
+	if len(b.GetUUIDs()) == 0 {
+		// No datastore yet: its load runs this once it is in.
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	result, problem := gradedPopStore.Load(ctx, gradedpop.Database{DB: NewNewspaperDB}, b, game, time.Now())
+	if result != "" || problem != "" {
+		backgroundJobs.Report(jobGradedPop, result, problem)
 	}
 }
 

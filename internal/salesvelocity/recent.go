@@ -639,6 +639,9 @@ type Group struct {
 	Slab bool
 	// Link is where a slab's grade links to, empty for nowhere.
 	Link string
+	// Pop is a slab's population count as its heading prints it, empty for
+	// none, and PopNote what it counts.
+	Pop, PopNote string
 }
 
 // setMedian heads g with m in d, nothing for no median.
