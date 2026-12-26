@@ -117,6 +117,51 @@ func TestFingerprintReadsTheSlab(t *testing.T) {
 	}
 }
 
+// A blocked store is in no payload, so its prices moving must not make a
+// client download the set again. Each side reads its own list.
+func TestFingerprintLeavesOutBlockedStores(t *testing.T) {
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{
+		"X-1": {Card: matcher.Card{UUID: "X-1", SetCode: "X"}},
+	}}
+	fingerprint := func(retailBlock, buylistBlock []string, retail, buylist float64) string {
+		s, _ := newTestService(t)
+		s.deps.RetailBlockList = func() []string { return retailBlock }
+		s.deps.BuylistBlockList = func() []string { return buylistBlock }
+		seller := func(shorthand string, price float64) mtgban.Seller {
+			inv := mtgban.InventoryRecord{"X-1": {{Conditions: "NM", Price: price, Quantity: 1}}}
+			return mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: shorthand})
+		}
+		bl := mtgban.BuylistRecord{"X-1": {{Conditions: "NM", BuyPrice: buylist, Quantity: 1}}}
+		s.deps.Sellers = func() []mtgban.Seller { return []mtgban.Seller{seller("SHOWN", 5), seller("STORE", retail)} }
+		s.deps.Vendors = func() []mtgban.Vendor {
+			return []mtgban.Vendor{mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{Shorthand: "STORE"})}
+		}
+		return s.computeFingerprints(b)["X"]
+	}
+	store := []string{"STORE"}
+	for _, tt := range []struct {
+		name                      string
+		retailBlock, buylistBlock []string
+		retailMoves, buylistMoves bool
+	}{
+		{"shown on both sides", nil, nil, true, true},
+		{"blocked on retail", store, nil, false, true},
+		{"blocked on buylist", nil, store, true, false},
+		{"blocked on both", store, store, false, false},
+	} {
+		base := fingerprint(tt.retailBlock, tt.buylistBlock, 10, 4)
+		if base == "" {
+			t.Errorf("%s: no fingerprint, want one from the shown store", tt.name)
+		}
+		if moved := fingerprint(tt.retailBlock, tt.buylistBlock, 11, 4) != base; moved != tt.retailMoves {
+			t.Errorf("%s: a retail change moved the fingerprint: %v, want %v", tt.name, moved, tt.retailMoves)
+		}
+		if moved := fingerprint(tt.retailBlock, tt.buylistBlock, 10, 5) != base; moved != tt.buylistMoves {
+			t.Errorf("%s: a buylist change moved the fingerprint: %v, want %v", tt.name, moved, tt.buylistMoves)
+		}
+	}
+}
+
 // emptySeller is a scraper that has loaded but holds no prices yet.
 type emptySeller struct{}
 

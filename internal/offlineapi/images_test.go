@@ -29,6 +29,8 @@ func newTestService(t *testing.T) (*Service, string) {
 			return &simplecloud.FileBucket{}, joinBucketPath(dir, "images-manifest.json"), nil
 		},
 		ImagesPathConfigured: func() bool { return true },
+		RetailBlockList:      func() []string { return nil },
+		BuylistBlockList:     func() []string { return nil },
 	})
 	return s, dir
 }
