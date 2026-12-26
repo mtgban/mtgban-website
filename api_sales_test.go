@@ -198,7 +198,7 @@ func TestSalesPaneAPI(t *testing.T) {
 	if len(panes) != 2 {
 		t.Fatalf("panes for %v, want sold and unsold once each", panes)
 	}
-	for _, want := range []string{`<span class="sales-cond-word">Condition: </span>NM</span>`, `title="Median of the 2 orders listed">median <b>~$ 141.83</b>`, "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, `title="5% approximate"`, "×4", "/img/misc/market.svg"} {
+	for _, want := range []string{`<span class="sales-cond-word">Condition: </span>NM</span>`, `title="Median of the 2 orders listed">median <b>~$ 141.83</b>`, "2026-11-19", `<span class="cur">~$</span><span class="amt">147.59</span>`, `title="Price within 5%"`, "×4", "/img/misc/market.svg"} {
 		if !strings.Contains(panes["sold"], want) {
 			t.Errorf("sold pane lacks %q:\n%s", want, panes["sold"])
 		}
@@ -285,7 +285,7 @@ func TestSalesPaneLinks(t *testing.T) {
 	for _, want := range []string{
 		`<a class="sales-src" href="https://manapool.com/card?a=1&amp;b=2" target="_blank" rel="nofollow" data-track="ui.row.store" data-track-value="MP" data-track-scope="sales"><img class="sales-src-icon" src="/img/logo/manapool.png" alt="" title="Mana Pool" width="14" height="14"><span class="sales-src-name">Mana Pool</span></a><span class="sales-date">2026-11-18</span>`,
 		"1 more (show)</span><span class=\"sales-more-close\">Hide</span></summary></details>\n<div class=\"price-row sales-row sales-row-more\">",
-		`<span class="sales-src"><img class="sales-src-icon" src="/img/misc/market.svg" alt="" title="5% approximate" width="14" height="14"><span class="sales-src-name">5% approximate</span></span>`,
+		`<span class="sales-src"><img class="sales-src-icon" src="/img/misc/market.svg" alt="" title="Price within 5%" width="14" height="14"><span class="sales-src-name">Default</span></span>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pane lacks %q:\n%s", want, out)
