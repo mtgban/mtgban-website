@@ -348,3 +348,50 @@ test('only a sync that left no old prices moves their date', async () => {
     expect(await dated({ current: false, changedSets: 5, failedSets: 2 })).toBeDefined();
     expect(await dated({ current: false, changedSets: 0, failedSets: 2 })).toBeUndefined();
 });
+
+// --- When a page load syncs ---
+
+// Loads the module as an entitled page with offline mode on, over the given
+// metas, and gives the messages the sync worker was sent.
+async function postedOnLoad(meta) {
+    const posted = [];
+    const db = {
+        ensureKey: async () => {},
+        getMeta: async (k) => meta[k],
+        setMeta: async (k, v) => { meta[k] = v; },
+        countSets: async () => 0,
+        getAllRows: async () => [],
+    };
+    const win = {
+        addEventListener: () => {}, removeEventListener: () => {},
+        isSecureContext: true, indexedDB: {}, crypto: { subtle: {} },
+    };
+    const OfflineMode = loadOfflineMode('true', win, {
+        localStorage: memoryStorage({ offline_mode: 'true' }),
+        navigator: { serviceWorker: { register: async () => ({}) } },
+        OfflineDB: db,
+        Worker: class { postMessage(m) { posted.push(m); } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { posted, OfflineMode };
+}
+
+test('a page load syncs only prices past the hour, or missing', async () => {
+    const minutes = (n) => new Date(Date.now() - n * 60 * 1000).toISOString();
+    const syncs = async (meta) => (await postedOnLoad(meta)).posted.length;
+    expect(await syncs({})).toBe(1);
+    expect(await syncs({ lastSync: minutes(5) })).toBe(0);
+    expect(await syncs({ lastSync: minutes(55), missingSets: 0 })).toBe(0);
+    expect(await syncs({ lastSync: minutes(65) })).toBe(1);
+    expect(await syncs({ lastSync: minutes(5), missingSets: 3 })).toBe(1);
+    // A clock set back leaves a date in the future
+    expect(await syncs({ lastSync: minutes(-600) })).toBe(1);
+});
+
+test('a forced resync does not wait for the hour', async () => {
+    const { posted, OfflineMode } = await postedOnLoad({ lastSync: new Date().toISOString() });
+    expect(posted).toEqual([]);
+    await OfflineMode.forceResync();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(posted.map((m) => m.full)).toEqual([true]);
+});

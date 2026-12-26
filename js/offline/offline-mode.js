@@ -10,6 +10,9 @@
         offline_img_editions: 'imgEditionsSel'
     };
 
+    // How old the prices get before a page load syncs them again.
+    var SYNC_INTERVAL_MS = 60 * 60 * 1000;
+
     var state = { lastSync: null, setCount: 0, imgCount: 0, bytes: 0, syncing: false, authLapsed: false };
 
     // The same ?hash= cache-buster the templates give every asset, handed to
@@ -194,7 +197,7 @@
     }
 
     // Drop the guard without claiming the sync ended, for a navigation the user
-    // asked for. What is in flight is not lost: the boot path syncs again.
+    // asked for. What was stored is kept, and a later sync fetches the rest.
     function releaseUnloadGuard() {
         window.removeEventListener('beforeunload', onBeforeUnload);
     }
@@ -320,6 +323,19 @@
         }).catch(function(err) {
             setSyncing(false);
             setSyncStatus('Sync error: ' + err);
+        });
+    }
+
+    // Whether a page load should sync: never synced, sets still missing, or
+    // prices past the interval. A date ahead of the clock counts as past it.
+    function syncDue(lastSync, missingSets, nowMs) {
+        var age = nowMs - Date.parse(lastSync);
+        return !(age >= 0 && age < SYNC_INTERVAL_MS) || missingSets > 0;
+    }
+
+    function syncIfDue() {
+        return OfflineDB.getMeta('missingSets').then(function (missing) {
+            if (syncDue(state.lastSync, missing, Date.now())) sync();
         });
     }
 
@@ -551,7 +567,7 @@
             .then(function () {
                 updateAuthNotice();
                 if (!state.authLapsed) {
-                    sync();
+                    return syncIfDue();
                 } else {
                     // a restored subscription self-heals at next page load
                     fetch('/api/offline/manifest.json', { credentials: 'same-origin' })
