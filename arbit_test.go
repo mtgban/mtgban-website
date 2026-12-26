@@ -434,7 +434,9 @@ func TestArbitRunningLow(t *testing.T) {
 	t.Cleanup(func() { runningLowSupply = prev })
 	runningLowSupply = &salesvelocity.SupplyStore{}
 	runningLowSupply.Publish(&salesvelocity.SupplySnapshot{Day: time.Now(), Cards: supply})
-	setTestSalesVelocity(t, sales)
+	velocity := &salesvelocity.Store{}
+	velocity.Publish(&salesvelocity.Snapshot{Day: time.Now(), Cards: sales, Window: salesvelocity.Window})
+	setSalesVelocityStore(t, velocity)
 
 	render := func(path, canSales string, handler http.HandlerFunc) string {
 		fields := url.Values{

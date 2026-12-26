@@ -40,8 +40,8 @@ const (
 	// for a day the newspaper has prices of.
 	supplyDays  = 28
 	supplySlack = 3
-	// A supply older than this many days says nothing of today's.
-	supplyMaxAge = 3
+	// A supply or sales older than this many days say nothing of today's.
+	lowMaxAge = 3
 )
 
 // supplyBeforeQuery is the newest day with prices from $1 to $2.
@@ -197,9 +197,10 @@ type LowStock struct {
 }
 
 // RunningLow is the dwindling cards that sell fast enough for the copies left
-// to go soon, by the pace in sales, none once the supply is out of date.
+// to go soon, by the pace in sales, none once either is out of date.
 func (s *SupplySnapshot) RunningLow(sales *Snapshot, now time.Time) map[string]LowStock {
-	if s == nil || sales == nil || now.Sub(s.Day) > (supplyMaxAge+1)*24*time.Hour {
+	oldest := now.Add(-(lowMaxAge + 1) * 24 * time.Hour)
+	if s == nil || sales == nil || s.Day.Before(oldest) || sales.Day.Before(oldest) {
 		return nil
 	}
 	low := map[string]LowStock{}

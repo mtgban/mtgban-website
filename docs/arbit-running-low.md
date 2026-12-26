@@ -18,6 +18,9 @@ A card runs low when all of these hold (`internal/salesvelocity/runninglow.go`):
 - The market price is at least $3, and has not fallen more than 3% since.
 - It has fewer than 40 listings.
 
+Nothing is listed once the copies listed or the sales are more than about three
+days old.
+
 `newRunningLowVendor` (arbit.go) then leaves out cards out for less than 120
 days, promo packs, prereleases, oversized cards, 30th Anniversary Edition with
 its tokens, and the World Championship Decks. Other promos stay in.
