@@ -121,7 +121,17 @@ func TestVelocityRows(t *testing.T) {
 
 	card.VelocityRow = VelocityRow{}
 	if rows := card.VelocityRows(); len(rows) != 1 || rows[0].VelocityLabel() != "Mana Pool Velocity" {
-		t.Errorf("no data on the first marketplace: got %+v, want Mana Pool's row alone", rows)
+		t.Errorf("first marketplace not loaded: got %+v, want Mana Pool's row alone", rows)
+	}
+
+	setTestVelocities(t, map[string]*salesvelocity.Sales{}, map[string]*salesvelocity.Sales{"velocity-card": {Copies: 24}})
+	card.VelocityRow = velocityRow(salesVelocityStore.Snapshot(), "velocity-card", currency.Display{})
+	vars.Metadata["velocity-card"] = card
+	for layout, got := range velocityPages(t, vars) {
+		none, pool := strings.Index(got, ">n/a</span>"), strings.Index(got, ">Mana Pool Velocity</span>")
+		if none < 0 || pool < none || strings.Count(got, `<details class="sales-velocity"`) != 1 {
+			t.Errorf("%s: n/a at %d and Mana Pool at %d, want n/a first and Mana Pool's alone to open", layout, none, pool)
+		}
 	}
 }
 
@@ -807,7 +817,7 @@ func velocityPages(t *testing.T, vars PageVars) map[string]string {
 }
 
 // TestSearchShowsSalesVelocity shows the row to a reader with the flag, the
-// upsell to one without, and neither for a card with no data.
+// upsell to one without, and for a card with no data "n/a", closed, and no upsell.
 func TestSearchShowsSalesVelocity(t *testing.T) {
 	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{
 		"velocity-card": {Copies: 69, Orders: 31, Days: 18, LastSale: time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)},
@@ -843,8 +853,13 @@ func TestSearchShowsSalesVelocity(t *testing.T) {
 	setTestSalesVelocity(t, map[string]*salesvelocity.Sales{})
 	for _, canVelocity := range []bool{true, false} {
 		for name, page := range velocityPages(t, velocityPageVars(canVelocity, true)) {
-			if strings.Contains(page, "Sales Velocity</span>") || strings.Contains(page, velocityUpsell) {
-				t.Errorf("%s: row or upsell shown for a card with no sales data", name)
+			// A phone card with no buylist and no rate has no Buyers list to hold the row.
+			want := canVelocity && name == "desktop"
+			if strings.Contains(page, `<span class="amt dim">n/a</span>`) != want || strings.Contains(page, `class="sales-velocity"`) {
+				t.Errorf("%s, tier %v: want n/a with nothing to open %v", name, canVelocity, want)
+			}
+			if strings.Contains(page, velocityUpsell) {
+				t.Errorf("%s, tier %v: upsell shown for a card with no sales data", name, canVelocity)
 			}
 		}
 	}
