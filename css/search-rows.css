@@ -542,6 +542,38 @@
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
 }
+.grade-pop {
+    white-space: nowrap;
+}
+.grade-pop::before {
+    content: "·";
+    margin-inline: 0.35em;
+}
+/* Beside its grade, not spread to the far end of the header */
+.ebay-group > .grade-pop {
+    margin-right: auto;
+}
+.ebay-group > .grade-pop::before {
+    margin-left: 0;
+}
+/* A count with no room beside its grade and median is dropped whole: it wraps
+   onto a line the header cuts off, since part of a number reads as another */
+.sales-cond-header > span:has(> .grade-pop) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    line-height: calc(var(--price-row-h, 42px) / 2);
+    white-space: nowrap;
+    padding-right: 2px;
+}
+.sales-cond-header > span > .grade-link {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .grade-link:hover {
     color: var(--search-link);
     text-decoration-style: solid;

@@ -125,8 +125,8 @@ Boot sequence (`main()`):
    (`s.newDatastore()`, site.go), publishes backend and snapshots together in
    one `s.ds.Store()`, and starts on goroutines of their own
    `s.refreshNewspaper()`, `s.loadTCGListings()`, `s.loadRecentSales()`,
-   `s.loadManaPoolSales()` on Magic's site, `s.loadGradedSales()`, the eBay listings and auction lots jobs where the
-   site has them, and, where the observability database is configured,
+   `s.loadManaPoolSales()` on Magic's site, `s.loadGradedSales()`, `s.loadGradedPop()`, the eBay listings and auction
+   lots jobs where the site has them, and, where the observability database is configured,
    `s.refreshPopularSearches()`. The tracker's
    recover does not reach them: each runs under `tracked()` (recover.go),
    which recovers it.
@@ -214,6 +214,11 @@ Boot sequence (`main()`):
      load has aged or was matched against another datastore; every
      datastore load also runs it. A game with no slab sales is found out by
      one existence check (`GradedAnyQuery`) instead of the full read
+   - `s.loadGradedPop()` (salesvelocity.go): reads the graders' population
+     counts for the Graded page's headings and nothing else
+     (`docs/adr/0019-graded-population.md`), once the newspaper has a newer
+     pull or the datastore was replaced; every datastore load also runs it.
+     A table that does not exist yet is not a problem of the job's
    - `ebayListingsJob.run()` (ebaylistings_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
@@ -1131,7 +1136,9 @@ build, 403 otherwise.
   from that pull and our own auction crawl, a sale both have from the crawl
   alone (ADR-0013); if the crawl's read fails, the load has
   pokemonpricetracker's alone and the job's problem says so. Magic's also
-  has the slabs Mana Pool sold (`manaPoolGradedQuery`, ADR-0018). A
+  has the slabs Mana Pool sold (`manaPoolGradedQuery`, ADR-0018). Every
+  grade heading of the page carries the grader's population count where the
+  newspaper has one (`gradedPops`, from `gradedPopStore`; ADR-0019). A
   sale whose source the site does not know is dropped and counted in the
   graded sales job's problem: the known ones are `ebay`, `fanatics`,
   `goldin`, `alt`, `heritage` and `manapool` (`sourceKeys`). Each line is labelled with
@@ -2430,6 +2437,8 @@ Prices from the newspaper and the catalog:
 - `ebaylistings`: the matched fixed-price eBay listings of a game, held per
   card and slab in a snapshot with one reader, `Store.For`, the loader's
   checks and counts, and the `ebay_listing_max_age_hours` age (ADR-0016).
+- `gradedpop`: the graders' population counts of a game, held per card and
+  slab in a snapshot with one reader, `Store.For` (ADR-0019).
 - `tcgcatalog`: parses `tcgdumper`/go-tcgplayer catalog dumps.
 
 Alerts, metrics and jobs:

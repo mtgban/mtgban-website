@@ -24,6 +24,7 @@ const (
 	jobManaPoolSales   = "Mana Pool sales"
 	jobManaPoolRates   = "Mana Pool velocity"
 	jobGradedSales     = "Graded sales"
+	jobGradedPop       = "Graded population"
 	jobAuctionLots     = "Auction lots"
 	jobEbayListings    = "eBay listings"
 	jobNewspaperSales  = "Newspaper sales"
@@ -159,6 +160,10 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// whole table, about 25 seconds, once 6 hours old or on another datastore,
 	// so a datastore load that met one running is read within 15 minutes.
 	addJob("*/15 * * * *", jobGradedSales, s.loadGradedSales)
+
+	// Reload the graders' counts once the newspaper has newer ones; the other
+	// runs read one date.
+	addJob("25 * * * *", jobGradedPop, s.loadGradedPop)
 
 	// Refresh the eBay listings the Graded page shows, where the newspaper is
 	// read (ebaylistings_job.go).

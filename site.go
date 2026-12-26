@@ -291,6 +291,7 @@ func (s *site) installDatastore(backend *matcher.Backend) {
 		go tracked(jobManaPoolSales, s.loadManaPoolSales)()
 	}
 	go tracked(jobGradedSales, s.loadGradedSales)()
+	go tracked(jobGradedPop, s.loadGradedPop)()
 	// Listings are matched to cards of the new backend likewise.
 	if job := s.ebayListings(); job != nil {
 		go tracked(jobEbayListings, job.run)()

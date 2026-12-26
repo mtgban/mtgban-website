@@ -296,14 +296,20 @@ func ebayLeakFixture(t *testing.T) *site {
 		URL:           "https://www.ebay.com/itm/999000111222?campid=fixture",
 		SeenAt:        time.Now().Add(-time.Hour),
 	})})
+	publishPop(t, map[mtgban.Slab]int{psa10: 98765})
 	return s
 }
+
+// popMark is the fixture's population count as a heading prints it, which is
+// display-only like the listings (docs/adr/0019-graded-population.md).
+const popMark = "98,765"
 
 // eBay listings leave the site through the Graded page alone: no price API,
 // search answer, export, prices, sales pane, history, arbitrage, upload or
 // plain search carries one of the snapshot's listings, though each answers
 // about its card; the Graded page does, to a reader with SearchEbayListings,
-// and a reader without it gets neither its price nor its picture.
+// and a reader without it gets neither its price nor its picture. Nor does any
+// answer but the Graded page's carry a population count.
 func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 	withSigMode(t, true, false)
 	s := ebayLeakFixture(t)
@@ -361,6 +367,9 @@ func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 				t.Errorf("%s: the answer carries the eBay listing's %q", tc.name, mark)
 			}
 		}
+		if strings.Contains(body, popMark) || strings.Contains(body, "98765") {
+			t.Errorf("%s: the answer carries the population count", tc.name)
+		}
 	}
 
 	// The Graded page draws the listing for a reader with the flag (dev mode here), desktop and
@@ -368,6 +377,9 @@ func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
 	// eBay block
 	for _, agent := range []string{"", iPhone} {
 		body := renderGraded(t, s, agent)
+		if !strings.Contains(body, popMark) {
+			t.Errorf("%q: the Graded page lacks the population count %q", agent, popMark)
+		}
 		block := ebayCol(body)
 		for _, want := range []string{"7313.37", leakImage} {
 			if !strings.Contains(block, want) {

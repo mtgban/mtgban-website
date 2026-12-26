@@ -16,6 +16,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/ebaylistings"
+	"github.com/mtgban/mtgban-website/internal/gradedpop"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
@@ -335,6 +336,43 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 		out[cardID] = card
 	}
 	return out
+}
+
+// GradedPop is a grade's population count as its heading prints it.
+type GradedPop struct {
+	Text string // "Pop 1,715"
+	Note string // whose count it is, and of when
+}
+
+// gradedPops is the population count of each of cardIDs' grades that has one,
+// under its slab's group.
+func gradedPops(store *gradedpop.Store, game string, cardIDs []string, now time.Time) map[string]map[mtgban.Condition]GradedPop {
+	out := map[string]map[mtgban.Condition]GradedPop{}
+	for _, cardID := range cardIDs {
+		for slab, count := range store.For(game, cardID, now) {
+			group, _ := slabGroup(&slab)
+			if out[cardID] == nil {
+				out[cardID] = map[mtgban.Condition]GradedPop{}
+			}
+			out[cardID][group] = GradedPop{
+				Text: "Pop " + thousands(count.Copies),
+				Note: fmt.Sprintf("Copies graded %s, as of %s", group, count.PulledAt.UTC().Format("January 2, 2006")),
+			}
+		}
+	}
+	return out
+}
+
+// popSales puts each card's population counts on the headings of its Last Sold.
+func popSales(sales map[string]SlabSales, pops map[string]map[mtgban.Condition]GradedPop) {
+	for cardID, card := range sales {
+		for _, groups := range [][]salesvelocity.Group{card.Shown, card.More} {
+			for i := range groups {
+				pop := pops[cardID][mtgban.Condition(groups[i].Grade)]
+				groups[i].Pop, groups[i].PopNote = pop.Text, pop.Note
+			}
+		}
+	}
 }
 
 // gradedVelocity puts the slabs' Sales Velocity in place of the raw copies'

@@ -19,6 +19,8 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/auctionlots"
+	"github.com/mtgban/mtgban-website/internal/ebaylistings"
+	"github.com/mtgban/mtgban-website/internal/gradedpop"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -1366,5 +1368,54 @@ func TestGradeSearchLink(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: link = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// publishPop makes counts the population counts of ebayCard until the test ends.
+func publishPop(t *testing.T, counts map[mtgban.Slab]int) {
+	t.Helper()
+	pulled := time.Now()
+	slabs := map[mtgban.Slab]gradedpop.Count{}
+	for slab, copies := range counts {
+		slabs[slab] = gradedpop.Count{Copies: copies, PulledAt: pulled}
+	}
+	t.Cleanup(func() { gradedPopStore.Publish("", nil, time.Time{}, nil) })
+	gradedPopStore.Publish(gameMap[Config().Game], map[string]map[mtgban.Slab]gradedpop.Count{ebayCard: slabs}, pulled, nil)
+}
+
+// A grade's population count follows it in every column that heads it, on
+// desktop and phone, and a grade with no count says nothing of one. The
+// grade's own name, which its link and the other columns go by, is unchanged.
+func TestGradedPageShowsPopulationCounts(t *testing.T) {
+	withSigMode(t, true, false)
+	s, game := ebayFixture(t)
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(1, ebayListing(1, 100, time.Hour))})
+	publishPop(t, map[mtgban.Slab]int{psa10: 1715, {Grader: "PSA", Score: 3}: 42})
+	heading := regexp.MustCompile(`>PSA 10(?:</a>)? <span class="grade-pop" title="Copies graded PSA 10, as of [^"]+">Pop 1,715</span>`)
+	for _, agent := range []string{"", iPhone} {
+		body := renderGraded(t, s, agent)
+		if got := len(heading.FindAllString(body, -1)); got < 2 {
+			t.Errorf("%q: %d PSA 10 headings with the count, want the Sellers' and eBay's", agent, got)
+		}
+		if all, tens := strings.Count(body, `class="grade-pop"`), strings.Count(body, "Pop 1,715"); all != tens {
+			t.Errorf("%q: %d counts drawn, %d of them the PSA 10's: a grade without one shows one", agent, all, tens)
+		}
+		if !strings.Contains(body, "CGC 9.5") {
+			t.Errorf("%q: the CGC 9.5, which has no count, is not listed", agent)
+		}
+	}
+}
+
+// Last Sold's headings take the counts of their own card and grade.
+func TestPopSales(t *testing.T) {
+	sales := map[string]SlabSales{
+		"a": {Shown: []salesvelocity.Group{{Grade: "PSA 10"}}, More: []salesvelocity.Group{{Grade: "PSA 9"}, {Grade: "BGS 10 Black Label"}}},
+		"b": {Shown: []salesvelocity.Group{{Grade: "PSA 10"}}},
+	}
+	popSales(sales, map[string]map[mtgban.Condition]GradedPop{"a": {"PSA 10": {Text: "Pop 5"}, "BGS 10 Black Label": {Text: "Pop 1"}}})
+	got := []string{sales["a"].Shown[0].Pop, sales["a"].More[0].Pop, sales["a"].More[1].Pop, sales["b"].Shown[0].Pop}
+	if want := []string{"Pop 5", "", "Pop 1", ""}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
