@@ -810,10 +810,10 @@ func resolveEditionFilter(b *matcher.Backend, filterByEdition string, filterByHa
 }
 
 // apiSearchConfig builds the narrow search config a filtered API request
-// funnels through the website's gathering functions: the resolved uuids
-// (kept to the sealed/singles partition the endpoint serves, which the
-// direct scan used to enforce via the stores' SealedMode flag), the finish
-// predicate, and a positive store filter from the caller's enabled stores.
+// resolves its cards with: the resolved uuids (kept to the sealed/singles
+// partition the endpoint serves), the finish predicate, and a positive
+// store filter from the caller's enabled stores, for a caller that walks
+// the stores as a search does.
 // enabledStores is the whole store policy - explicit sig store lists
 // override blocklists by design, and ALL_ACCESS folds them in upstream -
 // so no blocklist is applied here.
@@ -994,26 +994,14 @@ func getVendorPrices(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 func getStorePrices(b *matcher.Backend, p *prices, vendorSide bool, mode, lang string, enabledStores []string, filterByEdition string, filterByHash []string, filterByFinish string, qty, conds, sealed bool, tagName string) map[string]map[string]*BanPrice {
 	out := map[string]map[string]*BanPrice{}
 
-	// Filtered requests funnel through the shared search gathering: resolve
-	// the filter to a uuid list, walk the same path the website search does,
-	// and aggregate the rows. Full dumps keep the direct scan below - they
-	// have no filter to resolve, and aggregating in place costs orders of
-	// magnitude less than materializing rows for the whole pool.
-	//
-	// apiSearchConfig builds hashing mode with no query, where searchAndFilter
-	// only filters the uuids it is handed; filterUUIDs does that directly,
-	// without the datastore snapshot searchAndFilter reads.
-	if filterByEdition != "" || filterByHash != nil {
+	// A filtered request looks its cards up in each store; a full dump walks
+	// every record.
+	filtered := filterByEdition != "" || filterByHash != nil
+	var cardIDs []string
+	if filtered {
 		uuids := resolveEditionFilter(b, filterByEdition, filterByHash, sealed)
-		config := apiSearchConfig(b, uuids, enabledStores, filterByFinish, sealed)
-		cardIDs := filterUUIDs(b, p, config.UUIDs, config.CardFilters)
-		var found map[string]map[mtgban.Condition][]SearchEntry
-		if vendorSide {
-			found = searchVendors(p, cardIDs, config)
-		} else {
-			found = searchSellers(p, cardIDs, config)
-		}
-		return banPricesFromRows(b, p, cardIDs, found, mode, lang, tagName, qty, conds, vendorSide)
+		config := apiSearchConfig(b, uuids, nil, filterByFinish, sealed)
+		cardIDs = filterUUIDs(b, p, config.UUIDs, config.CardFilters)
 	}
 
 	var finishFilter []string
@@ -1040,6 +1028,12 @@ func getStorePrices(b *matcher.Backend, p *prices, vendorSide bool, mode, lang s
 			shouldBaseCond := pricesByCondition(info) && !info.SealedMode
 
 			buylist := vendor.Buylist()
+			if filtered {
+				for _, cardID := range cardIDs {
+					processEntry(b, p, out, buylist[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond)
+				}
+				continue
+			}
 			for cardID := range buylist {
 				processEntry(b, p, out, buylist[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond, rule)
 			}
@@ -1062,6 +1056,12 @@ func getStorePrices(b *matcher.Backend, p *prices, vendorSide bool, mode, lang s
 		shouldBaseCond := pricesByCondition(info) && !info.SealedMode
 
 		inventory := seller.Inventory()
+		if filtered {
+			for _, cardID := range cardIDs {
+				processEntry(b, p, out, inventory[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond)
+			}
+			continue
+		}
 		for cardID := range inventory {
 			processEntry(b, p, out, inventory[cardID], mode, lang, cardID, tag, shouldQty, conds, shouldBaseCond, rule)
 		}
@@ -1094,11 +1094,10 @@ type EntryRule struct {
 
 func processEntry[T mtgban.GenericEntry](b *matcher.Backend, p *prices, out map[string]map[string]*BanPrice, entries []T, idMode, lang, cardID, scraperTag string, qty, conds, shouldBaseCond bool, rules ...EntryRule) {
 	// Unpriced listings (zero, or a NaN) are ignored throughout, matching the
-	// search walk the filtered endpoints ride (shouldSkipPrice drops them
-	// before they become rows): the base price is the first priced entry, and
-	// unpriced entries contribute neither conditions nor quantities. Records
-	// sort by grade then price, so the base stays the best grade's cheapest
-	// listing.
+	// search walk (shouldSkipPrice drops them before they become rows): the
+	// base price is the first priced entry, and unpriced entries contribute
+	// neither conditions nor quantities. Records sort by grade then price, so
+	// the base stays the best grade's cheapest listing.
 	base := -1
 	for i := range entries {
 		if !unpriced(entries[i].Pricing()) {
