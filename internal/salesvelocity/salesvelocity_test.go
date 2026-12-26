@@ -89,6 +89,26 @@ func TestBuild(t *testing.T) {
 	}
 }
 
+// TestShown is a card's row by when it last sold: none past quietAfter days, or
+// for a card Mana Pool lists and never sold.
+func TestShown(t *testing.T) {
+	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	s := &Snapshot{Day: day, Cards: map[string]*Sales{
+		"sells":  {Copies: 1, LastSale: day},
+		"quiet":  {LastSale: day.AddDate(0, 0, -89)},
+		"stale":  {LastSale: day.AddDate(0, 0, -90)},
+		"unsold": {},
+	}}
+	for card, want := range map[string]bool{"sells": true, "quiet": true, "stale": false, "unsold": false, "missing": false} {
+		if got := s.Shown(card); got != want {
+			t.Errorf("%s: got %v, want %v", card, got, want)
+		}
+	}
+	if (*Snapshot)(nil).Shown("sells") {
+		t.Error("shown with no sales loaded")
+	}
+}
+
 // TestBuildOrders attaches the newest order to a card with a sale in the lookback.
 func TestBuildOrders(t *testing.T) {
 	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
