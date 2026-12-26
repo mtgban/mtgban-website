@@ -42,7 +42,7 @@ func TestBuildSupply(t *testing.T) {
 }
 
 // A dwindling card runs low when its copies last under 30 days at a pace that
-// 8 orders show, and nothing does once the supply is days old.
+// 8 orders show, and nothing does once the supply or the sales are days old.
 func TestRunningLow(t *testing.T) {
 	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	supply := &SupplySnapshot{Day: day, Cards: map[string]Supply{
@@ -51,12 +51,15 @@ func TestRunningLow(t *testing.T) {
 		"stopped": {Copies: 0, CopiesThen: 10}, "gone": {Copies: 0, CopiesThen: 10},
 	}}
 	// A copy a day each, but for the one that seldom sells
-	sales := &Snapshot{Window: Window, Cards: map[string]*Sales{
+	sales := &Snapshot{Day: day, Window: Window, Cards: map[string]*Sales{
 		"low": {Copies: Window, Orders: 8}, "slow": {Copies: Window, Orders: 30},
 		"seldom": {Copies: Window, Orders: 7}, "other": {Copies: Window, Orders: 30},
 		// Its pace is of the last week alone, when none sold
 		"stopped": {Copies: 10, Orders: 10, New: true, Span: Window}, "gone": {Copies: Window, Orders: 30},
 	}}
+	aged := func(days int) *Snapshot {
+		return &Snapshot{Day: day.AddDate(0, 0, -days), Window: Window, Cards: sales.Cards}
+	}
 	want := map[string]LowStock{"low": {DaysLeft: 20, Change: -60}, "gone": {DaysLeft: 0, Change: -100}}
 	for _, tt := range []struct {
 		desc   string
@@ -67,7 +70,9 @@ func TestRunningLow(t *testing.T) {
 	}{
 		{"current", supply, sales, day.Add(30 * time.Hour), want},
 		{"three days on", supply, sales, day.Add(95 * time.Hour), want},
-		{"stale", supply, sales, day.Add(97 * time.Hour), nil},
+		{"stale", &SupplySnapshot{Day: day.AddDate(0, 0, -4), Cards: supply.Cards}, sales, day.Add(time.Hour), nil},
+		{"sales three days behind", supply, aged(3), day.Add(23 * time.Hour), want},
+		{"stale sales", supply, aged(4), day.Add(time.Hour), nil},
 		{"no supply", nil, sales, day, nil},
 		{"no sales", supply, nil, day, nil},
 	} {
