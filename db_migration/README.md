@@ -30,7 +30,7 @@ that ("cannot add NOT VALID foreign key on partitioned table").
 | # | Command | What it does | Cost |
 |---|---------|--------------|------|
 | 1 | `psql -f 01_schema.sql` | providers, variants (+partial UKs, identity CHECK), prices (partitioned by `ban_id`: the `prices_seq` block, no default; no indexes yet) | instant |
-| 2 | `psql -f 02_seed_providers.sql` | 14-provider seed | instant |
+| 2 | `psql -f 02_seed_providers.sql` | 15-provider seed | instant |
 | 3 | `psql -f 05_indexes.sql` | `prices_uk` unique index + `(provider,date)` index + FKs (ban_id FK NOT VALID) | long on a loaded table |
 | 4 | `psql -f 06_validate_fk.sql` | VALIDATE ban_id FK (off-peak) | medium |
 
