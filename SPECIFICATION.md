@@ -2149,7 +2149,8 @@ prices into the browser and searches them with no connection. §2.1 and
   an order-independent hash). The fingerprint is the set's version, so it
   moves exactly when the set's prices do and needs nothing stored: a
   restarted or second instance serves the same versions for the same
-  prices. A refresh that finds no priced set keeps the last manifest.
+  prices. Stores on the site's block lists are left out of it, as they are
+  of the payloads. A refresh that finds no priced set keeps the last manifest.
 - **Browser.** `sw.js` keeps the page shell in `SHELL_CACHE`
   (`mtgban-shell-<build>`) and card images in `IMAGE_CACHE`;
   `js/offline/` keeps catalog and prices in IndexedDB (`mtgban-offline`).

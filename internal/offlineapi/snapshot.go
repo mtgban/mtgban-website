@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -23,7 +24,8 @@ type manifest struct {
 }
 
 // computeFingerprints hashes every in-memory price tuple, per set, resolving
-// each uuid's set code against b.
+// each uuid's set code against b. A store on a side's block list is in no
+// payload, so its prices are left out of that side's hash too.
 func (s *Service) computeFingerprints(b *matcher.Backend) map[string]string {
 	fps := map[string]*offline.Fingerprint{}
 	add := func(store, uuid, tag string, price float64, qty int) {
@@ -39,16 +41,24 @@ func (s *Service) computeFingerprints(b *matcher.Backend) map[string]string {
 		f.Add(uuid, store, tag, uint64(math.Round(price*100)), qty)
 	}
 
+	retailBlock := s.deps.RetailBlockList()
 	for _, seller := range s.deps.Sellers() {
 		shorthand := seller.Info().Shorthand
+		if slices.Contains(retailBlock, shorthand) {
+			continue
+		}
 		for uuid, entries := range seller.Inventory() {
 			for _, e := range entries {
 				add(shorthand, uuid, slabTag(e), e.Price, e.Quantity)
 			}
 		}
 	}
+	buylistBlock := s.deps.BuylistBlockList()
 	for _, vendor := range s.deps.Vendors() {
 		shorthand := vendor.Info().Shorthand
+		if slices.Contains(buylistBlock, shorthand) {
+			continue
+		}
 		for uuid, entries := range vendor.Buylist() {
 			for _, e := range entries {
 				add(shorthand, uuid, string(e.Conditions), e.BuyPrice, e.Quantity)
