@@ -1131,7 +1131,9 @@ build, 403 otherwise.
   from that pull and our own auction crawl, a sale both have from the crawl
   alone (ADR-0013); if the crawl's read fails, the load has
   pokemonpricetracker's alone and the job's problem says so. Magic's also
-  has the slabs Mana Pool sold (`manaPoolGradedQuery`, ADR-0018). A
+  has the slabs Mana Pool sold (`manaPoolGradedQuery`, ADR-0018). Every
+  grade heading of the page carries the grader's population count where the
+  newspaper has one (`gradedPops`, from `gradedPopStore`; ADR-0019). A
   sale whose source the site does not know is dropped and counted in the
   graded sales job's problem: the known ones are `ebay`, `fanatics`,
   `goldin`, `alt`, `heritage` and `manapool` (`sourceKeys`). Each line is labelled with

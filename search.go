@@ -865,6 +865,9 @@ type SearchVars struct {
 	// The Graded page's Last Sold column, per card: its sold grades' sales,
 	// drawn as the Sales pane draws the recent orders.
 	GradedSales map[string]SlabSales
+	// GradedPops is each card's population counts by grade, under the keys
+	// CondKeys uses, for its headings; a grade with no count has none.
+	GradedPops map[string]map[mtgban.Condition]GradedPop
 	// GradeLinks is the search narrowed to each of the Graded page's CondKeys,
 	// for its heading; a grade it cannot narrow to has none.
 	GradeLinks map[mtgban.Condition]string
@@ -1279,6 +1282,8 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	pageVars.GradedSales = gradedSales(graded, result.sellers, lots, shown.keys, slabFilters(config), search, pageVars.Currency)
+	pageVars.GradedPops = gradedPops(gradedPopStore, gameMap[Config().Game], shown.keys, drawn)
+	popSales(pageVars.GradedSales, pageVars.GradedPops)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }
 

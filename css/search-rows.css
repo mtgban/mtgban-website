@@ -543,6 +543,20 @@
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
 }
+.grade-pop {
+    white-space: nowrap;
+}
+.grade-pop::before {
+    content: "·";
+    margin-inline: 0.35em;
+}
+/* Beside its grade, not spread to the far end of the header */
+.ebay-group > .grade-pop {
+    margin-right: auto;
+}
+.ebay-group > .grade-pop::before {
+    margin-left: 0;
+}
 .grade-link:hover {
     color: var(--search-link);
     text-decoration-style: solid;
