@@ -595,7 +595,7 @@
                             </td>
                             {{if $save.Supply}}
                                 {{$low := index $save.Supply .CardID}}
-                                <td class="m" data-label="Supply">{{$low.DaysLeft}} {{if eq $low.DaysLeft 1}}day{{else}}days{{end}}</td>
+                                <td class="m" data-label="Supply">{{$low.DaysLeft}} {{if eq $low.DaysLeft 1}}day{{else}}days{{end}} left</td>
                                 <td class="m" data-label="Listed">{{$low.Change}}%</td>
                             {{else if not (or $.GlobalMode $save.MedianSales)}}
                                 <td class="m" data-label="Ratio">
