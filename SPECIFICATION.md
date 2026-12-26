@@ -197,6 +197,9 @@ Boot sequence (`main()`):
      once the newspaper finishes a scrape, and retries a scrape day whose
      load failed, after a wait; every datastore load also runs it, which
      queries only if no day is loaded yet
+   - `s.loadRunningLow()` (salesvelocity.go), on Magic's site alone: from
+     the same finished scrape, the cards whose copies listed are dwindling,
+     for Arbitrage's Running Low (`docs/arbit-running-low.md`)
    - `s.loadRecentSales()` (salesvelocity.go): reads the
      orders the newspaper wrote since the last load, or all of
      them on a new day or datastore, and works out each card's median,
@@ -1368,6 +1371,9 @@ product).
   Arbit and Global, not Reverse, also compare against the median sale, of
   recent orders' prices on both marketplaces, as one more vendor
   (`Markets.MedianSalesVendor`), for a signature carrying `SearchSales`.
+  For the same signature, Magic's Arbit ends with Running Low
+  (`newRunningLowVendor`): the cards getting scarce, at their market price
+  (`docs/arbit-running-low.md`).
 - **Sleepers** scores cards by how often they appear as opportunities across
   all seller×vendor pairs (`getTiers()`), plus variants: long-unreprinted
   (`getReprints()` — the age and price floors are not in sleep.go: they live in

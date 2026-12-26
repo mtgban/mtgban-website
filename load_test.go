@@ -1567,6 +1567,7 @@ func sellersNotOnTheResult(t *testing.T, dir string) []string {
 var gradedModeReaders = map[string]string{
 	"api_banprice_v2.go": "stores.json's graded flag and filter, over the store list, which leaves auction sellers out",
 	"api_graded.go":      "the graded endpoints, over p.storeSellers()",
+	"arbit.go":           "newRunningLowVendor leaves a source of slabs out; an arbitrage source is one of p.storeSellers()",
 	"load.go":            "gradedName marks a name; rawSingles is only asked of the stores (storeSellers, filterSellers)",
 	"search.go":          "searchSellers' GradedOnly and SkipGraded, over p.storeSellers()",
 	"search_graded.go":   "hasGradedStores over p.storeSellers(); slabShowcase reads the stores alone",

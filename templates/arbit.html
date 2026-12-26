@@ -493,6 +493,8 @@
                                     {{.Name}}
                                 {{else if .MedianSales}}
                                     Median Sales
+                                {{else if .Supply}}
+                                    Market
                                 {{else}}
                                     Buy Price
                                 {{end}}
@@ -505,7 +507,10 @@
                         <th class="c"><a href="javascript:sortBy('profitability', '{{.Name}}')">Profit</a></th>
                         <th class="c"><a href="javascript:sortBy('diff', '{{.Name}}')">Diff</a></th>
                         <th class="c"><a href="javascript:sortBy('spread', '{{.Name}}')">Spread</a></th>
-                        {{if not (or $.GlobalMode .MedianSales)}}
+                        {{if .Supply}}
+                            <th class="c" title="Days the copies listed last at the pace they sell">Supply</th>
+                            <th class="c" title="Copies listed, against four weeks before">Listed</th>
+                        {{else if not (or $.GlobalMode .MedianSales)}}
                             <th class="c">Ratio</th>
                         {{end}}
                     {{if not $.GlobalMode}}<th class="c">Links</th>{{end}}
@@ -556,7 +561,7 @@
                                 {{money $.Currency .InventoryEntry.Price}}
                             {{end}}
                         </td>
-                            <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$refName}}{{else if $save.MedianSales}}Median Sales{{else}}Buy Price{{end}}">
+                            <td class="m pc-key" data-label="{{if $.GlobalMode}}{{$refName}}{{else if $save.MedianSales}}Median Sales{{else if $save.Supply}}Market{{else}}Buy Price{{end}}">
                                 {{if $save.MedianSales}}~{{end}}
                                 {{- if eq .BuylistEntry.BuyPrice 0.0}}
                                     {{- if and $.GlobalMode (ne .ReferenceEntry.URL "") (not $card.Sealed)}}
@@ -588,7 +593,11 @@
                             <td class="m {{if gt .Spread 0.0}}arb-spread-up{{else}}arb-spread-down{{end}}" data-label="Spread">
                                 {{printf "%.2f" (shown .Spread)}} %
                             </td>
-                            {{if not (or $.GlobalMode $save.MedianSales)}}
+                            {{if $save.Supply}}
+                                {{$low := index $save.Supply .CardID}}
+                                <td class="m" data-label="Supply">{{$low.DaysLeft}} {{if eq $low.DaysLeft 1}}day{{else}}days{{end}}</td>
+                                <td class="m" data-label="Listed">{{$low.Change}}%</td>
+                            {{else if not (or $.GlobalMode $save.MedianSales)}}
                                 <td class="m" data-label="Ratio">
                                     {{printf "%.2f" .BuylistEntry.PriceRatio}} %
                                 </td>
@@ -610,7 +619,7 @@
                 {{end}}
 
                 <tr style="background-color: var(--background);">
-                    <td colspan=13>
+                    <td colspan=14>
                         <a class="arb-back-top" href="#top"><i class="arrow up"></i> back to top</a>
                     </td>
                 </tr>

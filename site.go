@@ -282,6 +282,9 @@ func (s *site) installDatastore(backend *matcher.Backend) {
 	go s.refreshNewspaper()
 	// TCGplayer's listing counts wait for a datastore to match them to.
 	go tracked(jobTCGListings, s.loadTCGListings)()
+	if readsRunningLow() {
+		go tracked(jobRunningLow, s.loadRunningLow)()
+	}
 	// So do the marketplaces' recent orders, and the graded sales.
 	go tracked(jobRecentSales, s.loadRecentSales)()
 	if readsManaPoolSales() {
