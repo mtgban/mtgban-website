@@ -806,7 +806,7 @@ func TestV1SharedIDKeepsTheBestPrice(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		hash []string
-	}{{"funnel path", []string{"lor-3", "lor-1", "lor-2"}}, {"full dump path", nil}} {
+	}{{"filtered path", []string{"lor-3", "lor-1", "lor-2"}}, {"full dump path", nil}} {
 		t.Run(tc.name, func(t *testing.T) {
 			sell := getSellerPrices(b, currentPrices(), "mkm", "", []string{"CT"}, "", tc.hash, "", false, false, false, "")["600001"]["CT"]
 			buy := getVendorPrices(b, currentPrices(), "mkm", "", []string{"CK"}, "", tc.hash, "", false, false, false, "")["600001"]["CK"]
@@ -1646,7 +1646,7 @@ func TestBanPricesSumsQuantityByPriceUnitCountOnly(t *testing.T) {
 
 // TestFinishPredicateParity checks that one finish predicate (the search's
 // cardFilterFinish) applies everywhere: filtered API requests inherit it
-// through the funnel, full dumps through EntryRule.Finish. Sealed products
+// through filterUUIDs, full dumps through EntryRule.Finish. Sealed products
 // count as nonfoil (kept by finish=nonfoil, dropped by foil/etched), and an
 // unknown finish value drops everything.
 func TestFinishPredicateParity(t *testing.T) {
@@ -1656,7 +1656,7 @@ func TestFinishPredicateParity(t *testing.T) {
 	cardIDs := []string{regular, foil}
 	stores := []string{"PARITYA", "PARITYIDX"}
 
-	// Funnel path (hash filter): finish=foil keeps only the foil printing
+	// Filtered path (hash filter): finish=foil keeps only the foil printing
 	api := getSellerPrices(backend(), currentPrices(), "", "", stores, "", cardIDs, "foil", false, false, false, "")
 	if _, found := api[regular]; found {
 		t.Error("regular printing should be dropped by finish=foil")
@@ -1766,7 +1766,7 @@ func TestZeroPricedListings(t *testing.T) {
 		}
 	}
 
-	t.Run("funnel path", func(t *testing.T) {
+	t.Run("filtered path", func(t *testing.T) {
 		check(t, getSellerPrices(backend(), currentPrices(), "", "", []string{"ZEROA"}, "", []string{regular}, "", true, true, false, ""))
 	})
 	t.Run("full dump path", func(t *testing.T) {
@@ -1810,7 +1810,7 @@ func TestGradesKeepTheBestPriceAndTheTotal(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		hash []string
-	}{{"funnel path", ids}, {"full dump path", nil}} {
+	}{{"filtered path", ids}, {"full dump path", nil}} {
 		t.Run(tc.name, func(t *testing.T) {
 			retail := getSellerPrices(backend(), currentPrices(), "", "", []string{"GRADEA"}, "", tc.hash, "", true, true, false, "")
 			buylist := getVendorPrices(backend(), currentPrices(), "", "", []string{"GRADEV"}, "", tc.hash, "", true, true, false, "")

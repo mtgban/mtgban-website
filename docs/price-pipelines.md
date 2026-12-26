@@ -12,7 +12,7 @@ keeps its own output shape.
 | Card set | query -> uuids (`searchAndFilter`) | edition or hash -> uuids through the same resolution; a full dump has no query |
 | Store eligibility | `shouldSkipStoreNG` over the query's store filters, blocklists injected as negated filters | `apiEnabledStores`, sig-derived; both sides go through `storeEligible` |
 | Card eligibility | `applyCardFilter` (edition, finish, ...) | the same, through `apiSearchConfig`; full dumps through `EntryRule` |
-| Extraction | one `SearchEntry` per entry, bucketed by condition | filtered requests convert the same rows (`banPricesFromRows`); full dumps scan entries directly (`processEntry`) |
+| Extraction | one `SearchEntry` per entry, bucketed by condition | entries aggregated straight into `BanPrice` (`processEntry`), a filtered request looking up its cards, a full dump walking every record |
 
 Both assume records are sorted best-price-first per condition, so "search's
 top row per condition" and "the API's `Conditions[cond]`" are the same
@@ -44,10 +44,12 @@ number. The parity tests in `api_banprice_test.go` pin that.
 
 ## The one place they differ
 
-A full dump (no edition, no hash) keeps the direct `processEntry` scan. It
-has no query to resolve, and aggregating straight into `BanPrice` allocates
-about 500 times less than materializing rows would: 0.6 MB against roughly
-290 MB per request at benchmark scale.
+The API builds no `SearchEntry` rows: `getStorePrices` hands each store's
+entries to `processEntry`, which reads only the price, condition and
+quantity. A row also carries the links, icons, tooltips and listing counts
+the page draws, and allocating those for every offer of a set is most of
+what the request would cost. Only the search downloads, which already have
+the rows, convert them, through `banPricesFromRows`.
 
 Both sides allocate only their output because the card filters and the id
 remapping are named-function switches (`applyCardFilter`, `getIDFromMode`)
