@@ -454,7 +454,7 @@ func TestArbitRunningLow(t *testing.T) {
 	if !found {
 		t.Fatalf("no running low section in the %d byte page", len(page))
 	}
-	for _, want := range []string{">Running Low</a>", "$ 15.00", "50.00 %", "20 days", "-60%", `data-label="Market"`} {
+	for _, want := range []string{">Running Low</a>", "$ 15.00", "50.00 %", "20 days left", "-60%", `data-label="Market"`} {
 		if !strings.Contains(low, want) {
 			t.Errorf("the section lacks %q", want)
 		}
