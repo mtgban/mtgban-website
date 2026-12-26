@@ -18,6 +18,7 @@ const (
 	jobNewspaper       = "Newspaper cache"
 	jobCKSignals       = "CK signals"
 	jobTCGListings     = "TCG listings"
+	jobRunningLow      = "Running low"
 	jobSalesVelocity   = "Sales velocity"
 	jobRecentSales     = "Recent sales"
 	jobManaPoolSales   = "Mana Pool sales"
@@ -137,6 +138,11 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// Reload TCGplayer's sellers and copies per grade once the newspaper
 	// finishes a scrape; until then that is one MAX(calc_date).
 	addJob("50 * * * *", jobTCGListings, s.loadTCGListings)
+
+	// Reload the cards running low from the same scrape.
+	if readsRunningLow() {
+		addJob("55 * * * *", jobRunningLow, s.loadRunningLow)
+	}
 
 	// Load the recent orders as the newspaper's pull writes them. The
 	// pull runs once a day, over a few hours; the other runs find nothing new

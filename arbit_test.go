@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
@@ -358,6 +359,134 @@ func TestGlobalPricesAreTheBuyLinks(t *testing.T) {
 	}
 	if strings.Contains(arbit, "arb-price-link") {
 		t.Error("arbitrage: a price became a link")
+	}
+}
+
+// Running Low lists the NM copies a store sells under the market price of the
+// cards running low, without promo packs, prereleases, oversized cards, 30th
+// Anniversary Edition, World Championship Decks and recent cards, for a reader
+// with SearchSales on Arbitrage alone.
+func TestArbitRunningLow(t *testing.T) {
+	skipWithoutDatastore(t)
+	readyToRender(t)
+	signingEnabled(t, true)
+	if LogPages["Arbitrage"] == nil {
+		LogPages["Arbitrage"] = log.New(io.Discard, "", 0)
+		t.Cleanup(func() { delete(LogPages, "Arbitrage") })
+	}
+
+	b := backend()
+	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	excluded := map[string]string{}
+	for _, id := range b.GetUUIDs() {
+		co, err := b.GetUUID(id)
+		if err != nil {
+			continue
+		}
+		released, err := b.CardReleaseDate(id)
+		switch {
+		case co.HasPromoType(magic.PromoTypePromoPack):
+			excluded["promo pack"] = id
+		case co.HasPromoType(magic.PromoTypePrerelease):
+			excluded["prerelease"] = id
+		case co.IsOversized:
+			excluded["oversized"] = id
+		case co.SetCode == "30A":
+			excluded["30th Anniversary"] = id
+		case co.SetCode == "T30A":
+			excluded["30th Anniversary token"] = id
+		case co.SetCode == "WC97":
+			excluded["World Championship"] = id
+		case err == nil && released.After(time.Now()):
+			excluded["unreleased"] = id
+		}
+	}
+	for _, kind := range []string{"promo pack", "prerelease", "oversized", "30th Anniversary", "30th Anniversary token", "World Championship"} {
+		if excluded[kind] == "" {
+			t.Fatalf("no %s card in the datastore", kind)
+		}
+	}
+
+	stock, market := mtgban.InventoryRecord{}, mtgban.InventoryRecord{}
+	supply := map[string]salesvelocity.Supply{}
+	sales := map[string]*salesvelocity.Sales{}
+	add := func(id string) {
+		stock[id] = []mtgban.InventoryEntry{
+			{Conditions: "NM", Price: 10, Quantity: 2, URL: "u"},
+			{Conditions: "SP", Price: 5, Quantity: 2, URL: "u"},
+		}
+		market[id] = []mtgban.InventoryEntry{{Conditions: "NM", Price: 15}}
+		supply[id] = salesvelocity.Supply{Copies: 20, CopiesThen: 50}
+		sales[id] = &salesvelocity.Sales{Copies: salesvelocity.Window, Orders: 20}
+	}
+	add(bolt)
+	for _, id := range excluded {
+		add(id)
+	}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{Name: "Low Shop", Shorthand: "LOWSHOP"}),
+		mtgban.NewSellerFromInventory(stock, mtgban.ScraperInfo{Name: "Slab Shop", Shorthand: "SLABSHOP", GradedMode: true}),
+		mtgban.NewSellerFromInventory(market, mtgban.ScraperInfo{Name: "TCG Market", Shorthand: "TCGMarket", MetadataOnly: true}),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{bolt: {{Conditions: "NM", BuyPrice: 20}}}, mtgban.ScraperInfo{Name: "Low Buyer", Shorthand: "LOWBUY"}),
+	})
+	prev := runningLowSupply
+	t.Cleanup(func() { runningLowSupply = prev })
+	runningLowSupply = &salesvelocity.SupplyStore{}
+	runningLowSupply.Publish(&salesvelocity.SupplySnapshot{Day: time.Now(), Cards: supply})
+	setTestSalesVelocity(t, sales)
+
+	render := func(path, canSales string, handler http.HandlerFunc) string {
+		fields := url.Values{
+			"UserEmail": {"reader@example.com"}, "UserTier": {"Test"},
+			"ArbitEnabled": {"ALL"}, "SearchSales": {canSales},
+		}
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: signedAs(t, fields, time.Now().Add(time.Hour))})
+		rec := httptest.NewRecorder()
+		handler(rec, r)
+		return rec.Body.String()
+	}
+	const section = `data-store="RunningLow"`
+
+	page := render("/arbit?source=LOWSHOP", "true", testSite.Arbit)
+	_, low, found := strings.Cut(page, section)
+	if !found {
+		t.Fatalf("no running low section in the %d byte page", len(page))
+	}
+	for _, want := range []string{">Running Low</a>", "$ 15.00", "50.00 %", "20 days", "-60%", `data-label="Market"`} {
+		if !strings.Contains(low, want) {
+			t.Errorf("the section lacks %q", want)
+		}
+	}
+	if strings.Contains(low, "Ratio") {
+		t.Error("the section has a buylist's ratio")
+	}
+	rows := strings.Count(low, `data-arb-id="`+bolt+`"`)
+	if rows != 1 {
+		t.Errorf("%d rows of the bolt, want the NM copy's alone", rows)
+	}
+	for kind, id := range excluded {
+		if strings.Contains(low, `data-arb-id="`+id+`"`) {
+			t.Errorf("a row of the %s card", kind)
+		}
+	}
+
+	for _, tt := range []struct {
+		desc, path, canSales string
+		handler              http.HandlerFunc
+	}{
+		{"no sales grant", "/arbit?source=LOWSHOP", "false", testSite.Arbit},
+		{"slabs", "/arbit?source=SLABSHOP", "true", testSite.Arbit},
+		{"reverse", "/reverse?source=LOWBUY", "true", testSite.Reverse},
+	} {
+		page := render(tt.path, tt.canSales, tt.handler)
+		if !strings.Contains(page, `data-arb-id="`+bolt+`"`) {
+			t.Errorf("%s: the page shows no trade", tt.desc)
+		}
+		if strings.Contains(page, section) {
+			t.Errorf("%s: the page has the section", tt.desc)
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
@@ -374,6 +375,9 @@ type Arbitrage struct {
 	// The section sells at the median sale, which has no buylist's ratio
 	MedianSales bool
 
+	// How scarce each card of the Running Low section is, nil for any other
+	Supply map[string]salesvelocity.LowStock
+
 	// List of cardId:marketPrice that might not have the best prices
 	SussyList map[string]float64
 }
@@ -441,10 +445,13 @@ func arbit(s *site, w http.ResponseWriter, r *http.Request, reverse bool) {
 		customRules = withCustomEditions(r, readCustomBuylistRules(r))
 	}
 
-	// So is the median sale, for a reader the recent sales show to
+	// So are the median sale and the market price of the cards running low, for
+	// a reader the recent sales show to
 	var recent salesvelocity.Markets
+	var runningLow map[string]salesvelocity.LowStock
 	if !reverse && canSeeSales(sig) {
 		recent = recentSales.Markets()
+		runningLow = runningLowSupply.Snapshot().RunningLow(salesVelocityStore.Snapshot(), time.Now())
 	}
 
 	if r.FormValue("page") == "options" {
@@ -469,6 +476,7 @@ func arbit(s *site, w http.ResponseWriter, r *http.Request, reverse bool) {
 		AllResults:      true,
 		CustomBuylist:   customRules,
 		RecentSales:     recent,
+		RunningLow:      runningLow,
 		ExcludedVendors: nonEmpty(filters),
 	})
 
@@ -582,6 +590,10 @@ type scraperCompareOpts struct {
 
 	// The sales whose median is compared against as a vendor, zero for none
 	RecentSales salesvelocity.Markets
+
+	// The cards running low, compared against their market price as a vendor;
+	// none for a reader the sales are hidden from
+	RunningLow map[string]salesvelocity.LowStock
 
 	// Stores the reader's hidden-stores cookie names, for the count
 	ExcludedVendors int
@@ -728,6 +740,47 @@ func newCustomBuylistVendor(b *matcher.Backend, p *prices, rules []customBuylist
 		},
 		buylist: buylist,
 	}
+}
+
+// runningLowMinAge is how long a card has to have been out before it counts as
+// running low: a new set's prices mostly fall while its supply settles.
+const runningLowMinAge = 120 * 24 * time.Hour
+
+// runningLowSkipSets are the editions Running Low leaves out: 30th Anniversary
+// Edition, its tokens too, and the World Championship Decks.
+var runningLowSkipSets = append([]string{"30A", "T30A"}, wcSets...)
+
+// newRunningLowVendor buys the cards of low that seller sells at their market
+// price, NM alone, which is what that price is of. Oversized cards, promo
+// packs, prereleases and runningLowSkipSets are left out. It is nil with none,
+// or for a seller of sealed or slabs.
+func newRunningLowVendor(b *matcher.Backend, p *prices, low map[string]salesvelocity.LowStock, seller mtgban.Seller) mtgban.Vendor {
+	info := seller.Info()
+	market, err := p.sellerInventory("TCGMarket")
+	if err != nil || info.SealedMode || info.GradedMode {
+		return nil
+	}
+	rule := EntryRule{SkipSets: runningLowSkipSets, SkipOversized: true, ReleasedBy: time.Now().Add(-runningLowMinAge)}
+	inventory := seller.Inventory()
+	buylist := mtgban.BuylistRecord{}
+	for cardID := range low {
+		if len(inventory[cardID]) == 0 || len(market[cardID]) == 0 || unpriced(market[cardID][0].Price) {
+			continue
+		}
+		co, err := b.GetUUID(cardID)
+		if err != nil || rule.skips(b, co) ||
+			co.HasPromoType(magic.PromoTypePromoPack) || co.HasPromoType(magic.PromoTypePrerelease) {
+			continue
+		}
+		buylist[cardID] = []mtgban.BuylistEntry{{Conditions: mtgban.NM, BuyPrice: market[cardID][0].Price}}
+	}
+	if len(buylist) == 0 {
+		return nil
+	}
+	return mtgban.NewVendorFromBuylist(buylist, mtgban.ScraperInfo{
+		Name:      "Running Low",
+		Shorthand: salesvelocity.RunningLowStore,
+	})
 }
 
 // customBuylistEntries is what the rule pays for one card: the reference's
@@ -1105,7 +1158,7 @@ func fillArbitMenu(pageVars *PageVars, r *http.Request, p *prices, state arbitSt
 
 // arbitPool is the scrapers source is compared against: sellers on Global
 // and Reverse, with the median sales on Global, and vendors on Arbit with
-// the custom buylist and median sales.
+// the custom buylist, median sales and the cards running low.
 func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompareOpts, source mtgban.Scraper) []mtgban.Scraper {
 	var scrapers []mtgban.Scraper
 	if mode.Global || mode.Reverse {
@@ -1152,6 +1205,11 @@ func arbitPool(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCompare
 		medianSales := cmp.RecentSales.MedianSalesVendor(source.(mtgban.Seller))
 		if medianSales != nil {
 			scrapers = append(scrapers, medianSales)
+		}
+
+		runningLow := newRunningLowVendor(b, p, cmp.RunningLow, source.(mtgban.Seller))
+		if runningLow != nil {
+			scrapers = append(scrapers, runningLow)
 		}
 	}
 	return scrapers
@@ -1230,6 +1288,14 @@ func newArbitTable(b *matcher.Backend, p *prices, mode arbitMode, cmp scraperCom
 			for i := range arbit {
 				arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
 			}
+		}
+	}
+	if scraper.Info().Shorthand == salesvelocity.RunningLowStore {
+		entry.RuleTip = salesvelocity.RunningLowTip
+		entry.Supply = cmp.RunningLow
+		// The rows are this request's own copies
+		for i := range arbit {
+			arbit[i].BuylistEntry.URL = salesLink(b, p, arbit[i].CardID, arbit[i].InventoryEntry.Conditions)
 		}
 	}
 	if mode.Global {

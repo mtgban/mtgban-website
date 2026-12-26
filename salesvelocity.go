@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
@@ -139,6 +141,43 @@ func (s *site) loadManaPoolSales() {
 	result, problem := recentSales.LoadManaPool(ctx, NewNewspaperDB, b, time.Now())
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobManaPoolSales, result, problem)
+	}
+}
+
+// runningLowSupply holds the cards whose copies listed are dwindling, for
+// Arbitrage's Running Low section (docs/arbit-running-low.md).
+var runningLowSupply = &salesvelocity.SupplyStore{}
+
+// readsRunningLow says whether this site has a Running Low section: the rule
+// was measured on Magic alone.
+func readsRunningLow() bool {
+	return Config().Game == matcher.GameMagic && !SkipNewspaper && NewNewspaperDB != nil
+}
+
+// loadRunningLow loads the newspaper's last finished scrape once it is new.
+func (s *site) loadRunningLow() {
+	b := s.backend()
+	if !readsRunningLow() || len(b.GetUUIDs()) == 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	game := gameMap[Config().Game]
+	var day sql.NullTime
+	err := NewNewspaperDB.QueryRowContext(ctx, tcgListingsDayQuery, game).Scan(&day)
+	if err != nil {
+		log.Println("running low:", err)
+		backgroundJobs.Report(jobRunningLow, "", "cannot read the newspaper: "+err.Error())
+		return
+	}
+	if !day.Valid {
+		return
+	}
+	result, problem := runningLowSupply.Load(ctx, NewNewspaperDB, b, game, day.Time)
+	if result != "" || problem != "" {
+		backgroundJobs.Report(jobRunningLow, result, problem)
 	}
 }
 
