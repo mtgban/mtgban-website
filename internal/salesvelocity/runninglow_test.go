@@ -49,6 +49,7 @@ func TestRunningLow(t *testing.T) {
 		"low": {Copies: 20, CopiesThen: 50}, "slow": {Copies: 30, CopiesThen: 100},
 		"seldom": {Copies: 1, CopiesThen: 10}, "unsold": {Copies: 1, CopiesThen: 10},
 		"stopped": {Copies: 0, CopiesThen: 10}, "gone": {Copies: 0, CopiesThen: 10},
+		"last": {Copies: 1, CopiesThen: 300}, "nearly": {Copies: 297, CopiesThen: 400},
 	}}
 	// A copy a day each, but for the one that seldom sells
 	sales := &Snapshot{Day: day, Window: Window, Cards: map[string]*Sales{
@@ -56,11 +57,16 @@ func TestRunningLow(t *testing.T) {
 		"seldom": {Copies: Window, Orders: 7}, "other": {Copies: Window, Orders: 30},
 		// Its pace is of the last week alone, when none sold
 		"stopped": {Copies: 10, Orders: 10, New: true, Span: Window}, "gone": {Copies: Window, Orders: 30},
+		// 29.7 days of copies
+		"last": {Copies: Window, Orders: 30}, "nearly": {Copies: 10 * Window, Orders: 30},
 	}}
 	aged := func(days int) *Snapshot {
 		return &Snapshot{Day: day.AddDate(0, 0, -days), Window: Window, Cards: sales.Cards}
 	}
-	want := map[string]LowStock{"low": {DaysLeft: 20, Change: -60}, "gone": {DaysLeft: 0, Change: -100}}
+	want := map[string]LowStock{
+		"low": {DaysLeft: 20, Change: -60}, "gone": {DaysLeft: 0, Change: -100},
+		"last": {DaysLeft: 1, Change: -99}, "nearly": {DaysLeft: 29, Change: -25},
+	}
 	for _, tt := range []struct {
 		desc   string
 		supply *SupplySnapshot
