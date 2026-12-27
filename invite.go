@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -23,7 +24,8 @@ type InviteVars struct {
 	InviteCode       string
 	InviteNonce      string
 	InviteTier       string
-	InviteFeatures   []string
+	InviteTierKey    string // lowercased tier, for its tint
+	InvitePages      []TierPage
 	InviteAccessDays int
 	InviteSignedIn   bool
 	// InviteNotice, when set, is all the page says.
@@ -123,7 +125,8 @@ func (s *site) invite(w http.ResponseWriter, r *http.Request, store inviteStore)
 		InviteCode:       code,
 		InviteNonce:      nonce,
 		InviteTier:       inv.Tier,
-		InviteFeatures:   inviteFeatureLines(inv.Overrides),
+		InviteTierKey:    strings.ToLower(inv.Tier),
+		InvitePages:      invitePages(s, ACL()[inv.Tier], inv.Overrides),
 		InviteAccessDays: inv.AccessDays,
 		InviteSignedIn:   signedUserEmail(r) != "",
 	})
@@ -245,6 +248,26 @@ func inviteLife(inv userstate.Invite) invites.Life {
 		OpenUntil:  inv.OpenUntil,
 		RevokedAt:  inv.RevokedAt,
 	}
+}
+
+// invitePages lists what an invite opens: its tier's pages with the
+// overrides laid over them, as sign lays them. Alerts is left out, since
+// an invite's signature carries no email to own one.
+func invitePages(s *site, tier, overrides map[string]map[string]string) []TierPage {
+	entry := maps.Clone(tier)
+	if entry == nil {
+		entry = map[string]map[string]string{}
+	}
+	for page, options := range overrides {
+		flags := maps.Clone(entry[page])
+		if flags == nil {
+			flags = map[string]string{}
+		}
+		maps.Copy(flags, options)
+		entry[page] = flags
+	}
+	delete(entry, "Alerts")
+	return tierPages(s, entry)
 }
 
 // inviteFeatureLines names what overrides add to the tier, a line a page:

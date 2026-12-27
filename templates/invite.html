@@ -1,30 +1,47 @@
 {{define "title"}}{{.Title}}{{end}}
 
 {{define "extra-css"}}
-    <link rel="stylesheet" type="text/css" href="/css/settings-modal.css?hash={{.Hash}}">
     <link rel="stylesheet" type="text/css" href="/css/invite.css?hash={{.Hash}}">
 {{end}}
 
 {{define "content"}}
 <div class="invite-page">
-    <h1>Invite</h1>
-    {{if .InviteNotice}}
-    <p>{{.InviteNotice}}</p>
-    {{else}}
-    <p>This invite gives you <strong>{{.InviteTier}}</strong> access for {{.InviteAccessDays}} {{if eq .InviteAccessDays 1}}day{{else}}days{{end}}.</p>
-    {{if .InviteFeatures}}
-    <p>It also opens:</p>
-    <ul class="invite-features">
-        {{range .InviteFeatures}}<li>{{.}}</li>{{end}}
-    </ul>
-    {{end}}
-    {{if .InviteSignedIn}}
-    <p class="invite-warning">You are signed in. Accepting signs you out of your account until the invite ends; your favorites and backpack stop syncing meanwhile, and nothing of yours is deleted. Log in again to get your account back.</p>
-    {{end}}
-    <form method="post" action="/invite/{{.InviteCode}}">
-        <input type="hidden" name="nonce" value="{{.InviteNonce}}">
-        <button type="submit" class="settings-btn primary" data-track="ui.invite" data-track-value="accept">Accept invite</button>
-    </form>
-    {{end}}
+    <div class="card invite-ticket"{{if .InviteTierKey}} data-tier="{{.InviteTierKey}}"{{end}}>
+        <header class="invite-head">
+            {{if .InviteNotice}}
+            <h1>{{.InviteNotice}}</h1>
+            {{else}}
+            <div class="invite-offer">
+                <h1><span class="invite-lead">You're invited to</span> {{.InviteTier}}</h1>
+                <p class="invite-days"><strong>{{.InviteAccessDays}}</strong> {{if eq .InviteAccessDays 1}}day{{else}}days{{end}}</p>
+            </div>
+            {{end}}
+        </header>
+        <div class="invite-body">
+            {{if .InviteNotice}}
+            <a class="invite-accept" href="/"><span>Go to the home page</span></a>
+            {{else}}
+            {{if .InviteSignedIn}}
+            <p class="invite-warning"><strong>You are signed in.</strong> Accepting signs you out of your account until the invite ends; your favorites and backpack stop syncing meanwhile, and nothing of yours is deleted. Log in again to get your account back.</p>
+            {{end}}
+            <form method="post" action="/invite/{{.InviteCode}}">
+                <input type="hidden" name="nonce" value="{{.InviteNonce}}">
+                <button type="submit" class="invite-accept" data-track="ui.invite" data-track-value="accept"><span>Accept invite</span></button>
+            </form>
+            <p class="invite-note">Your {{.InviteAccessDays}} {{if eq .InviteAccessDays 1}}day starts{{else}}days start{{end}} when you accept.</p>
+            {{if .InvitePages}}
+            <h2>Featuring</h2>
+            <ul class="invite-pages">
+                {{range .InvitePages}}
+                <li>
+                    <strong>{{.Name}}</strong>
+                    <span>{{.Description}}</span>
+                </li>
+                {{end}}
+            </ul>
+            {{end}}
+            {{end}}
+        </div>
+    </div>
 </div>
 {{end}}

@@ -156,6 +156,7 @@ func TestInviteRoutesAsAnUnsignedPrefix(t *testing.T) {
 // spends nothing, whatever state the invite is in.
 func TestInviteGetSpendsNothing(t *testing.T) {
 	inviteTestEnv(t)
+	showNavs(t, "Newspaper")
 	s := newSite()
 	used := testInvite("bcdefghj", 1)
 	used.Uses = 1
@@ -163,7 +164,7 @@ func TestInviteGetSpendsNothing(t *testing.T) {
 
 	rec := serveInvite(s, store, httptest.NewRequest(http.MethodGet, "/invite/ABCDEFGH", nil))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "Accept invite") || !strings.Contains(body, "Pioneer") || !strings.Contains(body, "NewsLarge: true") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Accept invite") || !strings.Contains(body, "Pioneer") || !strings.Contains(body, "<strong>Newspaper</strong>") {
 		t.Fatalf("open invite = %d\n%s", rec.Code, body)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Referrer-Policy") != "no-referrer" {
@@ -186,6 +187,38 @@ func TestInviteGetSpendsNothing(t *testing.T) {
 	}
 	if store.redeems != 0 {
 		t.Errorf("GETs redeemed %d times", store.redeems)
+	}
+}
+
+// An invite lists its tier's pages and those its overrides add, never
+// Alerts, and leaves the access table's own entry alone.
+func TestInvitePages(t *testing.T) {
+	showNavs(t, "Newspaper", "Alerts")
+	type entry = map[string]map[string]string
+	for _, tt := range []struct {
+		name            string
+		tier, overrides entry
+		want            []string
+	}{
+		{"tier alone", entry{"Search": {}, "Upload": {}}, nil, []string{"Search", "Upload"}},
+		{"override adds a page", entry{"Search": {}}, entry{"Newspaper": {"NewsLarge": "true"}}, []string{"Search", "Newspaper"}},
+		{"Alerts from the tier", entry{"Search": {}, "Alerts": {"AlertsMax": "5"}}, nil, []string{"Search"}},
+		{"Alerts from an override", entry{"Search": {}}, entry{"Alerts": {"AlertsMax": "5"}}, []string{"Search"}},
+		{"tier gone from the table", nil, entry{"Upload": {}}, []string{"Upload"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			before := len(tt.tier)
+			var got []string
+			for _, page := range invitePages(newSite(), tt.tier, tt.overrides) {
+				got = append(got, page.Name)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("pages %v, want %v", got, tt.want)
+			}
+			if len(tt.tier) != before {
+				t.Errorf("the tier's entry changed: %v", tt.tier)
+			}
+		})
 	}
 }
 
