@@ -270,27 +270,51 @@
     height: 1.1em;
     vertical-align: -0.15em;
 }
-/* Its "Hide" ends the list: the folded rows follow it in the page. */
-.sales-more {
+/* The folds of the Sales pane and of the eBay block. Each one's "Hide" ends
+   its list: the folded rows follow it in the page. */
+.sales-grades {
+    display: flex;
+    flex-direction: column;
+}
+.sales-more,
+.sales-more-grades,
+.ebay-more {
     order: 1;
 }
-.sales-more > summary,
-.sales-more-grades > summary {
+:is(.sales-more, .sales-more-grades, .ebay-more) > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 3px 12px;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
     cursor: pointer;
     list-style: none;
 }
-.sales-more > summary::-webkit-details-marker,
-.sales-more-grades > summary::-webkit-details-marker {
+:is(.sales-more, .sales-more-grades, .ebay-more) > summary::-webkit-details-marker {
     display: none;
+}
+/* Its arrow, up over "Hide", drawn here since a page has hundreds */
+:is(.sales-more, .sales-more-grades, .ebay-more) > summary::before {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin-left: 3px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    opacity: 0.6;
+    transform: translateY(-1px) rotate(45deg);
+}
+:is(.sales-more, .sales-more-grades, .ebay-more)[open] > summary::before {
+    transform: translateY(1px) rotate(225deg);
 }
 .sales-more[open] > summary .sales-more-open,
 .sales-more:not([open]) > summary .sales-more-close,
 .sales-more-grades[open] > summary .sales-more-open,
 .sales-more-grades:not([open]) > summary .sales-more-close,
-.sales-more:not([open]) ~ .sales-row-more {
+.sales-more:not([open]) ~ .sales-row-more,
+.sales-more-grades:not([open]) ~ .sales-grades-more {
     display: none;
 }
 
@@ -1021,6 +1045,7 @@
     grid-row: 1;
     justify-self: end;
     white-space: nowrap;
+    color: var(--search-link);
 }
 /* The link covers its row, so a press anywhere on it opens the listing */
 .ebay-row > .ebay-link::after {
@@ -1032,24 +1057,18 @@
     display: flex;
     flex-direction: column;
 }
-/* Its "Hide" ends the list, with eBay's other offers named on its line: the
-   folded rows follow it in the page */
-.ebay-more {
-    order: 1;
-}
+/* eBay's other offers are named on the line of its "Hide" */
 .ebay-more[open] > summary .ebay-more-open,
 .ebay-more:not([open]) > summary .ebay-more-close,
 .ebay-more:not([open]) .ebay-others,
 .ebay-more:not([open]) ~ .ebay-row-more {
     display: none;
 }
-.ebay-more > summary,
 .ebay-rows > .ebay-others {
     padding: 4px 12px;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
 }
-.ebay-more > summary,
 .ebay-slab > summary {
     cursor: pointer;
 }
@@ -1067,16 +1086,6 @@
 .ebay-slab > summary::-webkit-details-marker {
     display: none;
 }
-/* Its arrow turns up over "Hide" */
-.ebay-more > summary {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    list-style: none;
-}
-.ebay-more > summary::-webkit-details-marker {
-    display: none;
-}
 .ebay-more .ebay-others {
     margin-left: auto;
 }
@@ -1087,7 +1096,6 @@
     opacity: 0.5;
     transition: transform 150ms ease;
 }
-.ebay-slab[open] > summary .ebay-chevron,
-.ebay-more[open] > summary .ebay-chevron {
+.ebay-slab[open] > summary .ebay-chevron {
     transform: rotate(180deg);
 }

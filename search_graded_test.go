@@ -506,7 +506,7 @@ func TestGradedPageLastSold(t *testing.T) {
 	if psa < 0 || cgc < 0 || psa > cgc || cgc > unlisted {
 		t.Error("Last Sold does not list the grades on offer in the page's order, then the other sold ones")
 	}
-	fold := strings.Index(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">1 more grade (show)</span>`)
+	fold := strings.Index(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">1 more grade</span>`)
 	if fold < cgc || fold > unlisted {
 		t.Error("Last Sold does not fold the one grade not on offer")
 	}

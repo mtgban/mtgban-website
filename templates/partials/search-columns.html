@@ -208,7 +208,7 @@
         {{end}}
             <div class="ebay-rows">
             {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" . "Folded" false}}{{end}}
-            {{if $block.More}}<details class="ebay-more"><summary><i class="ebay-chevron" data-lucide="chevron-down"></i><span class="ebay-more-open">{{$block.MoreCount}} more</span><span class="ebay-more-close">Hide</span>{{template "ebay-others" $block.Others}}</summary></details>
+            {{if $block.More}}<details class="ebay-more"><summary><span class="ebay-more-open">{{$block.MoreCount}} more</span><span class="ebay-more-close">Hide</span>{{template "ebay-others" $block.Others}}</summary></details>
                 {{range $block.More}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" . "Folded" true}}{{end}}{{else}}{{template "ebay-others" $block.Others}}{{end}}
             </div>
         {{if $closed}}</details>{{else}}</div>{{end}}
@@ -275,9 +275,9 @@
     <div class="result-col-header">Last Sold</div>
     {{if $page.CanSales}}
         {{if $card.Velocity}}<div class="graded-velocity-col">{{template "sales-velocity" dict "Row" $card.VelocityRow "Open" $page.VelocityOpen}}</div>{{end}}
-        {{with index $page.GradedSales $cardId}}<div class="sales-pane">{{template "sales-pane" .Shown}}
-        {{- with .More}}<details class="sales-more-grades"><summary><span class="sales-more-open">{{plural (len .) "more grade"}} (show)</span><span class="sales-more-close">Hide</span></summary>
-        {{template "sales-pane" .}}</details>{{end}}</div>{{end}}
+        {{with index $page.GradedSales $cardId}}<div class="sales-pane sales-grades">{{template "sales-pane" .Shown}}
+        {{- with .More}}<details class="sales-more-grades"><summary><span class="sales-more-open">{{plural (len .) "more grade"}}</span><span class="sales-more-close">Hide</span></summary></details>
+        <div class="sales-grades-more">{{template "sales-pane" .}}</div>{{end}}</div>{{end}}
     {{else if and $page.ShowUpsell (or $card.Velocity (index $page.GradedSales $cardId).Shown)}}
         <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="sales_upsell">Increase your tier to unlock graded sales</a>
     {{else}}
