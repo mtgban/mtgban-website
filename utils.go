@@ -1221,13 +1221,12 @@ func (c GenericCard) VelocityRows() []VelocityRow {
 	return rows
 }
 
-// velocityRow is a card's row from sales, empty when it is nil or the card has
-// not sold in months.
+// velocityRow is a card's row from sales, empty when it is nil.
 func velocityRow(sales *salesvelocity.Snapshot, cardID string, d currency.Display) VelocityRow {
-	if !sales.Shown(cardID) {
+	v, found := sales.For(cardID)
+	if !found {
 		return VelocityRow{}
 	}
-	v, _ := sales.For(cardID)
 	row := VelocityRow{
 		VelocityPace:   v.Pace,
 		VelocityNote:   sales.PaceNote(cardID),

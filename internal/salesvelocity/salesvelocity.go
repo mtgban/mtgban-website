@@ -27,9 +27,6 @@ const (
 	Window = 30
 	// Days back the last sale is looked for.
 	lookback = 365
-	// How many days ago a card with none sold in the window may have last sold
-	// and still show its 0 a day.
-	quietAfter = 90
 	// How long a sale day whose load failed waits before a retry.
 	retryAfter = 6 * time.Hour
 )
@@ -858,13 +855,6 @@ func (s *Snapshot) For(cardID string) (Sales, bool) {
 		return Sales{}, false
 	}
 	return *v, true
-}
-
-// Shown reports whether a card's rate is worth a row: it sold in the last
-// quietAfter days.
-func (s *Snapshot) Shown(cardID string) bool {
-	v, found := s.For(cardID)
-	return found && (v.Copies > 0 || v.LastSale.After(s.Day.AddDate(0, 0, -quietAfter)))
 }
 
 // report is a load's line on the admin dashboard.
