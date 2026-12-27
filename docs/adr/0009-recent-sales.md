@@ -147,7 +147,7 @@ What exists:
      Sales is approximate too, as is the last sale in the Sales Velocity
      details, at the price shown for it here. The median is of the prices
      shown, with a `~` of its own.
-   - A condition with more folds the rest under "N more (show)", which
+   - A condition with more folds the rest under "N more", which
      becomes a "Hide" drawn after the last of them. In the page the fold
      comes first, so a keyboard or screen reader goes on from it to the
      orders it opened. Shipping

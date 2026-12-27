@@ -226,7 +226,8 @@ html:has(.m-landing) {
 }
 
 .m-layout-cards .sales-more > summary,
-.m-layout-cards .sales-more-grades > summary {
+.m-layout-cards .sales-more-grades > summary,
+.m-layout-cards .ebay-more > summary {
     display: flex;
     align-items: center;
     flex: 1;
