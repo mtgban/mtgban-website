@@ -167,7 +167,7 @@
                     {{$card := index $.Metadata .}}
                     <a class="m-sleep-card" href="{{$card.SearchURL}}" data-track="ui.sleepers.card">
                         <div class="foil-wrap" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}">
-                            <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width="110" height="154" alt="{{$card.Name}}" title="{{$card.Name}}">
+                            <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width="110" height="154" alt="{{$card.Name}}" title="{{$card.Name}}" data-tip-name="{{$card.Name}}" data-tip-lang="{{$card.LangTag}}">
                         </div>
                         {{with index $.SleepersNotes $card.UUID}}<span class="m-sleep-card-note">{{.}}</span>{{end}}
                         {{range $card.Events}}<span class="m-sleep-card-note m-sleep-card-event">{{.}}</span>{{end}}

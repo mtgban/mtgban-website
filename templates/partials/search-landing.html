@@ -133,7 +133,7 @@
 {{range $cardId := $page.AllKeys}}
 {{$card := index $page.Metadata $cardId}}
 {{range $entries := index $page.FoundSellers $cardId}}{{with index $entries 0}}
-<a class="landing-popular-card slab-showcase-card" href="/graded?q={{$cardId}}" title="{{$card.Name}} - {{$card.Edition}} #{{$card.Number}}"{{if $copy}} aria-hidden="true" tabindex="-1"{{end}}>
+<a class="landing-popular-card slab-showcase-card" href="/graded?q={{$cardId}}" title="{{$card.Name}} - {{$card.Edition}} #{{$card.Number}}" data-tip-name="{{$card.Name}}" data-tip-lang="{{$card.LangTag}}"{{if $copy}} aria-hidden="true" tabindex="-1"{{end}}>
     <img class="landing-popular-img" src="{{$card.ImageURL}}" alt="{{if not $copy}}{{$card.Name}}{{end}}" loading="lazy">
     <span class="slab-showcase-slab">{{.SlabName}}</span>
     <span class="landing-popular-label">{{.ScraperName}}</span>
@@ -152,7 +152,7 @@
 {{$copy := .Copy}}
 {{range .Sold}}
 {{$card := index $page.Metadata .CardID}}
-<a class="landing-popular-card slab-showcase-card" href="/graded?q={{.CardID}}" title="{{$card.Name}} - {{$card.Edition}} #{{$card.Number}}"{{if $copy}} aria-hidden="true" tabindex="-1"{{end}}>
+<a class="landing-popular-card slab-showcase-card" href="/graded?q={{.CardID}}" title="{{$card.Name}} - {{$card.Edition}} #{{$card.Number}}" data-tip-name="{{$card.Name}}" data-tip-lang="{{$card.LangTag}}"{{if $copy}} aria-hidden="true" tabindex="-1"{{end}}>
     <img class="landing-popular-img" src="{{$card.ImageURL}}" alt="{{if not $copy}}{{$card.Name}}{{end}}" loading="lazy">
     <span class="slab-showcase-slab">{{.SlabName}}</span>
     <span class="landing-popular-label">{{.Where}}</span>
