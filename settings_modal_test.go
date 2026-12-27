@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/mtgban"
+	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -439,6 +440,27 @@ func TestSettingsModalPanesFollowTheSig(t *testing.T) {
 		}
 		if strings.Contains(body, `data-tab="offline"`) {
 			t.Error("body has the Offline tab without SearchOfflineMode")
+		}
+	})
+
+	// Only admins open Arbitrage, so the tabs others share never name it
+	t.Run("without arbitrage", func(t *testing.T) {
+		store := &salesvelocity.Store{}
+		store.Publish(&salesvelocity.Snapshot{})
+		setManaPoolVelocityStore(t, store)
+		sig := signedAs(t, url.Values{
+			"UserEmail": {"reader@example.com"}, "UserTier": {"Test"}, "NewsEnabled": {"3day"},
+			"Search": {"true"}, "Upload": {"true"}, "UploadCustom": {"true"}, "Global": {"true"},
+			"Newspaper": {"true"}, "Sleepers": {"true"}, "SearchOfflineMode": {"true"},
+		}, time.Now().Add(time.Hour))
+		body := fetchSettingsModal(t, sig)
+		for _, id := range []string{`id="settings-velocity-market"`, `id="opt-customseller"`} {
+			if !strings.Contains(body, id) {
+				t.Errorf("body lacks %s", id)
+			}
+		}
+		if i := strings.Index(body, "Arbitrage"); i >= 0 {
+			t.Errorf("settings name Arbitrage to a reader without it: ...%s...", body[max(0, i-80):min(len(body), i+80)])
 		}
 	})
 }
