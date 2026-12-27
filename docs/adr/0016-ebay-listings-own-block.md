@@ -70,20 +70,22 @@ shape was considered for eBay and is not used.
    maximum age, is reported as a problem.
 5. The Graded page shows the listings in a block of its own, headed "eBay": a
    frame after the page's other columns on a desktop, a pane of its own
-   between the sellers and Live Auctions on a phone (held sideways, under
-   the lists beside the picture, with a link to it in the card's header); never among the stores'
-   asks or the lots. It has a group per slab, under the slab headers the
-   Sellers use. Each slab draws `ebayShown`
-   listings and holds the rest it has under "N more", which opens to
-   them and how many more offers eBay had, over a "Hide" in its place. A phone closes each slab to its name and
-   count, but draws the first listing of each grader's best slab on the
-   card, and of the other slabs, so no grader is hidden behind a tap. A row is eBay's image, the price in the
-   reader's display currency, the shipping apart from it ("shipping
-   unknown" where eBay calculates it at checkout or names none), a Best Offer
-   mark and how long ago the listing was seen, kept current in the reader's
-   browser by `js/search-auctions.js`. The whole row is one link: it goes to
-   the listing, carries
-   the affiliate parameters where the crawl stored them, has
+   between the sellers and Live Auctions on a phone (held sideways, under the
+   lists beside the picture, with a link to it in the card's header); never
+   among the stores' asks or the lots. It has a group per slab, under the
+   slab headers the Sellers use. Each slab draws `ebayShown` listings and
+   holds the rest it has under "N more", which opens to them over a "Hide" in
+   its place and, on the same line, how many more offers eBay had. A phone
+   closes each slab to its name and count, but draws the first listing of each grader's best
+   slab on the card, and of the other slabs, so no grader is hidden behind a
+   tap. A row is eBay's image, the price in the reader's display currency,
+   the shipping apart from it ("shipping unknown" where eBay calculates it at
+   checkout or names none), a Best Offer mark and how long ago the listing
+   was seen, kept current in the reader's browser by `js/search-auctions.js`.
+   It also says how long ago it was listed, the country it is in outside the
+   US and, where the block is wide enough, the seller's title, so a reader
+   can judge the match. The whole row is one link: it goes to the listing,
+   carries the affiliate parameters where the crawl stored them, has
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
    `ui.graded.ebay`.
 6. The block is shown to a signature carrying `SearchEbayListings`, a flag

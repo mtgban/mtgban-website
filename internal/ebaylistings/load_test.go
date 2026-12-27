@@ -149,6 +149,7 @@ func TestLoadGroupsByCardAndSlab(t *testing.T) {
 	full.Shipping = sql.NullFloat64{Float64: 4.5, Valid: true}
 	full.BestOffer = true
 	full.SeenAt = testNow.Add(-10 * time.Minute)
+	full.Title, full.ListedAt, full.Country = " Card One PSA 10 ", testNow.Add(-240*time.Hour), "JP"
 	src := &fakeSource{rows: []Row{
 		full,
 		row("same-slab", 130, matched(1001, "Holofoil", "PSA", 10, "gemMint")),
@@ -198,6 +199,7 @@ func TestLoadGroupsByCardAndSlab(t *testing.T) {
 	wantListing := Listing{
 		ItemID: "full", Price: 120, Shipping: 4.5, ShippingKnown: true, BestOffer: true,
 		ImageURL: "https://i.ebayimg.com/images/full.jpg", URL: "https://www.ebay.com/itm/full?campid=1", SeenAt: full.SeenAt,
+		Title: "Card One PSA 10", ListedAt: full.ListedAt, Country: "JP",
 	}
 	if got != wantListing {
 		t.Errorf("listing %+v; want %+v", got, wantListing)
@@ -549,12 +551,12 @@ func TestLoadKeepsTwentyFiveCheapestPerSlab(t *testing.T) {
 	}
 }
 
-// rowsQuery reads the columns the site needs and nothing it does not: no
-// title, no raw payload, and no product id in the select list.
+// rowsQuery reads the columns the site needs and nothing it does not: of
+// the raw payload the country alone, and no product id in the select list.
 func TestRowsQueryReadsOnlyWhatTheSiteShows(t *testing.T) {
 	for _, column := range []string{
 		"l.item_id", "l.url", "l.affiliate_url", "l.image_url", "l.price", "l.shipping_cost", "l.best_offer",
-		"l.last_seen_at", "l.title_changed_at", "l.game = $1", "l.status = 'live'", "l.currency = 'USD'",
+		"l.last_seen_at", "l.title_changed_at", "l.title,", "l.listed_at", "l.game = $1", "l.status = 'live'", "l.currency = 'USD'",
 		"l.last_seen_at >= $2", "(lm.status = 'matched' OR pm.status = 'matched')", "p.record_changed_at", "p.epid = l.epid",
 		"lm.kind = 'listing'", "lm.item_id = l.item_id", "pm.kind = 'product'", "pm.item_id = l.epid",
 		"FROM ebaylistingmodel l", "LEFT JOIN ebaymatchmodel lm", "LEFT JOIN ebayproductmodel p", "LEFT JOIN ebaymatchmodel pm",
@@ -564,11 +566,9 @@ func TestRowsQueryReadsOnlyWhatTheSiteShows(t *testing.T) {
 			t.Errorf("rowsQuery lacks %q", column)
 		}
 	}
-	if regexp.MustCompile(`\btitle\b`).MatchString(rowsQuery) {
-		t.Error("rowsQuery reads a title")
-	}
-	if regexp.MustCompile(`\braw\b`).MatchString(rowsQuery) {
-		t.Error("rowsQuery reads raw")
+	country := "coalesce(l.raw #>> '{itemLocation,country}', '')"
+	if !strings.Contains(rowsQuery, country) || len(regexp.MustCompile(`\braw\b`).FindAllString(rowsQuery, -1)) != 1 {
+		t.Errorf("rowsQuery reads raw for something but %s", country)
 	}
 	selected := rowsQuery[:strings.Index(rowsQuery, "FROM")]
 	if strings.Contains(selected, "epid") {
@@ -653,13 +653,15 @@ func verdictValues(kind, item string, at time.Time) []driver.Value {
 // verdict.
 func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 	seen, changed, record := testNow.Add(-time.Hour), testNow.Add(-2*time.Hour), testNow.Add(-3*time.Hour)
+	listed := testNow.Add(-4 * time.Hour)
 	listingCols := []driver.Value{
 		"v1|1|0", "https://www.ebay.com/itm/1", "https://www.ebay.com/itm/1?campid=1", "https://i.ebayimg.com/x.jpg",
 		[]byte("12.34"), []byte("0.50"), true, seen, changed,
+		"Card PSA 10", listed, "JP",
 	}
 	withVerdicts := append(append(append(slices.Clone(listingCols), record),
 		verdictValues("listing", "v1|1|0", seen)...), verdictValues("product", "500", seen)...)
-	bare := append(append(append(slices.Clone(listingCols[:4]), []byte("7"), nil, false, seen, changed), nil),
+	bare := append(append(append(slices.Clone(listingCols[:4]), []byte("7"), nil, false, seen, changed, "", listed, ""), nil),
 		make([]driver.Value, 32)...)
 	bare[0] = "v1|2|0"
 
@@ -678,6 +680,7 @@ func TestDatabaseReadsEachColumnIntoItsField(t *testing.T) {
 	if first.ItemID != "v1|1|0" || first.URL != "https://www.ebay.com/itm/1" || first.AffiliateURL != "https://www.ebay.com/itm/1?campid=1" ||
 		first.ImageURL != "https://i.ebayimg.com/x.jpg" || first.Price != 12.34 || first.Shipping != (sql.NullFloat64{Float64: 0.5, Valid: true}) ||
 		!first.BestOffer || !first.SeenAt.Equal(seen) || !first.TitleChangedAt.Equal(changed) ||
+		first.Title != "Card PSA 10" || !first.ListedAt.Equal(listed) || first.Country != "JP" ||
 		!first.RecordChangedAt.Valid || !first.RecordChangedAt.Time.Equal(record) {
 		t.Errorf("listing columns %+v", first)
 	}

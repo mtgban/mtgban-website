@@ -141,6 +141,8 @@ func gradedGoldenPageWithEbay(t *testing.T, agent string) string {
 	s, game := ebayFixture(t)
 	offer := ebayListing(1, 1234.5, 3*time.Hour+10*time.Minute)
 	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
+	offer.Title, offer.Country = "Fixture Card PSA 10 GEM MINT", "JP"
+	offer.ListedAt = time.Now().Add(-75 * 24 * time.Hour)
 	free := ebayListing(2, 1300, 2*24*time.Hour+6*time.Hour)
 	free.ShippingKnown = true
 	unknown := ebayListing(3, 1400, 20*time.Minute)
