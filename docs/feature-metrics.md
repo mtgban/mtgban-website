@@ -85,7 +85,7 @@ IPv6 one by its /64. A home with both IPv4 and IPv6 can count as two.
 
 | Scope | Counted by | Where |
 |---|---|---|
-| `api` | the key | calls that pass `enforceAPISigning`, but not the gateway's: it signs for all its accounts alike |
+| `api` | the key | calls that pass `enforceAPISigning`, but not the gateway's, which signs for all its accounts alike, nor bantool's `/api/load/` calls, which name no account and are each signed anew |
 | `member_phone`, `member_desktop` | the login's email, over all the reader's devices | pages and `/data/` behind `signing` |
 | `invite` | the signature, as it names no email | as for a member |
 

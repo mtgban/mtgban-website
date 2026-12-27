@@ -23,8 +23,9 @@ func withSignedAddresses(t *testing.T) {
 }
 
 // A key counts the addresses it is used from, whatever account it names, an
-// IPv6 /64 as one of them. A call with no key, one refused, and the
-// gateway's, which signs for all its accounts, count nothing.
+// IPv6 /64 as one of them. A call with no key, one refused, one that names no
+// account, as bantool's reloads do, and the gateway's, which signs for all its
+// accounts, count nothing.
 func TestKeyAddressesAreCounted(t *testing.T) {
 	signingEnabled(t, false)
 	hour := time.Now().Add(time.Hour)
@@ -32,6 +33,7 @@ func TestKeyAddressesAreCounted(t *testing.T) {
 	other := mintAPISig(t, "partner@example.com", "partner-secret", hour.Add(time.Hour))
 	expired := mintAPISig(t, "partner@example.com", "partner-secret", time.Now().Add(-time.Hour))
 	gateway := mintAPISig(t, apiGatewayUser, "gateway-secret", hour)
+	reload := mintAPISig(t, "", "site-secret", hour)
 
 	for _, c := range []struct {
 		name      string
@@ -46,6 +48,7 @@ func TestKeyAddressesAreCounted(t *testing.T) {
 		{"no key", []string{""}, []string{"192.0.2.1"}, nil},
 		{"expired", []string{expired}, []string{"192.0.2.1"}, nil},
 		{"gateway", []string{gateway}, []string{"192.0.2.1", "192.0.2.2"}, nil},
+		{"no account", []string{reload}, []string{"192.0.2.1", "192.0.2.2"}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			withSignedAddresses(t)
