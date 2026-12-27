@@ -819,6 +819,7 @@
         'search-buyers.js',
         'search-cards.js',
         'search-chart.js',
+        'search-folds.js',
         'search-grid.js',
         'search-modal.js',
         'search-quick-icons.js',
