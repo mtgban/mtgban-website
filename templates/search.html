@@ -554,11 +554,11 @@
                                 {{end}}
                             </div>
                             {{end}}
-                            {{$lots := index $.FoundAuctions $cardId}}<div class="result-body{{if $.HasSales}} with-sales{{end}}{{if $lots}} with-auctions{{end}}{{if eq $i (dec (len $.AllKeys) 1)}} result-last-body{{end}}">
+                            {{$lots := index $.FoundAuctions $cardId}}{{$locked := index $.GradedLocked $cardId}}<div class="result-body{{if $.HasSales}} with-sales{{end}}{{if or $lots $locked.Auctions}} with-auctions{{end}}{{if eq $i (dec (len $.AllKeys) 1)}} result-last-body{{end}}">
                                 <!-- Sellers column -->
-                                {{template "result-sellers" dict "Page" $ "Card" $card "CardID" $cardId}}{{if $lots}}{{template "result-auctions" dict "Page" $ "CardID" $cardId}}{{end}}
+                                {{template "result-sellers" dict "Page" $ "Card" $card "CardID" $cardId}}{{if $lots}}{{template "result-auctions" dict "Page" $ "CardID" $cardId}}{{else if $locked.Auctions}}{{template "locked-section" dict "Page" $ "Title" "Live Auctions" "Class" "auctions-col" "Sources" $locked.Auctions}}{{end}}
                                 <!-- Buyers column -->
-                                {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId "Switch" $.HasSales}}{{if index $.FoundEbay $cardId}}{{template "result-ebay" dict "Page" $ "CardID" $cardId "Phone" false}}{{end}}
+                                {{template "result-buyers" dict "Page" $ "Card" $card "CardID" $cardId "Switch" $.HasSales}}{{if index $.FoundEbay $cardId}}{{template "result-ebay" dict "Page" $ "CardID" $cardId "Phone" false}}{{else if $locked.Ebay}}{{template "locked-section" dict "Page" $ "Title" "eBay" "Class" "ebay-col" "Sources" $locked.Ebay}}{{end}}
                             </div>
                             <!-- Last sold placeholder (feature currently disabled) -->
                             <div id="{{$cardId}}" style="display:none"></div>

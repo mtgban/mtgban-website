@@ -95,8 +95,10 @@ where the sidebar is hidden, on a narrow window and on the phone, it opens
 Last Sold. Last Sold opens with the grades a store lists the card in or an
 auction house has a live lot of, and folds the others it sold in under "N
 more grades", each part in the page's order; where none on offer sold, every
-grade is open. Both need a signature carrying `SearchSales`; a reader without one gets an upsell where the card has
-either, and "No sales on record" where it has neither.
+grade is open. Both need a signature carrying `SearchSales`; a reader not
+logged in gets the names of the marketplaces the card sold on, each a locked
+row (`LockedSources`), one logged in without the flag an upsell line, and
+either "No sales on record" where it has none.
 
 For a reader with `SearchSales`, the Graded page also lists a card no store
 has for sale where a slab of it sold. `is:lastsold` keeps the cards a slab of sold, and `not:lastsold`

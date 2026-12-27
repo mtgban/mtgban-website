@@ -12,11 +12,13 @@ import (
 // job below fills it and only ebaylistings.For reads it.
 var ebayListingsStore = &ebaylistings.Store{}
 
-// canSeeEbay says whether the reader's signature carries SearchEbayListings,
-// the ACL flag that shows the Graded page's eBay block.
+// canSeeEbay says whether the ACL shows the reader the Graded page's eBay
+// block: their signature carries SearchEbayListings, or the Any tier has it,
+// which shows it to everyone, signed or not.
 func canSeeEbay(sig string) bool {
 	canEbay, _ := strconv.ParseBool(GetParamFromSig(sig, "SearchEbayListings"))
-	return canEbay || (DevMode && !SigCheck)
+	everyone, _ := strconv.ParseBool(ACL()["Any"]["Search"]["SearchEbayListings"])
+	return canEbay || everyone || (DevMode && !SigCheck)
 }
 
 // checkEbayMaxAge refuses an ebay_listing_max_age_hours below zero or above

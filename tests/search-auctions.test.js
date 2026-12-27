@@ -71,8 +71,8 @@ function column(rows, now = iso(0)) {
 const page = (cols) => ({
     listeners: [],
     hidden: false,
-    querySelectorAll: (sel) => (sel === '.auctions-col' ? cols : []),
-    querySelector: (sel) => (sel === '.auctions-col' ? cols[0] || null : null),
+    querySelectorAll: (sel) => (sel === '.auctions-col[data-now]' ? cols : []),
+    querySelector: (sel) => (sel === '.auctions-col[data-now]' ? cols[0] || null : null),
     addEventListener(type, fn) { this.listeners.push({ type, fn }); },
 });
 
@@ -206,8 +206,8 @@ const seenAt = (ms, said) => node([], { datetime: ms === null ? 'not a time' : i
 const ebayPage = (cols) => ({
     listeners: [],
     hidden: false,
-    querySelectorAll: (sel) => (sel === '.ebay-col' ? cols : []),
-    querySelector: (sel) => (sel === '.ebay-col' ? cols[0] || null : null),
+    querySelectorAll: (sel) => (sel === '.ebay-col[data-now]' ? cols : []),
+    querySelector: (sel) => (sel === '.ebay-col[data-now]' ? cols[0] || null : null),
     addEventListener(type, fn) { this.listeners.push({ type, fn }); },
 });
 

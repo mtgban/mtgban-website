@@ -106,8 +106,10 @@ keep them out (`TestEverySellerReadDecidesAboutAuctionSellers`, `load_test.go`).
    `js/search-auctions.js` turns into the time left and keeps current, hiding
    a lot once it ends. The lots are shown to a signature carrying
    `SearchLiveAuctions`, a flag under the ACL's Search page
-   (`canSeeLiveAuctions`); to any other reader, signed or not, the page is
-   the one drawn with no auction house. For a reader with the flag, a card
+   (`canSeeLiveAuctions`); a reader not logged in gets the names of the
+   houses with a live lot of a card already listed, each a locked row
+   (`LockedSources`), and nothing of the lots; one logged in without the flag
+   gets the page drawn with no auction house. For a reader with the flag, a card
    with an open lot is listed though no store offers it. The page is in the
    menu where a store sells slabs (`hasGradedStores`), whatever lots are open,
    since the menu cannot see who is shown them, and the landing's showcase and
