@@ -769,6 +769,10 @@ type SearchVars struct {
 	CondKeys       []mtgban.Condition
 	FoundSellers   map[string]map[mtgban.Condition][]SearchEntry
 	FoundVendors   map[string]map[mtgban.Condition][]SearchEntry
+	// What the reader's Preferred Stores ask and offer for each card, for
+	// the image grid; a card their store has no price for is not in it
+	PreferredAsks   map[string]*SearchEntry
+	PreferredOffers map[string]*SearchEntry
 	// Which of SellerKeys and VendorKeys trade sealed product
 	SealedStores map[string]bool
 	SetKeyrunes  map[string]string
@@ -1100,6 +1104,12 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	if pageVars.IsGraded {
 		fillGradedResults(&pageVars, p, query, config, result, shown, byPrice, sig)
 	} else {
+		// Read before the index rows fold TCG Market into TCG Low's. A
+		// logged-out reader's stores may be locked, so they keep the default.
+		if !pageVars.ListingLocked {
+			pageVars.PreferredAsks = storeOffers(result.sellers, readCookie(r, "SearchSellersPriority"))
+			pageVars.PreferredOffers = storeOffers(result.vendors, readCookie(r, "SearchVendorsPriority"))
+		}
 		rebuildIndexRows(&pageVars.SearchVars, pageVars.Metadata, b, p, config, shown.keys, result)
 	}
 	fillGradedSwitch(&pageVars, r, ds, p, shown.keys, miscSearchOpts, sig)

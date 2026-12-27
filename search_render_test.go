@@ -290,6 +290,16 @@ func TestImageGrid(t *testing.T) {
 		}
 	}
 
+	// A preferred store's price goes ahead of the best one, a side at a time
+	preferred := page("grid")
+	preferred.PreferredAsks = map[string]*SearchEntry{"card": {ScraperName: "Card Kingdom", Price: 15}}
+	out := renderPage(t, "search.html", false, preferred)
+	wantTracks(t, "preferred", out, map[string]int{
+		`title="Card Kingdom"><span>Retail</span> $ 15.00`: 2,
+		`<span>Retail</span> $ 12.50`:                      0,
+		`<span>Buylist</span>`:                             0,
+	})
+
 	one, chart, modal := page("grid"), page("grid"), page("grid")
 	one.AllKeys = one.AllKeys[:1]
 	chart.ChartID = "card"

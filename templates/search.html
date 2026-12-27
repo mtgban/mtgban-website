@@ -194,15 +194,15 @@
 <div class="result-grid">
     {{range .AllKeys}}
         {{$card := index $.Metadata .}}
-        {{$ask := edge_offer $.CondKeys (index $.FoundSellers .)}}
-        {{$offer := edge_offer $.CondKeys (index $.FoundVendors .)}}
+        {{$ask := or (index $.PreferredAsks .) (edge_offer $.CondKeys (index $.FoundSellers .))}}
+        {{$offer := or (index $.PreferredOffers .) (edge_offer $.CondKeys (index $.FoundVendors .))}}
         {{$qty := index $.CardQuantities .}}
         <a class="result-tile" href="{{if $.IsGraded}}{{$card.GradedURL}}{{else}}{{$card.SearchURL}}{{end}}" data-track="ui.result.link" data-track-value="tile">
             <span class="result-tile-art"><span class="foil-wrap{{if $card.HasContentWarning}} content-warning{{end}}" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}"{{if $card.Sealed}} data-sealed{{end}}><img class="card-art" loading="lazy" src="{{$card.FullImageURL}}" alt=""></span></span>
             <span class="result-tile-name" lang="{{$card.LangTag}}">{{if gt $qty 1}}{{$qty}}x {{end}}{{$card.Name}}</span>
             <span class="result-tile-set">{{$card.SetCode}}{{if $card.Number}} #{{$card.Number}}{{end}}{{if $card.FinishTag}} <span class="result-badge {{$card.FinishClass}}">{{$card.FinishTag}}</span>{{end}}</span>
-            {{with $ask}}<span class="result-tile-price"><span>Retail</span> {{.PriceLabel $.Currency}}</span>{{end}}
-            {{with $offer}}<span class="result-tile-price"><span>{{if $.IsGraded}}Last sold{{else}}Buylist{{end}}</span> {{.PriceLabel $.Currency}}</span>{{end}}
+            {{with $ask}}<span class="result-tile-price" title="{{.ScraperName}}"><span>Retail</span> {{.PriceLabel $.Currency}}</span>{{end}}
+            {{with $offer}}<span class="result-tile-price" title="{{.ScraperName}}"><span>{{if $.IsGraded}}Last sold{{else}}Buylist{{end}}</span> {{.PriceLabel $.Currency}}</span>{{end}}
         </a>
     {{end}}
 </div>
