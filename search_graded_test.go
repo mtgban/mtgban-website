@@ -439,8 +439,8 @@ func TestGradedPageHiddenWithoutSlabs(t *testing.T) {
 }
 
 // The Last Sold column opens with the slabs' Sales Velocity, then draws the
-// sales of the grades a store lists the card in as the Sales pane draws the
-// recent orders, in the page's order, and shows a reader without the sales an
+// sales of the grades the card sold in as the Sales pane draws the recent
+// orders, in the page's order, and shows a reader without the sales an
 // upsell instead.
 func TestGradedPageLastSold(t *testing.T) {
 	skipWithoutDatastore(t)
@@ -476,7 +476,7 @@ func TestGradedPageLastSold(t *testing.T) {
 					{At: at(3), Cents: 70000, ListingID: "222", BestOffer: true},
 				}},
 				pristine: {Sales: []salesvelocity.GradedSale{{At: at(200), Cents: 99900, Source: salesvelocity.SourceFanatics, ListingID: "fanatics:W1"}}},
-				// No store lists a PSA 10 of it, so it is folded.
+				// No store lists a PSA 10 of it, and it still comes first.
 				{Grader: "PSA", Score: 10}: {Sales: []salesvelocity.GradedSale{{At: at(1), Cents: 123400, ListingID: "333"}}},
 			},
 			Sales: 3, Days: 2,
@@ -505,12 +505,8 @@ func TestGradedPageLastSold(t *testing.T) {
 		}
 	}
 	psa, cgc, unlisted := strings.Index(body, "ebay.com/itm/111"), strings.Index(body, "items/W1"), strings.Index(body, "ebay.com/itm/333")
-	if psa < 0 || cgc < 0 || psa > cgc || cgc > unlisted {
-		t.Error("Last Sold does not list the grades on offer in the page's order, then the other sold ones")
-	}
-	fold := strings.Index(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">1 more grade</span>`)
-	if fold < cgc || fold > unlisted {
-		t.Error("Last Sold does not fold the one grade not on offer")
+	if unlisted < 0 || unlisted > psa || psa > cgc {
+		t.Error("Last Sold does not list the grades in the page's order")
 	}
 	if strings.Contains(body, "No sales on record") || strings.Contains(body, "Condition: PSA") {
 		t.Error("Last Sold says there are no sales, or heads a grade as a condition")
@@ -527,24 +523,6 @@ func TestGradedPageLastSold(t *testing.T) {
 		!strings.Contains(sidebar, `<span class="store-name dim">Sales Velocity</span>`) || strings.Contains(sidebar, "<details") ||
 		!strings.Contains(body, `<div class="graded-velocity-col">`) || strings.Contains(body, `id="productsCard"`) {
 		t.Error("the sidebar does not carry the velocity, always open, in place of the products")
-	}
-
-	// A grade only a house's lot has is on offer too, ahead of one nobody has.
-	withPrices(t, []mtgban.Seller{
-		mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-			cards[0]: {{Conditions: "NM", Price: 40, URL: "u", Slab: &psa9}},
-		}, mtgban.ScraperInfo{Name: "SLABSHOP", Shorthand: "SLABSHOP", GradedMode: true}),
-		house("Zz Fanatics", "ZZFAN", mtgban.InventoryRecord{cards[0]: {
-			lot("https://lots.example/open", 5, 3, mtgban.Slab{Grader: "PSA", Score: 10}, now.Add(time.Hour), 20),
-		}}),
-	}, nil)
-	rec = httptest.NewRecorder()
-	testSite.Search(rec, httptest.NewRequest(http.MethodGet, "/graded?q="+cards[0], nil))
-	body = rec.Body.String()
-	inLot, listed, neither := strings.Index(body, "ebay.com/itm/333"), strings.Index(body, "ebay.com/itm/111"), strings.Index(body, "items/W1")
-	fold = strings.Index(body, `<details class="sales-more-grades">`)
-	if inLot < 0 || inLot > listed || listed > fold || fold > neither {
-		t.Error("Last Sold does not list the grade of a lot among those on offer, or folds one")
 	}
 
 	// Without the sales, the column says how to get them.
@@ -809,7 +787,7 @@ func TestGradedLastSoldCards(t *testing.T) {
 		t.Error("Last Sold does not list every grade sold, in the page's order")
 	}
 	if strings.Contains(body, "sales-more-grades") {
-		t.Error("Last Sold folds one of two grades of a card with none on offer")
+		t.Error("Last Sold folds one of two grades")
 	}
 
 	body = search("/graded?q=" + url.QueryEscape("is:lastsold"))
@@ -892,20 +870,27 @@ func TestGradedLastSoldCards(t *testing.T) {
 		t.Error("is:lastsold runs off the Graded page, or says nothing")
 	}
 
-	// Of five grades none of which is on offer, the first three are open.
-	five := map[mtgban.Slab]*salesvelocity.GradeSales{}
-	for i := range 5 {
-		five[mtgban.Slab{Grader: "PSA", Score: float64(10 - i)}] = sold(fmt.Sprint(200 + i))
+	// Five grades run by grader, then best score first, though a store lists
+	// only the PSA 9; the first three are open.
+	five := map[mtgban.Slab]*salesvelocity.GradeSales{
+		{Grader: "PSA", Score: 10}:  sold("200"),
+		psa9:                        sold("201"),
+		bgs10:                       sold("202"),
+		{Grader: "BGS", Score: 9.5}: sold("203"),
+		{Grader: "BGS", Score: 9}:   sold("204"),
 	}
-	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{cards[1]: {Grades: five}}})
-	body = search("/graded?q=" + cards[1])
+	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{cards[0]: {Grades: five}}})
+	body = search("/graded?q=" + cards[0])
 	shown, folded, _ := strings.Cut(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">2 more grades</span>`)
 	for i, listing := range []string{"200", "201", "202", "203", "204"} {
 		link := "ebay.com/itm/" + listing
 		open, under := strings.Contains(shown, link), strings.Contains(folded, link)
 		if open != (i < 3) || under != (i >= 3) {
-			t.Errorf("grade %d of a card with none on offer: open %t, folded %t", i+1, open, under)
+			t.Errorf("grade %d: open %t, folded %t", i+1, open, under)
 		}
+	}
+	if strings.Index(folded, "ebay.com/itm/203") > strings.Index(folded, "ebay.com/itm/204") {
+		t.Error("a BGS 9 comes ahead of a BGS 9.5")
 	}
 }
 

@@ -1334,7 +1334,7 @@ var sellerReads = map[string]sellerRead{
 	"search_graded.go|liveLots":                           {2, "the auction houses alone, for the Live Auctions column: bids in a column of their own, never among the stores' asks"},
 	"search.go|fillSearchResults":                         {1, searchResultsField},
 	"search.go|rebuildIndexRows":                          {5, searchResultsField},
-	"search.go|fillGradedResults":                         {3, searchResultsField},
+	"search.go|fillGradedResults":                         {2, searchResultsField},
 	"search.go|site.Search":                               {1, searchResultsField},
 	"search.go|sortOfferRows":                             {5, searchResultsField},
 	"search_presence.go|newPostStores":                    {1, postStoresMap},
