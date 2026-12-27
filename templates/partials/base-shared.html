@@ -12,8 +12,11 @@
 {{- end}}
 
 {{/* The icons and manifest. The phone's manifest opens full screen from a home
-     screen; the pinned tab and tile lines are for desktop browsers. */}}
+     screen; the pinned tab and tile lines are for desktop browsers. Also
+     format-detection, which stops Safari on phones and tablets from linking
+     a number in the page as a phone number. */}}
 {{define "base-favicons" -}}
+<meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" sizes="120x120" href="/img/favicon/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/img/favicon/favicon-16x16.png">
