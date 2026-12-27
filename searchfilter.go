@@ -1203,13 +1203,13 @@ func splitPrintedNumber(b *matcher.Backend, token string) ([]string, bool) {
 // the # off, while "#17a" is asked for whole and is no card's number - as
 // against 17a, which is one's. A number given with its set total is asked
 // for with it.
-func numberValue(b *matcher.Backend, token string) (opt, value string) {
+func numberValue(b *matcher.Backend, numbers *numbersSnapshot, token string) (opt, value string) {
 	number := matcher.ExtractNumberAny(token)
-	if (number == "" && !typesSetTotal(token)) || namesASetCode(b, token) {
+	if (number == "" && !numbers.typesSetTotal(token)) || namesASetCode(b, token) {
 		return "", ""
 	}
 	switch {
-	case typesSetTotal(token):
+	case numbers.typesSetTotal(token):
 		return "number_total", token
 	case strings.ContainsFunc(number, isNotDigit):
 		return "number_strict", token
@@ -1219,8 +1219,8 @@ func numberValue(b *matcher.Backend, token string) (opt, value string) {
 
 // numberTerm is the cn: or cns: term numberValue's reading of a word is
 // typed as, or "" when the word is no number.
-func numberTerm(b *matcher.Backend, token string) string {
-	opt, value := numberValue(b, token)
+func numberTerm(b *matcher.Backend, numbers *numbersSnapshot, token string) string {
+	opt, value := numberValue(b, numbers, token)
 	switch opt {
 	case "":
 		return ""
@@ -1294,7 +1294,7 @@ func carriedNumberFilters(b *matcher.Backend, numbers *numbersSnapshot, token st
 	if numbers == nil || !writtenAsNumber(token) {
 		return nil
 	}
-	opt, value := numberValue(b, token)
+	opt, value := numberValue(b, numbers, token)
 	if opt != "number" && opt != "number_strict" {
 		return nil
 	}
@@ -2171,7 +2171,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			numbered := bareNumberFilters(b, alone, tokens[0])
 			if numbered != nil {
 				filters = append(filters, numbered...)
-				config.NumberTerms = numberTerm(b, tokens[0])
+				config.NumberTerms = numberTerm(b, numbers, tokens[0])
 				config.Syntax = append(config.Syntax, "bare_number")
 				query = ""
 			}
@@ -2184,7 +2184,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if err != nil {
 				code, number = number, code
 			}
-			term := numberTerm(b, number)
+			term := numberTerm(b, numbers, number)
 			if term != "" {
 				set, err := b.GetSet(code)
 				if err == nil {
@@ -2206,7 +2206,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		if numbered != nil {
 			filters = append(filters, numbered...)
 			words := strings.Fields(query)
-			config.NumberTerms = numberTerm(b, words[len(words)-1])
+			config.NumberTerms = numberTerm(b, numbers, words[len(words)-1])
 			config.Syntax = append(config.Syntax, "name_number")
 			query = named
 		}
@@ -2219,7 +2219,7 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 		tokens := strings.Fields(query)
 		if len(tokens) > 0 {
 			last := tokens[len(tokens)-1]
-			if typesSetTotal(last) {
+			if numbers.typesSetTotal(last) {
 				config.NumberTerms = "cn:" + last
 				config.Syntax = append(config.Syntax, "set_total")
 				extraConfig := parseSearchOptionsNG(b, p, "cn:"+last, nil, nil, nil)
