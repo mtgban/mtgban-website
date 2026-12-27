@@ -39,11 +39,12 @@ const (
 // rowsQuery is game $1's live dollar listings seen since $2, each with its
 // listing verdict, its eBay product's last record change and the product's
 // verdict, where there are any. Only a row one of whose verdicts is a match is
-// read: ebaymatch.Effective keeps no other. No title, raw payload or product
-// id is read: the site shows none of them.
+// read: ebaymatch.Effective keeps no other. Of the raw payload only the country
+// the item is in is read.
 var rowsQuery = `
 	SELECT l.item_id, l.url, coalesce(l.affiliate_url, ''), coalesce(l.image_url, ''),
 	       l.price, l.shipping_cost, l.best_offer, l.last_seen_at, l.title_changed_at,
+	       l.title, l.listed_at, coalesce(l.raw #>> '{itemLocation,country}', ''),
 	       p.record_changed_at,
 	       ` + ebaymatch.VerdictColumns("lm") + `,
 	       ` + ebaymatch.VerdictColumns("pm") + `
@@ -80,6 +81,9 @@ type Row struct {
 	Shipping                            sql.NullFloat64
 	BestOffer                           bool
 	SeenAt, TitleChangedAt              time.Time
+	Title                               string
+	ListedAt                            time.Time
+	Country                             string // ISO 3166 code, "" for none stated
 	RecordChangedAt                     sql.NullTime
 	Listing, Product                    *ebaymatch.Verdict // nil when there is none
 }
@@ -100,7 +104,7 @@ func (d Database) Rows(ctx context.Context, newspaperGame string, since time.Tim
 		lmTargets, finLM := ebaymatch.Scan(&listing)
 		pmTargets, finPM := ebaymatch.Scan(&product)
 		targets := []any{&r.ItemID, &r.URL, &r.AffiliateURL, &r.ImageURL, &r.Price, &r.Shipping, &r.BestOffer,
-			&r.SeenAt, &r.TitleChangedAt, &r.RecordChangedAt}
+			&r.SeenAt, &r.TitleChangedAt, &r.Title, &r.ListedAt, &r.Country, &r.RecordChangedAt}
 		targets = append(append(targets, lmTargets...), pmTargets...)
 		if err = rows.Scan(targets...); err != nil {
 			return nil, err
@@ -230,6 +234,7 @@ func keep(r Row, match func(int64, string) string, graders []string) (cardID str
 	listing = Listing{
 		ItemID: r.ItemID, Price: r.Price, ShippingKnown: r.Shipping.Valid,
 		BestOffer: r.BestOffer, ImageURL: r.ImageURL, URL: link, SeenAt: r.SeenAt,
+		Title: strings.TrimSpace(r.Title), ListedAt: r.ListedAt, Country: r.Country,
 	}
 	// Unknown shipping stays 0, so it orders as free
 	if r.Shipping.Valid {

@@ -27,6 +27,9 @@ type Listing struct {
 	ImageURL      string
 	URL           string // the affiliate link when there is one, else the plain link
 	SeenAt        time.Time
+	Title         string    // the seller's own words
+	ListedAt      time.Time // when the seller listed it
+	Country       string    // where the item is, an ISO 3166 code; "" for none stated
 	// Slab is the slab of a grader the Graded page does not list, as the
 	// verdict reads it ("KSA 10"), filed under the zero Slab; "" otherwise.
 	Slab string

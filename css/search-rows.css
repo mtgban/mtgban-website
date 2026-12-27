@@ -794,7 +794,7 @@
 .auction-meta,
 .ebay-meta {
     margin-left: -1.2em;
-    clip-path: inset(0 -100vw 0 1.2em);
+    clip-path: inset(0 -100vw -0.3em 1.2em);
 }
 .auction-meta > *,
 .ebay-meta > * {
@@ -933,8 +933,8 @@
    so on the page, the card's spacer after it, so no listing ever lines up
    beside a store's ask or a lot. Each listing two
    lines beside eBay's image, held in a fixed box so the page does not move
-   as the images come in: the price and the link, then the shipping and how
-   long ago it was seen. ── */
+   as the images come in: the price, the seller's title where the block is
+   wide enough, and the link, then the shipping and the listing's ages. ── */
 .result-body > .ebay-col {
     grid-column: 1 / -1;
     border-left: 0;
@@ -964,6 +964,7 @@
 }
 .ebay-price {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 0.45em;
     white-space: nowrap;
@@ -972,8 +973,27 @@
     font-size: var(--text-xs);
     color: var(--search-text-dim);
 }
+.ebay-title {
+    display: none;
+}
+/* The price has a fixed width here, so the titles line up */
+@container search-results (width >= 700px) {
+    .ebay-col .ebay-row {
+        grid-template-columns: 48px 12.5em minmax(0, 1fr) auto;
+    }
+    .ebay-title {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        overflow: clip visible;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--search-text-dim);
+        opacity: 0.8;
+    }
+}
 .ebay-meta {
-    grid-column: 2;
+    grid-column: 2 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -997,8 +1017,8 @@
     vertical-align: -0.15em;
 }
 .ebay-row > .ebay-link {
-    grid-column: 3;
-    grid-row: 1 / span 2;
+    grid-column: -2;
+    grid-row: 1;
     justify-self: end;
     white-space: nowrap;
 }

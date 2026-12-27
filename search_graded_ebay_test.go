@@ -160,14 +160,17 @@ func TestEbayBlockDrawsUnlistedGradersUnderOtherSlabs(t *testing.T) {
 }
 
 // A matched slab's listing is drawn with its price, its shipping apart, a
-// Best Offer, eBay's image, its link and how long ago it was seen.
+// Best Offer, eBay's image, its link, the seller's title, how long ago it was
+// seen and listed, and the country it is in outside the US.
 func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 	withSigMode(t, true, false)
 	s, game := ebayFixture(t)
 	offer := ebayListing(1, 1234.5, 3*time.Hour+10*time.Minute)
 	offer.Shipping, offer.ShippingKnown, offer.BestOffer = 4.99, true, true
+	offer.Title, offer.Country = "Card <One> PSA 10", "JP"
+	offer.ListedAt = time.Now().Add(-65 * 24 * time.Hour)
 	free := ebayListing(2, 1300, 2*24*time.Hour)
-	free.ShippingKnown = true
+	free.ShippingKnown, free.Country = true, "US"
 	unknown := ebayListing(3, 1400, 20*time.Minute)
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(3, offer, free, unknown)})
 
@@ -187,7 +190,9 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 			`<img class="ebay-img" src="https://i.ebayimg.com/images/g/fixture00001/s-l225.jpg" alt="" width="48" height="48" loading="lazy">`,
 			`href="https://www.ebay.com/itm/900000000001?campid=fixture" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the PSA 10 listing on eBay at $1234.50"`,
 			`<time datetime="` + offer.SeenAt.UTC().Format(time.RFC3339) + `">captured 3 hours ago</time>`,
-			`>captured 2 days ago</time>`,
+			`<span class="ebay-title">Card &lt;One&gt; PSA 10</span>`,
+			`<span>listed 2 months ago</span><span>from Japan</span>`,
+			`>captured 2 days ago</time></span>`,
 			`>captured 20 minutes ago</time>`,
 		} {
 			if !strings.Contains(block, want) {
@@ -618,6 +623,31 @@ func TestEbayBlockDrawsEverySlabTheSnapshotHolds(t *testing.T) {
 	}
 	if want := []string{"PSA 10", "CGC 9.25 Something New"}; !slices.Equal(names, want) {
 		t.Errorf("the eBay slabs are %q, want %q", names, want)
+	}
+}
+
+// How long ago a listing was put up, and the country it is in, in words.
+func TestEbayListedAndFromText(t *testing.T) {
+	now := time.Now()
+	day := 24 * time.Hour
+	for age, want := range map[time.Duration]string{
+		time.Hour: "listed today", day: "listed 1 day ago", 29 * day: "listed 29 days ago",
+		30 * day: "listed 1 month ago", 364 * day: "listed 11 months ago",
+		365 * day: "listed 1 year ago", 800 * day: "listed 2 years ago",
+	} {
+		if got := listedText(now.Add(-age), now); got != want {
+			t.Errorf("listed %v ago reads %q, want %q", age, got, want)
+		}
+	}
+	if got := listedText(time.Time{}, now); got != "" {
+		t.Errorf("no listed time reads %q", got)
+	}
+	for code, want := range map[string]string{
+		"JP": "from Japan", "GB": "from United Kingdom", "US": "", "": "", "??": "", "ZZ": "",
+	} {
+		if got := fromText(code); got != want {
+			t.Errorf("country %q reads %q, want %q", code, got, want)
+		}
 	}
 }
 

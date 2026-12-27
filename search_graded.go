@@ -17,6 +17,8 @@ import (
 	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/ebaylistings"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 )
 
 // otherSlabs is the group of the slabs with no grader the page can list them
@@ -565,6 +567,9 @@ type EbayRow struct {
 	// SeenISO is when the listing was last seen, in UTC, and SeenText how
 	// long before the page was drawn: "captured 3 hours ago".
 	SeenISO, SeenText string
+	// Title is the seller's; Listed how long ago it was listed, "listed 2
+	// months ago"; From where the item is, "from Japan", "" in the US.
+	Title, Listed, From string
 	// Doubt says a price is too low for the slab by the card's own sales,
 	// "far below PSA 8 sales", "" where it is not or there is nothing to
 	// judge by.
@@ -658,6 +663,9 @@ func ebayBlock(group ebaylistings.Group, under uint32, lower mtgban.Slab, d curr
 			SeenISO:   listing.SeenAt.UTC().Format(time.RFC3339),
 			SeenText:  seenText(now.Sub(listing.SeenAt)),
 			Slab:      listing.Slab,
+			Title:     listing.Title,
+			Listed:    listedText(listing.ListedAt, now),
+			From:      fromText(listing.Country),
 		}
 		if (listing.Price+listing.Shipping)*100 < float64(under) {
 			row.Doubt = "far below " + slabName(&lower) + " sales"
@@ -694,10 +702,43 @@ func seenText(age time.Duration) string {
 	case age < 24*time.Hour:
 		n, unit = int(age/time.Hour), "hour"
 	}
+	return "captured " + countAgo(n, unit)
+}
+
+// countAgo is n units ago in words: "1 day ago", "3 hours ago".
+func countAgo(n int, unit string) string {
 	if n != 1 {
 		unit += "s"
 	}
-	return fmt.Sprintf("captured %d %s ago", n, unit)
+	return fmt.Sprintf("%d %s ago", n, unit)
+}
+
+// listedText is how long before now a listing was put up, in days, then
+// months of 30 days, then years; "" where the time is not known.
+func listedText(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	days := int(now.Sub(at) / (24 * time.Hour))
+	switch {
+	case days < 1:
+		return "listed today"
+	case days < 30:
+		return "listed " + countAgo(days, "day")
+	case days < 365:
+		return "listed " + countAgo(min(days/30, 11), "month")
+	}
+	return "listed " + countAgo(days/365, "year")
+}
+
+// fromText names the country an item is in, by its ISO 3166 code: "from
+// Japan". "" for the US, where most are, and for a code naming no country.
+func fromText(code string) string {
+	region, err := language.ParseRegion(code)
+	if err != nil || !region.IsCountry() || region.String() == "US" {
+		return ""
+	}
+	return "from " + display.English.Regions().Name(region)
 }
 
 // slabSet is the slabs some offers were grouped under, by their grades, and
