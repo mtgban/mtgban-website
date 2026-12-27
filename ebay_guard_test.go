@@ -256,7 +256,7 @@ var leakMarks = []string{leakItemID, "999000111222", leakImage, leakPrice, "7313
 // ebayLeakFixture is a fixture site whose card FIXTUREG-1 a plain store sells
 // and buys and the slab shop lists, whose game is live for the eBay block,
 // and whose snapshot holds one PSA 10 listing of the card carrying leakMarks.
-func ebayLeakFixture(t *testing.T) *site {
+func ebayLeakFixture(t *testing.T, publish func(*testing.T, map[mtgban.Slab]int)) *site {
 	t.Helper()
 	quietSearchLog(t)
 	quietArbitLogs(t)
@@ -296,7 +296,7 @@ func ebayLeakFixture(t *testing.T) *site {
 		URL:           "https://www.ebay.com/itm/999000111222?campid=fixture",
 		SeenAt:        time.Now().Add(-time.Hour),
 	})})
-	publishPop(t, map[mtgban.Slab]int{psa10: 98765})
+	publish(t, map[mtgban.Slab]int{psa10: 98765})
 	return s
 }
 
@@ -311,8 +311,19 @@ const popMark = "98,765"
 // and a reader without it gets neither its price nor its picture. Nor does any
 // answer but the Graded page's carry a population count.
 func TestEbayDataLeavesOnlyThroughTheGradedPage(t *testing.T) {
+	for name, publish := range map[string]func(*testing.T, map[mtgban.Slab]int){
+		"first source":  publishPop,
+		"second source": publishPopFromGraders,
+	} {
+		t.Run(name, func(t *testing.T) { ebayDataLeavesOnlyThroughTheGradedPage(t, publish) })
+	}
+}
+
+// ebayDataLeavesOnlyThroughTheGradedPage is that check with the population
+// count published by publish.
+func ebayDataLeavesOnlyThroughTheGradedPage(t *testing.T, publish func(*testing.T, map[mtgban.Slab]int)) {
 	withSigMode(t, true, false)
-	s := ebayLeakFixture(t)
+	s := ebayLeakFixture(t, publish)
 	// The unfurl previews only a page the ACL opens to everyone
 	openSearch(t)
 	historyFixture(t, historyRows, nil)
