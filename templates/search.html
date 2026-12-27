@@ -600,7 +600,7 @@
 <script type="text/javascript" src="/js/search-grid.js?hash={{.Hash}}" defer></script>{{end}}
 <script type="text/javascript" src="/js/search-track.js?hash={{.Hash}}" defer></script>
 <script type="text/javascript" src="/js/search-velocity.js?hash={{.Hash}}" defer></script>
-{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if or .FoundAuctions .FoundEbay}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}
+{{if .HasSales}}<script type="text/javascript" src="/js/search-buyers.js?hash={{.Hash}}" defer></script>{{end}}{{if or .HasSales .IsGraded}}<script type="text/javascript" src="/js/search-folds.js?hash={{.Hash}}" defer></script>{{end}}{{if or .FoundAuctions .FoundEbay}}<script type="text/javascript" src="/js/search-auctions.js?hash={{.Hash}}" defer></script>{{end}}
 
 <!-- Lightbox for the card image, used when the screen is too narrow to show
      the sidebar preview (see .qi-view-image / .card-image-modal). -->

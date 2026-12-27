@@ -280,6 +280,8 @@
 .sales-more-grades,
 .ebay-more {
     order: 1;
+    /* clear of the page's sticky headers when js/search-folds.js scrolls to it */
+    scroll-margin-block: 200px 60px;
 }
 :is(.sales-more, .sales-more-grades, .ebay-more) > summary {
     display: flex;
