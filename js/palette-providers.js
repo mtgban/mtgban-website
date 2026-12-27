@@ -307,18 +307,18 @@
         getCandidates: function (query) { return filterEntries(formatOptions, query); }
     });
 
-    // Property tags (is: and not: share the same list)
     // Property tags (is: and not: share the same list).
     //
     // These are the predicates the search implements itself - a reserved-list
     // check, a frame, a land cycle - so they are written out here. The promo
     // types are not: every game declares its own, and there are 129 of them
     // in Magic alone, so they are fetched from the datastore that is loaded
-    // and appended below.
-    var isTagOptions = [
+    // and appended below. Most are Magic's alone; anyGame marks the ones read
+    // off every game's printings.
+    var searchTags = [
         { value: 'reserved', label: 'Reserved List', group: 'Legal' },
         { value: 'token', label: 'Token', group: 'Generic' },
-        { value: 'oversize', label: 'Oversize', sublabel: 'oversized', group: 'Generic' },
+        { value: 'oversize', label: 'Oversize', sublabel: 'oversized', group: 'Generic', anyGame: true },
         { value: 'funny', label: 'Funny (un-sets)', group: 'Generic' },
         { value: 'commander', label: 'Commander', group: 'Generic' },
         { value: 'gamechanger', label: 'Game Changer', sublabel: 'gc', group: 'Generic' },
@@ -326,16 +326,16 @@
         { value: 'wcd', label: 'World Championship Deck', group: 'Generic' },
         { value: 'productless', label: 'Productless', group: 'Generic' },
         { value: 'ampersand', label: 'Ampersand (&)', group: 'Generic' },
-        { value: 'foil', label: 'Foil', group: 'Generic' },
-        { value: 'nonfoil', label: 'Non-foil', group: 'Generic' },
-        { value: 'graded', label: 'Graded slabs', group: 'Generic' },
+        { value: 'foil', label: 'Foil', group: 'Generic', anyGame: true },
+        { value: 'nonfoil', label: 'Non-foil', group: 'Generic', anyGame: true },
+        { value: 'graded', label: 'Graded slabs', group: 'Generic', anyGame: true },
         { value: 'fullart', label: 'Full Art', sublabel: 'fa', group: 'Frame' },
         { value: 'extendedart', label: 'Extended Art', sublabel: 'ea', group: 'Frame' },
         { value: 'showcase', label: 'Showcase', sublabel: 'sc', group: 'Frame' },
         { value: 'borderless', label: 'Borderless', sublabel: 'bd', group: 'Frame' },
         { value: 'reskin', label: 'Reskin', group: 'Frame' },
         { value: 'future', label: 'Future frame', group: 'Frame' },
-        { value: 'japanese', label: 'Japanese', sublabel: 'jp', group: 'Language' },
+        { value: 'japanese', label: 'Japanese', sublabel: 'jp', group: 'Language', anyGame: true },
         { value: 'phyrexian', label: 'Phyrexian', sublabel: 'ph', group: 'Language' },
         { value: 'dual', label: 'Dual land', group: 'Land cycle' },
         { value: 'fetchland', label: 'Fetchland', group: 'Land cycle' },
@@ -348,9 +348,16 @@
         { value: 'vergeland', label: 'Verge land', group: 'Land cycle' },
         { value: 'power9', label: 'Power 9', sublabel: 'p9', group: 'Known sets' },
         { value: 'abu4h', label: 'ABU + 4 Horsemen', group: 'Known sets' },
-        { value: 'promo', label: 'Any promo', group: 'Promo' },
+        { value: 'promo', label: 'Any promo', group: 'Promo', anyGame: true },
         { value: 'altfoil', label: 'Any special foil', group: 'Foil' }
     ];
+    var isTagOptions = null;
+    function tagOptions() {
+        if (!isTagOptions) {
+            isTagOptions = servesMagic() ? searchTags : searchTags.filter(function (tag) { return tag.anyGame; });
+        }
+        return isTagOptions;
+    }
     // Promo types come from the loaded game rather than from a list written
     // for one of them. Until the answer arrives the predicates above stand on
     // their own, and if it never arrives they still do.
@@ -368,12 +375,13 @@
         promoTagsMerged = true;
         promosFetching = null;
         var seen = {};
-        for (var i = 0; i < isTagOptions.length; i++) seen[isTagOptions[i].value] = true;
+        var options = tagOptions();
+        for (var i = 0; i < options.length; i++) seen[options[i].value] = true;
         for (var j = 0; j < (promos || []).length; j++) {
             var promo = promos[j];
             if (!promo || !promo.value || seen[promo.value]) continue;
             seen[promo.value] = true;
-            isTagOptions.push({
+            options.push({
                 value: promo.value,
                 label: promo.label || promo.value,
                 sublabel: (promo.aliases || []).join(' '),
@@ -389,7 +397,7 @@
         icon: 'tag',
         getCandidates: function (query) {
             ensurePromoTags();
-            return filterEntries(isTagOptions, query);
+            return filterEntries(tagOptions(), query);
         }
     });
     register({
@@ -398,7 +406,7 @@
         icon: 'tag',
         getCandidates: function (query) {
             ensurePromoTags();
-            return filterEntries(isTagOptions, query);
+            return filterEntries(tagOptions(), query);
         }
     });
 

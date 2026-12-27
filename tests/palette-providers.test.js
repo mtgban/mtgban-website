@@ -194,3 +194,17 @@ test('a negated filter finds its menu and keeps the minus', () => {
     expect(providers.detectPrefix('-')).toBeNull();
     expect(providers.detectPrefix('--is:')).toBeNull();
 });
+
+test('a game other than Magic is offered its own tags, not Magic\'s', async () => {
+    const promos = [{ value: 'fullart', label: 'Full Art' }, { value: 'cosmosholo', label: 'Cosmos Holo' }];
+    const served = { '/api/palette/promos.json': promos };
+    for (const prefix of ['is:', 'not:']) {
+        const pokemon = load(served, {}, false, 'pokemon').providers;
+        expect(await values(pokemon, prefix)).toEqual(
+            ['oversize', 'foil', 'nonfoil', 'graded', 'japanese', 'promo', 'fullart', 'cosmosholo']);
+        expect(pokemon.getProvider(prefix).getCandidates('fullart')[0]).toMatchObject({ group: 'Promo' });
+    }
+    const magic = await values(load(served, {}, false, 'magic').providers, 'is:');
+    expect(magic).toContain('fetchland');
+    expect(magic.filter(value => value === 'fullart')).toHaveLength(1);
+});
