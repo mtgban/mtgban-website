@@ -315,6 +315,25 @@ test('exact name lookup plus substring scan', async () => {
     expect(uuids).toEqual(['u-mh2-1', 'u-neo-1', 'u-neo-1f']);
 });
 
+test('a card\'s whole name keeps to names carrying it as words', async () => {
+    const cards = {
+        mew: {uuid: 'mew', n: 'Mew', num: '1', set: 'NEO'},
+        ex: {uuid: 'ex', n: 'Mew ex', num: '2', set: 'NEO'},
+        two: {uuid: 'two', n: 'Mewtwo', num: '3', set: 'NEO'},
+    };
+    const names = [{key: 'mew', uuids: ['mew']}, {key: 'mew ex', uuids: ['ex']}, {key: 'mewtwo', uuids: ['two']}];
+    const env = Object.assign(fakeEnv(), {
+        lookupName: async key => (names.find(name => name.key === key) || {uuids: []}).uuids,
+        allNames: async () => names,
+        getCard: async uuid => cards[uuid] || null,
+    });
+    for (const [query, want] of [['mew', ['ex', 'mew']], ['me', []], ['mewt', ['two']], ['mew cn:3', ['two']]]) {
+        Q.resetCaches();
+        const out = await Q.execute(Q.parse(query), env);
+        expect(out.results.map(r => r.uuid).sort()).toEqual(want);
+    }
+});
+
 test('a game finish reaches only the printings that carry it', async () => {
     Q.resetCaches();
     const env = fakeEnv();

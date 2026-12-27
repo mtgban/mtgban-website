@@ -6603,3 +6603,67 @@ func TestPageStores(t *testing.T) {
 		}
 	}
 }
+
+// TestWholeNameSearch pins a query that is a card's whole name to the cards
+// carrying it as words of their own, and any other to every name holding it.
+func TestWholeNameSearch(t *testing.T) {
+	t.Parallel()
+	ds := gameDatastore(t, "pokemon")
+	for _, tt := range []struct {
+		query     string
+		want, not []string
+	}{
+		{"Mew", []string{"Mew", "Mew ex", "Mew VMAX", "Mewtwo & Mew GX"}, []string{"Mewtwo", "Mewtwo ex"}},
+		{"Pikachu", []string{"Pikachu", "Ditto"}, nil},
+		{"Mewt", []string{"Mewtwo", "Mewtwo ex"}, nil},
+		{"Mew sm:any", []string{"Mew", "Mewtwo"}, nil},
+		// No Mew prints 157/128, so the filter widens the search.
+		{"Mew s:30C cn:157/128", []string{"Mewtwo ex"}, []string{"Mew"}},
+	} {
+		t.Run(tt.query, func(t *testing.T) {
+			config := parseSearchQuery(ds, currentPrices(), tt.query, nil, nil, nil)
+			uuids, err := searchAndFilter(ds, currentPrices(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names := map[string]bool{}
+			for _, uuid := range uuids {
+				co, err := ds.backend.GetUUID(uuid)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names[co.Name] = true
+			}
+			for _, name := range tt.want {
+				if !names[name] {
+					t.Errorf("%q does not find %q", tt.query, name)
+				}
+			}
+			for _, name := range tt.not {
+				if names[name] {
+					t.Errorf("%q finds %q", tt.query, name)
+				}
+			}
+		})
+	}
+}
+
+func TestHasWholeWords(t *testing.T) {
+	for _, tt := range []struct {
+		name, query string
+		want        bool
+	}{
+		{"Mew ex", "Mew", true},
+		{"Mewtwo", "Mew", false},
+		{"Rocket's Mewtwo ex", "Mewtwo", true},
+		{"Galarian Mr. Mime", "Mr. Mime", true},
+		{"Hit and Run (Red)", "Hit and Run", true},
+		{"Gyarados ☆ (Delta Species)", "Gyarados ☆", true},
+		{"Kadabra", "Abra", false},
+	} {
+		got := hasWholeWords(tt.name, matcher.Normalize(tt.query))
+		if got != tt.want {
+			t.Errorf("hasWholeWords(%q, %q) = %v, want %v", tt.name, tt.query, got, tt.want)
+		}
+	}
+}
