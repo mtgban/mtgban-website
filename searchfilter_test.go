@@ -1366,6 +1366,26 @@ func TestCollectorNumberWithTotal(t *testing.T) {
 	}
 }
 
+// TestSetCodeNamingACard pins a set code that is a card's name too, Pokemon's
+// MEW, to the set where the set prints the number after it, else to the name.
+func TestSetCodeNamingACard(t *testing.T) {
+	t.Parallel()
+	ds := gameDatastore(t, "pokemon")
+	for _, tt := range []struct {
+		query, name, terms string
+	}{
+		{"mew 151/165", "", "s:MEW cn:151/165"},
+		{"mew 151", "", "s:MEW cn:151"},
+		{"mew 065/128", "mew", "cn:065/128"},
+	} {
+		config := parseSearchQuery(ds, currentPrices(), tt.query, nil, nil, nil)
+		if config.CleanQuery != tt.name || config.NumberTerms != tt.terms {
+			t.Errorf("%q reads as the name %q and %q, want %q and %q",
+				tt.query, config.CleanQuery, config.NumberTerms, tt.name, tt.terms)
+		}
+	}
+}
+
 // TestBareNumberAgreesWithTheSeed checks bareNumberFilters against Magic's
 // catalog; TestBareNumberInEveryGame does the same for the other games.
 func TestBareNumberAgreesWithTheSeed(t *testing.T) {

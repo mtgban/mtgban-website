@@ -2188,11 +2188,17 @@ func parseSearchOptionsDepth(b *matcher.Backend, p *prices, numbers *numbersSnap
 			if term != "" {
 				set, err := b.GetSet(code)
 				if err == nil {
-					config.NumberTerms = "s:" + set.Code + " " + term
-					config.Syntax = append(config.Syntax, "set_number")
-					extraConfig := parseSearchOptionsNG(b, p, config.NumberTerms, nil, nil, nil)
-					filters = append(filters, extraConfig.CardFilters...)
-					query = ""
+					terms := "s:" + set.Code + " " + term
+					extraConfig := parseSearchOptionsNG(b, p, terms, nil, nil, nil)
+					// A code that is a card's name too, Pokemon's MEW, is the
+					// name when the set prints no such number.
+					_, err = b.SearchEquals(code)
+					if err != nil || len(filterUUIDs(b, p, b.GetUUIDsInSet(set.Code), extraConfig.CardFilters)) != 0 {
+						config.NumberTerms = terms
+						config.Syntax = append(config.Syntax, "set_number")
+						filters = append(filters, extraConfig.CardFilters...)
+						query = ""
+					}
 				}
 			}
 		}
