@@ -65,8 +65,7 @@
 .sales-velocity summary::-webkit-details-marker {
     display: none;
 }
-.sales-velocity summary .store-name:hover,
-.price-row.sales-velocity-none .store-name:hover {
+.sales-velocity summary .store-name:hover {
     text-decoration: none;
 }
 .sales-velocity-chevron {
