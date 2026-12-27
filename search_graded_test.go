@@ -809,7 +809,7 @@ func TestGradedLastSoldCards(t *testing.T) {
 		t.Error("Last Sold does not list every grade sold, in the page's order")
 	}
 	if strings.Contains(body, "sales-more-grades") {
-		t.Error("Last Sold folds grades of a card with none on offer")
+		t.Error("Last Sold folds one of two grades of a card with none on offer")
 	}
 
 	body = search("/graded?q=" + url.QueryEscape("is:lastsold"))
@@ -890,6 +890,22 @@ func TestGradedLastSoldCards(t *testing.T) {
 	body = search("/search?q=" + url.QueryEscape("is:lastsold"))
 	if shows(body, cards[0]) || !strings.Contains(body, LastSoldGradedMessage) {
 		t.Error("is:lastsold runs off the Graded page, or says nothing")
+	}
+
+	// Of five grades none of which is on offer, the first three are open.
+	five := map[mtgban.Slab]*salesvelocity.GradeSales{}
+	for i := range 5 {
+		five[mtgban.Slab{Grader: "PSA", Score: float64(10 - i)}] = sold(fmt.Sprint(200 + i))
+	}
+	gradedSalesStore.Publish(&salesvelocity.GradedSnapshot{Day: now, Cards: map[string]*salesvelocity.GradedCard{cards[1]: {Grades: five}}})
+	body = search("/graded?q=" + cards[1])
+	shown, folded, _ := strings.Cut(body, `<details class="sales-more-grades"><summary><span class="sales-more-open">2 more grades</span>`)
+	for i, listing := range []string{"200", "201", "202", "203", "204"} {
+		link := "ebay.com/itm/" + listing
+		open, under := strings.Contains(shown, link), strings.Contains(folded, link)
+		if open != (i < 3) || under != (i >= 3) {
+			t.Errorf("grade %d of a card with none on offer: open %t, folded %t", i+1, open, under)
+		}
 	}
 }
 

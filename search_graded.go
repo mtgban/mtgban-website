@@ -300,10 +300,14 @@ type SlabSales struct {
 	Shown, More []salesvelocity.Group
 }
 
+// gradesShown is the grades Last Sold opens with where no store or house has
+// a slab the card sold in.
+const gradesShown = 3
+
 // gradedSales is each card's Last Sold, the sales of every grade it sold in
 // that passes filters, in slabOrder. It opens with the grades a store lists
-// the card in or a house has a lot of, or with every one where none of those
-// sold. Each grade's heading links to search narrowed to it.
+// the card in or a house has a lot of, or with the first gradesShown where
+// none of those sold. Each grade's heading links to search narrowed to it.
 func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, search gradeSearch, d currency.Display) map[string]SlabSales {
 	out := map[string]SlabSales{}
 	codes := Affiliates().Codes
@@ -331,7 +335,8 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 			}
 		}
 		if len(card.Shown) == 0 {
-			card.Shown, card.More = card.More, nil
+			open := min(gradesShown, len(card.More))
+			card.Shown, card.More = card.More[:open], card.More[open:]
 		}
 		out[cardID] = card
 	}

@@ -34,6 +34,9 @@ const unopened = "Unopened"
 const (
 	// RecentShown is the orders a grade shows before the rest fold away.
 	RecentShown = 5
+	// GradedShown is the sales a slab's grade shows before the rest fold
+	// away: a card has many more grades than conditions.
+	GradedShown = 3
 	// The orders kept per card and grade, as the newspaper keeps them.
 	recentDepth = 20
 	// How far before the newest stamp read an incremental load reads again. The

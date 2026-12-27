@@ -310,7 +310,7 @@ func TestGradedBuilderSkipsUnlistedAndUnmatched(t *testing.T) {
 
 func TestGradeSalesGroup(t *testing.T) {
 	var sales []GradedSale
-	for i := range RecentShown + 2 {
+	for i := range GradedShown + 4 {
 		sales = append(sales, GradedSale{At: uint32(gradedNow.AddDate(0, 0, -i).Unix()), Cents: 50000, ListingID: fmt.Sprint(i)})
 	}
 	sales[0] = GradedSale{At: uint32(gradedNow.Unix()), Cents: 51500, ListingID: "357409617632"}
@@ -327,8 +327,8 @@ func TestGradeSalesGroup(t *testing.T) {
 	if group.Median != "500.00" || group.MedianLabel != "90d median" {
 		t.Errorf("%s %q, want the 90d median 500.00", group.MedianLabel, group.Median)
 	}
-	if len(group.Shown) != RecentShown || len(group.More) != 2 {
-		t.Errorf("shown %d, more %d; want %d, 2", len(group.Shown), len(group.More), RecentShown)
+	if len(group.Shown) != GradedShown || len(group.More) != 4 {
+		t.Errorf("shown %d, more %d; want %d, 4", len(group.Shown), len(group.More), GradedShown)
 	}
 	ebay, fanatics, offer := group.Shown[0], group.Shown[1], group.Shown[2]
 	if ebay.Source != "eBay" || ebay.Link != "https://www.ebay.com/itm/357409617632?nordt=true" || ebay.Price != "515.00" || ebay.Date != "2026-11-26" {

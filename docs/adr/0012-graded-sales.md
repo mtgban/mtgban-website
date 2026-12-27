@@ -94,8 +94,10 @@ products a card comes in, which no slab does, and follows the card on show;
 where the sidebar is hidden, on a narrow window and on the phone, it opens
 Last Sold. Last Sold opens with the grades a store lists the card in or an
 auction house has a live lot of, and folds the others it sold in under "N
-more grades", each part in the page's order; where none on offer sold, every
-grade is open. Both need a signature carrying `SearchSales`; a reader without one gets an upsell where the card has
+more grades", each part in the page's order; where none on offer sold, the
+first `gradesShown` are open. A grade draws `GradedShown` sales, fewer than
+a condition's, since a card sells in many more grades and Last Sold is
+usually the longest column, with eBay's listings under it. Both need a signature carrying `SearchSales`; a reader without one gets an upsell where the card has
 either, and "No sales on record" where it has neither.
 
 For a reader with `SearchSales`, the Graded page also lists a card no store
