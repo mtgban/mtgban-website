@@ -146,6 +146,15 @@ type View struct {
 	LastEvent    *Event   `json:"last_event,omitempty"`
 }
 
+// LastFired is when the alert last fired, nil when it never has. Events are
+// pruned with age, so an old firing is known from the alert's own row alone.
+func (v View) LastFired() *time.Time {
+	if v.LastEvent != nil {
+		return &v.LastEvent.FiredAt
+	}
+	return v.LastFiredAt
+}
+
 // Options is what the create or edit form needs for a card and side.
 type Options struct {
 	Card          Card         `json:"card"`

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtgban/mtgban-website/internal/alerts"
 )
@@ -67,6 +69,57 @@ func TestAlertsPageNotesTheQuantity(t *testing.T) {
 		}
 		if n := strings.Count(html, `class="alert-meta"`); tc.want == "" && n != 1 {
 			t.Errorf("%s: %d alert-meta spans, want the set line alone", name, n)
+		}
+	}
+}
+
+// The last firing reads under the status, and is what the column sorts by.
+func TestAlertsPageShowsLastFiredUnderStatus(t *testing.T) {
+	tmpl, err := template.New("").Funcs(funcMap).ParseFiles("templates/partials/alerts-body.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fired := time.Date(2026, 12, 24, 15, 4, 0, 0, time.UTC)
+	when := `<span class="alert-meta">Fired Dec 24, 15:04</span>`
+	stamp := fmt.Sprintf(`data-fired="%d"`, fired.Unix())
+	for name, tc := range map[string]struct {
+		alert alerts.Alert
+		event *alerts.Event
+		want  []string
+	}{
+		"delivered":     {alerts.Alert{}, &alerts.Event{FiredAt: fired, Store: "CK", Delivered: true}, []string{stamp, when, `<span class="alert-meta">at CK</span>`}},
+		"not delivered": {alerts.Alert{LastError: "refused"}, &alerts.Event{FiredAt: fired, Store: "CK"}, []string{stamp, when, `<span class="alert-meta">not delivered</span>`}},
+		"event pruned":  {alerts.Alert{LastFiredAt: &fired}, nil, []string{stamp, when}},
+		"never":         {alerts.Alert{}, nil, []string{`data-fired=""`}},
+	} {
+		tc.alert.ID, tc.alert.CardID, tc.alert.Status = 1, "card-1", alerts.StatusActive
+		vars := PageVars{AlertsPage: &AlertsPageVars{
+			SignedIn: true, Allowed: true, Allowance: 5, Alerts: []alerts.View{{Alert: tc.alert, LastEvent: tc.event}},
+		}}
+		var out strings.Builder
+		err := tmpl.ExecuteTemplate(&out, "alerts-body", vars)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		html := out.String()
+		_, cell, ok := strings.Cut(html, `<td class="alert-status-cell">`)
+		if !ok {
+			t.Fatalf("%s: no status cell", name)
+		}
+		for _, want := range tc.want {
+			where := cell
+			if strings.HasPrefix(want, "data-fired") {
+				where = html
+			}
+			if !strings.Contains(where, want) {
+				t.Errorf("%s: lacks %q", name, want)
+			}
+		}
+		if name == "never" && strings.Contains(cell, "Fired") {
+			t.Errorf("%s: says it fired", name)
+		}
+		if !strings.Contains(html, `<th data-sort="fired">Status</th>`) {
+			t.Errorf("%s: the Status header does not sort by the last firing", name)
 		}
 	}
 }
