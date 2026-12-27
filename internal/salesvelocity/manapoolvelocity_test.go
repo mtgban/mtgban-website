@@ -65,7 +65,7 @@ func TestBuildManaPoolSales(t *testing.T) {
 		poolSold("mp-3", "EN", "NF", 90),
 		poolSold("mp-4", "EN", "FO", 6),
 		poolSold("opt", "FR", "NF", 1),
-	}, poolDay, m)
+	}, []manaPoolOlder{{"mp-1", "EN", "NF"}}, poolDay, m)
 
 	if unmatched != 2 {
 		t.Errorf("unmatched: got %d, want the foil of two treatments and the French copy", unmatched)
@@ -75,7 +75,7 @@ func TestBuildManaPoolSales(t *testing.T) {
 			Copies: 24, Orders: 24, Days: 4, Span: 12, RecentOrders: 2, UsualOrders: 3, RecentCopies: 2, Price: 1.5,
 			FirstSale: poolDay.AddDate(0, 0, -200), LastSale: poolDay, LastPrice: 1.23, LastCondition: "LP",
 		},
-		"opt-ja": {Span: 12},
+		"opt-ja": {Span: 12, NeverSold: true},
 		"box":    {},
 	}
 	for id, sales := range want {
@@ -101,7 +101,7 @@ func TestBuildManaPoolSalesAddsProducts(t *testing.T) {
 	second.Days = 0b11000
 	second.Price = 2.5
 	for _, sold := range [][]manaPoolSold{{first, second}, {second, first}} {
-		cards, _ := buildManaPoolSales(map[string]manaPoolListing{"mp-3": listing, "token": listing}, sold, poolDay, m)
+		cards, _ := buildManaPoolSales(map[string]manaPoolListing{"mp-3": listing, "token": listing}, sold, nil, poolDay, m)
 		want := Sales{
 			Copies: 14, Orders: 14, Days: 5, Span: 12, RecentOrders: 4, UsualOrders: 6, RecentCopies: 4, Price: 2.5,
 			FirstSale: poolDay.AddDate(0, 0, -300), LastSale: poolDay, LastPrice: 9, LastCondition: "NM",
@@ -115,7 +115,7 @@ func TestBuildManaPoolSalesAddsProducts(t *testing.T) {
 	for _, days := range [][2]int{{0, 50}, {50, 0}, {58, 50}} {
 		cards, _ := buildManaPoolSales(map[string]manaPoolListing{
 			"mp-3": poolListing("mp-3", days[0], "EN"), "token": poolListing("mp-3", days[1], "EN"),
-		}, []manaPoolSold{first, second}, poolDay, m)
+		}, []manaPoolSold{first, second}, nil, poolDay, m)
 		if cards["token"] == nil || cards["token"].Span != 0 || cards["token"].UsualDays != 43 {
 			t.Errorf("%v days: got %+v, want a usual pace over 43", days, cards["token"])
 		}
@@ -125,7 +125,7 @@ func TestBuildManaPoolSalesAddsProducts(t *testing.T) {
 	for _, days := range []int{0, 20, 3} {
 		cards, _ := buildManaPoolSales(map[string]manaPoolListing{
 			"mp-3": listing, "token": poolListing("mp-3", days, "EN"),
-		}, []manaPoolSold{first, second}, poolDay, m)
+		}, []manaPoolSold{first, second}, nil, poolDay, m)
 		if cards["token"] != nil {
 			t.Errorf("12 days and %d: got %+v, want no data", days, cards["token"])
 		}

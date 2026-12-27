@@ -215,7 +215,10 @@ the window ends on that pull's `through_date`, the last whole day.
 
 **None sold and not known are told apart.** Every card the pull reads has an
 entry, so one that sold nothing reads `0/day` and fails `v>1`; the
-marketplace's table cannot tell the two, as it holds sales alone.
+marketplace's table cannot tell the two, as it holds sales alone. A card with
+no sale on record at all (`Sales.NeverSold`) has no row in search, but keeps its
+0 for filters, sorts and the other pages. One that last sold before the lookback
+still reads `0/day`: `ManaPoolOlderQuery` finds those.
 
 **A rate is over the days known.** Mana Pool's API gives a card's newest 200
 sales, so the first pull reached back less than 30 days for the fastest
@@ -408,8 +411,8 @@ The last-orders row of the first table and the count of priced cards appear
 once the test is rerun against a filled table.
 
 Mana Pool's load (`LoadManaPool`) reads the newest finished pull and stops if
-its day is loaded. It then reads the products and one query's sales in one
-transaction. A pull that finished over `manaPoolStaleAfter` ago is a problem on
+its day is loaded. It then reads the products, the sales over the lookback and
+which cards last sold before it in one transaction. A pull that finished over `manaPoolStaleAfter` ago is a problem on
 the `Mana Pool velocity` job's row. From `TestManaPoolVelocityLive`, run the
 same way:
 

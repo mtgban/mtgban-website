@@ -63,6 +63,14 @@ const ManaPoolWindowQuery = `
 	   AND s.gone_at IS NULL
 	 GROUP BY 1, 2, 3`
 
+// ManaPoolOlderQuery is every product, language and finish last sold before $1.
+const ManaPoolOlderQuery = `
+	SELECT product_key, language, finish
+	  FROM manapoolsalemodel
+	 WHERE gone_at IS NULL
+	 GROUP BY 1, 2, 3
+	HAVING max(sale_date) < $1::date`
+
 // manaPoolListing is one row of ManaPoolCatalogQuery, less its key.
 type manaPoolListing struct {
 	manaPoolProduct
@@ -114,6 +122,11 @@ type manaPoolSold struct {
 	RecentCopies   int32
 }
 
+// manaPoolOlder is one row of ManaPoolOlderQuery.
+type manaPoolOlder struct {
+	Product, Language, Finish string
+}
+
 // LoadManaPool is Load for Mana Pool's sales, which are all Magic's: it reads
 // what the newest finished pull stored.
 func (s *Store) LoadManaPool(ctx context.Context, db *sql.DB, b *matcher.Backend, now time.Time) (result, problem string) {
@@ -156,10 +169,14 @@ func queryManaPool(ctx context.Context, db *sql.DB, b *matcher.Backend, day time
 	if err != nil {
 		return nil, 0, err
 	}
+	older, err := readManaPoolOlder(ctx, tx, day)
+	if err != nil {
+		return nil, 0, err
+	}
 	// The matching below needs no connection
 	_ = tx.Rollback()
 
-	cards, unmatched := buildManaPoolSales(catalog, sold, day, newManaPoolMatcher(b))
+	cards, unmatched := buildManaPoolSales(catalog, sold, older, day, newManaPoolMatcher(b))
 	if len(cards) == 0 {
 		return nil, unmatched, fmt.Errorf("no cards matched in %d products to %s, keeping the previous load", len(catalog), day.Format(time.DateOnly))
 	}
@@ -233,12 +250,33 @@ func readManaPoolSold(ctx context.Context, q salesQuerier, day time.Time) ([]man
 	return all, rows.Err()
 }
 
+// readManaPoolOlder is what last sold before the lookback to day.
+func readManaPoolOlder(ctx context.Context, q salesQuerier, day time.Time) ([]manaPoolOlder, error) {
+	since := day.AddDate(0, 0, 1-lookback)
+	rows, err := q.QueryContext(ctx, ManaPoolOlderQuery, since.Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var all []manaPoolOlder
+	for rows.Next() {
+		var row manaPoolOlder
+		err := rows.Scan(&row.Product, &row.Language, &row.Finish)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, row)
+	}
+	return all, rows.Err()
+}
+
 // buildManaPoolSales keys what sold by card, and gives a card of the catalog that
 // sold none an entry of its own, since its rate is 0 rather than unknown. A
 // token Mana Pool lists under each of its faces sells as the products together,
 // and has no rate where they are not known over the same days. It counts the
 // products, languages and finishes sold that no card matches.
-func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold, day time.Time, m manaPoolMatcher) (map[string]*Sales, int) {
+func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold, older []manaPoolOlder, day time.Time, m manaPoolMatcher) (map[string]*Sales, int) {
 	cards := map[string]*Sales{}
 	unrated := map[string]bool{}
 	for key, listing := range catalog {
@@ -308,6 +346,14 @@ func buildManaPoolSales(catalog map[string]manaPoolListing, sold []manaPoolSold,
 			v.LastCondition = manaPoolConditions[-row.Newest[1]-1]
 			v.LastPrice = float64(-row.Newest[2]) / 100
 		}
+	}
+	soldBefore := map[string]bool{}
+	for _, row := range older {
+		cardID, _ := m.match(catalog[row.Product].manaPoolProduct, row.Product, row.Language, row.Finish)
+		soldBefore[cardID] = true
+	}
+	for cardID, v := range cards {
+		v.NeverSold = v.FirstSale.IsZero() && !soldBefore[cardID]
 	}
 	return cards, unmatched
 }
