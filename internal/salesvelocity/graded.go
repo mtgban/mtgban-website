@@ -811,14 +811,14 @@ func sourceCounts(bySource [sourceCount]int, sources SaleSources) string {
 }
 
 // Group is g's sales as the Sales pane draws a condition's orders, under the
-// slab's grade: their median as of now, the newest RecentShown,
+// slab's grade: their median as of now, the newest GradedShown,
 // then the rest, each linking to its listing. The links carry the affiliate
 // codes there are: EBAY, the eBay Partner Network campaign id, and MP.
 func (g *GradeSales) Group(grade string, now time.Time, d currency.Display, codes map[string]string) Group {
 	group := Group{Grade: grade, Slab: true, Symbol: d.Symbol()}
 	for i, sold := range g.Sales {
 		line := gradedLine(sold, d, codes)
-		if i < RecentShown {
+		if i < GradedShown {
 			group.Shown = append(group.Shown, line)
 		} else {
 			group.More = append(group.More, line)
