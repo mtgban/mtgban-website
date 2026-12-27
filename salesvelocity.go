@@ -211,7 +211,8 @@ func (s *site) loadGradedSales() {
 // nothing else (docs/adr/0019-graded-population.md).
 var gradedPopStore = &gradedpop.Store{}
 
-// loadGradedPop reads the population counts the newspaper pulls.
+// loadGradedPop reads the population counts the newspaper pulls of the site's
+// game: pokemonpricetracker's on the Pokemon site, then the graders' own.
 func (s *site) loadGradedPop() {
 	game, found := gameMap[Config().Game]
 	if !found || SkipNewspaper || NewNewspaperDB == nil {
@@ -226,7 +227,8 @@ func (s *site) loadGradedPop() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	result, problem := gradedPopStore.Load(ctx, gradedpop.Database{DB: NewNewspaperDB}, b, game, time.Now())
+	sources := gradedpop.Sources(game, gradedpop.Database{DB: NewNewspaperDB}, gradedpop.Graders{DB: NewNewspaperDB})
+	result, problem := gradedPopStore.Load(ctx, game, sources, b, time.Now())
 	if result != "" || problem != "" {
 		backgroundJobs.Report(jobGradedPop, result, problem)
 	}

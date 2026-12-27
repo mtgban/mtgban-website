@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"html"
 	"io"
@@ -1387,16 +1389,54 @@ func TestGradeSearchLink(t *testing.T) {
 	}
 }
 
-// publishPop makes counts the population counts of ebayCard until the test ends.
-func publishPop(t *testing.T, counts map[mtgban.Slab]int) {
+// popSource is a stand-in for a population source: its newest pull and rows.
+type popSource struct{ rows []gradedpop.Row }
+
+func (p popSource) Newest(context.Context, string) (sql.NullTime, error) {
+	return sql.NullTime{Time: time.Now(), Valid: len(p.rows) > 0}, nil
+}
+
+func (p popSource) Rows(context.Context, string, time.Time) ([]gradedpop.Row, error) {
+	return p.rows, nil
+}
+
+// publishPop makes counts the population counts of ebayCard until the test
+// ends, as the first source gives them.
+func publishPop(t *testing.T, counts map[mtgban.Slab]int) { t.Helper(); publishPopVia(t, counts, 0) }
+
+// publishPopFromGraders is publishPop with the counts the second source's.
+func publishPopFromGraders(t *testing.T, counts map[mtgban.Slab]int) {
 	t.Helper()
-	pulled := time.Now()
-	slabs := map[mtgban.Slab]gradedpop.Count{}
+	publishPopVia(t, counts, 1)
+}
+
+// publishPopVia loads the store with sources of which only the one at index
+// holds counts.
+func publishPopVia(t *testing.T, counts map[mtgban.Slab]int, index int) {
+	t.Helper()
+	var rows []gradedpop.Row
 	for slab, copies := range counts {
-		slabs[slab] = gradedpop.Count{Copies: copies, PulledAt: pulled}
+		if slab.Label != "" {
+			t.Fatalf("publishPop has no label key for %q", slab.Label)
+		}
+		rows = append(rows, gradedpop.Row{ProductID: 1, Printing: "Normal", Grader: slab.Grader, Grade: slab.Score, Count: copies, PulledAt: time.Now()})
 	}
-	t.Cleanup(func() { gradedPopStore.Publish("", nil, time.Time{}, nil) })
-	gradedPopStore.Publish(gameMap[Config().Game], map[string]map[mtgban.Slab]gradedpop.Count{ebayCard: slabs}, pulled, nil)
+	game := gameMap[Config().Game]
+	sources := []gradedpop.Named{
+		{Name: "pokemonpricetracker", Source: popSource{}, Game: game},
+		{Name: "graders", Source: popSource{}, Game: "Fixture"},
+	}
+	sources[index].Source = popSource{rows: rows}
+	gradedPopStore.Matcher = func(*matcher.Backend) func(int64, string) string {
+		return func(int64, string) string { return ebayCard }
+	}
+	t.Cleanup(func() {
+		gradedPopStore.Matcher = nil
+		gradedPopStore.Publish("", nil, time.Time{}, nil)
+	})
+	if _, problem := gradedPopStore.Load(context.Background(), game, sources, &matcher.Backend{}, time.Now()); problem != "" {
+		t.Fatalf("publishing the counts: %s", problem)
+	}
 }
 
 // A grade's population count follows it in every column that heads it, on

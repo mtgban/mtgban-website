@@ -3,7 +3,9 @@ package gradedpop
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"io"
 	"maps"
 	"strings"
 	"testing"
@@ -79,21 +81,40 @@ func TestBuild(t *testing.T) {
 	}
 }
 
-// fakeSource answers what it holds and counts the full reads.
+// fixtureStore is a store whose loads resolve cards as matchFixture does.
+func fixtureStore() *Store {
+	return &Store{Matcher: func(*matcher.Backend) func(int64, string) string { return matchFixture }}
+}
+
+// fakeSource answers what it holds and counts the asks and the full reads.
 type fakeSource struct {
 	newest sql.NullTime
 	err    error
 	rows   []Row
 	reads  int
+	game   string
 	since  time.Time
+	// asked counts the newest pull's asks, newestGame is the last one's game.
+	asked      int
+	newestGame string
 }
 
-func (f *fakeSource) Newest(context.Context) (sql.NullTime, error) { return f.newest, f.err }
+func (f *fakeSource) Newest(_ context.Context, game string) (sql.NullTime, error) {
+	f.asked++
+	f.newestGame = game
+	return f.newest, f.err
+}
 
-func (f *fakeSource) Rows(_ context.Context, _ string, since time.Time) ([]Row, error) {
+func (f *fakeSource) Rows(_ context.Context, game string, since time.Time) ([]Row, error) {
 	f.reads++
+	f.game = game
 	f.since = since
 	return f.rows, nil
+}
+
+// one is src as the only source, for Pokemon.
+func one(src Source) []Named {
+	return []Named{{Name: "pokemonpricetracker", Source: src, Game: "Pokemon"}}
 }
 
 // TestLoad pins when a load reads the table: once per pull and card index, and
@@ -103,12 +124,12 @@ func TestLoad(t *testing.T) {
 	b, other := &matcher.Backend{}, &matcher.Backend{Game: matcher.GameMagic}
 	s := &Store{}
 	src := &fakeSource{err: &pq.Error{Code: "42P01"}}
-	result, problem := s.Load(ctx, src, b, "Pokemon", now)
-	if result != tableMissingNote || problem != "" || src.reads != 0 {
+	result, problem := s.Load(ctx, "Pokemon", one(src), b, now)
+	if !strings.Contains(result, tableMissingNote) || problem != "" || src.reads != 0 {
 		t.Errorf("no table: %q, %q after %d reads", result, problem, src.reads)
 	}
 	src.err = errors.New("down")
-	_, problem = s.Load(ctx, src, b, "Pokemon", now)
+	_, problem = s.Load(ctx, "Pokemon", one(src), b, now)
 	if !strings.Contains(problem, "down") {
 		t.Errorf("a failed read: problem %q", problem)
 	}
@@ -125,7 +146,7 @@ func TestLoad(t *testing.T) {
 		{"a newer pull", other, now.Add(time.Hour), 3},
 	} {
 		src.newest.Time = tc.pull
-		_, problem = s.Load(ctx, src, tc.b, "Pokemon", now)
+		_, problem = s.Load(ctx, "Pokemon", one(src), tc.b, now)
 		if problem != "" || src.reads != tc.reads {
 			t.Errorf("%s: %d reads, want %d, problem %q", tc.name, src.reads, tc.reads, problem)
 		}
@@ -162,7 +183,7 @@ func TestLoadReports(t *testing.T) {
 		{"no pull for too long", nil, now, nil, now.Add(MaxAge + time.Second), "", "too old", 2},
 	} {
 		src.err, src.rows, src.newest = tc.err, tc.rows, sql.NullTime{Time: tc.pull, Valid: true}
-		result, problem := s.Load(ctx, src, b, "Pokemon", tc.at)
+		result, problem := s.Load(ctx, "Pokemon", one(src), b, tc.at)
 		if (result == "") != (tc.result == "") || !strings.Contains(result, tc.result) {
 			t.Errorf("%s: result %q, want %q", tc.name, result, tc.result)
 		}
@@ -182,9 +203,9 @@ func TestFor(t *testing.T) {
 	if got := s.For("Pokemon", "holo", now); got != nil {
 		t.Errorf("an empty store answers %v", got)
 	}
-	s.cur.Store(&snapshot{game: "Pokemon", cards: map[string]map[mtgban.Slab]Count{"holo": {
-		psa10: {Copies: 1715, PulledAt: now.Add(-MaxAge)},
-		psa9:  {Copies: 4, PulledAt: now.Add(-MaxAge - time.Second)},
+	s.cur.Store(&snapshot{game: "Pokemon", cards: map[string]map[mtgban.Slab][]Count{"holo": {
+		psa10: {{Copies: 1715, PulledAt: now.Add(-MaxAge)}},
+		psa9:  {{Copies: 4, PulledAt: now.Add(-MaxAge - time.Second)}},
 	}}})
 	got := s.For("Pokemon", "holo", now)
 	if len(got) != 1 || got[psa10].Copies != 1715 {
@@ -192,5 +213,373 @@ func TestFor(t *testing.T) {
 	}
 	if got := s.For("Magic", "holo", now); got != nil {
 		t.Errorf("another game answers %v", got)
+	}
+}
+
+// TestLoadMergesSources pins that the first source keeps a card's slab and the
+// second fills the grades it lacks, each count with the pull it came from.
+func TestLoadMergesSources(t *testing.T) {
+	ctx := context.Background()
+	b := &matcher.Backend{Game: matcher.GamePokemon}
+	earlier := now.Add(-48 * time.Hour)
+	psa10, psa9 := mtgban.Slab{Grader: "PSA", Score: 10}, mtgban.Slab{Grader: "PSA", Score: 9}
+	first := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 1715)}}
+	second := &fakeSource{newest: sql.NullTime{Time: earlier, Valid: true}, rows: []Row{
+		{ProductID: 1, Printing: "Holofoil", Grader: "PSA", Grade: 10, Count: 1700, PulledAt: earlier},
+		{ProductID: 1, Printing: "Holofoil", Grader: "PSA", Grade: 9, Count: 4, PulledAt: earlier},
+		{ProductID: 1, Printing: "Reverse Holofoil", Grader: "PSA", Grade: 9, Count: 7, PulledAt: earlier},
+	}}
+	sources := []Named{
+		{Name: "pokemonpricetracker", Source: first, Game: "Pokemon"},
+		{Name: "graders", Source: second, Game: "Pokemon-auction"},
+	}
+	s := fixtureStore()
+	result, problem := s.Load(ctx, "Pokemon", sources, b, now)
+	if problem != "" || !strings.Contains(result, "pokemonpricetracker: read 1") || !strings.Contains(result, "graders: read 3") {
+		t.Errorf("result %q, problem %q", result, problem)
+	}
+	if first.game != "Pokemon" || second.game != "Pokemon-auction" {
+		t.Errorf("games asked: %q and %q", first.game, second.game)
+	}
+	holo := s.For("Pokemon", "holo", now)
+	if len(holo) != 2 || holo[psa10].Copies != 1715 || !holo[psa10].PulledAt.Equal(now) {
+		t.Errorf("holo has %v, want the first source's PSA 10", holo)
+	}
+	if holo[psa9].Copies != 4 || !holo[psa9].PulledAt.Equal(earlier) {
+		t.Errorf("holo's PSA 9 is %v, want the second source's, pulled when it was", holo[psa9])
+	}
+	if got := s.For("Pokemon", "reverse", now); got[psa9].Copies != 7 {
+		t.Errorf("reverse has %v, want the second source's PSA 9", got)
+	}
+	// Nothing new at either source: no read; a newer pull at the second: one
+	_, problem = s.Load(ctx, "Pokemon", sources, b, now)
+	if problem != "" || first.reads != 1 || second.reads != 1 {
+		t.Errorf("nothing new: %d and %d reads, problem %q", first.reads, second.reads, problem)
+	}
+	second.newest.Time = now
+	s.Load(ctx, "Pokemon", sources, b, now)
+	if first.reads != 2 || second.reads != 2 {
+		t.Errorf("a newer pull of the second: %d and %d reads, want 2 and 2", first.reads, second.reads)
+	}
+}
+
+// TestLoadMergeKeepsWhatShows pins that a first source's count the page would
+// not show, now or before the next load, does not hide the second's for the
+// same slab, and that a plain CGC 10 and a Gem Mint one are one slab.
+func TestLoadMergeKeepsWhatShows(t *testing.T) {
+	ctx := context.Background()
+	b := &matcher.Backend{Game: matcher.GamePokemon}
+	psa10, cgc10 := mtgban.Slab{Grader: "PSA", Score: 10}, mtgban.Slab{Grader: "CGC", Score: 10}
+	at := func(pulled time.Time, grader, label string, count int) Row {
+		return Row{ProductID: 1, Printing: "Holofoil", Grader: grader, Grade: 10, Label: label, Count: count, PulledAt: pulled}
+	}
+	later := now.Add(2 * time.Hour)
+	for _, tc := range []struct {
+		name          string
+		first, second Row
+		slab          mtgban.Slab
+		// shown is what the page shows at now and at later.
+		shown, shownLater int
+	}{
+		{"the first's too old", at(now.Add(-MaxAge-time.Hour), "PSA", "", 1715), at(now, "PSA", "", 1700), psa10, 1700, 1700},
+		{"the first's ages out before the next load", at(now.Add(-MaxAge+time.Hour), "PSA", "", 1715), at(now, "PSA", "", 1700), psa10, 1715, 1700},
+		{"both fresh", at(now, "PSA", "", 1715), at(now, "PSA", "", 1700), psa10, 1715, 1715},
+		{"a plain CGC 10 and a Gem Mint one", at(now, "CGC", "", 30), at(now, "CGC", "gemMint", 31), cgc10, 30, 30},
+	} {
+		first := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{tc.first}}
+		second := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{tc.second}}
+		sources := []Named{{Name: "pokemonpricetracker", Source: first, Game: "Pokemon"}, {Name: "graders", Source: second, Game: "Pokemon"}}
+		s := fixtureStore()
+		if _, problem := s.Load(ctx, "Pokemon", sources, b, now); problem != "" {
+			t.Fatalf("%s: problem %q", tc.name, problem)
+		}
+		for when, want := range map[time.Time]int{now: tc.shown, later: tc.shownLater} {
+			if got := s.For("Pokemon", "holo", when); len(got) != 1 || got[tc.slab].Copies != want {
+				t.Errorf("%s: at %v shows %v, want %d", tc.name, when, got, want)
+			}
+		}
+	}
+}
+
+// TestSources pins which sources a site reads: pokemonpricetracker's on the
+// Pokemon site alone, so another game's site never asks it nor reports on it,
+// and the graders' on every game they cover, asked for that game.
+func TestSources(t *testing.T) {
+	ctx := context.Background()
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	stale := sql.NullTime{Time: now.Add(-MaxAge - 24*time.Hour), Valid: true}
+	for _, tc := range []struct {
+		game, graders string
+		ppt           bool
+	}{
+		{"Pokemon", "Pokemon", true},
+		{"Magic: The Gathering", "Magic", false},
+		{"YuGiOh", "Yugioh", false},
+		{"One Piece Card Game", "One-Piece", false},
+		{"Disney Lorcana", "Lorcana", false},
+		{"Riftbound: League of Legends Trading Card Game", "Riftbound", false},
+		{"Gundam Card Game", "Gundam", false},
+	} {
+		ppt := &fakeSource{newest: stale}
+		graders := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 12)}}
+		s := fixtureStore()
+		result, problem := s.Load(ctx, tc.game, Sources(tc.game, ppt, graders), &matcher.Backend{}, now)
+		told := strings.Contains(result+problem, "pokemonpricetracker")
+		if told != tc.ppt || (ppt.asked > 0) != tc.ppt || ppt.reads != 0 {
+			t.Errorf("%s: asked pokemonpricetracker %d times, result %q, problem %q", tc.game, ppt.asked, result, problem)
+		}
+		if tc.ppt && !strings.Contains(problem, "pokemonpricetracker: the newest population counts are of") {
+			t.Errorf("%s: problem %q, want pokemonpricetracker's too old", tc.game, problem)
+		}
+		if graders.newestGame != tc.graders || graders.game != tc.graders {
+			t.Errorf("%s: graders asked for %q and %q, want %q", tc.game, graders.newestGame, graders.game, tc.graders)
+		}
+		if got := s.For(tc.game, "holo", now)[psa10].Copies; got != 12 {
+			t.Errorf("%s: shows %d, want the graders' 12", tc.game, got)
+		}
+	}
+	if got := Sources("A game of no source", &fakeSource{}, &fakeSource{}); len(got) != 0 {
+		t.Errorf("a game with neither source has %v", got)
+	}
+	// The graders' failure on a site they alone cover is that failure, not
+	// that no count matched, and keeps what is shown
+	magic := &matcher.Backend{Game: matcher.GameMagic}
+	s := fixtureStore()
+	s.Publish("Magic: The Gathering", map[string]map[mtgban.Slab]Count{"holo": {psa10: {Copies: 33, PulledAt: now}}}, now.Add(-time.Hour), magic)
+	broken := &failingRows{fakeSource{newest: sql.NullTime{Time: now, Valid: true}}}
+	_, problem := s.Load(ctx, "Magic: The Gathering", Sources("Magic: The Gathering", &fakeSource{}, broken), magic, now)
+	if !strings.HasPrefix(problem, "graders: cannot read the population counts") || strings.Contains(problem, "none of") {
+		t.Errorf("the graders down: problem %q", problem)
+	}
+	if got := s.For("Magic: The Gathering", "holo", now)[psa10].Copies; got != 33 {
+		t.Errorf("the graders down: shows %d, want the last load's 33", got)
+	}
+}
+
+// TestLoadOneSourceAlone pins that a source with no table, no counts, an
+// unreadable table or counts too old does not stop the other from showing
+// its own, and a failed read, which is a problem under its name.
+func TestLoadOneSourceAlone(t *testing.T) {
+	ctx := context.Background()
+	b := &matcher.Backend{Game: matcher.GamePokemon}
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	good := func() *fakeSource {
+		return &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 12)}}
+	}
+	for _, tc := range []struct {
+		name            string
+		other           *fakeSource
+		result, problem string
+		shown           bool
+	}{
+		{"no table", &fakeSource{err: &pq.Error{Code: "42P01"}}, tableMissingNote, "", true},
+		{"no counts yet", &fakeSource{}, "no population counts yet", "", true},
+		{"too old", &fakeSource{newest: sql.NullTime{Time: now.Add(-MaxAge - time.Hour), Valid: true}}, "", "too old to show", true},
+		{"unreadable", &fakeSource{err: errors.New("down")}, "", "graders: cannot read", true},
+	} {
+		for _, order := range []string{"first", "second"} {
+			okSrc := good()
+			sources := []Named{{Name: "pokemonpricetracker", Source: okSrc, Game: "Pokemon"}, {Name: "graders", Source: tc.other, Game: "Pokemon"}}
+			if order == "second" {
+				sources = []Named{{Name: "graders", Source: tc.other, Game: "Pokemon"}, {Name: "pokemonpricetracker", Source: okSrc, Game: "Pokemon"}}
+			}
+			s := fixtureStore()
+			result, problem := s.Load(ctx, "Pokemon", sources, b, now)
+			if tc.problem == "" && problem != "" || !strings.Contains(problem, strings.TrimPrefix(tc.problem, "graders: ")) {
+				t.Errorf("%s (%s): problem %q, want %q", tc.name, order, problem, tc.problem)
+			}
+			if !strings.Contains(result, tc.result) {
+				t.Errorf("%s (%s): result %q, want %q", tc.name, order, result, tc.result)
+			}
+			if tc.other.reads != 0 {
+				t.Errorf("%s (%s): read the source that has nothing to read", tc.name, order)
+			}
+			if got := s.For("Pokemon", "holo", now)[psa10].Copies == 12; got != tc.shown {
+				t.Errorf("%s (%s): shown %v, want %v", tc.name, order, got, tc.shown)
+			}
+		}
+	}
+}
+
+// failingRows is a source whose newest date is there and whose rows are not.
+type failingRows struct{ fakeSource }
+
+func (f *failingRows) Rows(context.Context, string, time.Time) ([]Row, error) {
+	f.reads++
+	return nil, errors.New("rows down")
+}
+
+// TestLoadFailedSourceDoesNotBlockTheOther pins that a source whose read fails
+// is a problem under its name while the other still publishes, and that when
+// no card matched at all the last load is kept.
+func TestLoadFailedSourceDoesNotBlockTheOther(t *testing.T) {
+	ctx := context.Background()
+	b := &matcher.Backend{Game: matcher.GamePokemon}
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	for _, tc := range []struct {
+		name   string
+		broken Source
+	}{
+		{"newest", &fakeSource{err: errors.New("newest down")}},
+		{"rows", &failingRows{fakeSource{newest: sql.NullTime{Time: now, Valid: true}}}},
+	} {
+		good := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 12)}}
+		sources := []Named{{Name: "pokemonpricetracker", Source: good, Game: "Pokemon"}, {Name: "graders", Source: tc.broken, Game: "Pokemon"}}
+		s := fixtureStore()
+		result, problem := s.Load(ctx, "Pokemon", sources, b, now)
+		if !strings.HasPrefix(problem, "graders: cannot read") || result == "" {
+			t.Errorf("%s: result %q, problem %q", tc.name, result, problem)
+		}
+		if got := s.For("Pokemon", "holo", now)[psa10].Copies; got != 12 {
+			t.Errorf("%s: shows %d, want the healthy source's 12", tc.name, got)
+		}
+		// Still failing and nothing new: the problem is told again
+		_, problem = s.Load(ctx, "Pokemon", sources, b, now)
+		if !strings.HasPrefix(problem, "graders: cannot read") {
+			t.Errorf("%s: the second load's problem is %q", tc.name, problem)
+		}
+	}
+	// Nothing matched anywhere keeps the last load
+	s := fixtureStore()
+	good := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 12)}}
+	sources := []Named{{Name: "pokemonpricetracker", Source: good, Game: "Pokemon"}, {Name: "graders", Source: &fakeSource{err: errors.New("down")}, Game: "Pokemon"}}
+	s.Load(ctx, "Pokemon", sources, b, now)
+	good.rows, good.newest.Time = []Row{row(2, "Holofoil", "PSA", 10, "", 5)}, now.Add(time.Hour)
+	_, problem := s.Load(ctx, "Pokemon", sources, b, now)
+	if !strings.Contains(problem, "none of 1") || s.For("Pokemon", "holo", now)[psa10].Copies != 12 {
+		t.Errorf("problem %q, holds %v", problem, s.For("Pokemon", "holo", now))
+	}
+}
+
+// TestLoadOnlyOneSourceHasCounts pins that a game the first source has none of
+// shows the second's, and that a load matching no card of either keeps the last.
+func TestLoadOnlyOneSourceHasCounts(t *testing.T) {
+	ctx := context.Background()
+	b := &matcher.Backend{Game: matcher.GamePokemon}
+	psa10 := mtgban.Slab{Grader: "PSA", Score: 10}
+	first := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}}
+	second := &fakeSource{newest: sql.NullTime{Time: now, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", 10, "", 33)}}
+	sources := []Named{{Name: "pokemonpricetracker", Source: first, Game: "Pokemon"}, {Name: "graders", Source: second, Game: "Pokemon"}}
+	s := fixtureStore()
+	if _, problem := s.Load(ctx, "Pokemon", sources, b, now); problem != "" {
+		t.Fatalf("problem %q", problem)
+	}
+	if got := s.For("Pokemon", "holo", now)[psa10].Copies; got != 33 {
+		t.Errorf("shows %d, want the graders' 33", got)
+	}
+	second.rows, second.newest.Time = []Row{row(2, "Holofoil", "PSA", 10, "", 5)}, now.Add(time.Hour)
+	_, problem := s.Load(ctx, "Pokemon", sources, b, now)
+	if !strings.Contains(problem, "none of 1") {
+		t.Errorf("problem %q, want none matched", problem)
+	}
+	if got := s.For("Pokemon", "holo", now)[psa10].Copies; got != 33 {
+		t.Errorf("shows %d after a load matching nothing, want 33", got)
+	}
+}
+
+// queryLog is what a stand-in driver was asked.
+type queryLog struct {
+	query string
+	args  []driver.NamedValue
+}
+
+// fakeDriver answers any query with its rows and records it. It is a
+// driver.Connector, so nothing is registered and a test can run twice.
+type fakeDriver struct {
+	log  *queryLog
+	rows [][]driver.Value
+}
+
+func (d fakeDriver) Connect(context.Context) (driver.Conn, error) { return fakeConn(d), nil }
+func (d fakeDriver) Driver() driver.Driver                        { return d }
+func (d fakeDriver) Open(string) (driver.Conn, error)             { return fakeConn(d), nil }
+
+type fakeConn fakeDriver
+
+func (c fakeConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("not used") }
+func (c fakeConn) Close() error                        { return nil }
+func (c fakeConn) Begin() (driver.Tx, error)           { return nil, errors.New("not used") }
+func (c fakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.log.query, c.log.args = query, args
+	return &fakeRows{rows: c.rows}, nil
+}
+
+type fakeRows struct {
+	rows [][]driver.Value
+	next int
+}
+
+func (r *fakeRows) Columns() []string {
+	if len(r.rows) > 0 && len(r.rows[0]) == 1 {
+		return []string{"max"}
+	}
+	return []string{"tcgplayer_product_id", "printing", "grader", "grade", "grade_label", "count", "pulled_at"}
+}
+func (r *fakeRows) Close() error { return nil }
+func (r *fakeRows) Next(dest []driver.Value) error {
+	if r.next >= len(r.rows) {
+		return io.EOF
+	}
+	copy(dest, r.rows[r.next])
+	r.next++
+	return nil
+}
+
+// TestGradersRows pins what the graders' read asks and how it reads the
+// answer: the game and date it is given, and only a card the matcher placed
+// on a product since its wording last changed, with a count, a grade and a
+// printing.
+func TestGradersRows(t *testing.T) {
+	log := &queryLog{}
+	db := sql.OpenDB(fakeDriver{log: log, rows: [][]driver.Value{
+		{int64(1), "Holofoil", "PSA", "10.0", "gemMint", int64(1715), now},
+	}})
+	defer db.Close()
+	since := now.Add(-MaxAge)
+	rows, err := Graders{DB: db}.Rows(context.Background(), "Magic", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Row{ProductID: 1, Printing: "Holofoil", Grader: "PSA", Grade: 10, Label: "gemMint", Count: 1715, PulledAt: now}
+	if len(rows) != 1 || rows[0] != want {
+		t.Errorf("rows %+v, want %+v", rows, want)
+	}
+	if len(log.args) != 2 || log.args[0].Value != "Magic" || log.args[1].Value != since {
+		t.Errorf("asked with %v", log.args)
+	}
+	for _, clause := range []string{
+		"FROM gradercountmodel c", "JOIN gradercardmodel g", "JOIN gradercardmatchmodel m ON m.kind = 'card'",
+		"g.game = $1", "m.status = 'matched'", "m.tcgplayer_product_id IS NOT NULL", "c.pulled_at >= $2",
+		"c.count > 0", "c.grade IS NOT NULL", "m.matched_at >= g.changed_at",
+	} {
+		if !strings.Contains(log.query, clause) {
+			t.Errorf("the query lacks %q", clause)
+		}
+	}
+	if strings.Contains(log.query, "ppt") {
+		t.Error("the graders' query reads a ppt table")
+	}
+}
+
+// TestGradersNewest pins that the graders' newest pull is the game's own, so
+// one game's crawl stopping is told on that game's site.
+func TestGradersNewest(t *testing.T) {
+	log := &queryLog{}
+	db := sql.OpenDB(fakeDriver{log: log, rows: [][]driver.Value{{now}}})
+	defer db.Close()
+	newest, err := Graders{DB: db}.Newest(context.Background(), "Lorcana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !newest.Valid || !newest.Time.Equal(now) {
+		t.Errorf("newest %v, want %v", newest, now)
+	}
+	if len(log.args) != 1 || log.args[0].Value != "Lorcana" {
+		t.Errorf("asked with %v", log.args)
+	}
+	for _, clause := range []string{"max(c.pulled_at)", "FROM gradercountmodel c", "JOIN gradercardmodel g", "g.game = $1"} {
+		if !strings.Contains(log.query, clause) {
+			t.Errorf("the query lacks %q", clause)
+		}
 	}
 }
