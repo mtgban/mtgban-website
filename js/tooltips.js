@@ -15,6 +15,10 @@
 // screen readers and for the browser's own tooltip (templates.go writes
 // both).
 //
+// A card's name shows in its own language's font, which main.css picks by
+// lang: the name is the text of the element, or of the one in it, that has a
+// lang, or data-tip-name in data-tip-lang where the page writes no name.
+//
 // Text an ellipsis cuts short shows in full the same way, with no title to
 // write: the check runs when the pointer arrives, so it holds for any width
 // and for rows a script adds.
@@ -79,6 +83,22 @@ function banCutOff(el, window) {
         && el.scrollWidth > el.clientWidth;
 }
 
+// banTipText folds a template's whitespace. The en space stays: it is a
+// letter of Phyrexian, not the word divider a plain space draws.
+function banTipText(text) {
+    return text.replace(/[ \t\r\n\f\u00a0]+/g, ' ').trim();
+}
+
+// banTipName returns the card name el speaks for and its lang, or null.
+function banTipName(el) {
+    var lang = el.getAttribute('data-tip-lang');
+    if (lang) {
+        return { text: el.getAttribute('data-tip-name'), lang: lang };
+    }
+    var named = el.hasAttribute('lang') ? el : el.querySelector('[lang]');
+    return named && { text: banTipText(named.innerText || ''), lang: named.getAttribute('lang') };
+}
+
 function installTitleTooltips(document, window) {
     var tip = null;
     var current = null;
@@ -138,6 +158,22 @@ function installTitleTooltips(document, window) {
         });
     }
 
+    // Appends text to the tooltip, the card name in it marked with its lang.
+    function appendNamed(text) {
+        var name = banTipName(current);
+        var at = name && name.text && name.lang ? text.indexOf(name.text) : -1;
+        if (at < 0) {
+            appendBold(tip, text);
+            return;
+        }
+        appendBold(tip, text.slice(0, at));
+        var span = document.createElement('span');
+        span.setAttribute('lang', name.lang);
+        span.textContent = name.text;
+        tip.appendChild(span);
+        appendBold(tip, text.slice(at + name.text.length));
+    }
+
     // A table row of cells: after a header's first column numbers, a label as
     // every other one of a header-less table's from its first.
     function tableRow(tag, cells, headed) {
@@ -161,7 +197,7 @@ function installTitleTooltips(document, window) {
         tip.textContent = '';
         var blocks = banTipBlocks(text);
         if (!blocks.some(function (block) { return block.table; })) {
-            appendBold(tip, text);
+            appendNamed(text);
             return;
         }
         var afterTable = false;
@@ -233,7 +269,7 @@ function installTitleTooltips(document, window) {
 
     function show(el) {
         cutOff = !el.hasAttribute('title');
-        var text = cutOff ? el.innerText.replace(/\s+/g, ' ').trim() : el.getAttribute('title');
+        var text = cutOff ? banTipText(el.innerText) : el.getAttribute('title');
         if (!text || !text.trim()) {
             return;
         }

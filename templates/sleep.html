@@ -209,7 +209,7 @@
                                 <nobr>
                                     <span class="small-hidden-text" aria-hidden="true">{{$card.Name}}</span>
                                     <div class="foil-wrap sleep-card-wrap{{if $card.HasContentWarning}} content-warning{{end}}" data-foil="{{$card.Foil}}" data-etched="{{$card.Etched}}" data-set="{{$card.SetCode}}" data-date="{{$card.Date}}" data-name="{{$card.Name}}" style="margin: 5px;"{{if $card.HasContentWarning}} onclick="this.classList.add('cw-revealed');event.preventDefault()"{{end}}>
-                                        <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width=146 height=204 title="{{$card.Name}} [{{$card.Title}}]">
+                                        <img class="card-art" loading="lazy" src="{{$card.ImageURL}}" width=146 height=204 title="{{$card.Name}} [{{$card.Title}}]" data-tip-name="{{$card.Name}}" data-tip-lang="{{$card.LangTag}}">
                                     </div>
                                     {{with index $.SleepersNotes $card.UUID}}<span class="sleep-card-note">{{.}}</span>{{end}}
                                     {{range $card.Events}}<span class="sleep-card-note sleep-card-event">{{.}}</span>{{end}}

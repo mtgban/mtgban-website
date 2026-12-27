@@ -98,6 +98,14 @@ function loadPage() {
             }
             return null;
         }
+        querySelector(selector) {
+            const name = selector.slice(1, -1);
+            for (const child of this.children) {
+                const found = child.hasAttribute(name) ? child : child.querySelector(selector);
+                if (found) return found;
+            }
+            return null;
+        }
         get textContent() { return this.ownText + this.children.map(child => child.textContent).join(''); }
         set textContent(value) {
             this.ownText = value;
@@ -516,4 +524,32 @@ test('a data-tip labels every other column without a header, and a blank line en
         [['TD', 'tip-label', 'orders'], ['TD', '', '391']],
     ]);
     expect(blocks[1].children.map(cells)).toEqual([[['TD', 'tip-label', 'last sale'], ['TD', '', '$36.66 LP']]]);
+});
+
+// The part of a tooltip main.css draws in a script's own font, whichever way
+// the page says what the name is.
+test('a card name keeps its lang in the tooltip, and only the name', () => {
+    const page = loadPage();
+    const name = '^sol\u2002rng kr.';
+    const marked = () => page.tip().children.filter(child => child.tagName === 'SPAN')
+        .map(child => [child.getAttribute('lang'), child.textContent]);
+
+    const tile = page.el({ title: name + ' - Set #1', 'data-tip-name': name, 'data-tip-lang': 'phi' }, page.body, 'PSA 10');
+    page.move(page.body, tile);
+    expect(marked()).toEqual([['phi', name]]);
+
+    const link = page.el({ title: name + ' [Set #1]', lang: 'phi' }, page.body, name);
+    page.move(tile, link);
+    expect(marked()).toEqual([['phi', name]]);
+
+    link.setAttribute('title', 'Copied!');
+    page.flush();
+    expect(marked()).toEqual([]);
+
+    const cut = ellipsized(page, page.body, '\n  ');
+    page.el({ lang: 'phi' }, cut, name);
+    page.el({}, cut, ' RL\n');
+    page.move(link, cut);
+    expect(page.tip().children.map(child => child.textContent).join('')).toBe(name + ' RL');
+    expect(marked()).toEqual([['phi', name]]);
 });
