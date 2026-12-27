@@ -59,8 +59,8 @@ test('the results column starts on the line its headers pin to', () => {
 
 test('the page keeps the slack that margin takes back, phones included', () => {
     // main.css drops the slack from .page-content below 768px. The margin
-    // above then starts the grid a slack above the navbar line, and the
-    // phone sort bar, sticky on that line, covers the blurb by as much.
+    // above then starts the grid a slack too high, and the sort bar's top
+    // goes behind the navbar.
     const pad = declaration('.page-content:has(.search-layout)', 'padding-top');
     expect(pad, 'expected the search page to restate its padding-top').toBeTruthy();
     expect(pad).toContain('--nav-height');
@@ -446,12 +446,13 @@ function phoneBlock() {
     throw new Error('unterminated @media (max-width: 800px) block');
 }
 
-test('result headers stack under the phone sort bar', () => {
-    // Headers pin inside the sticky sort bar's band below 800px, so the bar
-    // has to outrank all of them, the one holding an open menu included.
+test('below 800px the sort bar leaves the pinned line to the result headers', () => {
+    // Headers pin on that line, so a pinned bar would cover the card's name.
+    // Scrolling away, it still outranks them all, for the menus it opens.
     const z = selector => Number(declaration(selector, 'z-index'));
     const sidebar = phoneBlock().match(/\.search-sidebar\s*\{[^}]*z-index:\s*(\d+)/);
     expect(sidebar, 'expected .search-sidebar to set a z-index below 800px').toBeTruthy();
+    expect(phoneBlock()).toMatch(/\.search-sidebar\s*\{[^}]*position:\s*relative/);
     expect(z('.result-header-cover')).toBeLessThan(z('.result-header'));
     expect(z('.result-header')).toBeLessThan(z('.result-header:has(.qi-open)'));
     expect(z('.result-header:has(.qi-open)')).toBeLessThan(Number(sidebar[1]));

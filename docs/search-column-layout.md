@@ -26,8 +26,12 @@ line is:
 
 The negative margin only works while `.page-content` pads by the slack.
 `main.css` drops the slack on a narrow window, so the search page restates the
-padding: without it the grid starts a slack above the navbar, and the
-sticky sort bar, pinned on the line, covers that much of the results.
+padding: without it the grid starts a slack too high, with the sort bar's top
+behind the navbar.
+
+**Below 800px the sort bar scrolls away.** The result headers pin on the same
+line, so a pinned bar covers them, and a long list of prices then has no card
+name on screen.
 
 **A sticky offset never moves anything else.** A header whose static
 position sits *above* its own sticky `top` is painted lower than the space it
