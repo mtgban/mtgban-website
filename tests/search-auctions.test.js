@@ -213,24 +213,24 @@ const ebayPage = (cols) => ({
 
 test('an age reads in minutes, hours, then days, as the server writes it', () => {
     const { api } = load(page([]));
-    expect(api.ago(0)).toBe('seen 1 min ago');
-    expect(api.ago(-5 * minute)).toBe('seen 1 min ago');
-    expect(api.ago(59 * minute + 59 * 1000)).toBe('seen 59 min ago');
-    expect(api.ago(hour)).toBe('seen 1 h ago');
-    expect(api.ago(3 * hour + 10 * minute)).toBe('seen 3 h ago');
-    expect(api.ago(day - 1)).toBe('seen 23 h ago');
-    expect(api.ago(2 * day + 5 * hour)).toBe('seen 2 d ago');
+    expect(api.ago(0)).toBe('captured 1 minute ago');
+    expect(api.ago(-5 * minute)).toBe('captured 1 minute ago');
+    expect(api.ago(59 * minute + 59 * 1000)).toBe('captured 59 minutes ago');
+    expect(api.ago(hour)).toBe('captured 1 hour ago');
+    expect(api.ago(3 * hour + 10 * minute)).toBe('captured 3 hours ago');
+    expect(api.ago(day - 1)).toBe('captured 23 hours ago');
+    expect(api.ago(2 * day + 5 * hour)).toBe('captured 2 days ago');
 });
 
 test('a page with eBay listings and no lots keeps their ages current by the server clock', () => {
-    const recent = seenAt(20 * minute, 'seen 20 min ago'), old = seenAt(2 * day, 'seen 2 d ago'), odd = seenAt(null, 'seen 3 h ago');
+    const recent = seenAt(20 * minute, 'captured 20 minutes ago'), old = seenAt(2 * day, 'captured 2 days ago'), odd = seenAt(null, 'captured 3 hours ago');
     const doc = ebayPage([ebayCol([recent, old, odd])]);
     // The reader's clock an hour slow: the server's is what counts
     const { timers } = load(doc, { clock: at - hour });
-    expect(recent.textContent).toBe('seen 20 min ago');
+    expect(recent.textContent).toBe('captured 20 minutes ago');
     expect(timers).toHaveLength(1);
     withClock(at - hour + 2 * hour, () => timers[0].fn());
-    expect(recent.textContent).toBe('seen 2 h ago');
-    expect(old.textContent).toBe('seen 2 d ago');
-    expect(odd.textContent).toBe('seen 3 h ago');
+    expect(recent.textContent).toBe('captured 2 hours ago');
+    expect(old.textContent).toBe('captured 2 days ago');
+    expect(odd.textContent).toBe('captured 3 hours ago');
 });

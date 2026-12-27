@@ -953,6 +953,7 @@
     height: auto;
     min-height: 58px;
     padding-block: 5px;
+    position: relative;
 }
 .ebay-img {
     grid-row: 1 / span 2;
@@ -1001,8 +1002,29 @@
     justify-self: end;
     white-space: nowrap;
 }
+/* The link covers its row, so a press anywhere on it opens the listing */
+.ebay-row > .ebay-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+.ebay-rows {
+    display: flex;
+    flex-direction: column;
+}
+/* Its "Hide" ends the list, with eBay's other offers named on its line: the
+   folded rows follow it in the page */
+.ebay-more {
+    order: 1;
+}
+.ebay-more[open] > summary .ebay-more-open,
+.ebay-more:not([open]) > summary .ebay-more-close,
+.ebay-more:not([open]) .ebay-others,
+.ebay-more:not([open]) ~ .ebay-row-more {
+    display: none;
+}
 .ebay-more > summary,
-.ebay-others {
+.ebay-rows > .ebay-others {
     padding: 4px 12px;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
@@ -1025,6 +1047,19 @@
 .ebay-slab > summary::-webkit-details-marker {
     display: none;
 }
+/* Its arrow turns up over "Hide" */
+.ebay-more > summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+}
+.ebay-more > summary::-webkit-details-marker {
+    display: none;
+}
+.ebay-more .ebay-others {
+    margin-left: auto;
+}
 .ebay-chevron {
     width: 14px;
     height: 14px;
@@ -1032,6 +1067,7 @@
     opacity: 0.5;
     transition: transform 150ms ease;
 }
-.ebay-slab[open] > summary .ebay-chevron {
+.ebay-slab[open] > summary .ebay-chevron,
+.ebay-more[open] > summary .ebay-chevron {
     transform: rotate(180deg);
 }

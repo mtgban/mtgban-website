@@ -186,9 +186,9 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 			`or Best Offer`,
 			`<img class="ebay-img" src="https://i.ebayimg.com/images/g/fixture00001/s-l225.jpg" alt="" width="48" height="48" loading="lazy">`,
 			`href="https://www.ebay.com/itm/900000000001?campid=fixture" target="_blank" rel="sponsored nofollow noopener noreferrer" data-track="ui.graded.ebay" aria-label="View the PSA 10 listing on eBay at $1234.50"`,
-			`<time datetime="` + offer.SeenAt.UTC().Format(time.RFC3339) + `">seen 3 h ago</time>`,
-			`>seen 2 d ago</time>`,
-			`>seen 20 min ago</time>`,
+			`<time datetime="` + offer.SeenAt.UTC().Format(time.RFC3339) + `">captured 3 hours ago</time>`,
+			`>captured 2 days ago</time>`,
+			`>captured 20 minutes ago</time>`,
 		} {
 			if !strings.Contains(block, want) {
 				t.Errorf("%q: the eBay block lacks %q\n%s", agent, want, block)
@@ -200,7 +200,7 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 		if !strings.Contains(row, "shipping unknown") || strings.Contains(row, "+ ") || strings.Contains(row, "free shipping") {
 			t.Errorf("%q: a listing with unknown shipping does not say so: %s", agent, row)
 		}
-		if strings.Count(block, `class="price-row ebay-row"`) != 3 {
+		if strings.Count(block, `class="price-row ebay-row`) != 3 {
 			t.Errorf("%q: want three rows:\n%s", agent, block)
 		}
 		if !regexp.MustCompile(`<div class="result-col ebay-col" data-now="20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ">`).MatchString(body) {
@@ -217,7 +217,7 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 	body := renderGraded(t, s, iPhone)
 	for _, want := range []string{
 		`id="ebay-` + ebayCard + `" role="region" aria-label="eBay"`,
-		`<span class="ebay-count">3 listings</span></div>`, `<summary>2 more</summary>`,
+		`<span class="ebay-count">3 listings</span></div>`, `<span class="ebay-more-open">2 more</span>`,
 		`data-pane="ebay" aria-label="On to eBay"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -245,7 +245,7 @@ func TestEbayBlockDrawnForAMatchedSlab(t *testing.T) {
 }
 
 // Five listings are drawn, one on a phone, then "N more" opens the rest held,
-// at most twenty-five in all, and says how many others eBay has past those,
+// at most twenty-five in all, and says how many more offers eBay has past those,
 // with no link.
 func TestEbayBlockShowsFiveThenMore(t *testing.T) {
 	withSigMode(t, true, false)
@@ -262,30 +262,30 @@ func TestEbayBlockShowsFiveThenMore(t *testing.T) {
 		if !found {
 			t.Fatalf("%q: no disclosure:\n%s", agent, block)
 		}
-		if n := strings.Count(before, `class="price-row ebay-row"`); n != drawn {
+		if n := strings.Count(before, `class="price-row ebay-row`); n != drawn {
 			t.Errorf("%q: %d rows before the disclosure, want %d", agent, n, drawn)
 		}
-		if n := strings.Count(more, `class="price-row ebay-row"`); n != 25-drawn {
-			t.Errorf("%q: %d rows in the disclosure, want %d", agent, n, 25-drawn)
+		if n := strings.Count(more, `class="price-row ebay-row ebay-row-more"`); n != 25-drawn {
+			t.Errorf("%q: %d rows the disclosure folds, want %d", agent, n, 25-drawn)
 		}
-		for _, want := range []string{fmt.Sprintf("<summary>%d more</summary>", 300-drawn), `<div class="ebay-others">and 275 others on eBay</div>`} {
+		for _, want := range []string{fmt.Sprintf(`<span class="ebay-more-open">%d more</span>`, 300-drawn), `<span class="ebay-others">and 275 more offers on eBay</span>`} {
 			if !strings.Contains(more, want) {
 				t.Errorf("%q: the disclosure lacks %q", agent, want)
 			}
 		}
 	}
 
-	// One past those held is one other
+	// One past those held is one more offer
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(26, many[:25]...)})
-	if block := ebayCol(renderGraded(t, s, "")); !strings.Contains(block, `<div class="ebay-others">and 1 other on eBay</div>`) {
-		t.Errorf("twenty-six of twenty-five held: want and 1 other on eBay:\n%s", block)
+	if block := ebayCol(renderGraded(t, s, "")); !strings.Contains(block, `<span class="ebay-others">and 1 more offer on eBay</span>`) {
+		t.Errorf("twenty-six of twenty-five held: want and 1 more offer on eBay:\n%s", block)
 	}
 
-	// Seven held of seven: two more and no others line; three: no disclosure
+	// Seven held of seven: two more and no line for eBay's; three: no disclosure
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(7, many[:7]...)})
 	block := ebayCol(renderGraded(t, s, ""))
-	if !strings.Contains(block, "<summary>2 more</summary>") || strings.Contains(block, "ebay-others") {
-		t.Errorf("seven listings: want 2 more and no others line:\n%s", block)
+	if !strings.Contains(block, `<span class="ebay-more-open">2 more</span>`) || strings.Contains(block, "ebay-others") {
+		t.Errorf("seven listings: want 2 more and no line for eBay's:\n%s", block)
 	}
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(3, many[:3]...)})
 	if block := ebayCol(renderGraded(t, s, "")); strings.Contains(block, "ebay-more") {
@@ -394,9 +394,10 @@ func TestEbayPhoneShowsEachGradersTopListing(t *testing.T) {
 	})
 
 	item := regexp.MustCompile(`itm/90000000000(\d)`)
+	folded := regexp.MustCompile(`(?s)<details class="ebay-slab">.*?</details>|<div class="price-row ebay-row ebay-row-more">.*?</div>`)
 	drawn := func(agent string) string {
 		block, items := ebayCol(renderGraded(t, s, agent)), ""
-		for _, m := range item.FindAllStringSubmatch(regexp.MustCompile(`(?s)<details.*?</details>`).ReplaceAllString(block, ""), -1) {
+		for _, m := range item.FindAllStringSubmatch(folded.ReplaceAllString(block, ""), -1) {
 			items += m[1]
 		}
 		if n := len(item.FindAllString(block, -1)); n != 6 {
@@ -410,7 +411,7 @@ func TestEbayPhoneShowsEachGradersTopListing(t *testing.T) {
 	if got := drawn(""); got != "231458" {
 		t.Errorf("the desktop draws listings %s outside a fold, want 231458", got)
 	}
-	if block := ebayCol(renderGraded(t, s, iPhone)); !strings.Contains(block, "<summary>8 more</summary>") || !strings.Contains(block, "and 7 others on eBay") {
+	if block := ebayCol(renderGraded(t, s, iPhone)); !strings.Contains(block, `<span class="ebay-more-open">8 more</span>`) || !strings.Contains(block, "and 7 more offers on eBay") {
 		t.Errorf("phone: the PSA 10's other listings are not counted:\n%s", block)
 	}
 }
@@ -556,10 +557,10 @@ func TestEbayBlockCountsWithoutListingsPastTheMaximumAge(t *testing.T) {
 	publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(40, held...)})
 
 	block := ebayCol(renderGraded(t, s, ""))
-	if n := strings.Count(block, `class="price-row ebay-row"`); n != 20 {
+	if n := strings.Count(block, `class="price-row ebay-row`); n != 20 {
 		t.Errorf("%d rows, want 20", n)
 	}
-	for _, want := range []string{"<summary>30 more</summary>", "and 15 others on eBay"} {
+	for _, want := range []string{`<span class="ebay-more-open">30 more</span>`, "and 15 more offers on eBay"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("the block lacks %q:\n%s", want, block)
 		}
@@ -586,14 +587,14 @@ func TestEbayBlockNamesOthersWithNothingLeftToOpen(t *testing.T) {
 		}
 		publishEbay(game, map[ebaylistings.Slab]*ebaylistings.Group{ebayPSA10: ebayGroup(30, held...)})
 		block := ebayCol(renderGraded(t, s, agent))
-		if n := strings.Count(block, `class="price-row ebay-row"`); n != fresh {
+		if n := strings.Count(block, `class="price-row ebay-row`); n != fresh {
 			t.Errorf("%q: %d rows, want %d", agent, n, fresh)
 		}
-		if strings.Contains(block, "ebay-more") || strings.Contains(block, " more</summary>") {
+		if strings.Contains(block, "ebay-more") {
 			t.Errorf("%q: a disclosure with nothing in it:\n%s", agent, block)
 		}
-		if !strings.Contains(block, `<div class="ebay-others">and 5 others on eBay</div>`) {
-			t.Errorf("%q: the block does not name the 5 others:\n%s", agent, block)
+		if !strings.Contains(block, `<span class="ebay-others">and 5 more offers on eBay</span>`) {
+			t.Errorf("%q: the block does not name the 5 more:\n%s", agent, block)
 		}
 	}
 }

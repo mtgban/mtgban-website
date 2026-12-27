@@ -187,8 +187,9 @@
 {{/* The Graded page's eBay block: the fixed-price eBay listings of the
      card's slabs, in a frame of its own after its other columns, never
      among the stores' asks or the lots. Each slab's first listings, then
-     "N more" opening the rest held and naming how many others eBay has,
-     or, with none held past those drawn, the others named plainly.
+     "N more" opening the rest held, with "Hide" in its place under them
+     and how many more offers eBay has on the same line; or, with none held
+     past those drawn, eBay's named plainly. The whole row is the listing's link.
      A row is eBay's image, the price, the shipping apart from it, a Best
      Offer, when it was last seen and its link; no figure is worked out
      across listings. The column carries the time it was drawn and each age
@@ -204,11 +205,11 @@
         {{else}}<div class="ebay-slab">
             <div class="price-cond-header ebay-group">{{template "grade-heading" dict "Page" $page "Grade" $slab}}{{if $top}}<span class="ebay-count">{{$block.TotalText}}</span>{{end}}</div>
         {{end}}
-            {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
-            {{if $block.More}}<details class="ebay-more"><summary>{{$block.MoreCount}} more</summary>
-                {{range $block.More}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" .}}{{end}}
-                {{template "ebay-others" $block.Others}}
-            </details>{{else}}{{template "ebay-others" $block.Others}}{{end}}
+            <div class="ebay-rows">
+            {{range $block.Shown}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" . "Folded" false}}{{end}}
+            {{if $block.More}}<details class="ebay-more"><summary><i class="ebay-chevron" data-lucide="chevron-down"></i><span class="ebay-more-open">{{$block.MoreCount}} more</span><span class="ebay-more-close">Hide</span>{{template "ebay-others" $block.Others}}</summary></details>
+                {{range $block.More}}{{template "ebay-row" dict "Page" $page "Slab" $slab "Row" . "Folded" true}}{{end}}{{else}}{{template "ebay-others" $block.Others}}{{end}}
+            </div>
         {{if $closed}}</details>{{else}}</div>{{end}}
     {{end}}{{end}}
 </div>
@@ -216,12 +217,13 @@
 
 {{/* How many listings eBay had past those held, named, not drawn; nothing
      for none. Called with the count. */}}
-{{define "ebay-others"}}{{with .}}<div class="ebay-others">and {{.}} {{if eq . 1}}other{{else}}others{{end}} on eBay</div>{{end}}{{end}}
+{{define "ebay-others"}}{{with .}}<span class="ebay-others">and {{.}} more {{if eq . 1}}offer{{else}}offers{{end}} on eBay</span>{{end}}{{end}}
 
 {{/* One eBay listing. The link names the slab and the price for a screen
-     reader. Called with dict "Page" $ "Slab" $slab "Row" $row. */}}
-{{define "ebay-row"}}{{$page := .Page}}{{$slab := .Slab}}{{with .Row}}
-<div class="price-row ebay-row">
+     reader. Called with dict "Page" $ "Slab" $slab "Row" $row "Folded" bool,
+     true for one under "N more". */}}
+{{define "ebay-row"}}{{$page := .Page}}{{$slab := .Slab}}{{$folded := .Folded}}{{with .Row}}
+<div class="price-row ebay-row{{if $folded}} ebay-row-more{{end}}">
     <img class="ebay-img" src="{{.Image}}" alt="" width="48" height="48" loading="lazy">
     <span class="ebay-price"><span class="price"><span class="cur">{{cur $page.Currency}}</span><span class="amt">{{.Price}}</span></span>{{if .BestOffer}} <span class="ebay-offer">or Best Offer</span>{{end}}</span>
     <span class="ebay-meta">{{with .Doubt}}<span class="ebay-doubt"><i data-lucide="triangle-alert"></i>{{.}}</span>{{end}}{{with .Slab}}<span class="ebay-grade">{{.}}</span>{{end}}{{with .Shipping}}<span>{{.}}</span>{{end}}<time datetime="{{.SeenISO}}">{{.SeenText}}</time></span>

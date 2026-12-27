@@ -6,7 +6,7 @@
 // open lot loses its header, and a column left with none says so.
 //
 // The Graded page's eBay block too: each listing's time element says how
-// long ago it was last seen ("seen 3 h ago"), and this keeps it current in
+// long ago it was last seen ("captured 3 hours ago"), and this keeps it current in
 // the server's words. A listing past the maximum age stays until the next
 // page: the server, not the reader, decides what is shown.
 //
@@ -49,9 +49,15 @@
     function ago(ms) {
         var minutes = Math.floor(ms / MINUTE);
         var hours = Math.floor(minutes / 60);
-        if (hours >= 24) return 'seen ' + Math.floor(hours / 24) + ' d ago';
-        if (hours > 0) return 'seen ' + hours + ' h ago';
-        return 'seen ' + Math.max(minutes, 1) + ' min ago';
+        var n = Math.max(minutes, 1), unit = 'minute';
+        if (hours >= 24) {
+            n = Math.floor(hours / 24);
+            unit = 'day';
+        } else if (hours > 0) {
+            n = hours;
+            unit = 'hour';
+        }
+        return 'captured ' + n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
     }
 
     // offset is what to add to the reader's clock to get the server's, from
