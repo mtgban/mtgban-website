@@ -39,7 +39,7 @@ html {
 .page-content:has(.search-layout) {
     /* The base padding again, for phones too: main.css drops the slack at
        768px, and .search-layout's margin below would then start the grid a
-       slack above the navbar, under the sticky sort bar's pinned position. */
+       slack too high, with the sort bar's top behind the navbar. */
     padding-top: calc(var(--nav-height) + var(--content-padding-slack));
 }
 
@@ -1164,7 +1164,7 @@ button.search-sort-settings {
     top: calc(var(--nav-height, 48px) + var(--result-cover-height, 21px));
     /* All headers share this z-index and all covers the one below, so a
        later card paints over an earlier one by page order alone. Both stay
-       under the phone sort bar (150) and the nav (200). */
+       under the narrow layout's sort bar (150) and the nav (200). */
     z-index: 101;
 }
 .result-header.result-first {
@@ -1823,9 +1823,11 @@ body.modal-embed .cp-overlay {
 /* ═══ Responsive ═══ */
 @media (max-width: 800px) {
     .search-layout { grid-template-columns: 1fr; }
+    /* The sort bar scrolls away with the page: pinned, it would cover the
+       card's name in the result headers, which pin on the same line. */
     .search-sidebar {
-        position: sticky;
-        top: var(--nav-height, 48px);
+        position: relative;
+        top: auto;
         max-height: none;
         overflow: visible;
         padding: 12px 16px 0;
