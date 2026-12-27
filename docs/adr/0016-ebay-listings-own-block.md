@@ -74,14 +74,15 @@ shape was considered for eBay and is not used.
    the lists beside the picture, with a link to it in the card's header); never among the stores'
    asks or the lots. It has a group per slab, under the slab headers the
    Sellers use. Each slab draws `ebayShown`
-   listings and holds the rest it has under "N more", which also
-   says how many others eBay had. A phone closes each slab to its name and
+   listings and holds the rest it has under "N more", which opens to
+   them and how many more offers eBay had, over a "Hide" in its place. A phone closes each slab to its name and
    count, but draws the first listing of each grader's best slab on the
    card, and of the other slabs, so no grader is hidden behind a tap. A row is eBay's image, the price in the
    reader's display currency, the shipping apart from it ("shipping
    unknown" where eBay calculates it at checkout or names none), a Best Offer
    mark and how long ago the listing was seen, kept current in the reader's
-   browser by `js/search-auctions.js`. The link goes to the listing, carries
+   browser by `js/search-auctions.js`. The whole row is one link: it goes to
+   the listing, carries
    the affiliate parameters where the crawl stored them, has
    `rel="sponsored nofollow noopener noreferrer"`, and its clicks count as
    `ui.graded.ebay`.

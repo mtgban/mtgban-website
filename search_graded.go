@@ -563,7 +563,7 @@ type EbayRow struct {
 	// Image and Link are eBay's, as the snapshot holds them.
 	Image, Link string
 	// SeenISO is when the listing was last seen, in UTC, and SeenText how
-	// long before the page was drawn: "seen 3 h ago".
+	// long before the page was drawn: "captured 3 hours ago".
 	SeenISO, SeenText string
 	// Doubt says a price is too low for the slab by the card's own sales,
 	// "far below PSA 8 sales", "" where it is not or there is nothing to
@@ -687,13 +687,17 @@ func ebayShipping(listing ebaylistings.Listing, d currency.Display) string {
 // seenText is how long ago a listing was seen, in words, age before the page
 // was drawn; js/search-auctions.js keeps it current in the same words.
 func seenText(age time.Duration) string {
+	n, unit := int(age/(24*time.Hour)), "day"
 	switch {
 	case age < time.Hour:
-		return fmt.Sprintf("seen %d min ago", max(int(age/time.Minute), 1))
+		n, unit = max(int(age/time.Minute), 1), "minute"
 	case age < 24*time.Hour:
-		return fmt.Sprintf("seen %d h ago", int(age/time.Hour))
+		n, unit = int(age/time.Hour), "hour"
 	}
-	return fmt.Sprintf("seen %d d ago", int(age/(24*time.Hour)))
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("captured %d %s ago", n, unit)
 }
 
 // slabSet is the slabs some offers were grouped under, by their grades, and
