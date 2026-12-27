@@ -130,6 +130,7 @@ function loadPage() {
         createElement: tag => Object.assign(new FakeElement(), { tagName: tag.toUpperCase() }),
         createTextNode: text => ({ textContent: text }),
         addEventListener: on,
+        fonts: { addEventListener: (type, fn) => on('fonts:' + type, fn) },
     };
     const window = {
         MutationObserver: FakeMutationObserver,
@@ -552,4 +553,17 @@ test('a card name keeps its lang in the tooltip, and only the name', () => {
     page.move(link, cut);
     expect(page.tip().children.map(child => child.textContent).join('')).toBe(name + ' RL');
     expect(marked()).toEqual([['phi', name]]);
+});
+
+test('a tooltip is placed again once the font its name needs has loaded', () => {
+    const page = loadPage();
+    const wide = page.el({ title: 'name' });
+    wide.rect = { left: 960, top: 100, width: 40, height: 20, right: 1000, bottom: 120 };
+    page.fire('fonts:loadingdone', {});
+    page.move(page.body, wide);
+    expect(page.tip().style.left).toBe('952px');
+
+    Object.defineProperty(page.tip(), 'offsetWidth', { value: 200 });
+    page.fire('fonts:loadingdone', {});
+    expect(page.tip().style.left).toBe('792px');
 });
