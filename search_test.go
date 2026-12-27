@@ -6648,7 +6648,20 @@ func TestWholeNameSearch(t *testing.T) {
 	}
 }
 
-func TestHasWholeWords(t *testing.T) {
+// TestWholeNameSearchAllocs pins a search for a short name to the work of
+// the cards it finds, not of every name holding its letters.
+func TestWholeNameSearchAllocs(t *testing.T) {
+	ds := gameDatastore(t, "pokemon")
+	names := len(ds.backend.Names(matcher.NameFormNormalized, false))
+	allocs := testing.AllocsPerRun(5, func() {
+		wholeWordMatches(ds, "N")
+	})
+	if allocs >= float64(names) {
+		t.Errorf("a search for N allocates %.0f times over %d names", allocs, names)
+	}
+}
+
+func TestWordRuns(t *testing.T) {
 	for _, tt := range []struct {
 		name, query string
 		want        bool
@@ -6661,9 +6674,9 @@ func TestHasWholeWords(t *testing.T) {
 		{"Gyarados ☆ (Delta Species)", "Gyarados ☆", true},
 		{"Kadabra", "Abra", false},
 	} {
-		got := hasWholeWords(tt.name, matcher.Normalize(tt.query))
+		got := slices.Contains(wordRuns(tt.name), matcher.Normalize(tt.query))
 		if got != tt.want {
-			t.Errorf("hasWholeWords(%q, %q) = %v, want %v", tt.name, tt.query, got, tt.want)
+			t.Errorf("wordRuns(%q) holds %q = %v, want %v", tt.name, tt.query, got, tt.want)
 		}
 	}
 }

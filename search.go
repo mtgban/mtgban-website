@@ -3788,10 +3788,15 @@ func searchAndFilter(ds *datastore, p *prices, config SearchConfig) ([]string, e
 	return filterUUIDs(ds.backend, p, uuids, filters), nil
 }
 
-// newPrintedNames files each card name as printed under its normalized
-// spelling, for wholeWordMatches. Magic never searches by substring unless
-// asked to, so it gets none.
-func newPrintedNames(b *matcher.Backend) map[string][]string {
+// uncached pads a string past normalizeCacheMaxKey, 160 in go-mtgban's
+// matcher/replacer.go, the longest matcher.Normalize caches. Normalize trims
+// the spaces off before anything else.
+var uncached = strings.Repeat(" ", 161)
+
+// newWholeWords files under each card name the other names carrying it as
+// whole words, all as Normalize spells them, for wholeWordMatches. Magic
+// never searches by substring unless asked to, so it gets none.
+func newWholeWords(b *matcher.Backend) map[string][]string {
 	if b.Game == DefaultGame {
 		return nil
 	}
@@ -3800,7 +3805,20 @@ func newPrintedNames(b *matcher.Backend) map[string][]string {
 		key := matcher.Normalize(name)
 		printed[key] = append(printed[key], name)
 	}
-	return printed
+	whole := map[string][]string{}
+	for _, key := range b.Names(matcher.NameFormNormalized, false) {
+		for _, name := range printed[key] {
+			for _, needle := range wordRuns(name) {
+				_, found := b.Hashes[needle]
+				carriers := whole[needle]
+				if !found || needle == key || !strings.Contains(key, needle) || (len(carriers) != 0 && carriers[len(carriers)-1] == key) {
+					continue
+				}
+				whole[needle] = append(carriers, key)
+			}
+		}
+	}
+	return whole
 }
 
 // wholeWordMatches returns the printings whose name carries query as whole
@@ -3808,46 +3826,41 @@ func newPrintedNames(b *matcher.Backend) map[string][]string {
 func wholeWordMatches(ds *datastore, query string) []string {
 	b := ds.backend
 	exact, err := b.SearchEquals(query)
-	if err != nil || ds.printed == nil {
+	if err != nil || ds.whole == nil {
 		return nil
 	}
-	needle := matcher.Normalize(query)
 	uuids := slices.Clone(exact)
-	for _, key := range b.Names(matcher.NameFormNormalized, false) {
-		if key == needle || !strings.Contains(key, needle) {
-			continue
-		}
-		whole := slices.ContainsFunc(ds.printed[key], func(name string) bool {
-			return hasWholeWords(name, needle)
-		})
-		if whole {
-			uuids = append(uuids, b.Hashes[key]...)
-		}
+	for _, key := range ds.whole[matcher.Normalize(query)] {
+		uuids = append(uuids, b.Hashes[key]...)
 	}
 	return dedupeKeys(uuids)
 }
 
-// hasWholeWords reports whether a run of name's words normalizes to needle.
-// The run is cut out of the name as printed, since Normalize drops the
-// spaces that end a word.
-func hasWholeWords(name, needle string) bool {
+// wordRuns returns every run of name's words as Normalize spells it. Each
+// run is cut out of the name as printed, since Normalize drops the spaces
+// that end a word, and never at a space Normalize would trim off the cut.
+func wordRuns(name string) []string {
 	inWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) }
 	var starts []int
+	var runs []string
 	prev := ' '
 	for i, r := range name {
 		if !inWord(r) || !inWord(prev) {
-			for _, start := range starts {
-				if matcher.Normalize(name[start:i]) == needle {
-					return true
+			if !unicode.IsSpace(prev) {
+				for _, start := range starts {
+					runs = append(runs, matcher.Normalize(name[start:i]+uncached))
 				}
 			}
-			starts = append(starts, i)
+			if !unicode.IsSpace(r) {
+				starts = append(starts, i)
+			}
 		}
 		prev = r
 	}
-	return slices.ContainsFunc(starts, func(start int) bool {
-		return matcher.Normalize(name[start:]) == needle
-	})
+	for _, start := range starts {
+		runs = append(runs, matcher.Normalize(name[start:]+uncached))
+	}
+	return runs
 }
 
 // filterUUIDs returns the uuids that pass every card filter.

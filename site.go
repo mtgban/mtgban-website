@@ -244,7 +244,7 @@ func (s *site) newDatastore(b *matcher.Backend, loadedAt time.Time) *datastore {
 		odds:     newProductOdds(b, sources),
 		bulk:     bulkrates.New(b),
 		kinds:    newSealedKinds(b),
-		printed:  newPrintedNames(b),
+		whole:    newWholeWords(b),
 		loadedAt: loadedAt,
 	}
 }
