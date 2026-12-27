@@ -64,9 +64,11 @@ func observeBrowser(r *http.Request, scope, email string) {
 
 // observeKeyAddress counts an API call's address against its key, v being
 // the key's checked values. The gateway's calls are left out: it signs for
-// all its accounts alike, so nothing here tells one from another.
+// all its accounts alike, so nothing here tells one from another. So are the
+// calls that name no account: those are bantool's, each signed anew.
 func observeKeyAddress(r *http.Request, v url.Values) {
-	if FeatureCounter == nil || v.Get("UserEmail") == apiGatewayUser {
+	email := v.Get("UserEmail")
+	if FeatureCounter == nil || email == "" || email == apiGatewayUser {
 		return
 	}
 	observeAddress(r, "api", v.Get("Signature"))
