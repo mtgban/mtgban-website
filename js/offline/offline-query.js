@@ -573,8 +573,9 @@
         return payload;
     }
 
-    // candidateUUIDs unions the exact-key hit with a substring scan.
-    async function candidateUUIDs(parsed, env, out) {
+    // candidateUUIDs unions the exact-key hit with a scan of the names that
+    // carry the query: as words of their own with whole, anywhere without.
+    async function candidateUUIDs(parsed, env, out, whole) {
         var needle = env.normName(parsed.names.join(' '));
         if (needle === '') {
             return [];
@@ -590,12 +591,15 @@
             seen[id] = true;
             uuids.push(id);
         }
-        (await env.lookupName(needle)).forEach(push);
+        var exact = await env.lookupName(needle);
+        if (whole && !exact.length) return [];
+        exact.forEach(push);
         // Skip substring scan for short needles to avoid a full-index walk.
         if (needle.length >= 3) {
             var list = await env.allNames();
             for (var i = 0; i < list.length && uuids.length < MAX_TOTAL; i++) {
-                if (list[i].key !== needle && list[i].key.indexOf(needle) !== -1) {
+                var carries = whole ? (' ' + list[i].key + ' ').indexOf(' ' + needle + ' ') : list[i].key.indexOf(needle);
+                if (list[i].key !== needle && carries !== -1) {
                     list[i].uuids.forEach(push);
                 }
             }
@@ -618,9 +622,19 @@
         return true;
     }
 
+    // cardsByName reads a query that is a card's whole name as online does:
+    // "mew" is not Mewtwo, unless the filters leave nothing else.
     async function cardsByName(parsed, env, out) {
+        var probe = {};
+        var cards = await cardsNamed(parsed, env, probe, true);
+        if (!cards.length) return cardsNamed(parsed, env, out, false);
+        if (probe.truncated) out.truncated = true;
+        return cards;
+    }
+
+    async function cardsNamed(parsed, env, out, whole) {
         var cards = [];
-        var uuids = await candidateUUIDs(parsed, env, out);
+        var uuids = await candidateUUIDs(parsed, env, out, whole);
         for (var i = 0; i < uuids.length; i++) {
             var card = await env.getCard(uuids[i]);
             if (card && matchesFilters(card, parsed)) {

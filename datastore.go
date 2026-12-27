@@ -31,5 +31,6 @@ type datastore struct {
 	odds     *productOdds
 	bulk     *bulkrates.Rates
 	kinds    map[string][]string // sealed product kinds per category
+	printed  map[string][]string // card names as printed per normalized name, nil for Magic
 	loadedAt time.Time
 }

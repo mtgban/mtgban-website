@@ -904,7 +904,9 @@ build, 403 otherwise.
   comparing against that store's price. A bare query is also read for
   shorthands (`set_number`, `bare_number`, `name_number`, `set_total`).
   With no `sm:`, Magic tries exact, then prefix, then regexp, then
-  `attemptMatch`; another game defaults to `any`. `is:graded` and
+  `attemptMatch`; another game defaults to `any`, where a query that is a
+  card's whole name keeps to names carrying it as whole words ("Mew" is not
+  Mewtwo). `is:graded` and
   `not:graded` are not card filters: the handler redirects a query
   carrying one between `/search` and `/graded`. A `grader:` or `score:`
   that is not negated implies `is:graded`. `is:lastsold` keeps the
