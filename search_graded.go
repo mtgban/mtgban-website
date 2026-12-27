@@ -300,15 +300,13 @@ type SlabSales struct {
 	Shown, More []salesvelocity.Group
 }
 
-// gradesShown is the grades Last Sold opens with where no store or house has
-// a slab the card sold in.
+// gradesShown is the grades Last Sold opens with.
 const gradesShown = 3
 
 // gradedSales is each card's Last Sold, the sales of every grade it sold in
-// that passes filters, in slabOrder. It opens with the grades a store lists
-// the card in or a house has a lot of, or with the first gradesShown where
-// none of those sold. Each grade's heading links to search narrowed to it.
-func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[mtgban.Condition][]SearchEntry, cardIDs []string, filters []FilterEntryElem, search gradeSearch, d currency.Display) map[string]SlabSales {
+// that passes filters, in slabOrder, opening with the first gradesShown.
+// Each grade's heading links to search narrowed to it.
+func gradedSales(snap *salesvelocity.GradedSnapshot, cardIDs []string, filters []FilterEntryElem, search gradeSearch, d currency.Display) map[string]SlabSales {
 	out := map[string]SlabSales{}
 	codes := Affiliates().Codes
 	for _, cardID := range cardIDs {
@@ -323,22 +321,14 @@ func gradedSales(snap *salesvelocity.GradedSnapshot, found, lots map[string]map[
 			}
 		}
 		slices.SortFunc(sold, slabOrder)
-		var card SlabSales
+		var groups []salesvelocity.Group
 		for _, slab := range sold {
 			group := sales.Grades[slab].Group(slabName(&slab), snap.Loaded, d, codes)
 			group.Link = search.link(slab)
-			grade, _ := slabGroup(&slab)
-			if len(found[cardID][grade]) > 0 || len(lots[cardID][grade]) > 0 {
-				card.Shown = append(card.Shown, group)
-			} else {
-				card.More = append(card.More, group)
-			}
+			groups = append(groups, group)
 		}
-		if len(card.Shown) == 0 {
-			open := min(gradesShown, len(card.More))
-			card.Shown, card.More = card.More[:open], card.More[open:]
-		}
-		out[cardID] = card
+		open := min(gradesShown, len(groups))
+		out[cardID] = SlabSales{groups[:open], groups[open:]}
 	}
 	return out
 }
