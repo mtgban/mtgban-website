@@ -1080,8 +1080,9 @@ build, 403 otherwise.
 - The desktop results also come as a grid of images (`result-grid` in
   `search.html`): the page holds both views, the `SearchResultsView` cookie
   picks the one it opens on and `js/search-grid.js` switches them. A tile
-  carries the phone Cards' edge prices (`edgeOffer`). One card, or a page
-  with a chart, has rows only.
+  carries the reader's preferred stores' prices (`storeOffers`), else the
+  phone Cards' edge ones (`edgeOffer`). One card, or a page with a chart,
+  has rows only.
 - An auction house's seller (`ScraperInfo.AuctionMode`, also `GradedMode`)
   holds bids, not asks. Every place that compares or serves store prices
   walks `prices.storeSellers()` (or `storeSeller`, `storeSellerFold`,

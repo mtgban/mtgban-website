@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/mtgban/go-mtgban/mtgban"
@@ -35,6 +36,38 @@ func TestEdgeOffer(t *testing.T) {
 		}
 		if name != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, name, tc.want)
+		}
+	}
+}
+
+func TestStoreOffers(t *testing.T) {
+	found := map[string]map[mtgban.Condition][]SearchEntry{
+		"index": {
+			"INDEX":   {{Shorthand: "TCGLow", Price: 3}, {Shorthand: "TCGMarket", Price: 5}},
+			mtgban.NM: {{Shorthand: "CK", Price: 4}},
+		},
+		"played":  {mtgban.NM: {{Shorthand: "SCG", Price: 9}}, mtgban.SP: {{Shorthand: "CK", Price: 6}}, mtgban.MP: {{Shorthand: "CK", Price: 2}}},
+		"wanted":  {mtgban.NM: {{Shorthand: "CK", Price: 8, PriceUnit: PriceUnitCount}}},
+		"unpaid":  {mtgban.NM: {{Shorthand: "CK"}}},
+		"nothing": nil,
+	}
+	tests := []struct {
+		store string
+		want  map[string]float64
+	}{
+		{"", nil},
+		{"CK", map[string]float64{"index": 4, "played": 6}},
+		{"TCGMarket", map[string]float64{"index": 5}},
+		{"SCG", map[string]float64{"played": 9}},
+		{"GONE", nil},
+	}
+	for _, tc := range tests {
+		got := map[string]float64{}
+		for cardID, offer := range storeOffers(found, tc.store) {
+			got[cardID] = offer.Price
+		}
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("%q: got %v, want %v", tc.store, got, tc.want)
 		}
 	}
 }
