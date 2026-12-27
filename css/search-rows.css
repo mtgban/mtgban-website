@@ -500,7 +500,8 @@
 /* A number a store adjustment rewrote; the quoted one is in the title */
 .price-row .price-adjusted .amt,
 .buylist-extra.adjusted {
-    text-decoration: underline dotted;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
 }
@@ -566,7 +567,8 @@
     display: inline-block;
     line-height: calc(var(--price-row-h, 42px) / 2);
     color: inherit;
-    text-decoration: underline dotted;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
 }

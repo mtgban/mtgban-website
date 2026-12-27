@@ -1234,7 +1234,8 @@
 .ures-price a,
 .opt-loaded .loaded > a:not(.opt-altlink) {
     color: var(--normal);
-    text-decoration: underline dotted;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
     text-underline-offset: 3px;
 }
 .ures-price a:hover,
