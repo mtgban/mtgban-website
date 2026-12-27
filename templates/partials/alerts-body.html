@@ -122,7 +122,7 @@
                 <th class="num">Above</th>
                 <th class="num">Below</th>
                 <th class="num" data-sort="now">Now</th>
-                <th data-sort="status">Status</th>
+                <th data-sort="fired">Status</th>
                 <th></th>
             </tr>
         </thead>
@@ -130,14 +130,13 @@
         {{$allowed := .Allowed}}
         {{$cards := .Cards}}
         {{range .Alerts}}
-            <tr class="alert-row alert-{{.Status}}" data-id="{{.ID}}" data-card-id="{{.CardID}}" data-side="{{.Side}}" data-delivery="{{.Delivery}}" data-name="{{.Card.Name}}" data-status="{{.Status}}" data-now="{{if .Current}}{{printf "%.2f" (mulf .Current 1)}}{{end}}" data-created="{{.CreatedAt.Unix}}" data-fired="{{with .LastEvent}}{{.FiredAt.Unix}}{{end}}"{{if not $.IsMobile}}{{$card := index $cards .CardID}} onmouseover="{{if not $card.UUID}}window.setCardArtSource(document.getElementById('hoverImage'),'{{card_art_placeholder}}');{{else}}window.setCardArtSource(document.getElementById('hoverImage'),{{$card.ImageURL}});var hw=document.getElementById('hoverWrap');hw.setAttribute('data-foil','{{$card.Foil}}');hw.setAttribute('data-etched','{{$card.Etched}}');hw.setAttribute('data-set','{{$card.SetCode}}');hw.setAttribute('data-date','{{$card.Date}}');hw.setAttribute('data-name','{{$card.Name}}');hw.classList.toggle('content-warning',{{$card.HasContentWarning}});hw.toggleAttribute('data-sealed',{{$card.Sealed}});{{end}}"{{end}}>
+            <tr class="alert-row alert-{{.Status}}" data-id="{{.ID}}" data-card-id="{{.CardID}}" data-side="{{.Side}}" data-delivery="{{.Delivery}}" data-name="{{.Card.Name}}" data-status="{{.Status}}" data-now="{{if .Current}}{{printf "%.2f" (mulf .Current 1)}}{{end}}" data-created="{{.CreatedAt.Unix}}" data-fired="{{with .LastFired}}{{.Unix}}{{end}}"{{if not $.IsMobile}}{{$card := index $cards .CardID}} onmouseover="{{if not $card.UUID}}window.setCardArtSource(document.getElementById('hoverImage'),'{{card_art_placeholder}}');{{else}}window.setCardArtSource(document.getElementById('hoverImage'),{{$card.ImageURL}});var hw=document.getElementById('hoverWrap');hw.setAttribute('data-foil','{{$card.Foil}}');hw.setAttribute('data-etched','{{$card.Etched}}');hw.setAttribute('data-set','{{$card.SetCode}}');hw.setAttribute('data-date','{{$card.Date}}');hw.setAttribute('data-name','{{$card.Name}}');hw.classList.toggle('content-warning',{{$card.HasContentWarning}});hw.toggleAttribute('data-sealed',{{$card.Sealed}});{{end}}"{{end}}>
                 <td class="alert-card">
                     <a href="/search?q={{.CardID}}">{{.Card.Name}}</a>
                     <span class="alert-meta">{{.Card.Set}} #{{.Card.Number}} {{.Card.Finish}}</span>
                     {{with .QuantityNote}}<span class="alert-meta">{{.}}</span>{{end}}
                     {{if .LastError}}<span class="alert-note alert-note-error">{{.LastError}}</span>
-                    {{else if eq .Status "over_allowance"}}<span class="alert-note">Parked over your allowance. It comes back at the next price update once there is room.</span>
-                    {{else if .LastEvent}}<span class="alert-note">Fired {{.LastEvent.FiredAt.Format "Jan 2, 15:04"}} at {{.LastEvent.Store}}{{if not .LastEvent.Delivered}}, not delivered{{end}}</span>{{end}}
+                    {{else if eq .Status "over_allowance"}}<span class="alert-note">Parked over your allowance. It comes back at the next price update once there is room.</span>{{end}}
                 </td>
                 <td class="alert-side"><span class="alert-chip alert-chip-{{.Side}}">{{if eq .Side "buylist"}}Buylist{{else}}Retail{{end}}</span></td>
                 <td class="alert-cond"><span class="alert-chip">{{.Condition}}</span></td>
@@ -155,7 +154,10 @@
                     {{if .Current}}${{printf "%.2f" (mulf .Current 1)}}<span class="alert-meta">{{.CurrentStore}}{{if .CreatedPrice}}, was ${{printf "%.2f" (mulf .CreatedPrice 1)}}{{end}}</span>
                     {{else}}<span class="alert-dim">no offer</span>{{end}}
                 </td>
-                <td class="alert-status-cell"><span class="alert-status alert-status-{{.Status}}">{{if eq .Status "active"}}Active{{else if eq .Status "paused"}}Paused{{else if eq .Status "over_allowance"}}Parked{{else if eq .Status "undeliverable"}}Undeliverable{{else if eq .Status "unresolvable"}}Card missing{{else}}{{.Status}}{{end}}</span></td>
+                <td class="alert-status-cell"><span class="alert-status alert-status-{{.Status}}">{{if eq .Status "active"}}Active{{else if eq .Status "paused"}}Paused{{else if eq .Status "over_allowance"}}Parked{{else if eq .Status "undeliverable"}}Undeliverable{{else if eq .Status "unresolvable"}}Card missing{{else}}{{.Status}}{{end}}</span>
+                    {{with .LastFired}}<span class="alert-meta">Fired {{.Format "Jan 2, 15:04"}}</span>{{end}}
+                    {{with .LastEvent}}<span class="alert-meta">at {{.Store}}</span>{{if not .Delivered}}<span class="alert-meta">not delivered</span>{{end}}{{end}}
+                </td>
                 <td class="alert-actions">
                     {{if $allowed}}<button type="button" class="settings-btn" data-action="edit">Edit</button>{{end}}
                     {{if eq .Status "active"}}<button type="button" class="settings-btn alert-btn-toggle" data-action="pause">Pause</button>

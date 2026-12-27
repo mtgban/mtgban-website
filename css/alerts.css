@@ -525,7 +525,7 @@ body.mobile .alerts-sort .alert-input { flex: 1; }
     .alerts-table tr::after { order: 4; }
     .alerts-table td { display: block; padding: 0; border: 0; }
     .alerts-table td.alert-card { order: 0; flex: 1 1 0; min-width: 0; }
-    .alerts-table td.alert-status-cell { order: 1; flex: 0 0 auto; }
+    .alerts-table td.alert-status-cell { order: 1; flex: 0 0 auto; text-align: right; }
     .alerts-table td.alert-side,
     .alerts-table td.alert-cond,
     .alerts-table td.alert-stores { order: 3; flex: 0 0 auto; margin-top: 0.55em; }
