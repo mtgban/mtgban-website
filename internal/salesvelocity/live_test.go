@@ -158,6 +158,12 @@ func TestManaPoolVelocityLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	soldTook := time.Since(start)
+	start = time.Now()
+	older, err := readManaPoolOlder(ctx, db, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	olderTook := time.Since(start)
 
 	heap := func() int64 {
 		runtime.GC()
@@ -168,7 +174,7 @@ func TestManaPoolVelocityLive(t *testing.T) {
 	m := newManaPoolMatcher(b)
 	before := heap()
 	start = time.Now()
-	cards, unmatched := buildManaPoolSales(catalog, sold, day, m)
+	cards, unmatched := buildManaPoolSales(catalog, sold, older, day, m)
 	countFromFirstSale(cards, day)
 	bands := grade(cards)
 	buildTook := time.Since(start)
@@ -176,10 +182,13 @@ func TestManaPoolVelocityLive(t *testing.T) {
 	runtime.KeepAlive(sold)
 	runtime.KeepAlive(b)
 
-	zero, short := 0, 0
+	zero, never, short := 0, 0, 0
 	for _, v := range cards {
 		if v.Copies == 0 {
 			zero++
+		}
+		if v.NeverSold {
+			never++
 		}
 		if v.Span > 0 {
 			short++
@@ -195,9 +204,10 @@ func TestManaPoolVelocityLive(t *testing.T) {
 	fmt.Print("| query | ms | rows |\n|---|---:|---:|\n")
 	fmt.Printf("| products | %d | %d |\n", catalogTook.Milliseconds(), len(catalog))
 	fmt.Printf("| sales over %d days | %d | %d |\n", lookback, soldTook.Milliseconds(), len(sold))
+	fmt.Printf("| sold before them | %d | %d |\n", olderTook.Milliseconds(), len(older))
 	fmt.Printf("| match and build (cards) | %d | %d |\n\n", buildTook.Milliseconds(), len(cards))
-	fmt.Print("| entries | zero | on fewer days | unmatched pairs | products with too few days | heap |\n|---:|---:|---:|---:|---:|---:|\n")
-	fmt.Printf("| %d | %d | %d | %d | %d | %.1f MB |\n\n", len(cards), zero, short, unmatched, unrated, float64(held)/1e6)
+	fmt.Print("| entries | zero | never sold | on fewer days | unmatched pairs | products with too few days | heap |\n|---:|---:|---:|---:|---:|---:|---:|\n")
+	fmt.Printf("| %d | %d | %d | %d | %d | %d | %.1f MB |\n\n", len(cards), zero, never, short, unmatched, unrated, float64(held)/1e6)
 	printBands(cards, bands)
 	printRising(cards)
 	runtime.KeepAlive(cards)

@@ -1052,7 +1052,7 @@ build, 403 otherwise.
   a day over its window, from the newspaper's daily totals:
   `0/day` for a card that sold in the year but not the window, nothing for one with
   no sale in the year. On Magic a second row has Mana Pool's, `0/day` for any
-  card that sold none, and the `SalesVelocityMarket` cookie picks the one that
+  card that sold none lately and no row for one that never sold, and the `SalesVelocityMarket` cookie picks the one that
   comes first, which filters, sorts and the other pages go by
   (`velocityFor()`). Shown only to the Newspaper tiers (`newspaperTier`,
   news.go, through `SearchVars.CanVelocity`); other readers get an upsell

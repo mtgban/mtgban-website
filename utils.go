@@ -1202,7 +1202,8 @@ type VelocityRow struct {
 	VelocityNote    string // what the pace was judged against, the rate's tooltip
 	VelocityRising  bool
 	VelocityMarket  salesvelocity.Market
-	VelocityDays    int // the days the rate is taken over
+	VelocityDays    int  // the days the rate is taken over
+	VelocityUnsold  bool // the marketplace has no sale of the card on record
 }
 
 // VelocityLabel names the row.
@@ -1210,11 +1211,12 @@ func (v VelocityRow) VelocityLabel() string {
 	return velocityLabel(v.VelocityMarket)
 }
 
-// VelocityRows is the card's rows with data, the reader's marketplace first.
+// VelocityRows is the card's rows with data, the reader's marketplace first,
+// and none for a marketplace that never sold it.
 func (c GenericCard) VelocityRows() []VelocityRow {
 	var rows []VelocityRow
 	for _, row := range []VelocityRow{c.VelocityRow, c.OtherVelocity} {
-		if row.Velocity != "" {
+		if row.Velocity != "" && !row.VelocityUnsold {
 			rows = append(rows, row)
 		}
 	}
@@ -1233,6 +1235,7 @@ func velocityRow(sales *salesvelocity.Snapshot, cardID string, d currency.Displa
 		VelocityRising: sales.Rising(cardID),
 		VelocityMarket: sales.Market,
 		VelocityDays:   v.Over(sales.Window),
+		VelocityUnsold: v.NeverSold,
 	}
 	row.Velocity, row.VelocityDetail, row.VelocityNotable = sales.View(cardID, d)
 	return row

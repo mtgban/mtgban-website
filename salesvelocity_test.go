@@ -123,6 +123,13 @@ func TestVelocityRows(t *testing.T) {
 	if rows := card.VelocityRows(); len(rows) != 1 || rows[0].VelocityLabel() != "Mana Pool Velocity" {
 		t.Errorf("no data on the first marketplace: got %+v, want Mana Pool's row alone", rows)
 	}
+	for _, neverSold := range []bool{false, true} {
+		setTestVelocities(t, nil, map[string]*salesvelocity.Sales{"velocity-card": {NeverSold: neverSold}})
+		card.OtherVelocity = velocityRow(manaPoolVelocityStore.Snapshot(), "velocity-card", currency.Display{})
+		if rows := card.VelocityRows(); (len(rows) == 0) != neverSold {
+			t.Errorf("none sold lately, never sold %v: got %+v", neverSold, rows)
+		}
+	}
 }
 
 // TestVelocityTooltipNamesItsMarket heads the other pages' tooltip with the
@@ -158,6 +165,8 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 			return &fakeRows{cols: []string{"key", "kind", "tcg", "langs", "from", "through"}, vals: [][]driver.Value{
 				{co.UUID, "single", int64(0), "{EN}", day.AddDate(0, 0, -11), day},
 			}}, nil
+		case salesvelocity.ManaPoolOlderQuery:
+			return &fakeRows{cols: []string{"key", "lang", "finish"}}, nil
 		}
 		return &fakeRows{cols: []string{"key", "lang", "finish", "first", "last", "newest", "c", "o", "d", "price", "recent", "usual", "copies"}, vals: [][]driver.Value{
 			{co.UUID, "EN", "NF", day.AddDate(0, 0, -12), day, "{364,-2,-123}", int64(24), int64(20), int64(0b111111111), 1.5, int64(13), int64(5), int64(15)},
@@ -176,8 +185,8 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 		t.Errorf("got %+v, %v; want %+v", got, found, want)
 	}
 	queries := f.seen()
-	if len(queries) != 3 || !queries[1].inTx || !queries[2].inTx || f.open {
-		t.Errorf("got %d queries, transaction open %v; want the pull, then the catalog and the sales in one", len(queries), f.open)
+	if len(queries) != 4 || !queries[1].inTx || !queries[2].inTx || !queries[3].inTx || f.open {
+		t.Errorf("got %d queries, transaction open %v; want the pull, then the catalog and both reads of the sales in one", len(queries), f.open)
 	}
 	if salesVelocityStore.Snapshot() != nil {
 		t.Error("Mana Pool's load filled the default's store")
@@ -188,7 +197,7 @@ func TestLoadManaPoolVelocity(t *testing.T) {
 
 	finished = finished.Add(-40 * time.Hour)
 	s.loadManaPoolVelocity()
-	if n := len(f.seen()); n != 4 {
+	if n := len(f.seen()); n != 5 {
 		t.Errorf("second run on the same pull: got %d queries, want one more", n)
 	}
 	if row := jobRow(t, jobManaPoolRates); !strings.HasPrefix(row.Problem, "has had no finished pull since ") {

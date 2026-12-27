@@ -45,6 +45,8 @@ type Sales struct {
 	UsualOrders, UsualDays int32
 	// The first and last sale over the lookback.
 	FirstSale, LastSale time.Time
+	// Whether the marketplace lists it and has no sale of it on record.
+	NeverSold bool
 	// The newest order's price per copy, whether that is approximate, and its
 	// condition abbreviated, all empty with none.
 	LastPrice     float64
