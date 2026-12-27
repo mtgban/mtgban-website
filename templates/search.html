@@ -341,7 +341,7 @@
 
                 <div class="search-results"{{if .CanGrid}} data-view="{{.ResultsView}}"{{end}}>
                     {{if and .PatreonLogin .AllKeys (not .ChartID)}}
-                        <p class="search-results-blurb">Compare prices and availability for {{game_title}} singles and sealed products across markets below.<span class="search-results-blurb-sidebar"> On the left sidebar you can refine your search or expand it looking for products containing your search results.</span> You may tweak sorting as needed.</p>
+                        <p class="search-results-blurb">Compare prices and availability for {{game_title}} {{if .IsGraded}}graded cards{{else if .IsSealed}}sealed products{{else}}singles{{end}} across markets below.<span class="search-results-blurb-sidebar"> On the left sidebar you can refine your search{{if not .IsGraded}} or expand it looking for products containing your search results{{end}}.</span> You may tweak sorting as needed.</p>
                     {{end}}
 
                     {{if and .ChartID .Datasets}}
