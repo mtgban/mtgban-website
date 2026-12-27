@@ -1,21 +1,161 @@
+/* The invite page: a ticket, its head tinted by the tier it grants. */
 .invite-page {
-    max-width: 36em;
+    max-width: 40em;
     margin: 0 auto;
-    padding: 1.25em 1em 3em;
+    padding: 1.5em var(--page-gutter) 3em;
 }
-.invite-page form {
-    margin: 1em 0;
+.invite-ticket {
+    --tier-tint: 85, 158, 255;
+    overflow: hidden;
+    border-color: var(--border-moderate);
 }
-/* main.css indents h1, p and lists; this page does not. */
+/* The tier tints the navbar uses. */
+.invite-ticket[data-tier="vintage"] { --tier-tint: 155, 89, 182; }
+.invite-ticket[data-tier="legacy"]  { --tier-tint: 52, 152, 219; }
+.invite-ticket[data-tier="modern"]  { --tier-tint: 231, 76, 60; }
+.invite-ticket[data-tier="pioneer"] { --tier-tint: 26, 188, 156; }
+
+/* main.css indents h1 and p; this page does not. */
 .invite-page h1,
 .invite-page p {
-    margin-left: 0;
+    margin: 0;
 }
-.invite-features {
-    margin: 0 0 1em 1.25em;
-    padding: 0;
+
+.invite-head {
+    position: relative;
+    padding: 1.75em 2em;
+    border-bottom: 2px dashed var(--border-moderate);
+    background: rgba(var(--tier-tint), 0.14);
 }
-.invite-warning {
-    padding: 0.5em 0.75em;
-    border-left: 3px solid var(--awarning);
+/* The notches punched at each end of the tear line. */
+.invite-head::before,
+.invite-head::after {
+    content: "";
+    position: absolute;
+    bottom: -12px;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--border-moderate);
+    border-radius: 50%;
+    background: var(--background);
+}
+.invite-head::before { left: -12px; }
+.invite-head::after { right: -12px; }
+
+.invite-offer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1em;
+}
+.invite-head h1 {
+    font-size: var(--text-7xl);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.invite-offer h1,
+.invite-days strong {
+    color: color-mix(in srgb, rgb(var(--tier-tint)) 60%, var(--normal));
+    font-size: 3rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+}
+.invite-offer .invite-lead {
+    display: block;
+    margin-bottom: 0.4em;
+    color: var(--normal);
+    font-size: var(--text-3xl);
+    font-weight: 500;
+    letter-spacing: 0;
+}
+.invite-days {
+    color: var(--normal);
+    font-size: var(--text-3xl);
+    white-space: nowrap;
+}
+
+.invite-body {
+    padding: 1.75em 2em;
+}
+.invite-page h2 {
+    margin: 1.75em 0 0.9em;
+    color: var(--headingtext);
+    font-size: var(--text-xl);
+}
+.invite-pages {
+    columns: 2;
+    column-gap: 2em;
+    margin-bottom: -1.2em; /* the last item's padding */
+    list-style: none;
+}
+.invite-pages li {
+    break-inside: avoid;
+    padding-bottom: 1.2em;
+}
+.invite-pages strong,
+.invite-pages span {
+    display: block;
+    line-height: 1.45;
+}
+.invite-pages strong {
+    color: var(--activetext);
+    font-size: var(--text-lg);
+}
+.invite-pages span {
+    color: var(--text-dim);
+    font-size: var(--text-md);
+}
+.invite-page .invite-warning {
+    margin-bottom: 1.25em;
+    padding: 0.75em 1em;
+    border: 1px solid var(--awarning);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--awarning) 8%, transparent);
+    font-size: var(--text-md);
+    line-height: 1.5;
+}
+
+.invite-accept {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--dodgerblue-fill);
+    color: #fff;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+/* Centers the capitals themselves, whichever font is drawn. */
+.invite-accept span {
+    text-box: trim-both cap alphabetic;
+}
+.invite-accept:hover {
+    background: color-mix(in srgb, var(--dodgerblue-fill) 88%, black);
+    color: #fff;
+}
+.invite-accept:focus-visible {
+    outline: 2px solid var(--dodgerblue);
+    outline-offset: 3px;
+}
+.invite-page .invite-note {
+    margin-top: 0.9em;
+    color: var(--text-dim);
+    font-size: var(--text-md);
+    text-align: center;
+}
+
+@media (max-width: 40em) {
+    .invite-head { padding: 1.25em 1.25em 1.5em; }
+    .invite-body { padding: 1.5em 1.25em; }
+    .invite-pages { columns: 1; }
+    .invite-offer h1,
+    .invite-days strong { font-size: 2.3rem; }
 }

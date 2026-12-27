@@ -115,7 +115,7 @@ has none. Both answer with `Cache-Control: no-store`, and the route's
 metrics label is `/invite/`, never the code.
 
 `GET /invite/<code>` renders a page saying what the invite grants (the
-tier, the extra features by name, how long access lasts) and an **Accept
+tier, the pages it opens, how long access lasts) and an **Accept
 invite** button. It spends nothing and writes nothing, so an unfurler or
 a prefetching mail client cannot use up a single-use link. An unknown,
 used-up, expired or revoked code gets the same page with one line saying
