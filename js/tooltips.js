@@ -341,6 +341,12 @@ function installTitleTooltips(document, window) {
         }
     });
     window.addEventListener('scroll', hide, true);
+    // A name's font can arrive after its tooltip is placed, and draws wider.
+    document.fonts.addEventListener('loadingdone', function () {
+        if (current && !tip.hidden) {
+            place();
+        }
+    });
     window.addEventListener('blur', hide);
 }
 
