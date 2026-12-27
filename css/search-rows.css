@@ -286,8 +286,10 @@
 :is(.sales-more, .sales-more-grades, .ebay-more) > summary {
     display: flex;
     align-items: center;
+    height: calc(var(--price-row-h, 42px) / 2);
+    box-sizing: border-box;
     gap: 8px;
-    padding: 3px 12px;
+    padding: 0 12px;
     font-size: var(--text-xs);
     color: var(--search-text-dim);
     cursor: pointer;
