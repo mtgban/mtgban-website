@@ -80,7 +80,7 @@ first week both read a little high, since cards slow after their release.
 
 | State | When | Rate | Details |
 |---|---|---|---|
-| None | no sale in the last `quietAfter` days | `n/a` | none, the row does not open |
+| No row | no sale in the last `quietAfter` days | no row | none |
 | Zero | sales in those days, none in the window | `0/day` | `no sale in 30 days`, then the last sale with its price and condition when known |
 | Zero, new | a new card with none in the last `TrendDays` days | `0/day` | as for a rate |
 | A rate | copies in the window | `2.3/day`, or `<0.1/day` under a tenth | copies, days with a sale, orders, the trend when there is one, then the last sale with its price, condition and date |
@@ -101,9 +101,8 @@ Unopened not at all. With no order on record the lines show the date alone.
 
 The row is a `<details>` on both layouts, showing the rate and opening on a
 click or tap to the details, so a phone reads what a desktop reads. A phone
-card with a rate and no buylist gets a Buyers panel to hold it, saying there
-are no offers; `n/a` alone does not open one. Only search shows `n/a`: the
-other pages leave the rate out.
+card with sales and no buylist gets a Buyers panel to hold it, saying there
+are no offers.
 
 ## Its colour
 
@@ -200,8 +199,8 @@ markup and never shows it.
 Nothing else is gated.
 
 Any other reader sees `Increase your tier to unlock sales velocity` in the
-row's place, linking to Patreon, on the cards with a rate to
-show. The `noUpsell` search setting hides it, as it does the other
+row's place, linking to Patreon, on the cards that have data and so would
+show a row. The `noUpsell` search setting hides it, as it does the other
 upsell lines.
 
 ## Mana Pool's rate
@@ -216,7 +215,7 @@ the window ends on that pull's `through_date`, the last whole day.
 
 **None sold and not known are told apart.** Every card the pull reads has an
 entry, so with Mana Pool first one that sold nothing passes `v<1`, though it
-shows `n/a`; the marketplace's table cannot tell the two, as it holds sales
+shows no row; the marketplace's table cannot tell the two, as it holds sales
 alone.
 
 **A rate is over the days known.** Mana Pool's API gives a card's newest 200
@@ -297,7 +296,7 @@ sales loaded, their cards are not on the index.
 `v>1` or `velocity>1` finds the cards selling more than once a day, and `<`
 those selling less, by the same rate the row shows, to the tenth; `>=` and
 `<=` take a card at the rate given too. A card with no data matches neither,
-and `-v>1` keeps it. A card whose last sale is too old for a rate
+and `-v>1` keeps it. A card whose last sale is too old for a row
 still counts as a rate of 0. Each printing is judged on its own finish.
 
 The filter parses locked, and a locked one matches nothing, negated or not,

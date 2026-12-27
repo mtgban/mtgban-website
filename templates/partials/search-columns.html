@@ -231,19 +231,13 @@
 
 {{/* A velocity row atop a card's Buyers or Last Sold: how fast it sells on
      a marketplace, opening to what the rate counts
-     (docs/search-sales-velocity.md). A card with no sale lately has nothing
-     to open. Fixed draws it always open, for the Graded page's sidebar */}}
+     (docs/search-sales-velocity.md). Fixed draws it always open, for the
+     Graded page's sidebar */}}
 {{define "sales-velocity"}}{{$row := .Row}}
 {{if .Fixed}}
 <div class="sales-velocity sales-velocity-fixed">
     <div class="price-row">{{template "sales-velocity-rate" $row}}</div>
     <div class="sales-velocity-detail">{{tip_html $row.VelocityDetail}}</div>
-</div>
-{{else if $row.VelocityNone}}
-<div class="price-row sales-velocity-none">
-    <span class="store-name dim">{{$row.VelocityLabel}}</span>
-    <span class="price"><span class="amt dim">n/a</span></span>
-    <span class="sales-velocity-chevron"></span>
 </div>
 {{else}}
 <details class="sales-velocity"{{if .Open}} open{{end}}>
@@ -293,10 +287,12 @@
      in a pane of their own instead */}}
 <div class="result-col{{if .Switch}} buyers-col{{end}}"{{if .Switch}} data-buyers-mode="{{$page.BuyersMode}}"{{end}}>
     <div class="result-col-header">Buyers{{if .Switch}}{{template "buyers-switch" $page.BuyersMode}}{{end}}</div>
-    {{if $page.CanVelocity}}
-        {{range $card.VelocityRows}}{{template "sales-velocity" dict "Row" . "Open" $page.VelocityOpen}}{{end}}
-    {{else if and $page.ShowUpsell $card.HasVelocity}}
-        <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="velocity_upsell">Increase your tier to unlock sales velocity</a>
+    {{with $rows := $card.VelocityRows}}
+        {{if $page.CanVelocity}}
+            {{range $rows}}{{template "sales-velocity" dict "Row" . "Open" $page.VelocityOpen}}{{end}}
+        {{else if $page.ShowUpsell}}
+            <a class="sales-velocity-upsell" href="https://www.patreon.com/MTGBAN" target="_blank" rel="noopener" data-track="ui.row.locked" data-track-value="velocity_upsell">Increase your tier to unlock sales velocity</a>
+        {{end}}
     {{end}}
     {{$condsEntry := (index $page.FoundVendors $cardId)}}
     {{if not $condsEntry}}

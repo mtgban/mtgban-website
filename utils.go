@@ -1203,8 +1203,6 @@ type VelocityRow struct {
 	VelocityRising  bool
 	VelocityMarket  salesvelocity.Market
 	VelocityDays    int // the days the rate is taken over
-	// The marketplace's sales are loaded, and the card has none lately.
-	VelocityNone bool
 }
 
 // VelocityLabel names the row.
@@ -1212,31 +1210,22 @@ func (v VelocityRow) VelocityLabel() string {
 	return velocityLabel(v.VelocityMarket)
 }
 
-// HasVelocity reports whether the card has a rate on any marketplace.
-func (c GenericCard) HasVelocity() bool {
-	return c.Velocity != "" || c.OtherVelocity.Velocity != ""
-}
-
-// VelocityRows is the card's rows, the reader's marketplace first, one for each
-// marketplace loaded.
+// VelocityRows is the card's rows with data, the reader's marketplace first.
 func (c GenericCard) VelocityRows() []VelocityRow {
 	var rows []VelocityRow
 	for _, row := range []VelocityRow{c.VelocityRow, c.OtherVelocity} {
-		if row.Velocity != "" || row.VelocityNone {
+		if row.Velocity != "" {
 			rows = append(rows, row)
 		}
 	}
 	return rows
 }
 
-// velocityRow is a card's row from sales, empty when it is nil, and with no
-// rate for a card that has not sold in months.
+// velocityRow is a card's row from sales, empty when it is nil or the card has
+// not sold in months.
 func velocityRow(sales *salesvelocity.Snapshot, cardID string, d currency.Display) VelocityRow {
-	if sales == nil {
-		return VelocityRow{}
-	}
 	if !sales.Shown(cardID) {
-		return VelocityRow{VelocityMarket: sales.Market, VelocityNone: true}
+		return VelocityRow{}
 	}
 	v, _ := sales.For(cardID)
 	row := VelocityRow{
