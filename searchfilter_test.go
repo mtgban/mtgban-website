@@ -1366,6 +1366,48 @@ func TestCollectorNumberWithTotal(t *testing.T) {
 	}
 }
 
+// TestLetteredNumberWithTotal pins a number printed with its set total and no
+// digit in either, Pokemon's "R/RGB", to the card printing it, while other
+// words with a slash stay a name.
+func TestLetteredNumberWithTotal(t *testing.T) {
+	t.Parallel()
+	ds := gameDatastore(t, "pokemon")
+	for _, tt := range []struct {
+		query, name string
+		number      bool
+	}{
+		{"Mew R/RGB", "Mew", true},
+		{"mew r/rgb", "mew", true},
+		{"R/RGB", "", true},
+		{"30C R/RGB", "", true},
+		{"Mew cn:R/RGB", "Mew", true},
+		{"Mew X/RGB", "Mew X/RGB", false},
+	} {
+		t.Run(tt.query, func(t *testing.T) {
+			config := parseSearchQuery(ds, currentPrices(), tt.query, nil, nil, nil)
+			if config.CleanQuery != tt.name {
+				t.Errorf("CleanQuery = %q, want %q", config.CleanQuery, tt.name)
+			}
+			if !tt.number {
+				return
+			}
+			uuids, err := searchAndFilter(ds, currentPrices(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(uuids) == 0 {
+				t.Error("no card found")
+			}
+			for _, uuid := range uuids {
+				co, err := ds.backend.GetUUID(uuid)
+				if err != nil || co.Number != "R" || co.SetTotal != "RGB" {
+					t.Errorf("found %v, want the card printing R/RGB", co)
+				}
+			}
+		})
+	}
+}
+
 // TestSetCodeNamingACard pins a set code that is a card's name too, Pokemon's
 // MEW, to the set where the set prints the number after it, else to the name.
 func TestSetCodeNamingACard(t *testing.T) {
@@ -1408,7 +1450,7 @@ func checkBareNumbersAgreeWithSeed(t *testing.T, ds *datastore) {
 			checked++
 			got := bareNumberFilters(b, ds.numbers, number)
 			var want []FilterElem
-			term := numberTerm(b, number)
+			term := numberTerm(b, ds.numbers, number)
 			_, named := b.SearchEquals(number)
 			if term != "" && named != nil {
 				parsed := parseSearchOptionsNG(b, currentPrices(), term, nil, nil, nil).CardFilters
