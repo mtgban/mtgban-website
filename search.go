@@ -1292,7 +1292,7 @@ func fillGradedResults(pageVars *PageVars, p *prices, query string, config Searc
 	// upsell only where there are sales to unlock.
 	pageVars.CanSales = canSeeSales(sig)
 	pageVars.GradedSales = gradedSales(graded, shown.keys, slabFilters(config), search, pageVars.Currency)
-	pageVars.GradedPops = gradedPops(gradedPopStore, gameMap[Config().Game], shown.keys, drawn)
+	pageVars.GradedPops = gradedPops(gradedPopStore, gameMap[Config().Game], shown.keys)
 	popSales(pageVars.GradedSales, pageVars.GradedPops)
 	gradedVelocity(pageVars.Metadata, graded, shown.keys, pageVars.Currency)
 }

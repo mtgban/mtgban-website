@@ -341,10 +341,10 @@ type GradedPop struct {
 
 // gradedPops is the population count of each of cardIDs' grades that has one,
 // under its slab's group.
-func gradedPops(store *gradedpop.Store, game string, cardIDs []string, now time.Time) map[string]map[mtgban.Condition]GradedPop {
+func gradedPops(store *gradedpop.Store, game string, cardIDs []string) map[string]map[mtgban.Condition]GradedPop {
 	out := map[string]map[mtgban.Condition]GradedPop{}
 	for _, cardID := range cardIDs {
-		for slab, count := range store.For(game, cardID, now) {
+		for slab, count := range store.For(game, cardID) {
 			group, _ := slabGroup(&slab)
 			if out[cardID] == nil {
 				out[cardID] = map[mtgban.Condition]GradedPop{}

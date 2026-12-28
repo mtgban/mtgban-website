@@ -41,24 +41,24 @@ Their counts are shown on the site's own pages only, as the first source's are.
    `TestEbayDataLeavesOnlyThroughTheGradedPage` checks that the APIs, exports
    and other pages it lists carry none; a new reader of `gradedPopStore` has
    to keep to that.
-5. **A count older than 30 days is not shown.** The heading's title says when
-   it was pulled.
-6. **Counts come from two sources, merged in a fixed order.** Each is read and
-   checked on its own: pokemonpricetracker's first, on the Pokemon site alone,
-   since it counts no other game, then the graders' own, on every game they
-   cover. For a card and slab, the first source's count is shown while it is
-   30 days old or younger, and the second's once it is older; the second also
-   fills the slabs the first lacks, and each count keeps the pull date of the
-   source it came from. A plain grade and its Gem Mint label are one slab, so
-   a CGC 10 from either source is the same one. The sources are not compared
-   with each other, so a disagreement between them is not looked for. A source
-   with no table yet, no counts, counts all older than 30 days, or a read that
-   fails is left out and says so in the job's report; the graders' age is
-   judged per game, so a game whose crawl stopped is told on that game's site.
-   The other source still shows its counts. When the first source drops a
-   grade because its own rows disagree, the graders' own count for that grade
-   is shown, since it is that grader's own figure. A load that leaves no card
-   with a count keeps the last one.
+5. **A count shows for as long as there is one**, whatever its age. Counts
+   move slowly, and the heading's title says when it was pulled. A source with
+   no new counts for 30 days is reported in the jobs panel.
+6. **Counts come from two sources, merged.** Each is read and checked on its
+   own: pokemonpricetracker's first, on the Pokemon site alone, since it counts
+   no other game, then the graders' own, on every game they cover. For a card
+   and slab, the count pulled last is shown, the first source's when both were
+   pulled at once; each source fills the slabs the other lacks, and each count
+   keeps the pull date of the source it came from. A plain grade and its Gem
+   Mint label are one slab, so a CGC 10 from either source is the same one. The
+   sources are not compared with each other, so a disagreement between them is
+   not looked for. A source with no table yet, no counts, or a read that fails
+   is left out and says so in the job's report; the graders' age is judged per
+   game, so a game whose crawl stopped is told on that game's site. The other
+   source still shows its counts. When the first source drops a grade because
+   its own rows disagree, the graders' own count for that grade is shown, since
+   it is that grader's own figure. A load that leaves no card with a count
+   keeps the last one.
 
 ## Table
 
