@@ -33,6 +33,7 @@ const (
 	jobStaleness       = "Staleness check"
 	jobAlerts          = "Alert evaluation"
 	jobPopular         = "Popular searches"
+	jobRetries         = "Failed searches"
 	jobUploadShares    = "Upload shares"
 	jobPatreonSessions = "Patreon sessions"
 	jobInvites         = "Invites"
@@ -188,6 +189,9 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// observability database holds the votes.
 	if ObservabilityDB != nil {
 		addJob("20 * * * *", jobPopular, s.refreshPopularSearches)
+		// Save the searches that failed the browser check, for the process
+		// the next deploy starts.
+		addJob("* * * * *", jobRetries, s.syncRetries)
 	}
 
 	// Backstop refresh; reloads normally drive this via RequestRefresh.

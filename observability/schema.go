@@ -69,6 +69,18 @@ END $$`,
         CREATE INDEX IF NOT EXISTS idx_search_votes_user_day ON search_votes (instance, user_hash, day);
     END IF;
 END $$`,
+	`CREATE TABLE IF NOT EXISTS failed_searches (
+    instance text        NOT NULL,
+    search   bigint      NOT NULL, -- keyed hash
+    address  bigint      NOT NULL, -- keyed hash
+    at       timestamptz NOT NULL,
+    PRIMARY KEY (instance, search)
+)`,
+	`DO $$ BEGIN
+    IF to_regclass(format('%I.idx_failed_searches_instance_at', current_schema())) IS NULL THEN
+        CREATE INDEX IF NOT EXISTS idx_failed_searches_instance_at ON failed_searches (instance, at);
+    END IF;
+END $$`,
 }
 
 // featureStatements create the feature tables; a failure here leaves the base schema applied.
