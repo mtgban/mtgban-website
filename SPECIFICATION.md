@@ -216,14 +216,13 @@ Boot sequence (`main()`):
      one existence check (`GradedAnyQuery`) instead of the full read
    - `s.loadGradedPop()` (salesvelocity.go): reads the graders' population
      counts, from pokemonpricetracker's table on the Pokemon site alone and
-     the graders' own on every game they cover (merged, the first source's
-     count shown while it is young enough), for the Graded page's headings
-     and nothing else (`docs/adr/0019-graded-population.md`), once the
-     newspaper has a newer pull of either source or the datastore was
+     the graders' own on every game they cover (merged, the count pulled
+     last shown, however old), for the Graded page's headings and nothing
+     else (`docs/adr/0019-graded-population.md`), once the newspaper has a newer pull of either source or the datastore was
      replaced; every datastore load also runs it. A table that does not
-     exist yet is not a problem of the job's, and a source whose counts of
-     the site's game are older than 30 days adds nothing while the other
-     still publishes. A grader's card counts only while its verdict is newer
+     exist yet is not a problem of the job's, and a source with no
+     new counts of the site's game for 30 days is one, though its counts
+     still show. A grader's card counts only while its verdict is newer
      than the card's last change of wording
    - `ebayListingsJob.run()` (ebaylistings_job.go), and
      once after every datastore load, dev mode included (it only reads the
@@ -2454,10 +2453,9 @@ Prices from the newspaper and the catalog:
   card and slab in a snapshot with one reader, `Store.For`, the loader's
   checks and counts, and the `ebay_listing_max_age_hours` age (ADR-0016).
 - `gradedpop`: the graders' population counts of a game, from
-  pokemonpricetracker's table (Pokemon alone) and the graders' own merged in
-  that order (a slab shows the first source's count still young enough),
-  held per card and slab in a snapshot with one reader, `Store.For`
-  (ADR-0019).
+  pokemonpricetracker's table (Pokemon alone) and the graders' own merged (a
+  slab shows the count pulled last, however old), held per card and slab in a
+  snapshot with one reader, `Store.For` (ADR-0019).
 - `tcgcatalog`: parses `tcgdumper`/go-tcgplayer catalog dumps.
 
 Alerts, metrics and jobs:

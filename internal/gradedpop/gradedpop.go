@@ -19,9 +19,9 @@ import (
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 )
 
-// MaxAge is how old a count may be. Counts move slowly, but one the newspaper
-// stopped pulling is not shown for ever.
-const MaxAge = 30 * 24 * time.Hour
+// StaleAfter is how old a source's newest pull gets before the job reports it.
+// Its counts are shown all the same.
+const StaleAfter = 30 * 24 * time.Hour
 
 // tableMissingNote is the result of a load that found no table to read, as
 // before the newspaper first creates it.
@@ -34,13 +34,13 @@ const PokemonGame = "Pokemon"
 // table holds Pokemon alone, so it is not asked by game.
 const newestQuery = `SELECT max(pulled_at) FROM pptpopulationmodel`
 
-// rowsQuery is game $1's counts pulled since $2. A row with no printing does
-// not say which card it counts, a zero may be a count the source lacks, and up
-// to 0.80 the source may have matched the card by its name and set alone.
+// rowsQuery is game $1's counts. A row with no printing does not say which card
+// it counts, a zero may be a count the source lacks, and up to 0.80 the source
+// may have matched the card by its name and set alone.
 const rowsQuery = `
 	SELECT p.tcgplayer_product_id, p.printing, p.grader, p.grade, coalesce(p.grade_label, ''), p.count, p.pulled_at
 	  FROM pptpopulationmodel p
-	 WHERE p.pulled_at >= $2 AND p.count > 0 AND p.printing <> '' AND p.match_score > 0.80
+	 WHERE p.count > 0 AND p.printing <> '' AND p.match_score > 0.80
 	   AND p.tcgplayer_product_id IN (SELECT product_id FROM tcgplayerproductinfomodel WHERE game_name = $1)`
 
 // Row is one row of rowsQuery.
@@ -63,12 +63,12 @@ const gradersNewestQuery = `
 	  JOIN gradercardmodel g ON g.grader = c.grader AND g.card_ref = c.card_ref
 	 WHERE g.game = $1`
 
-// gradersRowsQuery is the counts of game $1 (the auction games' name) pulled
-// since $2, of the cards the matcher placed on a product. A card whose verdict
-// is not matched has no product to count, nor has one whose wording changed
-// after its verdict until it is matched again; a card with no printing does
-// not say which one it is, a zero may be a count the grader lacks, and a count
-// with no grade is not one a slab has.
+// gradersRowsQuery is the counts of game $1 (the auction games' name), of the
+// cards the matcher placed on a product. A card whose verdict is not matched
+// has no product to count, nor has one whose wording changed after its verdict
+// until it is matched again; a card with no printing does not say which one it
+// is, a zero may be a count the grader lacks, and a count with no grade is not
+// one a slab has.
 const gradersRowsQuery = `
 	SELECT m.tcgplayer_product_id, m.printing, c.grader, c.grade, coalesce(c.grade_label, ''), c.count, c.pulled_at
 	  FROM gradercountmodel c
@@ -76,16 +76,15 @@ const gradersRowsQuery = `
 	  JOIN gradercardmatchmodel m ON m.kind = 'card' AND m.source = c.grader AND m.item_id = c.card_ref
 	 WHERE g.game = $1 AND m.status = 'matched' AND m.tcgplayer_product_id IS NOT NULL
 	   AND m.printing IS NOT NULL AND m.printing <> '' AND m.matched_at >= g.changed_at
-	   AND c.pulled_at >= $2 AND c.count > 0 AND c.grade IS NOT NULL`
+	   AND c.count > 0 AND c.grade IS NOT NULL`
 
 // Source answers the reads a snapshot is built from; tests stand in for it.
 type Source interface {
 	// Newest is the newest pull's date of a game, spelled as the source
 	// names it, invalid for never.
 	Newest(ctx context.Context, game string) (sql.NullTime, error)
-	// Rows is the counts of a game, spelled as the source names it, pulled
-	// since a date.
-	Rows(ctx context.Context, game string, since time.Time) ([]Row, error)
+	// Rows is the counts of a game, spelled as the source names it.
+	Rows(ctx context.Context, game string) ([]Row, error)
 }
 
 // Database is a Source read from the newspaper database: pokemonpricetracker's
@@ -99,8 +98,8 @@ func (d Database) Newest(ctx context.Context, _ string) (newest sql.NullTime, er
 }
 
 // Rows reads rowsQuery.
-func (d Database) Rows(ctx context.Context, game string, since time.Time) ([]Row, error) {
-	return queryRows(ctx, d.DB, rowsQuery, game, since)
+func (d Database) Rows(ctx context.Context, game string) ([]Row, error) {
+	return queryRows(ctx, d.DB, rowsQuery, game)
 }
 
 // Graders is a Source read from the newspaper database: the graders' own
@@ -114,13 +113,13 @@ func (g Graders) Newest(ctx context.Context, game string) (newest sql.NullTime, 
 }
 
 // Rows reads gradersRowsQuery.
-func (g Graders) Rows(ctx context.Context, game string, since time.Time) ([]Row, error) {
-	return queryRows(ctx, g.DB, gradersRowsQuery, game, since)
+func (g Graders) Rows(ctx context.Context, game string) ([]Row, error) {
+	return queryRows(ctx, g.DB, gradersRowsQuery, game)
 }
 
-// queryRows reads query's rows for a game and a date.
-func queryRows(ctx context.Context, db *sql.DB, query, game string, since time.Time) ([]Row, error) {
-	rows, err := db.QueryContext(ctx, query, game, since)
+// queryRows reads query's rows for a game.
+func queryRows(ctx context.Context, db *sql.DB, query, game string) ([]Row, error) {
+	rows, err := db.QueryContext(ctx, query, game)
 	if err != nil {
 		return nil, err
 	}
@@ -168,11 +167,8 @@ type Count struct {
 
 // snapshot is one load of one game's counts.
 type snapshot struct {
-	game string
-	// cards holds each slab's counts in the order of the sources: For shows
-	// the first one still young enough, so a later source fills once an
-	// earlier one's count ages out.
-	cards map[string]map[mtgban.Slab][]Count // card id (uuid) → slab
+	game  string
+	cards map[string]map[mtgban.Slab]Count // card id (uuid) → slab
 	// newest is the newest pull of each source, in the order they were read;
 	// the zero time for a source with none.
 	newest []time.Time
@@ -199,19 +195,20 @@ type loadState struct {
 	named  Named
 	index  int
 	newest sql.NullTime
-	// readable is whether the source has counts new enough to show.
+	// readable is whether the source has counts.
 	readable bool
 }
 
 // Load reads game's counts from each source once one has newer ones, or b
 // replaced the card index the held ones were matched against; game is the
 // site's, which For is asked by. Each source is read and built on its own, and
-// for a card's slab the first source's count still young enough to show is
-// shown, a later one's when it ages out. A source with no table, no counts or
-// counts older than MaxAge adds nothing; one that cannot be read is a problem
-// under its name and is left out until the next load, while the others still
-// publish. When no source could be read, or what was read matches no card,
-// what is held is kept. It answers what it did, both empty for nothing to do.
+// a card's slab shows the count pulled last, the first source's of two pulled
+// at once. A source with no table or no counts adds nothing; one whose newest
+// pull is older than StaleAfter is a problem under its name and still shows;
+// one that cannot be read is a problem too, and is left out until the next
+// load, while the others still publish. When no source could be read, or what
+// was read matches no card, what is held is kept. It answers what it did, both
+// empty for nothing to do.
 func (s *Store) Load(ctx context.Context, game string, sources []Named, b *matcher.Backend, now time.Time) (result, problem string) {
 	if len(sources) == 0 {
 		return "", ""
@@ -237,11 +234,11 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 			problems = append(problems, n.Name+": cannot read the newest population count: "+err.Error())
 		case !newest.Valid:
 			results = append(results, n.Name+": no population counts yet")
-		case now.Sub(newest.Time) > MaxAge:
-			problems = append(problems, n.Name+": the newest population counts are of "+
-				newest.Time.UTC().Format("January 2, 2006")+", too old to show")
-			newests[i] = newest.Time
 		default:
+			if now.Sub(newest.Time) > StaleAfter {
+				problems = append(problems, n.Name+": no new population counts since "+
+					newest.Time.UTC().Format("January 2, 2006"))
+			}
 			st.newest, st.readable = newest, true
 			newests[i] = newest.Time
 			anyReadable = true
@@ -274,13 +271,13 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 	if s.Matcher != nil {
 		match = s.Matcher(b)
 	}
-	merged := map[string]map[mtgban.Slab][]Count{}
+	merged := map[string]map[mtgban.Slab]Count{}
 	total, read := 0, false
 	for _, st := range states {
 		if !st.readable {
 			continue
 		}
-		rows, err := st.named.Source.Rows(ctx, st.named.Game, now.Add(-MaxAge))
+		rows, err := st.named.Source.Rows(ctx, st.named.Game)
 		if err != nil {
 			problems = append(problems, st.named.Name+": cannot read the population counts: "+err.Error())
 			// Not read: the next load reads it again
@@ -293,9 +290,12 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 		for cardID, slabs := range cards {
 			for slab, count := range slabs {
 				if merged[cardID] == nil {
-					merged[cardID] = map[mtgban.Slab][]Count{}
+					merged[cardID] = map[mtgban.Slab]Count{}
 				}
-				merged[cardID][slab] = append(merged[cardID][slab], count)
+				held, found := merged[cardID][slab]
+				if !found || count.PulledAt.After(held.PulledAt) {
+					merged[cardID][slab] = count
+				}
 			}
 		}
 		results = append(results, fmt.Sprintf("%s: read %d counts, kept %d on %d cards, left out %d",
@@ -317,19 +317,11 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 // Publish replaces what is held with game's cards, of a pull at newest and
 // matched against b; the caller does not change cards afterwards.
 func (s *Store) Publish(game string, cards map[string]map[mtgban.Slab]Count, newest time.Time, b *matcher.Backend) {
-	held := make(map[string]map[mtgban.Slab][]Count, len(cards))
-	for cardID, slabs := range cards {
-		held[cardID] = make(map[mtgban.Slab][]Count, len(slabs))
-		for slab, count := range slabs {
-			held[cardID][slab] = []Count{count}
-		}
-	}
-	s.publish(game, held, []time.Time{newest}, b)
+	s.publish(game, cards, []time.Time{newest}, b)
 }
 
-// publish is Publish for the newest pull of each source, with each slab's
-// counts in the order of the sources.
-func (s *Store) publish(game string, cards map[string]map[mtgban.Slab][]Count, newest []time.Time, b *matcher.Backend) {
+// publish is Publish for the newest pull of each source.
+func (s *Store) publish(game string, cards map[string]map[mtgban.Slab]Count, newest []time.Time, b *matcher.Backend) {
 	s.cur.Store(&snapshot{game: game, cards: cards, newest: newest, backend: weak.Make(b)})
 }
 
@@ -401,24 +393,13 @@ func slabOf(r Row) (mtgban.Slab, bool) {
 	return mtgban.Slab{Grader: grader, Score: r.Grade, Label: label}, true
 }
 
-// For is the only reader: the counts of cardID by slab, each the first
-// source's not older than MaxAge at now, nil for none. A slab with no count is
-// not in it: that is not a count of zero. The map is the caller's.
-func (s *Store) For(game, cardID string, now time.Time) map[mtgban.Slab]Count {
+// For is the only reader: the counts of cardID by slab, nil for none. A slab
+// with no count is not in it: that is not a count of zero. The caller does not
+// change the map.
+func (s *Store) For(game, cardID string) map[mtgban.Slab]Count {
 	snap := s.cur.Load()
 	if snap == nil || snap.game != game {
 		return nil
 	}
-	var out map[mtgban.Slab]Count
-	for slab, counts := range snap.cards[cardID] {
-		i := slices.IndexFunc(counts, func(c Count) bool { return now.Sub(c.PulledAt) <= MaxAge })
-		if i < 0 {
-			continue
-		}
-		if out == nil {
-			out = map[mtgban.Slab]Count{}
-		}
-		out[slab] = counts[i]
-	}
-	return out
+	return snap.cards[cardID]
 }

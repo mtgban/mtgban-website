@@ -1381,7 +1381,7 @@ func (p popSource) Newest(context.Context, string) (sql.NullTime, error) {
 	return sql.NullTime{Time: time.Now(), Valid: len(p.rows) > 0}, nil
 }
 
-func (p popSource) Rows(context.Context, string, time.Time) ([]gradedpop.Row, error) {
+func (p popSource) Rows(context.Context, string) ([]gradedpop.Row, error) {
 	return p.rows, nil
 }
 
