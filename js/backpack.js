@@ -1310,9 +1310,9 @@
             if (focused && btn.hidden && next) next.focus();
         };
         var n = takable(picked(rows, p));
-        var ask = "Remove " + n + (n === 1 ? " card" : " cards") + " from " + packName(p) + "?";
+        var ask = "Remove " + n + (n === 1 ? " item" : " items") + " from " + packName(p) + "?";
         var other = sentPack !== p && tabs().some(function (t) { return t.pack === sentPack; });
-        if (other) ask += " These cards were sent from " + packName(sentPack) + ".";
+        if (other) ask += " These items were sent from " + packName(sentPack) + ".";
         // The dialog hands focus back to the button before it calls doTake
         if (typeof window.confirmDialog === "function") window.confirmDialog(ask, doTake, { confirmLabel: "Remove" });
         else if (window.confirm(ask)) doTake();
