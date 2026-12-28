@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"net/http"
@@ -48,6 +49,19 @@ func (s *site) passedCheck(r *http.Request) {
 	if search != "" {
 		s.retries.Pass(search, limitedAddress(r))
 	}
+}
+
+// syncRetries saves the failed searches and picks up those the instance's
+// other process saved, while a deploy runs two.
+func (s *site) syncRetries() {
+	ctx, cancel := context.WithTimeout(ServerContext, 30*time.Second)
+	defer cancel()
+	held, err := s.retries.Sync(ctx, ObservabilityDB, observabilityInstance, time.Now())
+	if err != nil {
+		backgroundJobs.Report(jobRetries, "", "sync: "+err.Error())
+		return
+	}
+	backgroundJobs.Report(jobRetries, fmt.Sprintf("%d searches", held), "")
 }
 
 // writeRetried answers a retried search with retryPage.

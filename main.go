@@ -562,6 +562,7 @@ func (s *site) openDBs() (err error) {
 		ObservabilityRecorder = observability.NewRecorder(obsDB)
 		s.popularVotes = obsDB
 		s.popularRanks = obsDB
+		s.retries.Secret = []byte(os.Getenv("BAN_SECRET"))
 		log.Println("observability telemetry enabled")
 		if obsDB.FeaturesReady() {
 			counter := observability.NewCounter(obsDB, observabilityInstance, time.Now)
@@ -790,6 +791,10 @@ func main() {
 
 	go tracked(jobCurrencyRates, s.refreshRates)()
 	if !DevMode {
+		// What the last process saved, before the site serves.
+		if ObservabilityDB != nil {
+			tracked(jobRetries, s.syncRetries)()
+		}
 		s.startCrons()
 	}
 

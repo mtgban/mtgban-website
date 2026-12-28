@@ -303,6 +303,9 @@ Boot sequence (`main()`):
      background jobs, below; under `recovered()`, not a job itself
    - `s.refreshPopularSearches()`, where the observability
      database is set
+   - `s.syncRetries()` (retries.go), likewise, every minute and once before
+     the crons start: saves the searches that failed the browser check and
+     reads back the saved ones
    - `prunePatreonSessions()`, with a user-state database:
      deletes the rows of sessions past their cap
    - `pruneInvites()` (invite.go), with a user-state
@@ -763,7 +766,9 @@ as `limitedAddress` reads it, an IPv6 one by its /64.
    the check on within `retries.TTL` gets `retryPage` instead, where neither
    sent a `Referer`: a scraper sends what it was refused again from an
    address of another kind. A search is its page and `q`; the link's other
-   parameters do not make it another.
+   parameters do not make it another. The searches are held in memory, and
+   `s.syncRetries()` keeps them in the observability database's
+   `failed_searches`, so a deploy does not empty them.
 3. **Limit**: a reader counts against `OpenUserRateLimiter`, by email (or
    invite signature), and a request with none against `AnonRateLimiter`,
    by address; a refusal is the page limiter's refusal page.
@@ -2383,8 +2388,10 @@ Access and sign-in:
   hidden on every base page, each for a while; open pages refuse them to a
   client with no signature (`honeypot.go`).
 - `retries`: the searches a client opened directly and failed the browser
-  check on, each for a day, as hashes; open pages refuse one to the next
-  address that opens it directly (`retries.go`).
+  check on, each for a day, as hashes keyed by `BAN_SECRET`; open pages
+  refuse one to the next address that opens it directly (`retries.go`).
+  `Set.Sync` saves what changed and reads what the instance's other process
+  saved; with no store, a set lasts as long as its process.
 - `siteorigin`: the public origin a request reached the site at behind the
   proxy, and whether a host is the site's own.
 - `infrastructure`: the shared infrastructure file's settings (§2.4).
