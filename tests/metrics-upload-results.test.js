@@ -164,8 +164,8 @@ function printings(window) {
     const fns = new Function('window', 'document', 'ensureHashesLoaded', printingsSource + '\nreturn {toggleRemoveRow, openPrintingPicker};')(
         Object.assign(window, { BAN_UPLOAD_PRINTINGS: { cards: { u1: { image: 'a', edition: 'E', number: '1' } } }, setCardArtSource() {} }), document, () => {});
     const classes = new Set();
-    const row = { dataset: { hash: 'u0' }, classList: { contains: (c) => classes.has(c), add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, querySelector: () => null };
-    const btn = { dataset: { hash: 'u0', aliases: 'u1' }, closest: () => row };
+    const row = { dataset: { hash: 'u0' }, classList: { contains: (c) => classes.has(c), add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, querySelector: (sel) => (sel === '.ures-remove-btn' ? btn : null) };
+    const btn = { dataset: { hash: 'u0', aliases: 'u1' }, attrs: {}, closest: () => row, setAttribute(k, v) { this.attrs[k] = v; } };
     return { fns, btn, grid };
 }
 
@@ -175,6 +175,14 @@ test('removing a row counts; putting it back does not', () => {
     fns.toggleRemoveRow(btn);
     fns.toggleRemoveRow(btn);
     expect(calls).toEqual([['ui.upload.result', 'remove_row', undefined]]);
+});
+
+test('the remove button names what its next press does', () => {
+    const { fns, btn } = printings({});
+    fns.toggleRemoveRow(btn);
+    expect([btn.title, btn.attrs['aria-label']]).toEqual(['Add this back', 'Add this back']);
+    fns.toggleRemoveRow(btn);
+    expect([btn.title, btn.attrs['aria-label']]).toEqual(['Remove from results', 'Remove from results']);
 });
 
 test('picking a printing counts printing_swap', () => {

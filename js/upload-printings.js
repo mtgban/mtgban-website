@@ -42,7 +42,17 @@ function setRowRemoved(row, removed) {
         row.classList.remove('ures-removed-row');
         delete removedRows[rowId];
     }
+    labelRemoveButton(row, removed);
     updateReloadBar();
+}
+
+// labelRemoveButton names a row's × for what its next press does.
+function labelRemoveButton(row, removed) {
+    var btn = row.querySelector('.ures-remove-btn');
+    if (!btn) return;
+    var label = removed ? 'Add this back' : 'Remove from results';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
 }
 
 function updateRowHash(btn, newHash) {
