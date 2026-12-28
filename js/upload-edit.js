@@ -256,6 +256,7 @@
         var tr = src.cloneNode(true);
         ['origCond', 'origQtys', 'origPrice', 'origHash'].forEach(function(k) { delete tr.dataset[k]; });
         tr.classList.remove('ures-removed-row');
+        if (window.labelRemoveButton) window.labelRemoveButton(tr, false);
         tr.dataset.added = '';
         tr.dataset.cond = cond;
         tr.dataset.qtys = '1';
