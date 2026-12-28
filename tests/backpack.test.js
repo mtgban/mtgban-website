@@ -2343,6 +2343,19 @@ describe('the Upload results\' backpack pair', () => {
         expect(p.document.activeElement).toBe(p.res.add);
     });
 
+    test('add and take leave a struck row out', () => {
+        const p = page({ results: [['a', 2, 'NM'], ['b', 1, 'NM']] });
+        p.res.rows[0].classes.add('ures-removed-row');
+        p.window.addRowsToBackpack(p.res.add);
+        expect(live(p)).toEqual([['b', 'NM', 1]]);
+        p.res.rows[0].classes.delete('ures-removed-row');
+        p.window.addRowsToBackpack(p.res.add);
+        p.res.rows[1].classes.add('ures-removed-row');
+        p.window.takeRowsFromBackpack(p.res.take);
+        expect(confirms).toEqual(['Remove 2 items from the backpack?']);
+        expect(live(p)).toEqual([['b', 'NM', 2]]);
+    });
+
     test('a removed row or a tab without rows hides the pair', () => {
         const p = page({ store: [{ id: 'a', qty: 1, t: 1, m: 1 }], results: [['a', 1, 'NM']] });
         expect([p.res.add.hidden, p.res.take.hidden]).toEqual([false, false]);
