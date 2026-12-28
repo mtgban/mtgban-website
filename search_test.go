@@ -2308,12 +2308,13 @@ func TestSearchCapCountsFilteredCards(t *testing.T) {
 }
 
 // A store the default blocklist hides renders its name in italics on both
-// pages, on seller and buyer rows alike, and an open store does not.
+// pages, on seller and buyer rows alike, its flag in a span that stays
+// upright, and an open store does not.
 func TestRestrictedStoreRendersItalic(t *testing.T) {
 	const id = "card"
 	rows := func() []SearchEntry {
 		return []SearchEntry{
-			{ScraperName: "Hidden", Shorthand: "HID", Price: 5, URL: "https://example.com/h", Restricted: true},
+			{ScraperName: "Hidden", Shorthand: "HID", Country: "🇨🇦", Price: 5, URL: "https://example.com/h", Restricted: true},
 			{ScraperName: "Open", Shorthand: "OPN", Price: 4, URL: "https://example.com/o"},
 		}
 	}
@@ -2336,6 +2337,10 @@ func TestRestrictedStoreRendersItalic(t *testing.T) {
 		class := `class="store-name store-restricted"`
 		if n := strings.Count(out, class); n != 2 {
 			t.Errorf("mobile=%v: %d names carry %s, want 2 (seller and buyer)", mobile, n, class)
+		}
+		flag := `Hidden <span class="store-flag">🇨🇦</span></a>`
+		if n := strings.Count(out, flag); n != 2 {
+			t.Errorf("mobile=%v: %d names end in %s, want 2 (seller and buyer)", mobile, n, flag)
 		}
 	}
 }
