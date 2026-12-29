@@ -222,6 +222,20 @@ location ^~ /errors/ {
 }
 ```
 
+Log how long each request took. In the `http` block of `/etc/nginx/nginx.conf`,
+replace the `access_log` line with:
+
+```nginx
+log_format timed '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent '
+                 '"$http_referer" "$http_user_agent" rt=$request_time ttfb=$upstream_header_time up=$upstream_addr';
+access_log /var/log/nginx/access.log timed;
+```
+
+That is nginx's default format with three fields at the end, times in seconds:
+`rt` is the whole request, the download to the reader included; `ttfb` is how
+long the site took to start answering; `up` is the instance that answered. The
+last two are `-` where nginx answered by itself.
+
 Then `sudo nginx -t && sudo systemctl reload nginx`.
 
 `deploy.sh` copies `errors/` into `/var/www/mtgban/errors` on every deploy.
