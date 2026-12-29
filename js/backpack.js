@@ -1174,11 +1174,13 @@
     // heldIds is the cards held at the last draw on Upload: those in the
     // backpack sent on a send's page, otherwise those in any backpack.
     var heldIds = null;
+    // struckFor is the backpack active at that draw.
+    var struckFor = 0;
 
     // strikeLeftRows strikes the result rows of a card no longer held
     // (removed, or on a send's page moved to another backpack), so a re-post
     // of the list leaves it out, and puts back the ones it struck when the
-    // card returns.
+    // card returns or the reader switches backpacks, to act on them there.
     function strikeLeftRows() {
         if (!onUpload()) return;
         var held = {};
@@ -1186,15 +1188,18 @@
         (sent ? inPack(sentPack) : live()).forEach(function (e) { held[e.id] = true; });
         var before = heldIds;
         heldIds = held;
+        var p = active();
+        var switched = struckFor !== p;
+        struckFor = p;
         if (!before || typeof window.exportRows !== "function" || typeof window.setRowRemoved !== "function") return;
         var moved = Object.keys(before).some(function (id) { return !held[id]; }) || Object.keys(held).some(function (id) { return !before[id]; });
-        if (!moved) return;
+        if (!moved && !switched) return;
         Array.prototype.forEach.call(window.exportRows("all"), function (tr) {
             var id = tr.getAttribute("data-hash");
             if (before[id] && !held[id] && !tr.classList.contains("ures-removed-row")) {
                 tr.setAttribute("data-pack-struck", "");
                 window.setRowRemoved(tr, true);
-            } else if (held[id] && tr.getAttribute("data-pack-struck") !== null) {
+            } else if ((held[id] || switched) && tr.getAttribute("data-pack-struck") !== null) {
                 tr.removeAttribute("data-pack-struck");
                 window.setRowRemoved(tr, false);
             }
