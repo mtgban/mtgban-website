@@ -2441,6 +2441,23 @@ describe('a card leaving the backpack on Upload', () => {
         expect(struck(p)).toEqual([false, true]);
     });
 
+    test('switching backpacks puts back the rows it struck, not the ones the reader removed', () => {
+        const session = { mtgban_backpack_sent: JSON.stringify({ pack: 1, ids: ['a', 'b'] }) };
+        const store = [{ id: 'a', qty: 1, t: 2, m: 2 }, { id: 'b', qty: 1, t: 1, m: 1 }];
+        const p = upload({ store, tabs: 2, tabList: [{ pack: 1 }, { pack: 2 }], session, ban: { canUpload: true, priced: ['a', 'b'] }, results: [['a', 1, 'NM'], ['b', 1, 'NM', true]] });
+        const to = (pack) => { p.m.mtgban_backpack_active = String(pack); p.window.renderBackpack(); };
+        p.window.takeRowsFromBackpack(p.res.take);
+        expect(struck(p)).toEqual([true, true]);
+        to(2);
+        expect(struck(p)).toEqual([false, true]);
+        expect([p.res.add.hidden, p.res.take.hidden]).toEqual([false, true]);
+        p.window.addRowsToBackpack(p.res.add);
+        expect(p.stored().filter((e) => !e.del).map((e) => [e.pack || 1, e.id])).toEqual([[2, 'a'], [1, 'b']]);
+        // Back again, the card still gone from there
+        to(1);
+        expect(struck(p)).toEqual([false, true]);
+    });
+
     test('a send emptying the backpack as it asked strikes nothing', () => {
         const store = [{ id: 'a', qty: 1, t: 1, m: 1 }];
         const p = upload({ store, pending: ['a'], ban: { canUpload: true, priced: ['a'] }, results: [['a', 1, 'NM']] });
