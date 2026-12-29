@@ -68,6 +68,9 @@ type site struct {
 	// pricesLoaded is set once the startup load has published every store:
 	// it publishes them one by one, and alerts priced on part of them fire.
 	pricesLoaded atomic.Bool
+	// jobTurn is held by the queued job that is running (recover.go), and from
+	// start-up until the prices and what is built from them are in.
+	jobTurn sync.Mutex
 	// mailTemplates are the alert digest bodies, loaded once at startup.
 	mailTemplates alerts.MailTemplates
 	// mailEventsSecret is the decoded RESEND_WEBHOOK_SECRET, nil when unset.
@@ -282,31 +285,31 @@ func (s *site) installDatastore(backend *matcher.Backend) {
 	// The reload tracker recovers this load, not a goroutine it starts.
 	go s.refreshNewspaper()
 	// TCGplayer's listing counts wait for a datastore to match them to.
-	go tracked(jobTCGListings, s.loadTCGListings)()
+	go s.queued(jobTCGListings, s.loadTCGListings)()
 	if readsRunningLow() {
-		go tracked(jobRunningLow, s.loadRunningLow)()
+		go s.queued(jobRunningLow, s.loadRunningLow)()
 	}
 	// So do the marketplaces' recent orders, and the graded sales.
-	go tracked(jobRecentSales, s.loadRecentSales)()
+	go s.queued(jobRecentSales, s.loadRecentSales)()
 	if readsManaPoolSales() {
-		go tracked(jobManaPoolSales, s.loadManaPoolSales)()
+		go s.queued(jobManaPoolSales, s.loadManaPoolSales)()
 	}
-	go tracked(jobGradedSales, s.loadGradedSales)()
-	go tracked(jobGradedPop, s.loadGradedPop)()
+	go s.queued(jobGradedSales, s.loadGradedSales)()
+	go s.queued(jobGradedPop, s.loadGradedPop)()
 	// Listings are matched to cards of the new backend likewise.
 	if job := s.ebayListings(); job != nil {
-		go tracked(jobEbayListings, job.run)()
+		go s.queued(jobEbayListings, job.run)()
 	}
 	// Live lots resolve their cards against the new backend too; a dev site,
 	// where nothing is scheduled, builds them here once.
 	lots := s.auctionLots()
 	if lots != nil {
-		go tracked(jobAuctionLots, lots.run)()
+		go s.queued(jobAuctionLots, lots.run)()
 	}
 	// The landing strip's ranking resolves its tiles against the datastore,
 	// only where the observability database holds the votes.
 	if ObservabilityDB != nil {
-		go tracked(jobPopular, s.refreshPopularSearches)()
+		go s.queued(jobPopular, s.refreshPopularSearches)()
 	}
 }
 

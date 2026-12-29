@@ -128,19 +128,22 @@ Boot sequence (`main()`):
    `s.loadManaPoolSales()` on Magic's site, `s.loadGradedSales()`, `s.loadGradedPop()`, the eBay listings and auction
    lots jobs where the site has them, and, where the observability database is configured,
    `s.refreshPopularSearches()`. The tracker's
-   recover does not reach them: each runs under `tracked()` (recover.go),
-   which recovers it.
+   recover does not reach them: each runs under `s.queued()` (recover.go),
+   which is `tracked()`, so it recovers them, run one at a time: each waits
+   for `s.jobTurn`. At startup main holds it until step 5 is done, so none
+   of them starts before that.
 5. Unless `-noload` (`SkipPrices`): `s.startScraperLoad()` (load.go) opens
    the dumps bucket (`openDumpsBucket()`, or with `-dumps <dir>` a
    `simplecloud.FileBucket{Root: dir}` in its place; either is kept as
    `DataBucket` for reloads), then on a goroutine runs `loadScrapersNG()`
    on it with the stores to load (`-stores` when it names any, else
    `scraper_config.stores`), then `s.runSealedAnalysis()`,
-   `warmVariantCacheIfEnabled()`, `s.offline.RefreshManifest()`.
+   `warmVariantCacheIfEnabled()`, `s.offline.RefreshManifest()`, and lets
+   the datastore's queued jobs start.
    `loadScrapersNG()` loads `scraperLoadConcurrency` dumps at a time,
    then drops the stores already past `DropAfter` (`s.dropStaleStores`) and
    posts the loaded and failed counts. Before the set analysis the
-   goroutine starts `s.refreshCKSignals()` where CK's buylist loaded, waits
+   goroutine queues `s.refreshCKSignals()` where CK's buylist loaded, waits
    for `datastoreLoaded`, sets `s.pricesLoaded` and requests an alert
    evaluation. With `-noload`, `s.pricesLoaded` is set at once. A `-dumps`
    directory that does not exist is fatal.
@@ -157,7 +160,9 @@ Boot sequence (`main()`):
 7. Cron jobs (`gopkg.in/robfig/cron.v2`, non-dev only, `s.startCrons()`,
    which starts what `s.scheduleCrons()` registers, jobs.go). The
    library runs each on a bare goroutine, so most are registered through
-   `addJob`, which runs the job under `tracked()` (recover.go): a panic is
+   `addJob`, which runs the job under `tracked()` (recover.go), or
+   `addQueued`, which runs the ones step 4 and step 5 start under
+   `s.queued()`, so one due while they load waits its turn: a panic is
    reported as a request's is (§2.2), the job runs again at its next time
    rather than taking the process down, and its runs and schedule go to
    the admin dashboard's Background Jobs ("Background jobs" in §5.9).
@@ -186,7 +191,7 @@ Boot sequence (`main()`):
      (`ckAvailable()`), which the prices loading tells: the cron checks it
      each hour, its row appears with the first run that has CK, and the
      scraper goroutine `startScraperLoad()` starts also runs it once the
-     prices are in, on a goroutine of its own under `tracked()`
+     prices are in, on a goroutine of its own under `s.queued()`
    - `s.loadTCGListings()` (tcglistings.go): reloads
      TCGplayer's sellers and copies per grade, for search's TCGplayer rows
      and the v2 price API's `available`, and TCGplayer Direct's own stock

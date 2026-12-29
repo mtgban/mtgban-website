@@ -457,7 +457,8 @@ func waitForDatastoreJobs(t *testing.T) {
 // A datastore load runs the eBay listings job and the auction lots job once
 // each, on the new backend: the two jobs that read verdicts the newspaper's
 // runner writes. Each job's datastore hook counts its runs; the jobs stop
-// there, on a datastore that holds no card.
+// there, on a datastore that holds no card. Until the turn is let go, as
+// after the start-up load, every job the load started waits for it.
 func TestInstallDatastoreStartsTheReadJobs(t *testing.T) {
 	setTestJobs(t)
 	s := newSite()
@@ -475,7 +476,20 @@ func TestInstallDatastoreStartsTheReadJobs(t *testing.T) {
 		}
 	}
 
+	s.jobTurn.Lock()
 	s.installDatastore(fixtureBackend("FIXTURE", "Fixture Edition", "2020-01-01", [][2]string{{"Fixture Card", "1"}}))
+	const started = "created by github.com/mtgban/mtgban-website.(*site).installDatastore "
+	waitForStack(t, started, "sync.(*Mutex).Lock")
+	// Read first: a job blocked here stays blocked, so the counts meet only
+	// once every job still there is.
+	for blocked := goroutinesIn(started, "sync.(*Mutex).Lock"); blocked != goroutinesIn(started); {
+		time.Sleep(time.Millisecond)
+		blocked = goroutinesIn(started, "sync.(*Mutex).Lock")
+	}
+	if listingsRuns.Load() != 0 || lotsRuns.Load() != 0 {
+		t.Error("a job ran before its turn")
+	}
+	s.jobTurn.Unlock()
 	waitForDatastoreJobs(t)
 
 	if got := listingsRuns.Load(); got != 1 {

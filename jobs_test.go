@@ -1,7 +1,9 @@
 package main
 
 import (
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/mtgban/mtgban-website/internal/jobs"
 	"github.com/mtgban/mtgban-website/observability"
 	"github.com/mtgban/mtgban-website/userstate"
+	"gopkg.in/robfig/cron.v2"
 )
 
 // setTestJobs swaps in an empty job tracker and a site started an hour ago,
@@ -157,6 +160,47 @@ func TestMetricsJobsAreScheduledOnTheFlaggedInstance(t *testing.T) {
 		}
 		if scheduled[jobMetricsFold] != tc.fold || scheduled[jobMetricsStock] != tc.stock || scheduled[jobEventsRollUp] != tc.up {
 			t.Errorf("%s: fold %v, stock %v, roll-up %v", tc.name, scheduled[jobMetricsFold], scheduled[jobMetricsStock], scheduled[jobEventsRollUp])
+		}
+	}
+}
+
+// A scheduled load due while the start-up load holds the turn waits for it.
+func TestScheduledLoadsWaitTheirTurn(t *testing.T) {
+	setTestJobs(t)
+	prevDB := NewNewspaperDB
+	t.Cleanup(func() { NewNewspaperDB = prevDB })
+	// Without a newspaper each load returns as soon as it gets its turn.
+	NewNewspaperDB = nil
+	s := newSite()
+	entries := s.scheduleCrons().Entries()
+	loads := map[string]string{
+		"50 * * * *":   jobTCGListings,
+		"40 */3 * * *": jobRecentSales,
+		"*/15 * * * *": jobGradedSales,
+		"25 * * * *":   jobGradedPop,
+	}
+
+	s.jobTurn.Lock()
+	var wg sync.WaitGroup
+	for spec, name := range loads {
+		want, err := cron.Parse(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(entries, func(e cron.Entry) bool {
+			return *e.Schedule.(*cron.SpecSchedule) == *want.(*cron.SpecSchedule)
+		})
+		if i < 0 {
+			t.Fatalf("%s is not scheduled at %q", name, spec)
+		}
+		wg.Go(entries[i].Job.Run)
+	}
+	waitForGoroutines(t, len(loads), "(*site).queued", "sync.(*Mutex).Lock")
+	s.jobTurn.Unlock()
+	wg.Wait()
+	for _, name := range loads {
+		if jobRow(t, name).Started.IsZero() {
+			t.Errorf("%s never ran", name)
 		}
 	}
 }

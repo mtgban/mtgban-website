@@ -392,7 +392,8 @@ commit to this repo can complete on its own.
    `enforceSigning` and `enforceDataSigning` share; a route mounted with
    no wrapper has only net/http's own recovery); on any other goroutine an
    unrecovered panic ends the process. So register a new cron job through
-   `addJob` (in `scheduleCrons`) and start a new background job's goroutine
+   `addJob`, or `addQueued` for one that loads or builds a lot (both in
+   `scheduleCrons`), and start a new background job's goroutine
    with `tracked(name, fn)`, both of which also list it on the admin dashboard
    (`jobs.go`); a cron function that is not a listed job goes through
    `recovered(job, fn)`, as `checkJobHealth` does; start any other goroutine

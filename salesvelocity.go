@@ -53,10 +53,10 @@ func velocityFor(r *http.Request) (first, other *salesvelocity.Snapshot) {
 // is a job of its own, so the dashboard times them apart and neither panic
 // stops the other.
 func (s *site) refreshNewspaper() {
-	tracked(jobNewspaper, s.cacheNewspaper)()
-	tracked(jobSalesVelocity, s.loadSalesVelocity)()
+	s.queued(jobNewspaper, s.cacheNewspaper)()
+	s.queued(jobSalesVelocity, s.loadSalesVelocity)()
 	if readsManaPoolSales() {
-		tracked(jobManaPoolRates, s.loadManaPoolVelocity)()
+		s.queued(jobManaPoolRates, s.loadManaPoolVelocity)()
 	}
 }
 

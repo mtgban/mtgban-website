@@ -100,12 +100,22 @@ func (s *site) scheduleCrons() *cron.Cron {
 		backgroundJobs.Schedule(name, schedule.Next)
 		c.Schedule(schedule, cron.FuncJob(tracked(name, fn)))
 	}
+	// addQueued is addJob for the jobs start-up queues too (recover.go), so a
+	// run due while those load waits its turn.
+	addQueued := func(spec, name string, fn func()) {
+		schedule, err := cron.Parse(spec)
+		if err != nil {
+			log.Fatalln("cron", name, err)
+		}
+		backgroundJobs.Schedule(name, schedule.Next)
+		c.Schedule(schedule, cron.FuncJob(s.queued(name, fn)))
+	}
 
 	// Take a snapshot twice a day
 	addJob("0 */12 * * *", jobStash, s.stashInTimeseries)
 
 	// Update set values with new prices
-	addJob("30 */12 * * *", jobSetAnalysis, s.runSealedAnalysis)
+	addQueued("30 */12 * * *", jobSetAnalysis, s.runSealedAnalysis)
 
 	// Reload DB Newspaper every 3 hours, the copies sold a day after it.
 	// refreshNewspaper tracks each as its own job.
@@ -128,7 +138,7 @@ func (s *site) scheduleCrons() *cron.Cron {
 	if err != nil {
 		log.Fatalln("cron", jobCKSignals, err)
 	}
-	ckJob := tracked(jobCKSignals, s.refreshCKSignals)
+	ckJob := s.queued(jobCKSignals, s.refreshCKSignals)
 	c.Schedule(ckSchedule, cron.FuncJob(func() {
 		if !ckAvailable(s.prices()) {
 			return
@@ -139,44 +149,44 @@ func (s *site) scheduleCrons() *cron.Cron {
 
 	// Reload TCGplayer's sellers and copies per grade once the newspaper
 	// finishes a scrape; until then that is one MAX(calc_date).
-	addJob("50 * * * *", jobTCGListings, s.loadTCGListings)
+	addQueued("50 * * * *", jobTCGListings, s.loadTCGListings)
 
 	// Reload the cards running low from the same scrape.
 	if readsRunningLow() {
-		addJob("55 * * * *", jobRunningLow, s.loadRunningLow)
+		addQueued("55 * * * *", jobRunningLow, s.loadRunningLow)
 	}
 
 	// Load the recent orders as the newspaper's pull writes them. The
 	// pull runs once a day, over a few hours; the other runs find nothing new
 	// and read one indexed range.
-	addJob("40 */3 * * *", jobRecentSales, s.loadRecentSales)
+	addQueued("40 */3 * * *", jobRecentSales, s.loadRecentSales)
 
 	// Load Mana Pool's likewise, an hour apart from those: a day's first
 	// load of each reads everything.
 	if readsManaPoolSales() {
-		addJob("40 1-22/3 * * *", jobManaPoolSales, s.loadManaPoolSales)
+		addQueued("40 1-22/3 * * *", jobManaPoolSales, s.loadManaPoolSales)
 	}
 
 	// Reload the graded sales the newspaper pulls once a day: a load reads the
 	// whole table, about 25 seconds, once 6 hours old or on another datastore,
 	// so a datastore load that met one running is read within 15 minutes.
-	addJob("*/15 * * * *", jobGradedSales, s.loadGradedSales)
+	addQueued("*/15 * * * *", jobGradedSales, s.loadGradedSales)
 
 	// Reload the graders' counts once the newspaper has newer ones; the other
 	// runs read one date.
-	addJob("25 * * * *", jobGradedPop, s.loadGradedPop)
+	addQueued("25 * * * *", jobGradedPop, s.loadGradedPop)
 
 	// Refresh the eBay listings the Graded page shows, where the newspaper is
 	// read (ebaylistings_job.go).
 	if job := s.ebayListings(); job != nil {
-		addJob(ebayListingsSchedule, jobEbayListings, job.run)
+		addQueued(ebayListingsSchedule, jobEbayListings, job.run)
 	}
 
 	// Build the auction houses' live lots into sellers, where the newspaper
 	// is read (auctionlots_job.go).
 	lots := s.auctionLots()
 	if lots != nil {
-		addJob(auctionLotsSchedule, jobAuctionLots, lots.run)
+		addQueued(auctionLotsSchedule, jobAuctionLots, lots.run)
 	}
 
 	// Alarm on the newspaper's sales pull signing out or stopping. Every site reads
@@ -188,7 +198,7 @@ func (s *site) scheduleCrons() *cron.Cron {
 	// Rank the month's typed searches for the landing strip; only where the
 	// observability database holds the votes.
 	if ObservabilityDB != nil {
-		addJob("20 * * * *", jobPopular, s.refreshPopularSearches)
+		addQueued("20 * * * *", jobPopular, s.refreshPopularSearches)
 		// Save the searches that failed the browser check, for the process
 		// the next deploy starts.
 		addJob("* * * * *", jobRetries, s.syncRetries)

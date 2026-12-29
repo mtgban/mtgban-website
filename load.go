@@ -694,7 +694,7 @@ func onlyStores(idx *scraperIndex, stores []string) *scraperIndex {
 // startScraperLoad opens the dumps, in dumpsDir or else the mtgban-dumps
 // bucket, and loads the stores' prices from them in the background; the jobs
 // that also need the datastore wait for datastoreLoaded. Failing to open or
-// to load ends the process.
+// to load ends the process. The caller holds jobTurn, let go once they end.
 func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoaded <-chan struct{}) {
 	// Opened before the loader and the server start, so a request that
 	// reloads a store finds DataBucket already set.
@@ -723,7 +723,7 @@ func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoade
 		// Card Kingdom's stock history and buylist signals (ckbuylist.go),
 		// where the prices just loaded include CK's buylist.
 		if ckAvailable(s.prices()) {
-			go tracked(jobCKSignals, s.refreshCKSignals)()
+			go s.queued(jobCKSignals, s.refreshCKSignals)()
 		}
 
 		// Update set values after loading prices. The analysis reads the
@@ -741,6 +741,8 @@ func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoade
 		// complete now.
 		warmVariantCacheIfEnabled()
 		s.offline.RefreshManifest()
+		// Taken in main, before the datastore's jobs could start.
+		s.jobTurn.Unlock()
 	}()
 }
 

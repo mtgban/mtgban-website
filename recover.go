@@ -130,3 +130,15 @@ func tracked(name string, fn func()) func() {
 		fn()
 	}
 }
+
+// queued is tracked for a job that loads or builds a lot: it waits for
+// jobTurn, so these run one at a time and leave a core to the requests. Jobs
+// waiting together run in no set order.
+func (s *site) queued(name string, fn func()) func() {
+	run := tracked(name, fn)
+	return func() {
+		s.jobTurn.Lock()
+		defer s.jobTurn.Unlock()
+		run()
+	}
+}

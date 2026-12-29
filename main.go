@@ -762,6 +762,11 @@ func main() {
 	// killing the process, and a reload requested before this finishes is
 	// queued to follow it instead of racing it.
 	datastoreLoaded := make(chan struct{})
+	if !SkipPrices {
+		// The set analysis, the variant cache and the offline manifest go
+		// before the datastore's jobs; startScraperLoad lets go after them.
+		s.jobTurn.Lock()
+	}
 	s.reloads.Start("startup", Config().DatastorePath, func() error {
 		// Closed on a panic too, so the prices below never wait forever.
 		defer close(datastoreLoaded)
