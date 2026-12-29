@@ -27,6 +27,8 @@ function toggleRemoveRow(btn) {
     var row = btn.closest('tr');
     if (!row || !row.dataset.hash) return;
     var removed = !row.classList.contains('ures-removed-row');
+    // The reader's own say from here on, not the backpack's to undo
+    row.removeAttribute('data-pack-struck');
     setRowRemoved(row, removed);
     if (removed && window.BAN && window.BAN.track) window.BAN.track('ui.upload.result', 'remove_row');
 }
