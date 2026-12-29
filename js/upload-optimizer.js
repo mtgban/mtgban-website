@@ -20,13 +20,19 @@ function toggleOptRow(checkbox) {
     }
 }
 
-function toggleAllOptRows(masterCheckbox) {
+// toggleAllOptRows ticks or unticks a store's every row as its header box
+// now stands, or with invert flips each row and leaves the box ticked while
+// any row is. It runs on the click, before the change that recounts.
+function toggleAllOptRows(masterCheckbox, invert) {
     var table = masterCheckbox.closest('table');
     if (!table) return;
+    var ticked = false;
     table.querySelectorAll('.opt-row-check').forEach(function(cb) {
-        cb.checked = masterCheckbox.checked;
+        cb.checked = invert ? !cb.checked : masterCheckbox.checked;
+        ticked = ticked || cb.checked;
         toggleOptRow(cb);
     });
+    if (invert) masterCheckbox.checked = ticked;
 }
 
 // updateOptTotals recounts a store's cards, copies and total from the rows

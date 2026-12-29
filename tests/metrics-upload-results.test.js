@@ -242,6 +242,20 @@ test('a row box counts row_check; the header box counts check_all once, whatever
     expect(calls).toEqual([['ui.optimizer', 'row_check', undefined], ['ui.optimizer', 'check_all', undefined]]);
 });
 
+test('the header box with shift inverts each row, and stays ticked while any row is', () => {
+    const o = optimizer({});
+    const ticks = () => [o.master.checked, ...o.rows.map((r) => r.checked)];
+    o.rows[1].checked = false;
+    o.fns.toggleAllOptRows(o.master, true);
+    expect(ticks()).toEqual([true, false, true, false]);
+    o.master.checked = false;
+    o.fns.toggleAllOptRows(o.master, true);
+    expect(ticks()).toEqual([true, true, false, true]);
+    o.rows[1].checked = true;
+    o.fns.toggleAllOptRows(o.master, true);
+    expect(ticks()).toEqual([false, false, false, false]);
+});
+
 test('a change outside a store section counts nothing', () => {
     const { BAN, calls } = fakeBAN();
     const o = optimizer({ BAN });

@@ -99,7 +99,7 @@
             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="true">Offer</th>
             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="true">Loaded</th>
             <th role="columnheader" data-sort-method="number" data-sort-descending="true">Spread</th>
-            <th class="c" data-sort-method="none"><input type="checkbox" checked autocomplete="off" title="Toggle all" onchange="window.toggleAllOptRows && toggleAllOptRows(this)"></th>
+            <th class="c" data-sort-method="none"><input type="checkbox" checked autocomplete="off" title="Select all&#10;Shift-click to invert" onclick="window.toggleAllOptRows && toggleAllOptRows(this, event.shiftKey)"></th>
         </tr></thead>
         <tbody>
         {{range $n, $row := .Rows}}
@@ -1267,7 +1267,7 @@
                             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="{{$.IsBuylist}}">Offer</th>
                             <th class="c" role="columnheader" data-sort-method="number" data-sort-descending="{{$.IsBuylist}}">Loaded</th>
                             <th role="columnheader" data-sort-method="number" data-sort-descending="{{$.IsBuylist}}">Spread</th>
-                            <th class="c" data-sort-method="none"><input type="checkbox" checked autocomplete="off" title="Toggle all" onchange="window.toggleAllOptRows && toggleAllOptRows(this)"></th>
+                            <th class="c" data-sort-method="none"><input type="checkbox" checked autocomplete="off" title="Select all&#10;Shift-click to invert" onclick="window.toggleAllOptRows && toggleAllOptRows(this, event.shiftKey)"></th>
                         </tr></thead>
                         <tbody>
                         {{range $n, $row := $entries}}
