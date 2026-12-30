@@ -84,6 +84,26 @@ test('keys that are not text, or are taken, leave focus alone', () => {
     }
 });
 
+test('a space in the search box gives up focus only where it would type over the whole query', () => {
+    const at = (value, start, end, extra) => {
+        const { press } = load();
+        let blurred = false, taken = false;
+        press(' ', Object.assign({
+            target: { tagName: 'INPUT', id: 'nav-searchbox', value, selectionStart: start, selectionEnd: end, blur() { blurred = true; } },
+            preventDefault() { taken = true; },
+        }, extra));
+        // The scroll is the browser's own, so the key is never taken from it
+        expect(taken).toBe(false);
+        return blurred;
+    };
+    expect(at('lightning bolt', 0, 14)).toBe(true);
+    expect(at('', 0, 0)).toBe(true);
+    expect(at('lightning bolt', 0, 14, { shiftKey: true })).toBe(true);
+    expect(at('lightning', 9, 9)).toBe(false);
+    expect(at('lightning bolt', 0, 9)).toBe(false);
+    expect(at('lightning bolt', 0, 14, { isComposing: true })).toBe(false);
+});
+
 test('a field that has the caret keeps the key', () => {
     for (const target of [{ tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }, { tagName: 'DIV', isContentEditable: true }]) {
         const { box, press } = load();

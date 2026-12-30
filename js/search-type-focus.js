@@ -32,6 +32,14 @@
         if (e.defaultPrevented || e.isComposing || e.metaKey) return;
         // AltGr arrives as Ctrl+Alt on Windows, and it types characters.
         if (e.ctrlKey && !e.getModifierState('AltGraph')) return;
+        // The box has focus from page load, its query selected: a space
+        // there would only wipe the query, so give up the focus and let
+        // the browser scroll. The next letter takes the box back.
+        var t = e.target;
+        if (e.key === ' ' && !e.altKey && (t.id === 'searchbox' || t.id === 'nav-searchbox')) {
+            if (t.selectionStart === 0 && t.selectionEnd === t.value.length) t.blur();
+            return;
+        }
         // Printable keys only. Space still scrolls the page and "/"
         // still opens the command palette.
         if (e.key.length !== 1 || e.key === ' ' || e.key === '/') return;
