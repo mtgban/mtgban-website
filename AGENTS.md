@@ -7,8 +7,8 @@ beside this file: read it for detail this file only summarizes.
 ## What this is
 
 MTGBAN is a card price-aggregation website — Magic first, and also
-Lorcana, One Piece, Yu-Gi-Oh, Riftbound, Flesh and Blood, Pokemon, Gundam and
-Palworld, each its own deployment of the same binary switched by `Config.Game`
+Lorcana, One Piece, Yu-Gi-Oh, Riftbound, Flesh and Blood, Pokemon and
+Gundam, each its own deployment of the same binary switched by `Config.Game`
 — a single Go server binary (most of it one flat root `package main`) plus
 small support packages, server-rendered Go HTML templates, and
 vanilla JS/CSS (no frontend build step). It loads card data and per-store
@@ -277,8 +277,8 @@ output, not a claim written here.
 ## Non-Magic games
 
 One binary, switched by `Config.Game` in the config file: each of `lorcana`,
-`onepiece`, `yugioh`, `riftbound`, `fleshandblood`, `pokemon`, `gundam` and
-`palworld` (alongside the default, `magic`) is its own deployment — its own
+`onepiece`, `yugioh`, `riftbound`, `fleshandblood`, `pokemon` and
+`gundam` (alongside the default, `magic`) is its own deployment — its own
 `Seller`/`Vendor` set, its own card database, its own set of pages the ACL
 allows. `gameMap`/`gameBadgeMap` (`news.go`) name every game a deployment can
 be; a game the matcher registers that `gameMap` lacks still builds, but its
@@ -298,7 +298,7 @@ per-game history: `img/setsymbol/README.md`. Read it before touching
 The deploy patterns, chosen by how big the card pool is:
 
 - **DigitalOcean App Platform** (`lorcana`, `onepiece`, `fleshandblood`,
-  `riftbound`, `gundam`, `palworld`) — a `.github/workflows/
+  `riftbound`, `gundam`) — a `.github/workflows/
   <game>-deploy.yml` that does nothing but `doctl apps create-deployment
   ${{ secrets.DO_<GAME>_APP_ID }} --wait` on a `v*`/`<game>-*` tag push,
   or `workflow_dispatch`. All the actual build/deploy config lives in that

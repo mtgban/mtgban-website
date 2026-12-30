@@ -2,8 +2,8 @@
 
 The server behind [mtgban.com](https://mtgban.com) and its sister sites:
 card price aggregation for Magic, Lorcana, One Piece, Yu-Gi-Oh, Riftbound,
-Flesh and Blood, Pokemon, Gundam and Palworld, one deployment of the same
-Go binary per game.
+Flesh and Blood, Pokemon and Gundam, one deployment of the same Go binary
+per game.
 
 ```bash
 go build -o mtgban-website .
