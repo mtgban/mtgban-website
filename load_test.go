@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/internal/tcgskuparser"
@@ -226,6 +227,47 @@ func TestParseDumpKey(t *testing.T) {
 					tt.wantStore, tt.wantKind, tt.wantShorthand, tt.wantOK)
 			}
 		})
+	}
+}
+
+// A dump written by another go-mtgban release lands on the ids the loaded
+// datastore gives its cards, and the key overrides apply to those.
+func TestLoadScraperRespellsAnotherReleasesIDs(t *testing.T) {
+	withLocalDumpsBucket(t, "magic")
+	keyOverridesStore.Set(KeyOverrides{"CK": {
+		overrideKindRetail:  {"wrong": "card"},
+		overrideKindBuylist: {"wrong": "card"},
+	}})
+	t.Cleanup(func() { keyOverridesStore.Set(KeyOverrides{}) })
+
+	s := newSite()
+	s.ds.Store(&datastore{backend: &matcher.Backend{UUIDs: map[string]*matcher.CardObject{
+		"card":  {Card: matcher.Card{Finish: matcher.FinishNonfoil}},
+		"foil":  {Card: matcher.Card{Finish: matcher.FinishFoil}},
+		"wrong": {Card: matcher.Card{Finish: matcher.FinishNonfoil}},
+	}}})
+	now := time.Now()
+	info := mtgban.ScraperInfo{Name: "Card Kingdom", Shorthand: "CK", InventoryTimestamp: &now, BuylistTimestamp: &now}
+	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
+		"foil_f": {{Price: 3}}, "wrong_nf": {{Price: 1}}, "card_f": {{Price: 9}},
+	}, info))
+	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
+		"foil_f": {{BuyPrice: 2}}, "wrong_nf": {{BuyPrice: 1}},
+	}, info))
+
+	for _, kind := range []string{"retail", "buylist"} {
+		err := s.loadScraper(DataBucket, "magic", "cardkingdom", kind, "CK")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	inv := s.prices().sellers[0].Inventory()
+	if len(inv) != 3 || len(inv["foil"]) != 1 || len(inv["card"]) != 1 || inv["card"][0].Price != 1 {
+		t.Errorf("inventory = %v, want the foil, the overridden card and the unknown finish apart", inv)
+	}
+	bl := s.prices().vendors[0].Buylist()
+	if len(bl) != 2 || len(bl["foil"]) != 1 || len(bl["card"]) != 1 {
+		t.Errorf("buylist = %v, want the foil and the overridden card", bl)
 	}
 }
 
