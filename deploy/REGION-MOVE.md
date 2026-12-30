@@ -173,7 +173,7 @@ no longer a worry.
 `pokemon` and `yugioh` run on droplets of their own and move the same way,
 with `DROPLET_HOST_<GAME>` in place of `DROPLET_HOST` at cutover. Every other
 game deploys as an App Platform app driven by `doctl` (`fleshandblood`,
-`gundam`, `lorcana`, `onepiece`, `palworld`, `riftbound`), and an App
+`gundam`, `lorcana`, `onepiece`, `riftbound`), and an App
 Platform app carries no state at all.
 
 Find out where each one actually is before moving anything:

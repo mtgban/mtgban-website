@@ -12,7 +12,7 @@ MTGBAN is a multi-game trading-card-game price-aggregation website written in
 Go (module `github.com/mtgban/mtgban-website`). One codebase
 deploys as a separate site per game, selected by `Config.Game` (`main.go`,
 `DefaultGame = "magic"`): magic is the default, and lorcana, onepiece,
-yugioh, riftbound, fleshandblood, pokemon, gundam, and palworld each have
+yugioh, riftbound, fleshandblood, pokemon, and gundam each have
 their own `.github/workflows/<game>-deploy.yml` (AGENTS.md's "Deploying a
 new game" has the deploy patterns). It is a
 single server binary (most of it one flat root `package main`) plus
@@ -2628,8 +2628,8 @@ Plumbing:
 
 - **Config variants**: one config file per deployment, selected via `Config.Game`
   (magic is the default; lorcana, onepiece, yugioh, riftbound, fleshandblood,
-  pokemon, gundam and palworld are the others; AGENTS.md's "Deploying a new
-  game" has what a tenth needs), each with its own
+  pokemon and gundam are the others; AGENTS.md's "Deploying a new
+  game" has what a new one needs), each with its own
   `.github/workflows/<game>-deploy.yml`. All `*.json` files, including every
   `config*.json`, are gitignored — the copies in a local checkout are stripped
   dev config, not production; real per-deployment config is pulled from the
