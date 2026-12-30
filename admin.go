@@ -838,12 +838,14 @@ func adminScraperTable(p *prices, kind string, now time.Time, pageVars *PageVars
 	}
 	var scrapers []dashScraper
 	affiliates := Affiliates().List
+	blocklist := Config().Stores.SearchRetailBlockList
 	if kind == sessionstore.Retail {
 		for _, seller := range p.sellers {
 			scrapers = append(scrapers, dashScraper{seller.Info(), seller.Info().InventoryTimestamp, len(seller.Inventory()), false})
 		}
 	} else {
 		affiliates = Affiliates().BuylistList
+		blocklist = Config().Stores.SearchBuylistBlockList
 		for _, vendor := range p.vendors {
 			scrapers = append(scrapers, dashScraper{vendor.Info(), vendor.Info().BuylistTimestamp, len(vendor.Buylist()), false})
 		}
@@ -906,6 +908,18 @@ func adminScraperTable(p *prices, kind string, now time.Time, pageVars *PageVars
 			badge = "dropped " + staleAge(*scraper.updated, now)
 		}
 
+		// Why the public does not see the store, empty when it does, and
+		// the lock that says so.
+		hidden, lock := "", "🔒"
+		switch {
+		case auctionSeller(scraper.info):
+			hidden = "Shown only with Live Auctions access"
+		case Config().apiOnly(scraper.info.Shorthand):
+			hidden, lock = "Served only by the price API", "🔐"
+		case slices.Contains(blocklist, scraper.info.Shorthand):
+			hidden = "Hidden from public search"
+		}
+
 		row := []string{
 			name,
 			scraper.info.Shorthand,
@@ -916,6 +930,8 @@ func adminScraperTable(p *prices, kind string, now time.Time, pageVars *PageVars
 			status,
 			session,
 			badge,
+			hidden,
+			lock,
 		}
 		table = append(table, row)
 	}

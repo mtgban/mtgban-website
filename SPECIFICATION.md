@@ -1910,7 +1910,9 @@ says they take effect on restart. `validateInfrastructure` also refuses
 a `patreon_renewal.after_days` not under the signature's lifetime, a
 `renew_timeout_seconds` over the maximum and a bad handoff origin. The
 dashboard lists retail/buylist scraper freshness with
-live 🔶 status from a `?workflows=` GitHub Actions poll, registered pages,
+live 🔶 status from a `?workflows=` GitHub Actions poll, a 🔒 before each
+store the public does not see, 🔐 for one only the price API serves (the
+tooltip says why), registered pages,
 uptime, memory via `go-osstat`, and disk via the platform-specific
 `internal/diskusage.Stats` — a no-op returning zero on Windows. The Usage
 tab aggregates the recent `ObservabilityDB` telemetry, briefly cached.
