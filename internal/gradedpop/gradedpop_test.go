@@ -446,6 +446,52 @@ func TestLoadFailedSourceDoesNotBlockTheOther(t *testing.T) {
 	}
 }
 
+// TestLoadFailedSourceKeepsItsCounts pins that a source failing after its
+// counts were loaded does not take them off the page, until it reads again or
+// the datastore is replaced.
+func TestLoadFailedSourceKeepsItsCounts(t *testing.T) {
+	ctx := context.Background()
+	psa10, psa9 := mtgban.Slab{Grader: "PSA", Score: 10}, mtgban.Slab{Grader: "PSA", Score: 9}
+	pull := func(at time.Time, grade float64, count int) *fakeSource {
+		return &fakeSource{newest: sql.NullTime{Time: at, Valid: true}, rows: []Row{row(1, "Holofoil", "PSA", grade, "", count)}}
+	}
+	later := now.Add(time.Hour)
+	for _, tc := range []struct {
+		name   string
+		broken Source
+	}{
+		{"newest", &fakeSource{err: errors.New("newest down")}},
+		{"rows", &failingRows{fakeSource{newest: sql.NullTime{Time: later, Valid: true}}}},
+	} {
+		b := &matcher.Backend{Game: matcher.GamePokemon}
+		s := fixtureStore()
+		load := func(b *matcher.Backend, ppt, graders Source) string {
+			_, problem := s.Load(ctx, "Pokemon", []Named{{Name: "pokemonpricetracker", Source: ppt, Game: "Pokemon"},
+				{Name: "graders", Source: graders, Game: "Pokemon"}}, b, later)
+			return problem
+		}
+		check := func(step string, want10, want9 int) {
+			t.Helper()
+			got := s.For("Pokemon", "holo")
+			if got[psa10].Copies != want10 || got[psa9].Copies != want9 {
+				t.Errorf("%s, %s: shows %d and %d, want %d and %d", tc.name, step, got[psa10].Copies, got[psa9].Copies, want10, want9)
+			}
+		}
+		load(b, pull(now, 10, 12), pull(now, 9, 7))
+		if problem := load(b, pull(later, 10, 13), tc.broken); !strings.HasPrefix(problem, "graders: cannot read") {
+			t.Errorf("%s: problem %q", tc.name, problem)
+		}
+		check("failed", 12, 7)
+		if problem := load(b, pull(later, 10, 13), pull(now, 9, 7)); problem != "" {
+			t.Errorf("%s: problem %q once it reads again", tc.name, problem)
+		}
+		check("read again", 13, 7)
+		replaced := &matcher.Backend{Game: matcher.GamePokemon}
+		load(replaced, pull(later, 10, 13), tc.broken)
+		check("another datastore", 13, 0)
+	}
+}
+
 // TestLoadOnlyOneSourceHasCounts pins that a game the first source has none of
 // shows the second's, and that a load matching no card of either keeps the last.
 func TestLoadOnlyOneSourceHasCounts(t *testing.T) {

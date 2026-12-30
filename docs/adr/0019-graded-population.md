@@ -52,10 +52,12 @@ Their counts are shown on the site's own pages only, as the first source's are.
    keeps the pull date of the source it came from. A plain grade and its Gem
    Mint label are one slab, so a CGC 10 from either source is the same one. The
    sources are not compared with each other, so a disagreement between them is
-   not looked for. A source with no table yet, no counts, or a read that fails
-   is left out and says so in the job's report; the graders' age is judged per
-   game, so a game whose crawl stopped is told on that game's site. The other
-   source still shows its counts. When the first source drops a grade because
+   not looked for. A source with no table yet or no counts is left out and says
+   so in the job's report, and the other still shows its counts. So is one whose
+   read fails, unless the site already holds its counts for the same datastore:
+   then the whole last load stays until the source can be read. The graders' age
+   is judged per game, so a game whose crawl stopped is told on that game's
+   site. When the first source drops a grade because
    its own rows disagree, the graders' own count for that grade is shown, since
    it is that grader's own figure. A load that leaves no card with a count
    keeps the last one.
