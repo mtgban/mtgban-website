@@ -639,7 +639,7 @@
      names its side) has neither, and is removed from here instead. */}}
 {{define "admin-scraper-cells"}}
     {{if index . 7}}
-        <td>{{index . 0}}</td>
+        <td>{{template "admin-store-lock" .}}{{index . 0}}</td>
         <td class="admin-mono">{{index . 1}}</td>
         <td class="admin-mono">{{index . 2}} &middot;
             <form class="admin-inline-form" method="POST" action="admin" onsubmit="return confirm('Remove the session store {{index . 0}}?')">
@@ -650,7 +650,7 @@
         </td>
     {{else}}
         <td>
-            <form class="admin-inline-form" method="POST" action="admin" onsubmit="return confirm('Are you sure you want to refresh {{index . 0}}?')">
+            {{template "admin-store-lock" .}}<form class="admin-inline-form" method="POST" action="admin" onsubmit="return confirm('Are you sure you want to refresh {{index . 0}}?')">
                 <input type="hidden" name="refresh" value="{{index . 2}}">
                 <button type="submit" class="admin-link-button">{{index . 0}}</button>
             </form>
@@ -659,6 +659,12 @@
         <td class="admin-mono"><a href="?logs={{index . 2}}">{{index . 2}}</a></td>
     {{end}}
 {{end}}
+
+{{/* The lock before a store the public does not see, its reason (index 9) in
+     the tooltip and its symbol at index 10. A public store keeps the empty slot, so the names line up.
+     The glyph is drawn by admin.css, so the Name column still sorts by the
+     name. */}}
+{{define "admin-store-lock"}}<span class="admin-store-lock"{{if index . 9}} role="img" aria-label="{{index . 9}}" title="{{index . 9}}" data-lock="{{index . 10}}"{{end}}></span>{{end}}
 
 {{/* The Status cell: the load-state icon (index 6), possibly overridden to
      🔶 by the running-workflow poll (extra-scripts below, matched on

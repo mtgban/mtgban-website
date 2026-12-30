@@ -231,8 +231,8 @@ func TestAdminScraperTablesSort(t *testing.T) {
 		UserNav: &NavElem{Short: "b"},
 		AdminVars: AdminVars{
 			Tables: [][][]string{
-				{{"Card Kingdom", "CK", "CK", "2026-09-06T10:00:00Z", "12345", "👍", "ok", "", ""}},
-				{{"Card Kingdom", "CK", "CK", "2026-09-06T10:00:00Z", "6789", "👍", "ok", "", ""}},
+				{{"Card Kingdom", "CK", "CK", "2026-09-06T10:00:00Z", "12345", "👍", "ok", "", "", ""}},
+				{{"Card Kingdom", "CK", "CK", "2026-09-06T10:00:00Z", "6789", "👍", "ok", "", "", ""}},
 			},
 		},
 	}
@@ -382,6 +382,51 @@ func TestAdminUsageOtherIsNotALink(t *testing.T) {
 	}
 	if !strings.Contains(html, ">other<") {
 		t.Error("the usage panel does not show other")
+	}
+}
+
+// A store the public does not see carries a lock before its name saying why,
+// each side by its own block list; a public one carries nothing.
+func TestAdminScraperRowsLockHiddenStores(t *testing.T) {
+	withConfigCopy(t)
+	Config().Stores = StoresConfig{
+		SearchRetailBlockList:  []string{"ZZHID"},
+		SearchBuylistBlockList: []string{"ZZHIDBL"},
+		APIOnlyStores:          []string{"ZZAPI"},
+	}
+	now := time.Now()
+	withPrices(t,
+		[]mtgban.Seller{inventoryOf("ZZHID", 1, now), inventoryOf("ZZAPI", 1, now), inventoryOf("ZZHIDBL", 1, now), auctionSellerOf("uuid-0", now)},
+		[]mtgban.Vendor{buylistOf("ZZHID", 1, now), buylistOf("ZZAPI", 1, now), buylistOf("ZZHIDBL", 1, now)})
+
+	pv := PageVars{UserNav: &NavElem{Short: "b"}}
+	adminScraperTable(currentPrices(), sessionstore.Retail, now, &pv)
+	adminScraperTable(currentPrices(), sessionstore.Buylist, now, &pv)
+
+	want := []map[string]string{
+		{"ZZHID": "Hidden from public search", "ZZAPI": "Served only by the price API", "ZZHIDBL": "", auctionShorthand: "Shown only with Live Auctions access"},
+		{"ZZHID": "", "ZZAPI": "Served only by the price API", "ZZHIDBL": "Hidden from public search"},
+	}
+	for i, table := range pv.Tables {
+		if len(table) != len(want[i]) {
+			t.Errorf("table %d has %d rows, want %d", i, len(table), len(want[i]))
+		}
+		for _, row := range table {
+			if row[9] != want[i][row[1]] {
+				t.Errorf("table %d, %s: lock reason %q, want %q", i, row[1], row[9], want[i][row[1]])
+			}
+		}
+	}
+
+	out := renderPage(t, "admin.html", false, pv)
+	if got := strings.Count(out, `data-lock="🔒"`); got != 3 {
+		t.Errorf("%d hidden stores drawn with a lock, want 3", got)
+	}
+	if got := strings.Count(out, `title="Served only by the price API" data-lock="🔐"`); got != 2 {
+		t.Errorf("%d API-only stores drawn with their own lock, want 2", got)
+	}
+	if got := strings.Count(out, `class="admin-store-lock"></span>`); got != 2 {
+		t.Errorf("%d public stores keep the empty slot, want 2", got)
 	}
 }
 

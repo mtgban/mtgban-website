@@ -271,6 +271,9 @@
     cursor: pointer;
 }
 .admin-link-button:hover { text-decoration: underline; }
+.admin-store-lock { display: inline-block; width: 1.7em; }
+.admin-store-lock[title] { cursor: help; }
+.admin-store-lock[title]::before { content: attr(data-lock); }
 .admin-mono {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
