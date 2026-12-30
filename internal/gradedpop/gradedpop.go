@@ -205,10 +205,10 @@ type loadState struct {
 // a card's slab shows the count pulled last, the first source's of two pulled
 // at once. A source with no table or no counts adds nothing; one whose newest
 // pull is older than StaleAfter is a problem under its name and still shows;
-// one that cannot be read is a problem too, and is left out until the next
-// load, while the others still publish. When no source could be read, or what
-// was read matches no card, what is held is kept. It answers what it did, both
-// empty for nothing to do.
+// one that cannot be read is a problem too: what is held is kept where it has
+// that source's counts for b, and otherwise the others publish without it.
+// When no source could be read, or what was read matches no card, what is held
+// is kept. It answers what it did, both empty for nothing to do.
 func (s *Store) Load(ctx context.Context, game string, sources []Named, b *matcher.Backend, now time.Time) (result, problem string) {
 	if len(sources) == 0 {
 		return "", ""
@@ -223,7 +223,9 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 	var results, problems []string
 	states := make([]loadState, len(sources))
 	newests := make([]time.Time, len(sources))
-	anyReadable := false
+	anyReadable, keep := false, false
+	held := s.cur.Load()
+	current := held != nil && held.game == game && held.backend.Value() == b && len(held.newest) == len(sources)
 	for i, n := range sources {
 		st := loadState{named: n, index: i}
 		newest, err := n.Source.Newest(ctx, n.Game)
@@ -232,6 +234,7 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 			results = append(results, n.Name+": "+tableMissingNote)
 		case err != nil:
 			problems = append(problems, n.Name+": cannot read the newest population count: "+err.Error())
+			keep = keep || current && !held.newest[i].IsZero()
 		case !newest.Valid:
 			results = append(results, n.Name+": no population counts yet")
 		default:
@@ -245,9 +248,10 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 		}
 		states[i] = st
 	}
-	held := s.cur.Load()
-	if anyReadable && held != nil && held.game == game && held.backend.Value() == b &&
-		slices.EqualFunc(held.newest, newests, time.Time.Equal) {
+	if keep {
+		return "", strings.Join(problems, "; ")
+	}
+	if anyReadable && current && slices.EqualFunc(held.newest, newests, time.Time.Equal) {
 		if len(problems) > 0 {
 			return "", strings.Join(problems, "; ")
 		}
@@ -280,6 +284,9 @@ func (s *Store) Load(ctx context.Context, game string, sources []Named, b *match
 		rows, err := st.named.Source.Rows(ctx, st.named.Game)
 		if err != nil {
 			problems = append(problems, st.named.Name+": cannot read the population counts: "+err.Error())
+			if current && !held.newest[st.index].IsZero() {
+				return "", strings.Join(problems, "; ")
+			}
 			// Not read: the next load reads it again
 			newests[st.index] = time.Time{}
 			continue

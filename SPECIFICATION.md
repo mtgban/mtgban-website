@@ -218,12 +218,14 @@ Boot sequence (`main()`):
      counts, from pokemonpricetracker's table on the Pokemon site alone and
      the graders' own on every game they cover (merged, the count pulled
      last shown, however old), for the Graded page's headings and nothing
-     else (`docs/adr/0019-graded-population.md`), once the newspaper has a newer pull of either source or the datastore was
-     replaced; every datastore load also runs it. A table that does not
-     exist yet is not a problem of the job's, and a source with no
-     new counts of the site's game for 30 days is one, though its counts
-     still show. A grader's card counts only while its verdict is newer
-     than the card's last change of wording
+     else (`docs/adr/0019-graded-population.md`), once the newspaper has a
+     newer pull of either source or the datastore was replaced; every
+     datastore load also runs it. A table that does not exist yet is not a
+     problem of the job's, and a source with no new counts of the site's
+     game for 30 days is one, though its counts still show. A read that
+     fails keeps the counts held for the same datastore. A grader's card
+     counts only while its verdict is newer than the card's last change of
+     wording
    - `ebayListingsJob.run()` (ebaylistings_job.go), and
      once after every datastore load, dev mode included (it only reads the
      newspaper, through `NewNewspaperDB`; outside `-nonews`, in a game with
