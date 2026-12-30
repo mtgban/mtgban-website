@@ -398,7 +398,7 @@ POST /<locale>/cart/add.json?quantity=3&product_ids[]=387303611&product_ids[]=44
   Magic, `<game>_language` and `<game>_foil` for Lorcana, Riftbound and
   One Piece, `fab_foil_new` and `first_edition` for Flesh and Blood,
   `pokemon_reverse` and `first_edition` for Pokemon, `first_edition` for
-  Yu-Gi-Oh, and the language alone for Gundam and Palworld, whose
+  Yu-Gi-Oh, and the language alone for Gundam, whose
   blueprint is the printing. A flag off is empty, and a listing matches
   where each key reads the same, a flag missing or false as empty (One
   Piece leaves `onepiece_foil` out when off).

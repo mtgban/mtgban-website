@@ -76,10 +76,9 @@ var auctionGames = map[string]string{
 	"One Piece Card Game":  "One-Piece",
 	"YuGiOh":               "Yugioh",
 	"Riftbound: League of Legends Trading Card Game": "Riftbound",
-	"Disney Lorcana":              "Lorcana",
-	"Flesh and Blood TCG":         "Flesh-and-Blood",
-	"Gundam Card Game":            "Gundam",
-	"Palworld OFFICIAL CARD GAME": "Palworld",
+	"Disney Lorcana":      "Lorcana",
+	"Flesh and Blood TCG": "Flesh-and-Blood",
+	"Gundam Card Game":    "Gundam",
 }
 
 // AuctionGame is the newspaper's name for the site's game, as our auction
