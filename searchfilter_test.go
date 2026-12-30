@@ -903,7 +903,6 @@ var gameDatastores = map[matcher.Game]string{
 	"yugioh":        "YUGIOH_PATH",
 	"fleshandblood": "FLESHANDBLOOD_PATH",
 	"gundam":        "GUNDAM_PATH",
-	"palworld":      "PALWORLD_PATH",
 }
 
 // gameLoads opens each game's datastore once a run, on first use. What they
@@ -995,8 +994,8 @@ func TestShorthandTighteningReachesItsPrintingInEveryGame(t *testing.T) {
 			}
 			// A number typed without its padding is not checked: no printing
 			// carries it, so it reaches nothing, the same answer "neo 30a"
-			// gets and for the same reason. 54 of Pokemon's numbers and 88 of
-			// Palworld's can be typed that way.
+			// gets and for the same reason. 54 of Pokemon's numbers can be
+			// typed that way.
 			t.Logf("%-14s %d tightened numbers checked", game, tightened)
 		})
 	}
@@ -2602,11 +2601,6 @@ func TestColorFilterReadsEachGamesNames(t *testing.T) {
 		"battlefield": {"colorless"},
 		"rune":        nil,
 	})
-	palworld := colorBackend("palworld", map[string][]string{
-		"pal":  {"colorless"},
-		"soul": nil,
-		"red":  {"red"},
-	})
 	pokemon := colorBackend("pokemon", map[string][]string{
 		"charizard": {"fire"},
 		"snorlax":   {"colorless"},
@@ -2649,9 +2643,6 @@ func TestColorFilterReadsEachGamesNames(t *testing.T) {
 		{riftbound, "c:chaos", []string{"chaos", "chaosfury"}},
 		{riftbound, "c:colorless", []string{"battlefield", "rune"}},
 		{riftbound, "c:m", []string{"chaosfury"}},
-
-		{palworld, "c:Colorless", []string{"pal", "soul"}},
-		{palworld, "c:red", []string{"red"}},
 
 		{pokemon, "c:fire", []string{"charizard"}},
 		{pokemon, "c:colorless", []string{"bill", "snorlax"}},

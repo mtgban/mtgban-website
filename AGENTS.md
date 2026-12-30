@@ -283,8 +283,8 @@ One binary, switched by `Config.Game` in the config file: each of `lorcana`,
 allows. `gameMap`/`gameBadgeMap` (`news.go`) name every game a deployment can
 be; a game the matcher registers that `gameMap` lacks still builds, but its
 newspaper stays empty and each refresh logs an error. `gameMap`'s names
-are TCGplayer's `productLineName`s, spelled exactly (Palworld's is `Palworld
-OFFICIAL CARD GAME`), because the newspaper stores `game_name` that way and
+are TCGplayer's `productLineName`s, spelled exactly (Gundam's is `Gundam
+Card Game`), because the newspaper stores `game_name` that way and
 the pages match it with `=`: keep them in step with MTGBan_Newspaper's
 `games.py`.
 

@@ -467,7 +467,7 @@ one per core, the same way: a share whose walk panics drops nothing.
   `AllPrintings.json.xz`) from local disk, B2, or HTTPS via
   `openBucketPath()`; opened through `matcher.Open(datastoreGame(), …)`
   and indexed per game (magic, lorcana, onepiece, yugioh, riftbound,
-  fleshandblood, pokemon, gundam, palworld).
+  fleshandblood, pokemon, gundam).
   Reloadable from the admin page's `datastore` tool (a POST naming
   `tool=datastore`) and from `/api/load/datastore`, which checks an
   `X-Signature` HMAC of a timestamped body and answers 202 with `started` or
@@ -1424,7 +1424,7 @@ with their SQL (`newspaperPagesInitial`), all query one PostgreSQL
 `NewNewspaperDB` populated by external scripts into `scripts__*_cards`
 tables. Each page's query filters on `game_name`, substituted per
 deployment from `gameMap` (full game names for every game `matcher`
-registers, gundam/palworld included — without an entry, every refresh
+registers — without an entry, every refresh
 logs it, pages left empty — each TCGplayer's exact `productLineName`,
 which is what the newspaper stores); the short form for the navbar wordmark
 comes from the sibling `gameBadgeMap`. `cacheNewspaper()` refreshes on its

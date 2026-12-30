@@ -1152,14 +1152,14 @@ body[data-game="yugioh"] [data-set] {
    surface's default. */
 body:is(
     [data-game="fleshandblood"], [data-game="gundam"], [data-game="onepiece"],
-    [data-game="palworld"], [data-game="pokemon"], [data-game="riftbound"]
+    [data-game="pokemon"], [data-game="riftbound"]
 ) [data-set]:not([data-sealed]) {
     --card-radius: 5.5% / 3.9%;
 }
 /* The same corner on a landscape card, which js/card-art-fallback.js flags. */
 body:is(
     [data-game="fleshandblood"], [data-game="gundam"], [data-game="onepiece"],
-    [data-game="palworld"], [data-game="pokemon"], [data-game="riftbound"]
+    [data-game="pokemon"], [data-game="riftbound"]
 ) [data-set]:not([data-sealed])[data-landscape] {
     --card-radius: 3.9% / 5.5%;
 }

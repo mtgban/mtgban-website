@@ -49,13 +49,11 @@ The pieces, and where each lives:
    different rarities is common, not an edge case: Lorcana's common and
    superrare are the same grey, Gundam's rarity banner is black, silver or
    gold purely by *parallel run* (the same black sits under Common and under
-   Legend Rare), Palworld's one coloured mark is a foil watermark shared by
-   every parallel print regardless of tier. Sampling those would collide two
-   real rarities onto one hex. Place them instead: climb the same swatch
-   bank every other game already uses (see each entry's comment in
-   `colorRarityMap`), in the order the datastore's rarity list ranks
-   them. Reusing a hex across games is fine and expected — the bank is
-   shared by design.
+   Legend Rare). Sampling those would collide two real rarities onto one
+   hex. Place them instead: climb the same swatch bank every other game
+   already uses (see each entry's comment in `colorRarityMap`), in the order
+   the datastore's rarity list ranks them. Reusing a hex across games is fine
+   and expected — the bank is shared by design.
 
 4. **Decide shapes.** Only worth drawing when the card gives a real, distinct
    outline per rarity — Lorcana's ink drop / triangle / diamond / pentagon,
@@ -63,7 +61,7 @@ The pieces, and where each lives:
    code, or a mark that does not vary by rarity, is not that: leave the
    directory absent (or the specific rarity's file out of it) and let the
    default circle draw. That is the common case — One Piece, Yu-Gi-Oh,
-   Pokemon, Gundam and Palworld all use it for most or all of their
+   Pokemon and Gundam all use it for most or all of their
    rarities.
 
    When you do draw one: `viewBox="0 0 20 20"`, `fill="currentColor"` on the
@@ -125,7 +123,6 @@ The pieces, and where each lives:
 | Flesh and Blood | default circle, except Fabled (diamond) and Gold (triangle) | sampled per glyph where the card prints one; placed for the tiers that print none | added |
 | Pokemon | default circle — the card does print real per-rarity shapes (circle / diamond / star / ★★ / ★★★), not drawn here yet | some tiers sampled from their tinted stars; rest placed, grouped by family | added |
 | Gundam | default circle — the printed banner differentiates black/silver/gold by parallel run only, not by rarity | placed ladder, in the datastore's rarity order | added |
-| Palworld | default circle — the one coloured mark is a foil watermark, not a rarity signal | placed ladder, in the datastore's rarity order; trial-deck rarities run beside their booster counterparts as their own adjacent step, not sharing its colour | added |
 
 ## Other things worth knowing
 

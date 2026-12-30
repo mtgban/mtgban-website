@@ -2888,8 +2888,8 @@ func cardFilterType(filters []string, co *matcher.CardObject) bool {
 
 func cardFilterColor(filters []string, co *matcher.CardObject) bool {
 	if len(filters) == 0 {
-		// Pokemon, Palworld and Riftbound print colorless as a colour of its
-		// own, beside the cards with none.
+		// Pokemon and Riftbound print colorless as a colour of its own,
+		// beside the cards with none.
 		return len(co.Colors) > 1 || (len(co.Colors) == 1 && co.Colors[0] != "colorless")
 	}
 	if len(filters) == 5 {
