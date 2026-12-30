@@ -1,9 +1,11 @@
 {{/* A result's Sellers and Buyers columns, and the Graded page's Live
      Auctions: the desktop search's table and the lists of a phone's Cards
      (docs/adr/0010-mobile-card-view.md), styled by css/search-rows.css.
-     Called with dict "Page" $ "Card" $card "CardID" $cardId. */}}
+     Called with dict "Page" $ "Card" $card "CardID" $cardId.
+     A page value every row reads is taken once above the rows: each $page.X is
+     looked up by name through the structs PageVars embeds. */}}
 
-{{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
+{{define "result-sellers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}{{$currency := $page.Currency}}{{$isGraded := $page.IsGraded}}
 <div class="result-col">
     <div class="result-col-header">Sellers</div>
     {{$condsEntry := (index $page.FoundSellers $cardId)}}
@@ -49,7 +51,7 @@
                         <span class="price-right index-cols">
                         <span class="price">
                             {{if or .PriceUnit .Price}}
-                                {{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span>
+                                {{if .PriceSymbol $currency}}<span class="cur">{{.PriceSymbol $currency}}</span>{{end}}<span class="amt">{{.PriceAmount $currency}}</span>
                             {{else if .BundleIcon}}
                             {{else}}
                                 n/a
@@ -57,13 +59,13 @@
                         </span>
                         {{$iqr := 0.0}}{{if .Secondary}}{{$iqr = index .ExtraValues "iqr"}}{{end}}
                         <span class="price{{if gt $iqr 150.0}} price-warn{{end}}" {{if gt $iqr 150.0}}title="High Simulation IQR: {{printf "%.2f" $iqr}}"{{end}}>
-                            {{if .Secondary}}<span class="cur">{{cur $page.Currency}}</span><span class="amt">{{amt $page.Currency .Secondary}}</span>
+                            {{if .Secondary}}<span class="cur">{{cur $currency}}</span><span class="amt">{{amt $currency .Secondary}}</span>
                             {{else if not .BundleIcon}}n/a{{end}}
                         </span>
                         <span class="price">
                             {{if .Secondary}}
                                 {{$stdDev := index .ExtraValues "stdDev"}}
-                                {{if $stdDev}}<span class="cur">{{cur $page.Currency}}</span><span class="amt">{{amt $page.Currency $stdDev}}</span>{{else}}n/a{{end}}
+                                {{if $stdDev}}<span class="cur">{{cur $currency}}</span><span class="amt">{{amt $currency $stdDev}}</span>{{else}}n/a{{end}}
                             {{else if not .BundleIcon}}n/a{{end}}
                         </span>
                         </span>
@@ -79,10 +81,10 @@
         {{if not (and (eq $conditions "INDEX") $card.Sealed)}}
             {{$entries := (index $condsEntry $conditions)}}
             {{if and $entries (ne $conditions "INDEX")}}
-                <div class="price-cond-header{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}">{{if $card.Sealed}}Purchase from{{else if $page.IsGraded}}{{template "grade-heading" dict "Page" $page "CardID" $cardId "Grade" $conditions}}{{else}}Condition: {{$conditions}}{{end}}</div>
+                <div class="price-cond-header{{if not $isGraded}} cond-{{$conditions}}{{end}}">{{if $card.Sealed}}Purchase from{{else if $isGraded}}{{template "grade-heading" dict "Page" $page "CardID" $cardId "Grade" $conditions}}{{else}}Condition: {{$conditions}}{{end}}</div>
             {{end}}
             {{range $entries}}
-                <div class="price-row{{if not $page.IsGraded}} cond-{{$conditions}}{{end}}{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{end}}>
+                <div class="price-row{{if not $isGraded}} cond-{{$conditions}}{{end}}{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{end}}>
                     {{if .Locked}}
                         <span class="store-name dim">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{.Country}}{{end}}</span>
                         <span class="locked-cta">
@@ -114,24 +116,24 @@
                         {{end}}
                         {{$warnTip := ""}}
                         {{if $priceWarn}}
-                            {{$warnTip = price_warning_tip $page.Currency $checkPrice $card.TCGMarketPrice}}
-                            {{if .Adjusted}}{{$warnTip = printf "%s\n%s" $warnTip (.AdjustTip $page.Currency)}}{{end}}
+                            {{$warnTip = price_warning_tip $currency $checkPrice $card.TCGMarketPrice}}
+                            {{if .Adjusted}}{{$warnTip = printf "%s\n%s" $warnTip (.AdjustTip $currency)}}{{end}}
                         {{end}}
                         {{if .Secondary}}
                         <span class="price-right has-secondary">
                         {{else}}
                         <span class="price-right">
                         {{end}}
-                        <span class="price{{if $priceWarn}} price-warn{{end}}{{if .Adjusted}} price-adjusted{{end}}" {{if $priceWarn}}title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}"{{else if .RetailTip $page.Currency}}title="{{.RetailTip $page.Currency}}"{{end}}>
+                        <span class="price{{if $priceWarn}} price-warn{{end}}{{if .Adjusted}} price-adjusted{{end}}" {{if $priceWarn}}title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}"{{else if .RetailTip $currency}}title="{{.RetailTip $currency}}"{{end}}>
                             {{if or .PriceUnit .Price}}
-                                {{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span>
+                                {{if .PriceSymbol $currency}}<span class="cur">{{.PriceSymbol $currency}}</span>{{end}}<span class="amt">{{.PriceAmount $currency}}</span>
                             {{else if .BundleIcon}}
                             {{else}}
                                 n/a
                             {{end}}
                         </span>
                         {{if .Secondary}}
-                            <span class="secondary"{{with .SecondaryTip}} title="{{.}}"{{end}}><span class="cur">{{cur $page.Currency}}</span><span class="amt">{{amt $page.Currency .Secondary}}</span></span>
+                            <span class="secondary"{{with .SecondaryTip}} title="{{.}}"{{end}}><span class="cur">{{cur $currency}}</span><span class="amt">{{amt $currency .Secondary}}</span></span>
                         {{else}}
                             <span class="qty">
                                 {{if and .BundleIcon .Price}}
@@ -268,7 +270,7 @@
      known (docs/adr/0019-graded-population.md). Called with a GradedPop. */}}
 {{define "grade-pop"}}{{with .Text}} <span class="grade-pop" title="{{$.Note}}">{{.}}</span>{{end}}{{end}}
 
-{{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}
+{{define "result-buyers"}}{{$page := .Page}}{{$card := .Card}}{{$cardId := .CardID}}{{$currency := $page.Currency}}{{$secondary := $page.BuylistSecondary}}
 {{/* No store buys slabs, so the Graded page shows what they last sold for,
      never the raw copies' sales: each sold grade's sales on eBay,
      auction houses and Mana Pool, those not on offer folded
@@ -315,7 +317,7 @@
             {{end}}
         {{end}}
         {{range $entries}}
-            <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{else}}title='{{if and .Ratio (eq $conditions "NM")}}Ratio: {{printf "%.02f%%\n" .Ratio}}{{end}}{{if .Credit}}Credit: {{money $page.Currency .Credit}}{{"\n"}}{{end}}{{if .OrigCredit}}Credit at face: {{money $page.Currency .OrigCredit}}{{"\n"}}{{end}}{{if .MarketCredit}}Market: {{money $page.Currency .MarketCredit}}{{"\n"}}{{end}}'{{end}}>
+            <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{else}}title='{{if and .Ratio (eq $conditions "NM")}}Ratio: {{printf "%.02f%%\n" .Ratio}}{{end}}{{if .Credit}}Credit: {{money $currency .Credit}}{{"\n"}}{{end}}{{if .OrigCredit}}Credit at face: {{money $currency .OrigCredit}}{{"\n"}}{{end}}{{if .MarketCredit}}Market: {{money $currency .MarketCredit}}{{"\n"}}{{end}}'{{end}}>
                 {{if .Locked}}
                     <span class="store-name dim">{{.ScraperName}} {{.Country}}</span>
                     <span class="locked-cta">
@@ -341,19 +343,19 @@
                 {{$blState := buylist_state .Shorthand $conditions .IsOffer .Price $card.GoodBuylist $card.CKSignal $card.CKPauseWait}}
                 {{/* A price that looks off is never one to take. */}}
                 {{if $blPriceWarn}}{{$blState = ""}}{{end}}
-                {{$blTitle := buylist_title $page.Currency .Shorthand $conditions $blState $card.GoodBuylist $card.HighestBuylist $card.CKFacts $card.CKSignalTip}}
+                {{$blTitle := buylist_title $currency .Shorthand $conditions $blState $card.GoodBuylist $card.HighestBuylist $card.CKFacts $card.CKSignalTip}}
                 {{/* A card CK has paused shows its pill in the ratio/credit column. */}}
                 {{$pausePill := buylist_pause .Shorthand $conditions $card.CKPause $card.CKPauseTip}}
                 <span class="price-right has-buylist-extra">
-                <span class="price{{if $blPriceWarn}} price-warn{{end}}{{if eq $blState "best"}} price-best{{end}}{{if eq $blState "wait"}} price-wait{{end}}" {{if $blPriceWarn}}{{$warnTip := price_warning_tip $page.Currency .Price $card.TCGMarketPrice}}title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}"{{else if $blTitle}}title="{{plain_tip $blTitle}}" data-tip="{{$blTitle}}"{{end}}>
-                    {{if .PriceSymbol $page.Currency}}<span class="cur">{{.PriceSymbol $page.Currency}}</span>{{end}}<span class="amt">{{.PriceAmount $page.Currency}}</span>
+                <span class="price{{if $blPriceWarn}} price-warn{{end}}{{if eq $blState "best"}} price-best{{end}}{{if eq $blState "wait"}} price-wait{{end}}" {{if $blPriceWarn}}{{$warnTip := price_warning_tip $currency .Price $card.TCGMarketPrice}}title="{{plain_tip $warnTip}}" data-tip="{{$warnTip}}"{{else if $blTitle}}title="{{plain_tip $blTitle}}" data-tip="{{$blTitle}}"{{end}}>
+                    {{if .PriceSymbol $currency}}<span class="cur">{{.PriceSymbol $currency}}</span>{{end}}<span class="amt">{{.PriceAmount $currency}}</span>
                 </span>
                 {{if $pausePill}}
                 <span class="buylist-extra">{{$pausePill}}</span>
                 {{else}}
                 <span class="buylist-extra{{if .OrigCredit}} adjusted{{end}}">
-                    {{- if eq $page.BuylistSecondary "marketCredit"}}{{if .MarketCredit}}{{money $page.Currency .MarketCredit}}{{end}}
-                    {{- else if eq $page.BuylistSecondary "creditPrice"}}{{if .Credit}}{{money $page.Currency .Credit}}{{end}}
+                    {{- if eq $secondary "marketCredit"}}{{if .MarketCredit}}{{money $currency .MarketCredit}}{{end}}
+                    {{- else if eq $secondary "creditPrice"}}{{if .Credit}}{{money $currency .Credit}}{{end}}
                     {{- else if and .Ratio (eq $conditions "NM")}}{{printf "%.02f" .Ratio}} %{{end -}}
                 </span>
                 {{end}}
