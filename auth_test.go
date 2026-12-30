@@ -2437,6 +2437,7 @@ func TestOpenPagesDrawTheNavFromACheckedSignature(t *testing.T) {
 		"/guide":     testSite.Guide,
 		"/changelog": testSite.Changelog,
 		"/privacy":   testSite.Privacy,
+		"/api-terms": testSite.APITerms,
 		"/offline":   testSite.OfflinePage,
 	} {
 		page := func(sig string) *httptest.ResponseRecorder {

@@ -113,6 +113,7 @@ func TestPageLabelIsBounded(t *testing.T) {
 		{"/user", "", "user"},
 		{"/guide", "", "guide"},
 		{"/privacy", "", "privacy"},
+		{"/api-terms", "", "api-terms"},
 		{"/offline", "", "offline"},
 		{"/debug/pprof/heap", "", "other"},
 		{"/debug/" + strings.Repeat("x", 300), "", "other"},

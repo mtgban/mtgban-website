@@ -104,6 +104,8 @@ func (s *site) registerRoutes() {
 
 	// Public privacy policy (cookie + Amazon Associates disclosures)
 	http.Handle("/privacy", publicPage(http.HandlerFunc(s.Privacy)))
+	// Public terms of service of the price API
+	http.Handle("/api-terms", publicPage(http.HandlerFunc(s.APITerms)))
 
 	// Offline shell page, precached by the service worker
 	http.Handle("/offline", publicPage(http.HandlerFunc(s.OfflinePage)))

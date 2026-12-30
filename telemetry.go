@@ -104,7 +104,7 @@ func pageHitEvent(r *http.Request) observability.Event {
 
 // publicPagePaths are the fixed public paths pageLabel knows beside "/" and the nav registry.
 var publicPagePaths = map[string]bool{
-	"/changelog": true, "/user": true, "/guide": true, "/privacy": true,
+	"/changelog": true, "/user": true, "/guide": true, "/privacy": true, "/api-terms": true,
 	"/offline": true, "/upload/handoff": true,
 }
 

@@ -23,7 +23,7 @@ var routeLabels = map[string]string{
 	"/http:/": "redirect", "/https:/": "redirect", "/card/": "redirect", "/sealed/": "redirect",
 	"/random": "redirect", "/randomsealed": "redirect", "/randomgraded": "redirect", "/discord": "redirect", "/monroecards": "redirect",
 
-	"/changelog": "changelog", "/user": "user", "/guide": "guide", "/privacy": "privacy",
+	"/changelog": "changelog", "/user": "user", "/guide": "guide", "/privacy": "privacy", "/api-terms": "api-terms",
 	"/offline": "offline", "/upload/handoff": "upload/handoff", "/toggle-mobile": "toggle-mobile",
 
 	"/search/oembed":               "search.oembed",

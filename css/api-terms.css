@@ -1,0 +1,47 @@
+/* API terms of service: numbered sections in groups, a contents list beside them. */
+.api-terms { max-width: 1040px; }
+.api-terms p { margin-left: 0; margin-right: 0; padding: 0; }
+
+.terms-columns {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 48px;
+    margin-top: 28px;
+}
+
+.terms-contents {
+    position: sticky;
+    top: 80px;
+    align-self: start;
+    padding-left: 16px;
+    border-left: 1px solid var(--border-moderate);
+    font-size: 14px;
+}
+.terms-contents a { display: block; padding: 4px 0; color: var(--text-dim); text-decoration: none; }
+.terms-contents a:hover { color: var(--ainfo); }
+.terms-contents .terms-group { margin: 14px 0 2px; font-size: 14px; font-weight: 600; color: var(--normal); }
+.terms-contents .terms-group:first-child { margin-top: 0; }
+
+.terms-body .terms-group {
+    margin: 36px 0 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-moderate);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ainfo);
+}
+.terms-body .terms-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+/* The offset keeps a heading clear of the sticky navbar when its link is followed. */
+.terms-body section { margin-top: 20px; scroll-margin-top: 80px; }
+.terms-body h2 { margin-top: 0; }
+
+@media (max-width: 800px) {
+    .terms-columns { display: block; }
+    .terms-contents {
+        position: static;
+        margin-bottom: 28px;
+        padding: 14px 16px;
+        border: 1px solid var(--border-moderate);
+        border-radius: 12px;
+    }
+}
