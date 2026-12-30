@@ -21,7 +21,7 @@ func StockGames() []string { return slices.Clone(stockGames) }
 func StockPrefKeys() []string { return slices.Clone(stockPrefKeys) }
 
 // stockGames are the games a game-scoped stock name is written under.
-var stockGames = []string{"magic", "lorcana", "riftbound", "onepiece", "yugioh", "fleshandblood", "pokemon", "gundam", "palworld"}
+var stockGames = []string{"magic", "lorcana", "riftbound", "onepiece", "yugioh", "fleshandblood", "pokemon", "gundam"}
 
 // stockPrefKeys are the PREF_KEYS of js/user-state.js, in its order.
 var stockPrefKeys = []string{

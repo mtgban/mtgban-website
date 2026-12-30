@@ -318,33 +318,6 @@ var colorRarityMap = map[matcher.Game]map[string]template.CSS{
 		"promo":      "#652978",
 		"p+":         "#652978",
 	},
-	// Palworld prints its rarity the same way: a code in angle brackets
-	// beside the number ("<C>", "<SR>"), plain text with no colour of its
-	// own. The one mark on the card that does carry colour, a hexagonal holo
-	// stamp, is the same green-to-gold sparkle on every parallel print
-	// regardless of which of the fourteen rarities it is - a foil watermark,
-	// not a rarity signal.
-	//
-	// So this climbs the placed ladder too, in the order the datastore
-	// ranks them: the trial-deck rarities run beside their booster
-	// counterparts rather than under them, so each lands its own adjacent
-	// step rather than sharing its counterpart's colour.
-	matcher.GamePalworld: {
-		"trialdeck":              "var(--normal)",
-		"common":                 "#707883",
-		"uncommon":               "#919495",
-		"trialdeckrare":          "#187870",
-		"rare":                   "#1FA7C9",
-		"doublerare":             "#156FA6",
-		"superrare":              "#6F75AA",
-		"trialdecksuperrare":     "#B45A96",
-		"oversuperrare":          "#BF287F",
-		"superparallel":          "#B06435",
-		"trialdecksuperparallel": "#B66204",
-		"superspecialparallel":   "#CDB55E",
-		"superspecialsoul":       "#E0B84A",
-		"promo":                  "#652978",
-	},
 }
 
 // badgeFont is the size the shapes are cut at, and the ceiling a set code is

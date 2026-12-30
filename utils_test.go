@@ -1209,7 +1209,6 @@ func TestRarityBadgesKeyByName(t *testing.T) {
 		rarity string
 	}{
 		{matcher.GameOnePiece, "Super Rare"},
-		{matcher.GamePalworld, "Trial Deck Super Rare"},
 		{matcher.GameYuGiOh, "Secret Pharaoh's Rare"},
 		{matcher.GameYuGiOh, "Ultra Pharaoh's Rare"},
 		{matcher.GameGundam, "LR++"},
