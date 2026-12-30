@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/alerts"
 	"github.com/mtgban/mtgban-website/internal/mkmidparser"
@@ -692,9 +693,8 @@ func onlyStores(idx *scraperIndex, stores []string) *scraperIndex {
 }
 
 // startScraperLoad opens the dumps, in dumpsDir or else the mtgban-dumps
-// bucket, and loads the stores' prices from them in the background; the jobs
-// that also need the datastore wait for datastoreLoaded. Failing to open or
-// to load ends the process.
+// bucket, and loads the stores' prices from them in the background once
+// datastoreLoaded closes. Failing to open or to load ends the process.
 func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoaded <-chan struct{}) {
 	// Opened before the loader and the server start, so a request that
 	// reloads a store finds DataBucket already set.
@@ -715,6 +715,9 @@ func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoade
 	}
 	DataBucket = bucket
 	go func() {
+		// The dumps' ids are read against the datastore (respellRecord), and
+		// so is all that follows them.
+		<-datastoreLoaded
 		log.Println("Loading scrapers")
 		err := s.loadScrapersNG(bucket, stores)
 		if err != nil {
@@ -726,10 +729,6 @@ func (s *site) startScraperLoad(dumpsDir string, stores []string, datastoreLoade
 			go tracked(jobCKSignals, s.refreshCKSignals)()
 		}
 
-		// Update set values after loading prices. The analysis reads the
-		// backend it starts with, so it waits for the datastore: read
-		// from a bucket, it can arrive after the prices.
-		<-datastoreLoaded
 		// Alerts wait for both the datastore and the prices.
 		s.pricesLoaded.Store(true)
 		s.alerts.RequestEvaluate(alerts.SideRetail, alerts.SideBuylist)
@@ -883,6 +882,7 @@ func (s *site) loadScraper(bucket simplecloud.Reader, game matcher.Game, name, k
 			reader.Close()
 			return err
 		}
+		respellRecord(s.backend(), scraper.Inventory())
 		installErr = s.updateSellers(scraper)
 	case "buylist":
 		scraper, err := mtgban.ReadVendorFromJSON(reader)
@@ -891,6 +891,7 @@ func (s *site) loadScraper(bucket simplecloud.Reader, game matcher.Game, name, k
 			reader.Close()
 			return err
 		}
+		respellRecord(s.backend(), scraper.Buylist())
 		installErr = s.updateVendors(scraper)
 	}
 
@@ -901,6 +902,19 @@ func (s *site) loadScraper(bucket simplecloud.Reader, game matcher.Game, name, k
 		rebuildCKSignals(s.prices())
 	}
 	return installErr
+}
+
+// respellRecord files a dump's cards under the ids the loaded datastore gives
+// them: scrapers may run another go-mtgban release, which spells them its own
+// way. It runs before the key overrides, which name the datastore's ids.
+func respellRecord[E any](b *matcher.Backend, record map[string][]E) {
+	for _, id := range slices.Collect(maps.Keys(record)) {
+		uuid := magic.CurrentID(b, id)
+		if uuid != id {
+			record[uuid] = append(record[uuid], record[id]...)
+			delete(record, id)
+		}
+	}
 }
 
 // errDroppedDump is updateSellers' and updateVendors' answer for a dropped
