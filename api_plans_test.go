@@ -81,6 +81,7 @@ func TestAPIPlansRendersCatalog(t *testing.T) {
 		`name="package" id="api-package-all_data" value="all_data" checked`,
 		`name="games" value="pokemon"`,
 		`name="return_to" value="https://mtgban.com/api-plans"`,
+		`href="/api-terms"`,
 		`href="https://api.example/account"`,
 		"/guide",
 		`name="interval" value="monthly" checked`,

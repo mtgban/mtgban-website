@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,7 +12,12 @@ import (
 
 func renderPrivacy(t *testing.T, mobile bool) string {
 	t.Helper()
-	baseName, files := renderTemplateFiles("privacy.html", mobile)
+	return renderLegal(t, "privacy.html", mobile)
+}
+
+func renderLegal(t *testing.T, page string, mobile bool) string {
+	t.Helper()
+	baseName, files := renderTemplateFiles(page, mobile)
 	tmpl, err := tmplparse.ParseFiles(baseName, files, funcMap)
 	if err != nil {
 		t.Fatal(err)
@@ -82,14 +89,55 @@ func TestPrivacyPolicyNamesTheScriptsStorageKeys(t *testing.T) {
 }
 
 // The copy is typed with plain hyphens.
-func TestPrivacyPolicyHasNoEmdash(t *testing.T) {
-	src, err := os.ReadFile("templates/privacy.html")
-	if err != nil {
-		t.Fatal(err)
+func TestLegalPagesHaveNoEmdash(t *testing.T) {
+	for _, page := range []string{"templates/privacy.html", "templates/api-terms.html"} {
+		src, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{string(rune(0x2014)), "&mdash;", "&#8212;", "&#x2014;"} {
+			if strings.Contains(string(src), bad) {
+				t.Errorf("%s contains %q", page, bad)
+			}
+		}
 	}
-	for _, bad := range []string{string(rune(0x2014)), "&mdash;", "&#8212;", "&#x2014;"} {
-		if strings.Contains(string(src), bad) {
-			t.Errorf("templates/privacy.html contains %q", bad)
+}
+
+// The terms hold the plan's promises, the limits on the data, and our
+// right to watch and to end the service, on both layouts.
+func TestAPITermsStateTheDeal(t *testing.T) {
+	for _, mobile := range []bool{false, true} {
+		page := renderLegal(t, "api-terms.html", mobile)
+		for _, want := range []string{
+			"sold as a monthly subscription",
+			"We are not able to offer refunds",
+			"unlimited calls",
+			"10 requests per second per account",
+			"You may cache and store it for as long as you are a subscriber.",
+			"Do not recreate BAN.",
+			"Do not resell the data.",
+			"Do not distribute your keys.",
+			"We monitor how the API is used, to prevent abuse",
+			"at any time, for any reason, and with or without notice",
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("mobile=%v: API terms lack %q", mobile, want)
+			}
+		}
+	}
+}
+
+// Every contents link names a section by its own heading, in the page's order.
+func TestAPITermsContentsMatchTheSections(t *testing.T) {
+	page := renderLegal(t, "api-terms.html", false)
+	links := regexp.MustCompile(`<a href="#([a-z]+)">(.*?)</a>`).FindAllStringSubmatch(page, -1)
+	sections := regexp.MustCompile(`<section id="([a-z]+)">\s*<h2>(.*?)</h2>`).FindAllStringSubmatch(page, -1)
+	if len(links) == 0 || len(links) != len(sections) {
+		t.Fatalf("%d contents links for %d sections", len(links), len(sections))
+	}
+	for i := range links {
+		if !slices.Equal(links[i][1:], sections[i][1:]) {
+			t.Errorf("contents link %q, section %q", links[i][1:], sections[i][1:])
 		}
 	}
 }

@@ -1,0 +1,93 @@
+{{/* No icons of its own; see privacy.html. */}}
+{{define "icons"}}<!-- no lucide: this page has no icons -->{{end}}
+
+{{define "title"}}API Terms of Service - BAN{{end}}
+
+{{define "extra-css"}}
+    <link rel="stylesheet" type="text/css" href="/css/api-terms.css?hash={{.Hash}}">
+{{end}}
+
+{{define "content"}}
+<div class="legal api-terms">
+    <h1>API Terms of Service</h1>
+    <p class="legal-updated">Last updated: December 2026</p>
+
+    <p>These terms cover the BAN price data API (the &ldquo;API&rdquo;), operated by MTGBAN Inc (&ldquo;BAN,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;). By subscribing, starting a trial or using an API key, you agree to these rules. If you do so for a company, you confirm that you may accept them on its behalf, and &ldquo;you&rdquo; means that company.</p>
+
+    <div class="terms-columns">
+        <nav class="terms-contents" aria-label="Contents">
+            <p class="terms-group">Your subscription</p>
+            <a href="#billing">1. Subscriptions &amp; Billing</a>
+            <a href="#monitoring">2. Monitoring</a>
+            <a href="#termination">3. Suspension &amp; Termination</a>
+            <p class="terms-group">Using the API</p>
+            <a href="#data">4. Using the Data</a>
+            <a href="#calls">5. Unlimited Calls</a>
+            <p class="terms-group">Legal</p>
+            <a href="#ownership">6. Ownership</a>
+            <a href="#warranty">7. No Warranty</a>
+            <a href="#liability">8. Limitation of Liability</a>
+            <a href="#changes">9. Changes &amp; General Terms</a>
+            <a href="#contact">10. Contact</a>
+        </nav>
+        <div class="terms-body">
+            <p class="terms-group">Your subscription</p>
+            <section id="billing">
+                <h2>1. Subscriptions &amp; Billing</h2>
+                <ul>
+                    <li><strong>Monthly plans.</strong> The API is sold as a monthly subscription, at the prices on the <a href="/api-plans">plans page</a>. Your plan sets which games, stores and kinds of data you can read.</li>
+                    <li><strong>Renewal.</strong> A subscription renews every month, and your payment method is charged, until you cancel. Payments are processed by Stripe. If a payment fails, your access keeps working for a grace period so you can sort it out. If it is still unpaid after that, we may pause your access until it is settled.</li>
+                    <li><strong>Cancelling.</strong> You can cancel any time from your <a href="https://api.mtgban.com/account">API account</a>. Your access continues until the end of the month you have paid for, and you won't be charged again.</li>
+                    <li><strong>No refunds.</strong> We are not able to offer refunds, including for a month that ends early, unless the law requires it. If you are unsure whether the API is right for you, please ask us before subscribing.</li>
+                    <li><strong>Price changes.</strong> Our prices and plans may change over time. If a change affects your subscription, we will let you know before it applies and offer you alternatives.</li>
+                </ul>
+            </section>
+            <section id="monitoring">
+                <h2>2. Monitoring</h2>
+                <p>We monitor how the API is used, to prevent abuse, keep the service running and bill correctly. This includes what each key requests, how often, and from which addresses. Please check our <a href="/privacy">Privacy Policy</a> to read what we record and how long we keep it.</p>
+            </section>
+            <section id="termination">
+                <h2>3. Suspension &amp; Termination</h2>
+                <p>We may limit, suspend or end your access, or change or shut down the API or any part of it, at any time, for any reason, and with or without notice. Likewise, you may stop using the API and cancel your subscription at any time. The sections on using the data, ownership, disclaimers and liability continue to apply after your access ends.</p>
+            </section>
+            <p class="terms-group">Using the API</p>
+            <section id="data">
+                <h2>4. Using the Data</h2>
+                <p>You may use the data in your own tools, research, apps, store or business, commercially or not. You may cache and store it for as long as you are a subscriber. There are only a few limits:</p>
+                <ul>
+                    <li><strong>Do not recreate BAN.</strong> You may not use the data to run a public card price search engine whose name, logo or look is similar to BAN's, or that could be mistaken for BAN or for something we run or endorse.</li>
+                    <li><strong>Do not resell the data.</strong> You may not sell or pass on the data itself, such as in a data feed, a bulk download or an API of your own. Showing prices in your own product, or selling something you built with them, is fine.</li>
+                    <li><strong>Do not distribute your keys.</strong> You may have several API keys, and all of them are for you alone. You may not share, sell, lend or publish them, or put them where others can read them, such as in a public repository, a web page or an app you give out.</li>
+                </ul>
+                <p>You are responsible for all use of your keys. If you think someone else has got hold of one, please revoke it from your API account right away and create a replacement.</p>
+            </section>
+            <section id="calls">
+                <h2>5. Unlimited Calls</h2>
+                <p>Every plan comes with unlimited calls: there is no daily or monthly cap, and no charge per call. The only limit is on speed, at up to 10 requests per second per account, shared by all of your keys. Price history requests are heavier and have a lower limit of their own. Requests over the limit are refused with a <code>429</code> status and can be retried a moment later. Please do not try to get around the limits, for example by spreading calls over several accounts.</p>
+            </section>
+            <p class="terms-group">Legal</p>
+            <section id="ownership">
+                <h2>6. Ownership</h2>
+                <p>The API, the site, and the BAN name and logo belong to us, and these terms give you no rights in them beyond using the API as described here. Card names, images and trademarks belong to their owners, and each store's name and prices belong to that store. We may be affiliated with some of the stores we list, for example through their affiliate programs. We are not affiliated with or endorsed by the publishers of the games we cover.</p>
+            </section>
+            <section id="warranty">
+                <h2>7. No Warranty</h2>
+                <p>The API and its data are provided &ldquo;as is&rdquo; and &ldquo;as available,&rdquo; without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. Prices come from third parties and may be late, incomplete or wrong, and stores, games and fields may be added or removed. We do not promise that the API will be uninterrupted or error-free. Nothing it returns is financial advice, and you are responsible for the decisions you make with it.</p>
+            </section>
+            <section id="liability">
+                <h2>8. Limitation of Liability</h2>
+                <p>To the fullest extent the law allows, we are not liable for any indirect, incidental, special or consequential damages, or for lost profits, revenue, data or business, arising from your use of the API or from not being able to use it. Our total liability for any claim about the API is limited to what you paid us for it in the twelve months before the claim.</p>
+                <p>If someone brings a claim against us because of how you used the API or its data, or because you broke these terms, you agree to cover our resulting losses and reasonable costs.</p>
+            </section>
+            <section id="changes">
+                <h2>9. Changes &amp; General Terms</h2>
+                <p>We may update these terms by posting a new version on this page with a new date. If you keep using the API after that, you accept the new version. If part of these terms cannot be enforced, the rest still applies. If we do not enforce a term right away, we may still do so later. You may not transfer your subscription to someone else without our agreement.</p>
+            </section>
+            <section id="contact">
+                <h2>10. Contact</h2>
+                <p>Questions about these terms? Reach us at <a href="mailto:administrator@mtgban.com">administrator@mtgban.com</a>.</p>
+            </section>
+        </div>
+    </div>
+</div>
+{{end}}

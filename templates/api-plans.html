@@ -138,6 +138,7 @@
                 <button type="submit" class="api-btn" data-track="ui.apiplans" data-track-value="checkout">{{if .Change}}Review the change{{else}}Continue to checkout{{end}}</button>
                 <p class="api-note" id="api-store-hint"{{if or (not .DefaultExplicit) .WantedStores}} hidden{{end}}>Pick a store to continue: the first one is on us.</p>
                 <p class="api-note">Confirmed at checkout before anything is charged. Promotion codes are entered there.</p>
+                <p class="api-note">By subscribing or starting a trial you agree to the <a href="/api-terms">API Terms of Service</a>.</p>
             </div>
         </section>
     </form>

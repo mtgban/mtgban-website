@@ -12,3 +12,10 @@ func (s *site) Privacy(w http.ResponseWriter, r *http.Request) {
 	pageVars := genPageNav(s, r, "Privacy", sig)
 	render(w, "privacy.html", pageVars)
 }
+
+// APITerms renders the public terms of service of the price API.
+func (s *site) APITerms(w http.ResponseWriter, r *http.Request) {
+	sig := verifiedSignature(r)
+	pageVars := genPageNav(s, r, "API Terms", sig)
+	render(w, "api-terms.html", pageVars)
+}

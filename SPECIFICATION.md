@@ -737,7 +737,7 @@ value after each reconnect.
 
 | Wrapper | Used for | Behavior |
 |---|---|---|
-| `noSigning` | Home, Changelog, Account (`/user`), Guide, Privacy, Offline page, the Patreon login callback (`/auth`), `/healthz`, the redirects (`/go/`, `/card/`, `/sealed/`, `/http:/`, `/https:/`, the `/random*` ones, `/discord`, `/monroecards`) and the view toggle (`/toggle-mobile`), the shared favorites page (`/search/shared`), a shared upload list's public page (`/upload/shared`, where a refused `GET /upload?share=` is sent with a 303), the invite page (`/invite/<code>`), suggest/userstate/opensearch/palette APIs, `/api/load/datastore`, the upload handoff (`/upload/handoff`), `/search/oembed`, the settings modal (`/api/settings/modal`, `<page>/settings-values`), `/api/upload/share`, `/api/popular/vote`, `/api/metrics`, `/api/alerts/`, the mail links and webhooks whose token or signature is the credential (`/alerts/confirm`, `/alerts/unsubscribe`, `/alerts/mail-events`, `/webhook/patreon`), `/api-plans/stores.json`, `/api/offline/` | No access check; a `?sig=` that `signatureIsValid` accepts is kept as the cookie; the body is capped at `MaxUploadBodySize` |
+| `noSigning` | Home, Changelog, Account (`/user`), Guide, Privacy, API terms, Offline page, the Patreon login callback (`/auth`), `/healthz`, the redirects (`/go/`, `/card/`, `/sealed/`, `/http:/`, `/https:/`, the `/random*` ones, `/discord`, `/monroecards`) and the view toggle (`/toggle-mobile`), the shared favorites page (`/search/shared`), a shared upload list's public page (`/upload/shared`, where a refused `GET /upload?share=` is sent with a 303), the invite page (`/invite/<code>`), suggest/userstate/opensearch/palette APIs, `/api/load/datastore`, the upload handoff (`/upload/handoff`), `/search/oembed`, the settings modal (`/api/settings/modal`, `<page>/settings-values`), `/api/upload/share`, `/api/popular/vote`, `/api/metrics`, `/api/alerts/`, the mail links and webhooks whose token or signature is the credential (`/alerts/confirm`, `/alerts/unsubscribe`, `/alerts/mail-events`, `/webhook/patreon`), `/api-plans/stores.json`, `/api/offline/` | No access check; a `?sig=` that `signatureIsValid` accepts is kept as the cookie; the body is capped at `MaxUploadBodySize` |
 | `enforceSigning` | All feature pages, and the downloads and raw record a search links to (`/search/decklist/`, `/search/export/`, `/search/raw/`) | Validates signature, expiry, per-page flag; rate-limited per user email, or per invite signature once checked; requests with no checked signature share one bucket, and `/admin` is never throttled; POST only when `NavElem.CanPOST` |
 | `enforceDataSigning` | `/data/*`, what the site's own scripts fetch (`/data/chart/`, `/data/prices/`, `/data/sales/`) | The same checks as `enforceSigning`; a refusal is a JSON error with 429 or 401 the script can test, not the error page |
 | `enforceAPISigning` | `/api/mtgban/*`, `/api/v2/*`, `/api/load/*` (except `/api/load/datastore`) | JSON content-type; a request with no `sig` passes unchecked, except under `/api/load/`, and the handler then reads a checked cookie, serves `api_demo_stores` within a daily limit, or refuses; rate-limited per IP, with a `RateLimit-Limit` header on every answer (`ratelimit` token-bucket per IP via `x/time/rate`), keyed on the peer nginx appended last to X-Forwarded-For (read only when the socket peer is loopback or private), on App Platform on the client in the header `$BAN_CLIENT_IP_HEADER` names (`DO-Connecting-IP`), or for a request the API gateway signed, on the client it put first; an IPv6 address counts as its /64; HMAC-SHA1 validation via `apisig.Verify`, per-user secret from `Config.APIUserSecrets` falling back to `BAN_SECRET`; refusals are JSON errors with 401 or 429; a price request behind it, and the stores list, answer 503 the same way until the stores load, while the sets and finishes lists come from the datastore and are served regardless |
@@ -746,9 +746,9 @@ Static assets (`/css/`, `/js/`, `/img/`, `/openapi/`) go through none of these �
 they're registered directly on `ServeFile` with no wrapper. So are
 `/favicon.ico`, `/robots.txt` and `/sw.js`.
 
-Home, Changelog, Account, Guide, Privacy and the Offline page are mounted
-through `publicPage` (telemetry.go): `noSigning`, plus a page-visit record
-for a GET of a known page. `signing` serves a page the ACL's `Any` tier
+Home, Changelog, Account, Guide, Privacy, the API terms and the Offline
+page are mounted through `publicPage` (telemetry.go): `noSigning`, plus
+a page-visit record for a GET of a known page. `signing` serves a page the ACL's `Any` tier
 opens through `noSigning` too (`openPage`), and `mountNav` mounts a
 sub-page marked `NoSigning` on its own `Handle` behind `noSigning`, never
 the parent's.
@@ -2244,8 +2244,8 @@ admit: a `NewsEnabled` of `0day`, `1day` or `3day`, or dev mode.
 ### 5.16 Public pages (`home.go`, `popular.go`, `changelog.go`, `user.go`)
 
 The public pages are mounted through `publicPage` (telemetry.go), which is
-`noSigning` plus a recorded visit. `/privacy` (privacy.go) only renders
-`privacy.html`; `/offline` is §5.13.
+`noSigning` plus a recorded visit. `/privacy` and `/api-terms`
+(privacy.go) only render `privacy.html` and `api-terms.html`; `/offline` is §5.13.
 
 - **Home (`/`).** `Home` renders the landing with `PopularSearches` and
   handles `?errmsg=`: the login failures, and `logout`, which deletes the
