@@ -195,14 +195,12 @@ func TestEbayListingsJobNeedsTheReadConnection(t *testing.T) {
 	}
 	SkipNewspaper = false
 
-	for _, game := range []matcher.Game{matcher.GameFleshAndBlood, matcher.GamePalworld} {
-		Config().Game = game
-		if slabtitle.MarketplaceVersion(game) != "" {
-			t.Fatalf("%s now has a marketplace reading: move it to the games below", game)
-		}
-		if testSite.newEbayListingsJob() != nil {
-			t.Errorf("%s has no marketplace reading and got a job", game)
-		}
+	Config().Game = matcher.GameFleshAndBlood
+	if slabtitle.MarketplaceVersion(Config().Game) != "" {
+		t.Fatalf("%s now has a marketplace reading: the games below cover it", Config().Game)
+	}
+	if testSite.newEbayListingsJob() != nil {
+		t.Errorf("%s has no marketplace reading and got a job", Config().Game)
 	}
 	for _, game := range slabtitle.MarketplaceGames() {
 		Config().Game = game

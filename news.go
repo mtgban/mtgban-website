@@ -414,7 +414,6 @@ var gameMap = map[matcher.Game]string{
 	matcher.GameFleshAndBlood: "Flesh and Blood TCG",
 	matcher.GamePokemon:       "Pokemon",
 	matcher.GameGundam:        "Gundam Card Game",
-	matcher.GamePalworld:      "Palworld OFFICIAL CARD GAME",
 }
 
 // gameBadgeMap is the short form the brand wears under the wordmark on a
@@ -429,7 +428,6 @@ var gameBadgeMap = map[matcher.Game]string{
 	matcher.GameFleshAndBlood: "Flesh and Blood",
 	matcher.GamePokemon:       "Pokémon",
 	matcher.GameGundam:        "Gundam",
-	matcher.GamePalworld:      "Palworld",
 }
 
 // Cache of card UUIDs that appear in the newspaper spike score pages.
