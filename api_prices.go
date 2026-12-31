@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mtgban/go-mtgban/matcher/magic"
+
 	"github.com/mtgban/mtgban-website/observability"
 )
 
@@ -60,12 +62,15 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 
 	// Clean the ids once up front
 	cardIDs := make([]string, 0, len(ids))
+	// A saved list may still name a card by an older id; the answer keeps it.
+	current := map[string]string{}
 	for _, cardID := range ids {
 		cardID = strings.TrimSpace(cardID)
 		if cardID == "" {
 			continue
 		}
 		cardIDs = append(cardIDs, cardID)
+		current[cardID] = magic.CurrentID(b, cardID)
 	}
 	observe(r, "data.prices", observability.Bucket([]int64{1, 10, 25, 50}, int64(len(cardIDs))))
 
@@ -84,7 +89,7 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 		name := p.listedName(info.Shorthand)
 		inventory := seller.Inventory()
 		for _, cardID := range cardIDs {
-			entries, found := inventory[cardID]
+			entries, found := inventory[current[cardID]]
 			if !found {
 				continue
 			}
@@ -116,7 +121,7 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 		name := p.scraperName(info.Shorthand)
 		buylist := vendor.Buylist()
 		for _, cardID := range cardIDs {
-			entries, found := buylist[cardID]
+			entries, found := buylist[current[cardID]]
 			if !found {
 				continue
 			}
@@ -145,7 +150,7 @@ func (s *site) BatchPricesAPI(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Prefer thumbnail for inline favorites/recents render; fall back to full.
-		if co, err := b.GetUUID(cardID); err == nil {
+		if co, err := b.GetUUID(current[cardID]); err == nil {
 			if img, ok := co.Images["thumbnail"]; ok && img != "" {
 				result.ImageURL = img
 			} else if img, ok := co.Images["full"]; ok {

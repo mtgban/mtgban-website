@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 
 	"github.com/mtgban/mtgban-website/internal/alerts"
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
@@ -25,6 +26,7 @@ func (s *site) alertAPIDeps() alerts.APIDeps {
 		Allowance:   alertAllowance,
 		Prices:      s.alertPrices,
 		Resolve:     func(cardID string) (alerts.Card, bool, bool) { return alertCardSnapshot(s.backend(), cardID) },
+		CurrentID:   func(cardID string) string { return magic.CurrentID(s.backend(), cardID) },
 		StoreLabel:  func(shorthand string) string { return alertStoreLabel(s.prices(), shorthand) },
 		Game:        func() string { return string(Config().Game) },
 		Channels:    alertChannels,
@@ -43,6 +45,7 @@ func (s *site) alertPrices(cardID string, side alerts.Side, v url.Values) []aler
 // alertVisiblePrices is a card's store prices on one side, less the
 // stores the ACL values block.
 func alertVisiblePrices(b *matcher.Backend, p *prices, cardID string, side alerts.Side, v url.Values) []alerts.StorePrice {
+	cardID = magic.CurrentID(b, cardID)
 	co, err := b.GetUUID(cardID)
 	sealed := err == nil && co.Sealed
 	retail, buylist := blocklistsFromValues(v)

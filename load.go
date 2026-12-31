@@ -925,7 +925,7 @@ var errDroppedDump = errors.New("dump is undated, past DropAfter or no newer tha
 // the refusal where buildNextSellers turns the swap down. It posts nothing:
 // the caller reports the answer, once, to whoever asked for the load.
 func (s *site) updateSellers(scraper mtgban.Scraper) error {
-	seller := applyInventoryOverrides(scraper.(mtgban.Seller))
+	seller := applyInventoryOverrides(s.backend(), scraper.(mtgban.Seller))
 
 	s.scrapersMu.Lock()
 	defer s.scrapersMu.Unlock()
@@ -1085,7 +1085,7 @@ func buildNextSellers(current []mtgban.Seller, seller mtgban.Seller, i int) ([]m
 
 // updateVendors is updateSellers for the buylist side.
 func (s *site) updateVendors(scraper mtgban.Scraper) error {
-	vendor := applyBuylistOverrides(scraper.(mtgban.Vendor))
+	vendor := applyBuylistOverrides(s.backend(), scraper.(mtgban.Vendor))
 
 	s.scrapersMu.Lock()
 	defer s.scrapersMu.Unlock()

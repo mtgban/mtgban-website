@@ -960,7 +960,7 @@ func resolveSealedProducts(b *matcher.Backend, name string) []string {
 }
 
 func fixupContainer(b *matcher.Backend, code string) []string {
-	co, err := b.GetUUID(code)
+	co, err := b.GetUUID(magic.CurrentID(b, code))
 	if err != nil {
 		results, err := b.SearchEquals(code)
 		if err != nil {

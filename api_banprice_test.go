@@ -551,10 +551,10 @@ func TestPriceAPIv2IDSystemPaths(t *testing.T) {
 	finishes["each"].Identifiers["tcgplayerProductId"] = "500"
 	finishes["each_foil"].Identifiers["tcgplayerProductId"] = "501"
 	b := &matcher.Backend{
-		AllUUIDs:       []string{"card-a", "card-b", "card-c", "both", "both_foil", "each", "each_foil", "part", "part_foil", "other"},
+		AllUUIDs:       []string{"card-a", "card-b", "card-c", "both", "both_foil", "each", "each_foil", "part", "part_foil", "other", "short_n"},
 		AllSealedUUIDs: []string{"box", "pack-a", "pack-b"},
 		UUIDs: map[string]*matcher.CardObject{
-			"card-a": card("card-a"), "card-b": card("card-b"), "card-c": card("card-c"),
+			"card-a": card("card-a"), "card-b": card("card-b"), "card-c": card("card-c"), "short_n": card("short_n"),
 			"box": sealed("box", "300"), "pack-a": sealed("pack-a", "400"), "pack-b": sealed("pack-b", "400"),
 		},
 		ExternalIdentifiers: map[matcher.IDSpace]map[string]string{
@@ -627,6 +627,11 @@ func TestPriceAPIv2IDSystemPaths(t *testing.T) {
 		// A BAN id names its own finish
 		{"retail/ban/each", "each", ""},
 		{"retail/ban/each_foil", "each_foil", ""},
+		// in any spelling of it
+		{"retail/ban/short", "short_n", ""},
+		{"retail/short", "short_n", ""},
+		{"retail/ban/each_n", "each", ""},
+		{"retail/each_n", "each", ""},
 		// MTGJSON and Scryfall name every finish that carries their id
 		{"retail/mtgjson/both", "both,both_foil", ""},
 		{"retail/scryfall/scry-both", "both,both_foil", ""},

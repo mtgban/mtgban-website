@@ -82,3 +82,35 @@ func TestAuctionSellerLeftOutOfBatchPrices(t *testing.T) {
 		t.Error("best retail is the auction house")
 	}
 }
+
+// A browser's saved list can name a card by another spelling of its id: it
+// gets the card's prices, under the id it asked by.
+func TestBatchPricesAnswersUnderTheIDAsked(t *testing.T) {
+	skipWithoutDatastore(t)
+	uuids := somePlainCardUUIDs(t, 1)
+	registerTestSeller(t, testSite, "ZZOLDID", uuids)
+	registerTestVendor(t, testSite, "ZZOLDID", uuids)
+	co, err := backend().GetUUID(uuids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := "_n"
+	if co.Foil {
+		suffix = "_f"
+	}
+	asked, suffixed := strings.CutSuffix(uuids[0], suffix)
+	if !suffixed {
+		asked += suffix
+	}
+
+	rec := httptest.NewRecorder()
+	testSite.BatchPricesAPI(rec, httptest.NewRequest(http.MethodGet, "/data/prices/"+asked, nil))
+	var got map[string]PriceResult
+	err = json.Unmarshal(rec.Body.Bytes(), &got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[asked].SellPrice == nil {
+		t.Errorf("%s: %+v, want its price", asked, got[asked])
+	}
+}

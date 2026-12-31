@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/internal/alerts"
@@ -66,7 +67,7 @@ func alertStorePrices(p *prices, cardID string, sealed bool, side alerts.Side, b
 
 // alertCardSnapshot is the display snapshot kept on the alert row.
 func alertCardSnapshot(b *matcher.Backend, cardID string) (alerts.Card, bool, bool) {
-	co, err := b.GetUUID(cardID)
+	co, err := b.GetUUID(magic.CurrentID(b, cardID))
 	if err != nil {
 		return alerts.Card{}, false, false
 	}

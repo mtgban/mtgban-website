@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 
 	"github.com/mtgban/mtgban-website/internal/alerts"
 	"github.com/mtgban/mtgban-website/mailer"
@@ -174,7 +175,7 @@ func (s *site) sendAlertConfirm(ctx context.Context, userHash, to, link string) 
 
 // alertCardImage is a card's thumbnail, else its full image.
 func alertCardImage(b *matcher.Backend, cardID string) string {
-	co, err := b.GetUUID(cardID)
+	co, err := b.GetUUID(magic.CurrentID(b, cardID))
 	if err != nil {
 		return ""
 	}

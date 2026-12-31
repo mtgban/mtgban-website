@@ -24,6 +24,7 @@ import (
 
 	"github.com/mtgban/go-mtgban/auctionmatch"
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
@@ -632,7 +633,7 @@ func searchFallback(ds *datastore, p *prices, config SearchConfig) []string {
 // retired but the archive still holds prices for charts from our own history.
 // Refusing it here is what decides it never gets asked about.
 func isValidChartID(b *matcher.Backend, part string) bool {
-	if _, err := b.GetUUID(part); err == nil {
+	if _, err := b.GetUUID(magic.CurrentID(b, part)); err == nil {
 		return true
 	}
 	switch prefix, _ := splitIDPrefix(part); prefix {
@@ -652,6 +653,7 @@ func isValidChartID(b *matcher.Backend, part string) bool {
 // back to the search always lands on the nonfoil printing. Falls back to the
 // uuid when the finish has no id of its own.
 func magicFinishSearchID(b *matcher.Backend, uuid string, foil, etched bool) string {
+	uuid = magic.CurrentID(b, uuid)
 	if matched, err := b.MatchID(uuid, foil, etched); err == nil {
 		return matched
 	}
@@ -693,8 +695,9 @@ func chartSearchID(b *matcher.Backend, id string, target *chartTarget) (string, 
 
 	// Nothing resolved, so there is no archive to have resolved against -
 	// a deployment without one, where the matcher still places a plain id.
-	if _, err := b.GetUUID(id); err == nil {
-		return id, true // already a matcher id (bare uuid / variant string)
+	current := magic.CurrentID(b, id)
+	if _, err := b.GetUUID(current); err == nil {
+		return current, true // already a matcher id (bare uuid / variant string)
 	}
 	prefix, val := splitIDPrefix(id)
 	// ban: names our own surrogate. That integer means nothing to the
