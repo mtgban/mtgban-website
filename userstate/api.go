@@ -3,6 +3,7 @@
 package userstate
 
 import (
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -162,9 +163,82 @@ func backpackPack(v any) int {
 	return max(n, 1)
 }
 
-// Hooks is what the caller hands ServeAPI; the zero value observes nothing.
+// Hooks is what the caller hands ServeAPI; the zero value observes nothing
+// and leaves card ids as they are.
 type Hooks struct {
 	Observe func(r *http.Request, scope, name, value string)
+	// CurrentID is a card id as the datastore spells it now.
+	CurrentID func(id string) string
+}
+
+// rename puts the cards of st's lists under their current ids. Recents hold
+// searches, which resolve an older id themselves.
+func (h Hooks) rename(st *State) {
+	if h.CurrentID == nil {
+		return
+	}
+	st.Favorites = renameCards(st.Favorites, h.CurrentID)
+	st.Backpack = renameCards(st.Backpack, h.CurrentID)
+}
+
+// renameCards is a favorites or backpack list with each entry's id as current
+// gives it. Of two entries that come to name one card the newer stays, as
+// js/user-state.js's mergeList picks it. A list with nothing to rename, or
+// one that does not read, comes back as it was.
+func renameCards(raw json.RawMessage, current func(id string) string) json.RawMessage {
+	var list []map[string]json.RawMessage
+	err := json.Unmarshal(raw, &list)
+	if err != nil {
+		return raw
+	}
+	renamed := false
+	for _, e := range list {
+		var id string
+		if json.Unmarshal(e["id"], &id) != nil || current(id) == id {
+			continue
+		}
+		e["id"], _ = json.Marshal(current(id))
+		renamed = true
+	}
+	if !renamed {
+		return raw
+	}
+
+	at := map[string]int{}
+	var kept []map[string]json.RawMessage
+	for _, e := range list {
+		k := entryKey(e)
+		i, seen := at[k]
+		if k == "" || !seen {
+			at[k] = len(kept)
+			kept = append(kept, e)
+		} else if entryStamp(e) > entryStamp(kept[i]) {
+			kept[i] = e
+		}
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// entryKey is backpackEntry.key of an undecoded entry; a favorite, with no
+// backpack or grade, is told apart by its card alone.
+func entryKey(e map[string]json.RawMessage) string {
+	var b backpackEntry
+	_ = json.Unmarshal(e["id"], &b.ID)
+	_ = json.Unmarshal(e["cond"], &b.Cond)
+	_ = json.Unmarshal(e["pack"], &b.Pack)
+	return b.key()
+}
+
+// entryStamp is when an entry was last changed: m, or t without one.
+func entryStamp(e map[string]json.RawMessage) float64 {
+	var m, t float64
+	_ = json.Unmarshal(e["m"], &m)
+	_ = json.Unmarshal(e["t"], &t)
+	return cmp.Or(m, t)
 }
 
 // ServeAPI handles GET/PUT on /api/userstate/, PATCH on /{section} and
@@ -217,6 +291,7 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "read failed"})
 			return
 		}
+		h.rename(&st)
 		w.Header().Set("ETag", `"`+strconv.FormatInt(st.Version, 10)+`"`)
 		writeJSON(w, http.StatusOK, st)
 		h.Observe(r, "", "userstate.get", "")
@@ -232,6 +307,7 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			badBody(w, err)
 			return
 		}
+		h.rename(&body)
 		if body.Backpack != nil && !checkBackpack(w, r, db, hash, body.Backpack, body.Version, backpackMax, backpackTabs, h) {
 			return
 		}
@@ -242,6 +318,7 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			return
 		}
 		if conflict {
+			h.rename(&result)
 			writeJSON(w, http.StatusConflict, result)
 			h.Observe(r, "", "userstate.conflict", "")
 			return
@@ -267,6 +344,9 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			badBody(w, err)
 			return
 		}
+		if h.CurrentID != nil && (section == "favorites" || section == "backpack") {
+			body.Data = renameCards(body.Data, h.CurrentID)
+		}
 		if section == "backpack" && !checkBackpack(w, r, db, hash, body.Data, body.Version, backpackMax, backpackTabs, h) {
 			return
 		}
@@ -277,6 +357,7 @@ func ServeAPI(w http.ResponseWriter, r *http.Request, db *Client, email, game st
 			return
 		}
 		if conflict {
+			h.rename(&result)
 			writeJSON(w, http.StatusConflict, result)
 			h.Observe(r, "", "userstate.conflict", "")
 			return
@@ -301,6 +382,7 @@ func checkBackpack(w http.ResponseWriter, r *http.Request, db *Client, hash stri
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "write failed"})
 		return false
 	}
+	h.rename(&st)
 	msg := backpackError(raw, st.Backpack, limit, tabs)
 	if msg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})

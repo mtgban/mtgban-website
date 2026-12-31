@@ -17,7 +17,7 @@ import (
 func TestUserStateAPIAnonymous(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/userstate/", nil)
 	w := httptest.NewRecorder()
-	UserStateAPI(w, req)
+	newSite().UserStateAPI(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for anonymous, got %d", w.Code)
 	}
@@ -149,7 +149,7 @@ func TestUserStateAPIHandsItsRequestToTheHook(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/userstate/", nil)
 		req.AddCookie(&http.Cookie{Name: "BAN_SIG", Value: sig})
 		w := httptest.NewRecorder()
-		UserStateAPI(w, req)
+		newSite().UserStateAPI(w, req)
 		code = w.Code
 		if code == http.StatusTooManyRequests {
 			break
@@ -182,5 +182,29 @@ func TestPageLimitsComeOffTheCookie(t *testing.T) {
 	anon := genPageNav(testSite, httptest.NewRequest(http.MethodGet, "/offline", nil), "Offline", "")
 	if anon.ScriptUser != "" {
 		t.Errorf("ScriptUser = %q with no cookie, want none", anon.ScriptUser)
+	}
+}
+
+func TestCardIDsAPI(t *testing.T) {
+	s := newSite()
+	ask := func(method, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.CardIDsAPI(w, httptest.NewRequest(method, "/api/card-ids", strings.NewReader(body)))
+		return w
+	}
+	// An empty answer now would tell the browser its ids are current.
+	if w := ask(http.MethodPost, `["card_n"]`); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("before the datastore = %d, want 503", w.Code)
+	}
+	s.ds.Store(&datastore{backend: respelledBackend()})
+	w := ask(http.MethodPost, `["card_n","card","foil_f","card_f","gone"]`)
+	if want := `{"card_n":"card","foil_f":"foil"}` + "\n"; w.Code != http.StatusOK || w.Body.String() != want {
+		t.Errorf("answer = %d %s, want %s", w.Code, w.Body, want)
+	}
+	if w := ask(http.MethodPost, `{`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad body = %d, want 400", w.Code)
+	}
+	if w := ask(http.MethodGet, ""); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET = %d, want 405", w.Code)
 	}
 }

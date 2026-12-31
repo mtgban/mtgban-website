@@ -103,7 +103,7 @@ const LOCAL_INDIRECT = {
 };
 // Unreadable write sites per file today: a new one fails until its names are added above.
 const COOKIE_INDIRECT_SITES = { 'js/cookies.js': 3, 'js/settings.js': 9, 'js/custom-rules.js': 1, 'js/arbit-filters.js': 1, 'js/upload-presets.js': 4, 'js/upload-tabs.js': 1, 'js/mobile-search.js': 1 };
-const LOCAL_INDIRECT_SITES = { 'js/chartopts.js': 1, 'js/command-palette.js': 1, 'js/list-storage.js': 1, 'js/offline/offline-mode.js': 1, 'js/user-state.js': 2, 'js/settings.js': 2 };
+const LOCAL_INDIRECT_SITES = { 'js/chartopts.js': 1, 'js/command-palette.js': 1, 'js/list-storage.js': 1, 'js/offline/offline-mode.js': 1, 'js/user-state.js': 3, 'js/settings.js': 2 };
 
 // Runs one collector over sources; an indirect write in a file with no entry is an error.
 function collect(sources, patterns, table, assign) {
@@ -144,7 +144,7 @@ const locals = collect(SOURCES, [LOCAL_WRITE], LOCAL_INDIRECT, null);
 
 test('the registry reads as the tests expect', () => {
     expect(entries.length).toBe(124);
-    expect(notSettings.size).toBe(13);
+    expect(notSettings.size).toBe(14);
 });
 
 test('every cookie a script writes is in the settings registry', () => {

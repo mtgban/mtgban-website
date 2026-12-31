@@ -36,6 +36,7 @@ var routeLabels = map[string]string{
 	"/api/suggest":               "api.suggest",
 	"/api/settings/modal":        "api.settings",
 	"/api/userstate/":            "api.userstate",
+	"/api/card-ids":              "api.card_ids",
 	"/api/upload/share":          "api.upload_share",
 	"/api/popular/vote":          "api.popular",
 	"/api/metrics":               "api.metrics",
