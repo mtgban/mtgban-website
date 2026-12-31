@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/internal/access"
@@ -110,7 +111,7 @@ func TestSearchHidesSales(t *testing.T) {
 	skipWithoutDatastore(t)
 	readyToRender(t)
 	signingEnabled(t, true)
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	bolt := magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a")
 	withRecentSales(t, &salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: {}}}, nil)
 
 	for _, agent := range []string{"", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148"} {
@@ -239,7 +240,7 @@ func TestSalesPaneAPI(t *testing.T) {
 
 	// A card with a page on both links Mana Pool's rows alone.
 	skipWithoutDatastore(t)
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	bolt := magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a")
 	withRecentSales(t,
 		&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: recentFixture().Cards["sold"]}},
 		&salesvelocity.RecentSnapshot{Cards: map[string]*salesvelocity.Recent{bolt: pool}})
@@ -323,10 +324,10 @@ func TestSalesLink(t *testing.T) {
 	skipWithoutDatastore(t)
 	b := testSite.backend()
 	// Lightning Bolt (M10), whose two finishes share one product.
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	bolt := magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a")
 	for id, want := range map[string]url.Values{
-		bolt:        {"Printing": {"Normal"}, "Condition": {"Lightly Played"}, "Language": {"English"}, "direct": {"false"}},
-		bolt + "_f": {"Printing": {"Foil"}, "Condition": {"Lightly Played"}, "Language": {"English"}, "direct": {"false"}},
+		bolt: {"Printing": {"Normal"}, "Condition": {"Lightly Played"}, "Language": {"English"}, "direct": {"false"}},
+		magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a_f"): {"Printing": {"Foil"}, "Condition": {"Lightly Played"}, "Language": {"English"}, "direct": {"false"}},
 	} {
 		link := salesLink(b, testSite.prices(), id, mtgban.SP)
 		u, err := url.Parse(link)
@@ -356,9 +357,9 @@ func TestSalesLink(t *testing.T) {
 func TestManaPoolSalesLink(t *testing.T) {
 	skipWithoutDatastore(t)
 	b := testSite.backend()
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	bolt := magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a")
 	const page = "https://manapool.com/card/m10/146/lightning-bolt"
-	for id, finish := range map[string]string{bolt: "nonfoil", bolt + "_f": "foil"} {
+	for id, finish := range map[string]string{bolt: "nonfoil", magic.CurrentID(testSite.backend(), "78380203-7623-50bc-ab48-577cd655ee9a_f"): "foil"} {
 		u, err := url.Parse(manaPoolSalesLink(b, id, page, "SP"))
 		if err != nil {
 			t.Fatal(err)

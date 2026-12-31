@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/internal/docparse"
 	"github.com/mtgban/mtgban-website/internal/sessionstore"
@@ -567,11 +568,11 @@ func TestCollectMagicSnapshotSkipsANonMagicID(t *testing.T) {
 // printing it copies file under two variants, and that mtgjson's own
 // isAlternative flag, which every flagged card's uuid already carries, does not.
 func TestMagicIDAltCopy(t *testing.T) {
-	original, err := backend().GetUUID("1b3a28ad-41ca-587a-9feb-5f40154976da")
+	original, err := backend().GetUUID(magic.CurrentID(backend(), "1b3a28ad-41ca-587a-9feb-5f40154976da"))
 	if err != nil {
 		t.Skip("matcher data not loaded; skipping")
 	}
-	copied, err := backend().GetUUID(original.UUID + "_alt")
+	copied, err := backend().GetUUID(magic.CurrentID(backend(), "1b3a28ad-41ca-587a-9feb-5f40154976da_alt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,7 +591,7 @@ func TestMagicIDAltCopy(t *testing.T) {
 				t.Errorf("alias of %s is alt", id)
 			}
 			return 1, nil
-		case original.UUID + "_alt":
+		case copied.UUID:
 			if !alias.IsAlt {
 				t.Errorf("alias of %s is not alt", id)
 			}
@@ -656,7 +657,7 @@ func TestMagicIDOnlyForMagicShapedIDs(t *testing.T) {
 	if got := magicID(&matcher.CardObject{Card: matcher.Card{UUID: "492703"}}); got != "" {
 		t.Errorf("magicID(non-Magic) = %q", got)
 	}
-	co, err := backend().GetUUID("1b3a28ad-41ca-587a-9feb-5f40154976da")
+	co, err := backend().GetUUID(magic.CurrentID(backend(), "1b3a28ad-41ca-587a-9feb-5f40154976da"))
 	if err != nil {
 		t.Skip("matcher data not loaded")
 	}

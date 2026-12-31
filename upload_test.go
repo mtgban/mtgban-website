@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/banprice"
@@ -540,7 +541,7 @@ func checkBulkOffers(t *testing.T, b *matcher.Backend, cases []bulkCase) {
 	t.Helper()
 	rates := bulkrates.New(b)
 	for _, tc := range cases {
-		co, err := b.GetUUID(tc.id)
+		co, err := b.GetUUID(magic.CurrentID(b, tc.id))
 		if err != nil {
 			t.Errorf("%s: %v", tc.id, err)
 			continue
@@ -679,16 +680,15 @@ func TestBulkOffersGames(t *testing.T) {
 // lacks, or any with no bulk shelf, goes where it went before.
 func TestUploadBulkRows(t *testing.T) {
 	skipWithoutDatastore(t)
-	const (
-		vigil   = "0003caab-9ff5-5d1a-bc06-976dd0457f19" // common, 0.01
-		goblin  = "0001e0d0-2dcd-5640-aadc-a84765cf5fc9" // rare, 0.10
-		legion  = "0004822c-c181-5564-808d-a6cc48359a1a" // mythic, 0.25
-		inferno = "0404d63b-eeee-5e67-aa59-ac82514b7cf4" // mythic, 0.25
-	)
+	vigil := magic.CurrentID(backend(), "0003caab-9ff5-5d1a-bc06-976dd0457f19") // common, 0.01
+	vigilFoil := magic.CurrentID(backend(), "0003caab-9ff5-5d1a-bc06-976dd0457f19_f")
+	goblin := magic.CurrentID(backend(), "0001e0d0-2dcd-5640-aadc-a84765cf5fc9")  // rare, 0.10
+	legion := magic.CurrentID(backend(), "0004822c-c181-5564-808d-a6cc48359a1a")  // mythic, 0.25
+	inferno := magic.CurrentID(backend(), "0404d63b-eeee-5e67-aa59-ac82514b7cf4") // mythic, 0.25
 	entries := []UploadEntry{
 		{CardID: "card", OriginalPrice: 10},
 		{CardID: vigil, OriginalCondition: "HP", OriginalPrice: 0.05},
-		{CardID: vigil + "_f", OriginalPrice: 0.10},
+		{CardID: vigilFoil, OriginalPrice: 0.10},
 		{CardID: "nothing", OriginalPrice: 1},
 		{CardID: goblin, OriginalPrice: 0.50},
 		{CardID: legion, OriginalPrice: 0.50},
@@ -703,7 +703,7 @@ func TestUploadBulkRows(t *testing.T) {
 		},
 		enabledStores: []string{"CK"},
 	}
-	st := uploadSettings{percMargin: 1, multiplier: 1, moves: map[string]string{vigil + "_f": notBoughtMove, inferno: "CK"}}
+	st := uploadSettings{percMargin: 1, multiplier: 1, moves: map[string]string{vigilFoil: notBoughtMove, inferno: "CK"}}
 
 	rows := priceUploadRows(backend(), true, st, prices, uploadIndexes{}, bulkrates.New(backend()), entries)
 	for card, want := range map[string]string{"card": "CK", legion: "CK", inferno: "CK moved", goblin: ""} {
@@ -729,7 +729,7 @@ func TestUploadBulkRows(t *testing.T) {
 	for _, e := range rows.notBought.rows {
 		notBought = append(notBought, e.CardID)
 	}
-	if strings.Join(notBought, ",") != vigil+"_f,nothing" {
+	if strings.Join(notBought, ",") != vigilFoil+",nothing" {
 		t.Errorf("not bought %q, want the moved foil Vigil and the unknown id", notBought)
 	}
 
@@ -747,10 +747,8 @@ func TestUploadBulkRows(t *testing.T) {
 func TestUploadBulkCredit(t *testing.T) {
 	skipWithoutDatastore(t)
 	withConfigCopy(t)
-	const (
-		goblin = "0001e0d0-2dcd-5640-aadc-a84765cf5fc9" // rare, 0.10, 0.125 in credit
-		vigil  = "0003caab-9ff5-5d1a-bc06-976dd0457f19" // common, no store
-	)
+	goblin := magic.CurrentID(backend(), "0001e0d0-2dcd-5640-aadc-a84765cf5fc9") // rare, 0.10, 0.125 in credit
+	vigil := magic.CurrentID(backend(), "0003caab-9ff5-5d1a-bc06-976dd0457f19")  // common, no store
 	entries := []UploadEntry{{CardID: goblin, OriginalPrice: 0.50}, {CardID: vigil, OriginalPrice: 0.05}}
 	for _, tc := range []struct {
 		source string
@@ -4074,6 +4072,8 @@ func TestSortStoreOrder(t *testing.T) {
 		"d911812a-7531-5935-a707-0a7240629679_f", // Wine of Blood and Iron, Saviors of Kamigawa foil
 		"f4c730c1-39d6-5b43-b623-18f7e5c88a19_f", // Lord Windgrace, oversized
 	}
+	currentIDs(backend(), mint)
+	currentIDs(backend(), ck)
 	ckList := mtgban.BuylistRecord{}
 	ckList.Add(ck[0], &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 1, CustomFields: map[string]string{"CKEdition": "Saviors of Kamigawa", "CKTitle": "Wine of Blood and Iron", "CKFoil": "true"}})
 	ckList.Add(ck[1], &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 1, CustomFields: map[string]string{"CKEdition": "Commander 2018", "CKTitle": "Lord Windgrace (Oversized Foil)", "CKFoil": "true"}})
@@ -4908,7 +4908,9 @@ func TestUploadTCGSKUKeepsItsFinish(t *testing.T) {
 		{"4842047", darkRitual + "_f"}, // no "Foil" in its condition
 	}
 	skus := map[string]string{}
-	for _, row := range rows {
+	for i, row := range rows {
+		row.uuid = magic.CurrentID(backend(), row.uuid)
+		rows[i] = row
 		if _, err := backend().GetUUID(row.uuid); err != nil {
 			t.Skipf("%s not in the local datastore", row.uuid)
 		}

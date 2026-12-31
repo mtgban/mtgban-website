@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 
 	"github.com/mtgban/mtgban-website/timeseries"
 )
@@ -387,7 +388,7 @@ func TestMagicTargetNamesThePrinting(t *testing.T) {
 		if err != nil || co.Sealed || magicAlias(co).MtgjsonUUID == co.UUID {
 			continue
 		}
-		original, err := b.GetUUID(magicAlias(co).MtgjsonUUID)
+		original, err := b.GetUUID(magic.CurrentID(b, magicAlias(co).MtgjsonUUID))
 		if err != nil {
 			continue
 		}
@@ -408,7 +409,7 @@ func TestMagicTargetNamesThePrinting(t *testing.T) {
 }
 
 func TestMagicTargetWithoutAnIDFallsBackToTheFinish(t *testing.T) {
-	co, err := backend().GetUUID("1b3a28ad-41ca-587a-9feb-5f40154976da")
+	co, err := backend().GetUUID(magic.CurrentID(backend(), "1b3a28ad-41ca-587a-9feb-5f40154976da"))
 	if err != nil {
 		t.Skip("matcher data not loaded")
 	}
@@ -417,7 +418,7 @@ func TestMagicTargetWithoutAnIDFallsBackToTheFinish(t *testing.T) {
 	if got.SearchID == "" || got.Name != co.Name || got.Label != co.String() || got.BanUUID != "" {
 		t.Errorf("target = %+v", got)
 	}
-	copied, err := backend().GetUUID(co.UUID + "_alt")
+	copied, err := backend().GetUUID(magic.CurrentID(backend(), "1b3a28ad-41ca-587a-9feb-5f40154976da_alt"))
 	if err != nil {
 		t.Fatal(err)
 	}
