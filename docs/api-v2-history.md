@@ -13,10 +13,9 @@ gateway, with `.csv` in place of `.json` for the same points as a table.
 One route, `/api/v2/history/`, serves every form:
 
 - `history/{id}.json` is one card or sealed product, resolved the way the
-  v1 and v2 price APIs resolve a single card (`finishUUIDs`: the printing's
-  uuid, then the rest of `FinishSiblings`, its finishes and the set-mates
-  filed as its finish twins), so every finish of the printing comes back
-  in one response.
+  v2 price API resolves a single card (`v2SystemFinishes`): a BAN id is
+  one finish, and an MTGJSON, Scryfall or TCGplayer id every finish that
+  carries it. SPECIFICATION.md has the table of what each id returns.
 - `history/{a},{b},{c}.json` is a batch: card ids separated by commas, no
   spaces, trimmed and deduplicated; an empty entry, as in `a,`, is
   dropped.
@@ -24,6 +23,11 @@ One route, `/api/v2/history/`, serves every form:
   and sealed products, served in pages (`page=`, `meta.pages`). A single
   segment is tried as a set code first; a list with a comma is always a
   batch.
+- `history/{system}/{ids}.json` is the first two forms with the ids'
+  system named (`ban`, `mtgjson`, `scryfall`, `tcgp`, `cm`): each id is
+  looked up in it alone, and none is tried as a set. A Cardmarket id is
+  read only here, since TCGplayer gives the same numbers to other cards.
+  A `cm` id is every finish sold under that product.
 - `range=<days>` asks for the last N calendar days on the host's clock,
   today included, up to the plan's lookback (below). Without it, the
   whole lookback.
@@ -48,8 +52,8 @@ One route, `/api/v2/history/`, serves every form:
   five. A batch naming more than three ids per card allowed is refused
   before any id resolves, a printing having usually one to three
   finishes: that cap bounds the ids, the budget bounds what is read. One
-  id is always served whole, every finish and finish twin of its
-  printing, so it is bounded by the printing rather than by any fixed
+  id is always served whole, every finish it names, so it is bounded by
+  the printing rather than by any fixed
   multiple of the budget; five uuids, the most on a Magic card measured,
   is 610 card-months at a ten-year lookback.
   A batch whose ids resolve no card is a 404, like a single unknown id;

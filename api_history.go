@@ -334,11 +334,11 @@ type historyOutput struct {
 	Buylist historyCards `json:"buylist,omitempty"`
 }
 
-// historyFinishes resolves an id to the card objects of its finishes, as the
-// v1 and v2 price APIs do: every finish the printing or its finish twins are sold in.
-func historyFinishes(b *matcher.Backend, id string) []*matcher.CardObject {
+// historyFinishes resolves an id to the card objects of the finishes it
+// names, as the v2 price API does.
+func historyFinishes(b *matcher.Backend, p *prices, system, id string) []*matcher.CardObject {
 	var out []*matcher.CardObject
-	for _, uuid := range finishUUIDs(b, id) {
+	for _, uuid := range v2SystemFinishes(b, p, system, id) {
 		if co, err := b.GetUUID(uuid); err == nil {
 			out = append(out, co)
 		}
@@ -503,13 +503,25 @@ func (s *site) HistoryAPI(w http.ResponseWriter, r *http.Request) {
 
 	sealed := strings.HasPrefix(rest, "sealed/")
 	base := strings.TrimPrefix(rest, "sealed/")
+	// The id system the card ids are in, where the path names one
+	system := ""
+	before, after, named := strings.Cut(base, "/")
+	if named && !sealed {
+		err := checkV2System(before)
+		if err != nil {
+			historyError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		system, base = before, after
+	}
 	if base == "" || strings.Contains(base, "/") {
 		historyError(w, http.StatusNotFound, "Not found")
 		return
 	}
-	// A single segment is tried as a set first; a list with a comma never is.
+	// A single segment is tried as a set first; a list with a comma never is,
+	// nor is an id whose system is named.
 	var set *matcher.Set
-	if !strings.Contains(base, ",") {
+	if system == "" && !strings.Contains(base, ",") {
 		if found, err := b.GetSet(base); err == nil {
 			set = found
 		}
@@ -538,7 +550,7 @@ func (s *site) HistoryAPI(w http.ResponseWriter, r *http.Request) {
 		// deduplicated across ids, rather than the ids themselves.
 		seenUUID := map[string]bool{}
 		for _, id := range ids {
-			for _, co := range historyFinishes(b, id) {
+			for _, co := range historyFinishes(b, p, system, id) {
 				if !seenUUID[co.UUID] {
 					seenUUID[co.UUID] = true
 					cos = append(cos, co)

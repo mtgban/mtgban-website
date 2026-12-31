@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
@@ -402,7 +403,7 @@ func historyBackend() *matcher.Backend {
 	card := func(uuid, finish, scryfall string, foil bool) *matcher.CardObject {
 		co := &matcher.CardObject{Card: matcher.Card{
 			UUID: uuid, Name: "Card " + uuid, SetCode: "HST", Number: "1",
-			Identifiers: map[string]string{"scryfallId": scryfall, "mtgjsonId": uuid},
+			Identifiers: map[string]string{"scryfallId": scryfall, "mtgjsonId": strings.TrimSuffix(uuid, "_f")},
 			Finishes:    []string{"nonfoil", "foil"},
 			FoilUUIDs:   map[string]string{"nonfoil": strings.TrimSuffix(uuid, "_f"), "foil": strings.TrimSuffix(uuid, "_f") + "_f"},
 		}, Foil: foil}
@@ -439,6 +440,11 @@ func historyBackend() *matcher.Backend {
 		},
 		SetUUIDs:       map[string][]string{"HST": {"h-1", "h-1_f", "h-2"}, "TWN": {"h-4", "h-4s"}},
 		SetSealedUUIDs: map[string][]string{"HST": {"box"}},
+		ExternalIdentifiers: map[matcher.IDSpace]map[string]string{
+			matcher.IDSpaceMTGJSON:   {"h-1": "h-1", "h-2": "h-2", "h-4": "h-4", "h-4s": "h-4s"},
+			matcher.IDSpaceScryfall:  {"scry-1": "h-1", "scry-2": "h-2", "scry-h-4": "h-4", "scry-h-4s": "h-4s"},
+			matcher.IDSpaceTCGplayer: {},
+		},
 	}
 }
 
@@ -656,7 +662,7 @@ func TestHistoryAPIIDModesAndRange(t *testing.T) {
 	s := historySite(t)
 	historyFixture(t, historyRows, nil)
 	_, out := historyGet(t, s, "/api/v2/history/h-1.json?id=mtgjson", "history", "365", nil)
-	if out.Retail["h-1"]["nonfoil"]["CK"] == nil || out.Retail["h-1_f"]["foil"]["CK"] == nil {
+	if out.Retail["h-1"]["nonfoil"]["CK"] == nil || out.Retail["h-1"]["foil"]["CK"] == nil {
 		t.Errorf("id=mtgjson keys: %v", out.Retail)
 	}
 	rec, out := historyGet(t, s, "/api/v2/history/h-1.json?id=nope", "history", "365", nil)
@@ -742,7 +748,7 @@ func TestHistoryAPIBatchAndBudget(t *testing.T) {
 	if rec.Code != 400 || !strings.Contains(out.Error, "at most 1 over 3650 days") {
 		t.Errorf("three printings over the one allowed at 3650 days: %d %q", rec.Code, out.Error)
 	}
-	// h-1 and h-1_f resolve to the same two printings (nonfoil and foil);
+	// h-1 names both finishes and h-1_f the foil alone;
 	// the archive read asks for each id once, not twice.
 	_, out = historyGet(t, s, "/api/v2/history/h-1,h-1_f.json", "history", "365", nil)
 	if out.Error != "" {
@@ -828,6 +834,42 @@ func TestHistoryAPINotFinite(t *testing.T) {
 	}
 }
 
+// A path can name the id system its ids are in, one id or a batch.
+func TestHistoryAPIIDSystem(t *testing.T) {
+	s := historySite(t)
+	historyFixture(t, historyRows, nil)
+	low := mtgban.InventoryRecord{}
+	low.Add("h-1", &mtgban.InventoryEntry{Price: 1, OriginalID: "200"})
+	low.Add("h-1_f", &mtgban.InventoryEntry{Price: 1, OriginalID: "200"})
+	sitePrices(t, s, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(low, mtgban.ScraperInfo{Name: "Cardmarket Low", Shorthand: "MKMLow", MetadataOnly: true}),
+	}, nil)
+	for _, path := range []string{"h-1", "mtgjson/h-1", "scryfall/scry-1", "cm/200", "cm/200,999", "ban/h-1,h-1_f"} {
+		rec, out := historyGet(t, s, "/api/v2/history/"+path+".json", "history", "30", nil)
+		if rec.Code != 200 || out.Retail["scry-1"]["nonfoil"]["CK"] == nil || out.Retail["scry-1"]["foil"]["CK"] == nil {
+			t.Errorf("%s: %d %q %v", path, rec.Code, out.Error, out.Retail)
+		}
+	}
+
+	// The foil sold as a product of its own is that product's alone
+	split := mtgban.InventoryRecord{}
+	split.Add("h-1", &mtgban.InventoryEntry{Price: 1, OriginalID: "200"})
+	split.Add("h-1_f", &mtgban.InventoryEntry{Price: 1, OriginalID: "201"})
+	sitePrices(t, s, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(split, mtgban.ScraperInfo{Name: "Cardmarket Low", Shorthand: "MKMLow", MetadataOnly: true}),
+	}, nil)
+	b := s.backend()
+	b.UUIDs["h-1"].Identifiers["tcgplayerProductId"] = "400"
+	b.UUIDs["h-1_f"].Identifiers["tcgplayerProductId"] = "401"
+	b.ExternalIdentifiers[matcher.IDSpaceTCGplayer] = map[string]string{"400": "h-1", "401": "h-1_f"}
+	for _, path := range []string{"cm/201", "tcgp/401", "401", "ban/h-1_f", "h-1_f"} {
+		rec, out := historyGet(t, s, "/api/v2/history/"+path+".json", "history", "30", nil)
+		if rec.Code != 200 || out.Retail["scry-1"]["nonfoil"] != nil || out.Retail["scry-1"]["foil"]["CK"] == nil {
+			t.Errorf("%s: %d %q %v", path, rec.Code, out.Error, out.Retail)
+		}
+	}
+}
+
 func TestHistoryAPIRefusals(t *testing.T) {
 	s := historySite(t)
 	historyFixture(t, historyRows, nil)
@@ -844,7 +886,12 @@ func TestHistoryAPIRefusals(t *testing.T) {
 		{"/api/v2/history/sealed/.json", "history", 404, "Not found"},
 		{"/api/v2/history/sealed/h-1,h-2.json", "history", 404, "Not found"},
 		{"/api/v2/history/nope.json", "history", 404, "Not found"},
-		{"/api/v2/history/a/b/c.json", "history", 404, "Not found"},
+		{"/api/v2/history/a/b/c.json", "history", 404, `unknown id system "a"`},
+		{"/api/v2/history/ban/b/c.json", "history", 404, "Not found"},
+		{"/api/v2/history/ban/.json", "history", 404, "Not found"},
+		{"/api/v2/history/ban/hst.json", "history", 404, "Not found"},
+		{"/api/v2/history/cm/h-1.json", "history", 404, "Not found"},
+		{"/api/v2/history/sealed/ban/box.json", "history", 404, "Not found"},
 	} {
 		rec, out := historyGet(t, s, tc.target, tc.modes, "365", nil)
 		if rec.Code != tc.status || !strings.Contains(out.Error, tc.want) {
@@ -1085,8 +1132,8 @@ func TestHistoryAPIDevLookback(t *testing.T) {
 	}
 }
 
-// A card filed as two finish twins reads as one card in both finishes,
-// whichever twin is named, the named one first; an unknown id is nil.
+// A card filed as two finish twins is both to finishUUIDs, the named one
+// first and an unknown id nil; history answers the twin that carries the id.
 func TestHistoryAPIFinishTwins(t *testing.T) {
 	s := historySite(t)
 	asked := historyFixture(t, historyRows, nil)
@@ -1101,14 +1148,15 @@ func TestHistoryAPIFinishTwins(t *testing.T) {
 		t.Errorf("finishUUIDs(nope) = %v, want nil", got)
 	}
 	for _, tc := range []struct {
-		id    string
-		asked []int64
+		id     string
+		finish string
+		asked  []int64
 	}{
-		{"h-4s", []int64{105, 104}},
-		{"h-4", []int64{104, 105}},
+		{"h-4s", "foil", []int64{105}},
+		{"h-4", "nonfoil", []int64{104}},
 	} {
 		rec, out := historyGet(t, s, "/api/v2/history/"+tc.id+".json?id=mtgjson", "history", "365", nil)
-		if rec.Code != 200 || out.Retail["h-4"]["nonfoil"]["TCGLow"] == nil || out.Retail["h-4s"]["foil"]["TCGLow"] == nil {
+		if rec.Code != 200 || len(out.Retail) != 1 || out.Retail[tc.id][tc.finish]["TCGLow"] == nil {
 			t.Errorf("%s: %d %q %v", tc.id, rec.Code, out.Error, out.Retail)
 		}
 		if got := (*asked)[len(*asked)-1]; !slices.Equal(got, tc.asked) {
