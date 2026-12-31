@@ -1667,6 +1667,42 @@ finishes can then sit under two ids, where the shelves price one finish
 under a product the datastore's `mcmId` does not name and do not price
 the other. A response takes the shelves once, so its cards all come from
 one snapshot.
+A v2 path can name the id system its card id is in,
+`<endpoint>/<system>/<id>.json` (`v2IDSystems`: `ban`, `mtgjson`,
+`scryfall`, `tcgp`, `cm`; `history/<system>/<ids>` too), and the id is then
+looked up in that system alone (`v2SystemUUID`). Another system is refused
+with an error. A Cardmarket id resolves through the shelves' index
+(`prices.mkmIDs`), then the datastore's ids; one naming several cards names
+none.
+
+What a v2 id returns is decided by `v2SystemFinishes`, for prices and history
+alike: a BAN id is one finish of a card, and any other id is every finish that
+carries it. The etched Karmic Guide of MH2 is a TCGplayer and a Cardmarket
+product of its own, beside one product for the nonfoil and the foil:
+
+| Id | Example | Returns |
+|---|---|---|
+| BAN | `ban/42976d5f-cc7a-5a46-9501-139ea9059320` | nonfoil |
+| BAN | `42976d5f-cc7a-5a46-9501-139ea9059320_e` | etched |
+| MTGJSON | `mtgjson/42976d5f-cc7a-5a46-9501-139ea9059320` | nonfoil, foil, etched |
+| Scryfall | `scryfall/915b4638-b1ec-4045-80e6-f05fb1e2a87c` | nonfoil, foil, etched |
+| TCGplayer | `tcgp/240134` | nonfoil, foil |
+| TCGplayer | `tcgp/240828` | etched |
+| Cardmarket | `cm/566655` | nonfoil, foil |
+| Cardmarket | `cm/567625` | etched |
+
+- With no system named, an id is read as MTGJSON's, Scryfall's, TCGplayer's
+  and then BAN's (`v2BareSystem`), never as Cardmarket's, whose product
+  numbers TCGplayer gives to other cards. A BAN id can also be another
+  system's: in Magic the nonfoil's is the card's MTGJSON id, and some
+  One Piece, Pokemon and Flesh and Blood ones are TCGplayer's. It then returns
+  what the other system's does, and `ban/` asks for the one finish.
+- A foil filed as a card of its own, such as 7ED's `29★`, has MTGJSON and
+  Scryfall ids of its own, which return it alone.
+- A finish of the card with no id in the system stays in the answer, and an
+  outdated id no finish carries returns them all.
+- Only Magic has MTGJSON and Scryfall ids for singles.
+- v1 has one rule: any id returns every finish (`finishUUIDs`).
 
 `/api/v2/search/` is v1's search (`SearchAPI`) answered in v2's shape: the
 same query, scope, key store scope and sort pick the cards, and each store's
@@ -1755,9 +1791,9 @@ gateway user's secret, and redirects to the gateway's `/trial` or
 (ADR-0006).
 
 `/api/v2/history/` (`HistoryAPI`, `api_history.go`), one route, serves
-daily prices from the timeseries archive for one card in every finish
-(`history/{id}.json`, the printing's finishes and finish twins from
-`finishUUIDs` and `FinishSiblings`), a batch of comma-separated ids in the path
+daily prices from the timeseries archive for one card (`history/{id}.json`,
+in the finishes `v2SystemFinishes` reads the id as), a batch of
+comma-separated ids in the path
 (`history/{a},{b}.json`), or a set in pages (`history/{set}.json`,
 `history/sealed/{set}.json`, `page=`); a single segment is tried as a set
 first, a list with a comma never is. `.csv` in place of `.json` answers
@@ -2427,7 +2463,7 @@ Upload:
   allocation bounded by the file's size; `xlstest` writes small .xls files for
   the tests.
 - `mkmidparser`: a Cardmarket product id to the card it names, for uploads
-  that carry one.
+  that carry one and v2 API paths that name a card by one.
 - `tcgskuparser`: a TCGplayer SKU to the card it names and the condition it
   encodes, for uploads that carry one.
 - `uploadtie`: which store wins an upload row when several offer its best

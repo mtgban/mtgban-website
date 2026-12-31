@@ -42,6 +42,127 @@ func checkV2ID(id string) error {
 	return fmt.Errorf("unknown id %q, use one of %s", id, strings.Join(v2IDModes, ", "))
 }
 
+// v2IDSystems are the id systems a v2 path can name a card by, as in
+// retail/cm/865548.json. A path naming none looks its id up in every one but
+// cm, whose numbers TCGplayer gives to other cards.
+var v2IDSystems = []string{"ban", "mtgjson", "scryfall", "tcgp", "cm"}
+
+// checkV2System refuses an id system a path cannot name a card by, naming
+// the ones it can.
+func checkV2System(system string) error {
+	if slices.Contains(v2IDSystems, system) {
+		return nil
+	}
+	return fmt.Errorf("unknown id system %q, use one of %s", system, strings.Join(v2IDSystems, ", "))
+}
+
+// v2SystemUUID is the uuid of the card id names in system, and in no other,
+// or "" where it names none, or more than one.
+func v2SystemUUID(b *matcher.Backend, p *prices, system, id string) string {
+	switch system {
+	case "mtgjson":
+		co, err := b.GetUUID(id)
+		if err == nil && co.Sealed {
+			return id
+		}
+		return b.ConvertID(matcher.IDSpaceMTGJSON, id)
+	case "scryfall":
+		return b.ConvertID(matcher.IDSpaceScryfall, id)
+	case "tcgp":
+		uuid := b.ConvertID(matcher.IDSpaceTCGplayer, id)
+		if uuid != "" {
+			return uuid
+		}
+		// Only Magic files its sealed products' ids beside its cards'
+		for _, sealed := range b.AllSealedUUIDs {
+			co, err := b.GetUUID(sealed)
+			if err != nil || id == "" || co.Identifiers["tcgplayerProductId"] != id {
+				continue
+			}
+			if uuid != "" {
+				return ""
+			}
+			uuid = sealed
+		}
+		return uuid
+	case "cm":
+		// The shelves first, as v2Keyer reads them: the datastore names a
+		// Cardmarket id for few cards outside Magic
+		uuid := p.mkmIDs.Resolve(b, id)
+		if uuid != "" {
+			return uuid
+		}
+		return b.ConvertID(matcher.IDSpaceCardmarket, id)
+	}
+	_, err := b.GetUUID(id)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// v2BareSystem is the system an id of no named one is in, in the order the
+// matcher reads them, and BAN where no other has it. A BAN id can be another
+// system's too, Magic's nonfoil being its MTGJSON id, and is then read as that.
+func v2BareSystem(b *matcher.Backend, id string) string {
+	if b.ConvertID(matcher.IDSpaceMTGJSON, id) != "" {
+		return "mtgjson"
+	}
+	if b.ConvertID(matcher.IDSpaceScryfall, id) != "" {
+		return "scryfall"
+	}
+	if b.ConvertID(matcher.IDSpaceTCGplayer, id) != "" {
+		return "tcgp"
+	}
+	return "ban"
+}
+
+// v2SystemFinishes is the uuids id names in system, "" for an id of no named
+// one. A BAN id names its own finish alone, any other every finish of the card
+// that goes by it. A finish with no id in the system stays, and an id no
+// finish goes by now, an old one of the card's, names them all.
+func v2SystemFinishes(b *matcher.Backend, p *prices, system, id string) []string {
+	if system == "" {
+		system = v2BareSystem(b, id)
+	}
+	uuids := finishUUIDs(b, v2SystemUUID(b, p, system, id))
+	if len(uuids) == 0 {
+		return nil
+	}
+	if system == "ban" {
+		return uuids[:1]
+	}
+	mode := map[string]string{"mtgjson": "mtgjson", "scryfall": "scryfall", "tcgp": "tcg", "cm": "mkm"}[system]
+	keyOf := v2Keyer(b, p, mode, "", b.UUIDs[uuids[0]].Sealed, p.storeSellers())
+	var out []string
+	named := false
+	for _, uuid := range uuids {
+		key := keyOf(b.UUIDs[uuid])
+		if key == id || key == "" {
+			out = append(out, uuid)
+		}
+		named = named || key == id
+	}
+	if !named {
+		return uuids
+	}
+	return out
+}
+
+// v2SystemCards is apiPathCards for a path naming the id system its card id
+// is in: the edition the card is in, and the finishes the id names.
+func v2SystemCards(b *matcher.Backend, p *prices, system, id string) (string, []string) {
+	uuids := v2SystemFinishes(b, p, system, id)
+	if len(uuids) == 0 {
+		return "", nil
+	}
+	co, err := b.GetUUID(uuids[0])
+	if err != nil {
+		return "", nil
+	}
+	return co.SetCode, uuids
+}
+
 // v2CardmarketShelves are the Cardmarket shelves v2 reads a card's product
 // off, in the order they answer. Low and Trend name the same product for a
 // card they both price, and Low prices a few more.

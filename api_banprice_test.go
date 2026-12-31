@@ -514,6 +514,178 @@ func TestPriceAPIv2CardmarketIDs(t *testing.T) {
 	}
 }
 
+// TestPriceAPIv2IDSystemPaths names a card's id system in the path: the id is
+// looked up in that system alone, so a number TCGplayer and Cardmarket give
+// to two cards answers with the one asked for. v1 reads only the last element.
+func TestPriceAPIv2IDSystemPaths(t *testing.T) {
+	withSigMode(t, true, false)
+	card := func(uuid string) *matcher.CardObject {
+		co := &matcher.CardObject{Card: matcher.Card{UUID: uuid, SetCode: "SYS", Identifiers: map[string]string{}}}
+		co.Finish = "nonfoil"
+		return co
+	}
+	sealed := func(uuid, tcgID string) *matcher.CardObject {
+		co := card(uuid)
+		co.Sealed = true
+		co.Identifiers["tcgplayerProductId"] = tcgID
+		return co
+	}
+	// Cards in two finishes: one product for both, a product each, and one
+	// whose foil no shelf prices
+	finishes := map[string]*matcher.CardObject{}
+	for _, uuid := range []string{"both", "each", "part"} {
+		plain, foil := card(uuid), card(uuid+"_foil")
+		foil.Finish = "foil"
+		plain.FoilUUIDs = map[string]string{"nonfoil": plain.UUID, "foil": foil.UUID}
+		foil.FoilUUIDs = plain.FoilUUIDs
+		finishes[plain.UUID], finishes[foil.UUID] = plain, foil
+	}
+	finishes["both"].Identifiers["tcgplayerProductId"] = "490"
+	finishes["both_foil"].Identifiers["tcgplayerProductId"] = "490"
+	finishes["both"].Identifiers["mtgjsonId"] = "both"
+	finishes["both_foil"].Identifiers["mtgjsonId"] = "both"
+	finishes["both"].Identifiers["scryfallId"] = "scry-both"
+	finishes["both_foil"].Identifiers["scryfallId"] = "scry-both"
+	finishes["each"].Identifiers["scryfallId"] = "scry-each"
+	finishes["each_foil"].Identifiers["scryfallId"] = "scry-star"
+	finishes["each"].Identifiers["tcgplayerProductId"] = "500"
+	finishes["each_foil"].Identifiers["tcgplayerProductId"] = "501"
+	b := &matcher.Backend{
+		AllUUIDs:       []string{"card-a", "card-b", "card-c", "both", "both_foil", "each", "each_foil", "part", "part_foil"},
+		AllSealedUUIDs: []string{"box", "pack-a", "pack-b"},
+		UUIDs: map[string]*matcher.CardObject{
+			"card-a": card("card-a"), "card-b": card("card-b"), "card-c": card("card-c"),
+			"box": sealed("box", "300"), "pack-a": sealed("pack-a", "400"), "pack-b": sealed("pack-b", "400"),
+		},
+		ExternalIdentifiers: map[matcher.IDSpace]map[string]string{
+			matcher.IDSpaceTCGplayer:  {"100": "card-a", "200": "card-b", "490": "both", "500": "each", "501": "each_foil", "502": "each"},
+			matcher.IDSpaceMTGJSON:    {"json-a": "card-a", "both": "both"},
+			matcher.IDSpaceScryfall:   {"scry-a": "card-a", "scry-both": "both", "scry-each": "each", "scry-star": "each_foil"},
+			matcher.IDSpaceCardmarket: {"900": "card-c"},
+		},
+	}
+	maps.Copy(b.UUIDs, finishes)
+	s := newSite()
+	s.ds.Store(&datastore{backend: b})
+
+	low, sealedShelf := mtgban.InventoryRecord{}, mtgban.InventoryRecord{}
+	low.Add("card-a", &mtgban.InventoryEntry{Price: 1, OriginalID: "200"})
+	low.Add("card-b", &mtgban.InventoryEntry{Price: 1, OriginalID: "100"})
+	low.Add("card-b", &mtgban.InventoryEntry{Price: 2, OriginalID: "777"})
+	low.Add("part", &mtgban.InventoryEntry{Price: 2, OriginalID: "777"})
+	for uuid, product := range map[string]string{
+		"both": "600", "both_foil": "600", "each": "610", "each_foil": "611", "part": "620",
+	} {
+		low.Add(uuid, &mtgban.InventoryEntry{Price: 1, OriginalID: product})
+	}
+	sealedShelf.Add("box", &mtgban.InventoryEntry{Price: 90, OriginalID: "301"})
+	ct, cts := mtgban.InventoryRecord{}, mtgban.InventoryRecord{}
+	for _, uuid := range b.AllUUIDs {
+		ct.Add(uuid, &mtgban.InventoryEntry{Conditions: mtgban.NM, Price: 5})
+	}
+	cts.Add("box", &mtgban.InventoryEntry{Price: 95})
+	ck := mtgban.BuylistRecord{}
+	ck.Add("card-a", &mtgban.BuylistEntry{Conditions: mtgban.NM, BuyPrice: 2})
+	sitePrices(t, s, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(low, mtgban.ScraperInfo{Name: "Cardmarket Low", Shorthand: "MKMLow", MetadataOnly: true}),
+		mtgban.NewSellerFromInventory(sealedShelf, mtgban.ScraperInfo{Name: "Cardmarket Sealed", Shorthand: "MKMSealed", SealedMode: true}),
+		mtgban.NewSellerFromInventory(ct, mtgban.ScraperInfo{Name: "Card Trader", Shorthand: "CT"}),
+		mtgban.NewSellerFromInventory(cts, mtgban.ScraperInfo{Name: "Card Trader Sealed", Shorthand: "CTSealed", SealedMode: true}),
+	}, []mtgban.Vendor{mtgban.NewVendorFromBuylist(ck, mtgban.ScraperInfo{Name: "Card Kingdom", Shorthand: "CK"})})
+
+	for _, tc := range []struct {
+		path string
+		want string // the uuids answered, "" for none
+		err  string
+	}{
+		{"retail/200", "card-b", ""},
+		{"retail/tcgp/200", "card-b", ""},
+		{"retail/cm/200", "card-a", ""},
+		{"retail/tcgp/100", "card-a", ""},
+		{"retail/cm/100", "card-b", ""},
+		{"buylist/cm/200", "card-a", ""},
+		{"singles/cm/200", "card-a", ""},
+		{"retail/ban/card-a", "card-a", ""},
+		{"retail/mtgjson/json-a", "card-a", ""},
+		{"retail/scryfall/scry-a", "card-a", ""},
+		{"sealed/ban/box", "box", ""},
+		{"sealed/mtgjson/box", "box", ""},
+		{"sealed/tcgp/300", "box", ""},
+		{"sealed/cm/301", "box", ""},
+		// A product names the finishes it sells, and one with no product known
+		{"retail/cm/600", "both,both_foil", ""},
+		{"retail/cm/610", "each", ""},
+		{"retail/cm/611", "each_foil", ""},
+		{"retail/cm/620", "part,part_foil", ""},
+		{"retail/tcgp/490", "both,both_foil", ""},
+		{"retail/tcgp/500", "each", ""},
+		{"retail/tcgp/501", "each_foil", ""},
+		// An id the card no longer goes by
+		{"retail/tcgp/502", "each,each_foil", ""},
+		// A BAN id names its own finish
+		{"retail/ban/each", "each", ""},
+		{"retail/ban/each_foil", "each_foil", ""},
+		// MTGJSON and Scryfall name every finish that carries their id
+		{"retail/mtgjson/both", "both,both_foil", ""},
+		{"retail/scryfall/scry-both", "both,both_foil", ""},
+		{"retail/scryfall/scry-each", "each", ""},
+		{"retail/scryfall/scry-star", "each_foil", ""},
+		// With no system named, each id is read as its own system's, and one
+		// that is also a BAN id as the other system's
+		{"retail/490", "both,both_foil", ""},
+		{"retail/501", "each_foil", ""},
+		{"retail/502", "each,each_foil", ""},
+		{"retail/scry-star", "each_foil", ""},
+		{"retail/both", "both,both_foil", ""},
+		{"retail/both_foil", "both_foil", ""},
+		{"retail/each_foil", "each_foil", ""},
+		// Priced on no shelf, the datastore's id answers
+		{"retail/cm/900", "card-c", ""},
+		// Two cards share the product
+		{"retail/cm/777", "", "Not found"},
+		{"sealed/tcgp/400", "", "Not found"},
+		{"sealed/tcgp/", "", "Not found"},
+		// An id of another system, and a set code, name no card
+		{"retail/ban/200", "", "Not found"},
+		{"retail/scryfall/json-a", "", "Not found"},
+		{"retail/tcgp/SYS", "", "Not found"},
+		{"retail/cm/", "", "Not found"},
+		{"retail/mkm/200", "", `unknown id system "mkm", use one of ban, mtgjson, scryfall, tcgp, cm`},
+	} {
+		rec := httptest.NewRecorder()
+		s.PriceAPIv2(rec, httptest.NewRequest(http.MethodGet, "/api/v2/"+tc.path+".json", nil))
+		var out PriceAPIOutputV2
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.path, err)
+		}
+		cards := slices.Collect(maps.Keys(out.Retail))
+		if strings.HasPrefix(tc.path, "buylist") {
+			cards = slices.Collect(maps.Keys(out.Buylist))
+		}
+		slices.Sort(cards)
+		if out.Error != tc.err || strings.Join(cards, ",") != tc.want {
+			t.Errorf("%s: cards %v, error %q, want %q and %q", tc.path, cards, out.Error, tc.want, tc.err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	s.PriceAPIv2(rec, httptest.NewRequest(http.MethodGet, "/api/v2/retail/cm/200.csv", nil))
+	if !strings.Contains(rec.Body.String(), "card-a") || strings.Contains(rec.Body.String(), "card-b") {
+		t.Errorf("retail/cm/200.csv: %s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.PriceAPI(rec, httptest.NewRequest(http.MethodGet, "/api/mtgban/retail/cm/200.json", nil))
+	if !strings.Contains(rec.Body.String(), "card-b") {
+		t.Errorf("v1 retail/cm/200.json: %s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.PriceAPI(rec, httptest.NewRequest(http.MethodGet, "/api/mtgban/retail/501.json?id=ban", nil))
+	if !strings.Contains(rec.Body.String(), `"each"`) || !strings.Contains(rec.Body.String(), `"each_foil"`) {
+		t.Errorf("v1 retail/501.json: %s", rec.Body.String())
+	}
+}
+
 // PriceAPIOutputV2 is a v2 response as a client decodes it.
 type PriceAPIOutputV2 struct {
 	Error   string       `json:"error,omitempty"`
@@ -2296,6 +2468,23 @@ func TestOpenAPIListsEveryIDMode(t *testing.T) {
 		if !slices.Equal(listed, want) {
 			t.Errorf("%s lists %v, the API takes %v", path, listed, want)
 		}
+	}
+}
+
+// The OpenAPI document lists the id systems a path can name a card by.
+func TestOpenAPIListsEveryIDSystem(t *testing.T) {
+	doc, err := os.ReadFile("openapi/v2.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enum := regexp.MustCompile(`(?s)name: system\s.*?enum: \[([^\]]*)\]`)
+	m := enum.FindSubmatch(doc)
+	if m == nil {
+		t.Fatal("openapi/v2.yaml: no id system enum")
+	}
+	listed := strings.Split(strings.ReplaceAll(string(m[1]), " ", ""), ",")
+	if !slices.Equal(listed, v2IDSystems) {
+		t.Errorf("openapi/v2.yaml lists %v, the API takes %v", listed, v2IDSystems)
 	}
 }
 

@@ -371,7 +371,23 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	filterByEdition := ""
 	var filterByHash []string
 	if strings.Contains(urlPath, "/") {
-		filterByEdition, filterByHash = apiPathCards(b, urlPath)
+		// v2 can name the id system between the endpoint and the id
+		_, card, _ := strings.Cut(strings.TrimSuffix(strings.TrimSuffix(urlPath, ".json"), ".csv"), "/")
+		system, id, named := strings.Cut(card, "/")
+		if version == APIVersionV2 && named {
+			err := checkV2System(system)
+			if err != nil {
+				out.Error = err.Error()
+				json.NewEncoder(w).Encode(&out)
+				return
+			}
+			filterByEdition, filterByHash = v2SystemCards(b, p, system, id)
+		} else {
+			filterByEdition, filterByHash = apiPathCards(b, urlPath)
+			if version == APIVersionV2 && filterByHash != nil {
+				filterByHash = v2SystemFinishes(b, p, "", card)
+			}
+		}
 
 		if filterByEdition == "" && filterByHash == nil {
 			out.Error = "Not found"
