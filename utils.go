@@ -691,15 +691,9 @@ func editionTitle(b *matcher.Backend, cardID string) string {
 	}
 
 	edition := co.Edition
-	tag := ""
-	if co.OriginalReleaseDate != "" {
-		tag = co.OriginalReleaseDate
-	}
-	if co.Subsets != nil {
-		tag = strings.Join(co.Subsets, " ")
-	}
-	if tag != "" {
-		edition = fmt.Sprintf("%s (%s)", edition, tag)
+	released, err := b.CardReleaseDate(cardID)
+	if err == nil && !released.IsZero() {
+		edition = fmt.Sprintf("%s (%s)", edition, released.Format(time.DateOnly))
 	}
 
 	finish := ""
