@@ -558,13 +558,14 @@ func snapshotDate(ts time.Time, now time.Time) string {
 
 // magicAlias is the lookup alias a Magic card's variant row carries. The uuid
 // column holds mtgjson's 36 characters, so is_alt is what tells the
-// Alternate Fourth Edition copy ("<uuid>_alt") from the printing it copies.
+// Alternate Fourth Edition copy ("<uuid>_a", or "<uuid>_alt") from the printing
+// it copies.
 func magicAlias(co *matcher.CardObject) timeseries.MagicVariant {
 	return timeseries.MagicVariant{
 		MtgjsonUUID: timeseries.NormalizeUUID(co.UUID),
 		IsFoil:      co.Foil,
 		IsEtched:    co.Etched,
-		IsAlt:       strings.Contains(co.UUID, "_alt"),
+		IsAlt:       strings.Contains(co.UUID, "_a"),
 		Language:    co.Language,
 	}
 }
