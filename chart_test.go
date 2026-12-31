@@ -612,11 +612,11 @@ func TestMagicIDAltCopy(t *testing.T) {
 
 	for _, uuid := range backend().GetUUIDs() {
 		co, err := backend().GetUUID(uuid)
-		if err != nil || !co.IsAlternative || strings.Contains(uuid, "_alt") {
+		if err != nil || !co.IsAlternative || strings.Contains(uuid, "_a") {
 			continue
 		}
 		if magicAlias(co).IsAlt {
-			t.Errorf("%s is filed as an _alt copy for mtgjson's isAlternative", uuid)
+			t.Errorf("%s is filed as an alternate copy for mtgjson's isAlternative", uuid)
 		}
 		return
 	}
