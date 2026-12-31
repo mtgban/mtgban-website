@@ -223,7 +223,8 @@
         var finish = card.e ? ' Etched' : card.f ? ' Foil' : '';
         var rarity = card.r ? card.r.charAt(0).toUpperCase() + card.r.slice(1) : '';
         var extra = card.s ? '' : ' #' + (card.num || '');
-        return (set.n || card.set) + ' -' + finish + ' ' + rarity + extra;
+        var date = card.d || set.d;
+        return (set.n || card.set) + (date ? ' (' + date + ')' : '') + ' -' + finish + ' ' + rarity + extra;
     }
 
     function headerHTML(res, ctx, i) {

@@ -35,6 +35,8 @@ type catalogCard struct {
 	// Spellings are the other names the datastore files this printing under,
 	// which online search finds it by too: Pokemon's "Ditto (Pikachu)".
 	Spellings []string `json:"a,omitempty"`
+	// Date is the printing's own release date, empty where its set's stands.
+	Date string `json:"d,omitempty"`
 }
 
 // otherSpellings maps each printing to the card names the datastore files
@@ -111,6 +113,7 @@ func newCatalogCard(co *matcher.CardObject, products []string, magic bool) catal
 		Image:    imageKey(co, magic),
 
 		TokenPair: co.Identifiers["derivedTokenPair"] == "true",
+		Date:      co.OriginalReleaseDate,
 	}
 	if co.PlainNumber != co.Number {
 		plain := co.PlainNumber

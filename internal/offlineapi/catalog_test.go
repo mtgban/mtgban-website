@@ -254,6 +254,21 @@ func TestNewCatalogCardPlainNumber(t *testing.T) {
 	}
 }
 
+// The offline title falls back to the set's date, so only a printing with one
+// of its own carries it.
+func TestNewCatalogCardDate(t *testing.T) {
+	for date, want := range map[string]bool{"2023-01-05": true, "": false} {
+		co := &matcher.CardObject{Card: matcher.Card{Name: "Card", SetCode: "SLD", OriginalReleaseDate: date}}
+		raw, err := json.Marshal(newCatalogCard(co, nil, false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"d":"`+date+`"`) != want {
+			t.Errorf("released %q marshals as %s", date, raw)
+		}
+	}
+}
+
 func TestNewCatalogCardOmitsImageKeyWhenMissing(t *testing.T) {
 	co := &matcher.CardObject{
 		Card: matcher.Card{

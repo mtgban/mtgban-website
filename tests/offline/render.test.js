@@ -60,7 +60,13 @@ test('header mirrors search.html classes and data attrs', () => {
     expect(html).toContain('class="result-card-name"');
     expect(html).toContain('class="result-badges"');
     expect(html).toContain('class="result-set-title"');
-    expect(html).toContain('Kamigawa: Neon Dynasty - Rare #177');
+    expect(html).toContain('Kamigawa: Neon Dynasty (2022-02-18) - Rare #177');
+});
+
+test('the title shows the printing\'s own date before its set\'s, and none where neither has one', () => {
+    const titled = (card, sets) => R.buildHTML([result({card: Object.assign({}, result().card, card)})], Object.assign({}, CTX, {sets}));
+    expect(titled({d: '2023-01-05'}, CTX.sets)).toContain('Kamigawa: Neon Dynasty (2023-01-05) - Rare #177');
+    expect(titled({}, {NEO: {n: 'Kamigawa: Neon Dynasty', k: 'neo'}})).toContain('Kamigawa: Neon Dynasty - Rare #177');
 });
 
 test('header and body carry data-foil/data-etched for foil and etched cards', () => {

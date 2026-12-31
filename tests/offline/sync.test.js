@@ -20,6 +20,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
     const index = {};
     const pairs = {};
     const labels = {};
+    const cards = {};
     const imgstate = { NEO: { code: 'NEO', keys: ['a'], done: true } };
     const posts = [];
     const db = {
@@ -40,6 +41,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         deleteRow: async (store, code) => { delete (store === 'imgstate' ? imgstate : sets)[code]; },
         clearCatalog: async () => { Object.keys(index).forEach((k) => { delete index[k]; }); },
         putCards: async (batch) => {
+            batch.cards.forEach((row) => { cards[row.uuid] = row; });
             batch.names.forEach((row) => {
                 index[row.key] = row.uuids;
                 pairs[row.key] = !!row.tp;
@@ -80,7 +82,7 @@ function loadWorker({ pricesFail = false, aesKey = 'k', extraSets = {}, cancelAt
         control.onDone = resolve;
         self.onmessage({ data: msg });
     });
-    return { runSync, sync, control, fetched, imgstate, sets, posts, meta, index, pairs, labels };
+    return { runSync, sync, control, fetched, imgstate, sets, posts, meta, index, pairs, labels, cards };
 }
 
 // The worker asks for the scripts of the build its page passed in ?hash=,
@@ -222,6 +224,16 @@ test('a name only token pairs carry is marked in the index', async () => {
     const w = loadWorker({ catalogVersion: 'c0', catalog });
     await w.runSync(SYNC);
     expect(w.pairs).toEqual({ 'goblin angel': true, 'goblin beast': false });
+});
+
+test('a printing\'s own release date is stored on its card', async () => {
+    const w = loadWorker({ catalogVersion: 'c0', catalog: { version: 'c1', cards: {
+        own: { n: 'Shock', set: 'SLD', d: '2023-01-05' },
+        plain: { n: 'Shock', set: 'M21' },
+    } } });
+    await w.runSync({ type: 'sync', imgEditions: [] });
+    expect(w.cards.own.d).toBe('2023-01-05');
+    expect(w.cards.plain.d).toBeUndefined();
 });
 
 // A spelling the datastore files a printing under finds it as its name does;
