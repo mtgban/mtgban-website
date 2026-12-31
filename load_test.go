@@ -659,7 +659,7 @@ func TestUploadResolvesCardmarketIDFromThePublishedSnapshot(t *testing.T) {
 	// nothing in a published value is changed in place.
 	marked := *currentPrices()
 	marked.mkmIDs = maps.Clone(marked.mkmIDs)
-	marked.mkmIDs["sentinel"] = "kept"
+	marked.mkmIDs["sentinel"] = []string{"FIXTUREMKM-1"}
 	testSite.pricesPtr.Store(&marked)
 
 	// A buylist-only publish, the way a buylist load does it: the sellers,
@@ -667,12 +667,12 @@ func TestUploadResolvesCardmarketIDFromThePublishedSnapshot(t *testing.T) {
 	vendor := mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{}, mtgban.ScraperInfo{Name: "CK", Shorthand: "CK"})
 	vendors := []mtgban.Vendor{vendor}
 	testSite.pricesPtr.Store(withVendors(currentPrices(), vendors))
-	if got := currentPrices().mkmIDs["sentinel"]; got != "kept" {
-		t.Errorf("a buylist publish rebuilt the map: sentinel = %q", got)
+	if got := currentPrices().mkmIDs["sentinel"]; got == nil {
+		t.Error("a buylist publish rebuilt the map: no sentinel")
 	}
 
 	parser := newUploadParser(b, currentPrices())
-	if got := parser.MKMIDToUUID("sentinel"); got != "kept" {
+	if got := parser.MKMIDToUUID("sentinel"); got != "FIXTUREMKM-1" {
 		t.Errorf("the parser resolves from a map of its own, not the published one: %q", got)
 	}
 
@@ -697,27 +697,27 @@ func TestMKMIDIndexFollowsItsShelves(t *testing.T) {
 	withPrices(t, []mtgban.Seller{shelf}, currentPrices().vendors)
 	marked := *currentPrices()
 	marked.mkmIDs = maps.Clone(marked.mkmIDs)
-	marked.mkmIDs["sentinel"] = "kept"
+	marked.mkmIDs["sentinel"] = []string{"kept"}
 	testSite.pricesPtr.Store(&marked)
 
 	// Another store published: a new slice, the same shelf.
 	withPrices(t, []mtgban.Seller{shelf, other}, currentPrices().vendors)
-	if got := currentPrices().mkmIDs.Resolve("sentinel"); got != "kept" {
-		t.Errorf("a publish of another store rebuilt the map: sentinel = %q", got)
+	if got := currentPrices().mkmIDs["sentinel"]; got == nil {
+		t.Error("a publish of another store rebuilt the map: no sentinel")
 	}
-	if got := currentPrices().mkmIDs.Resolve("ck-1"); got != "" {
+	if got := currentPrices().mkmIDs["ck-1"]; got != nil {
 		t.Errorf("another store's id resolves: %q", got)
 	}
 
 	// The shelf published again: its map is new.
 	withPrices(t, []mtgban.Seller{mkmShelf("MKMTrend", map[string]string{"uuid-bbb": "200"}), other}, currentPrices().vendors)
-	if got := currentPrices().mkmIDs.Resolve("sentinel"); got != "" {
+	if got := currentPrices().mkmIDs["sentinel"]; got != nil {
 		t.Errorf("a new shelf kept the old map: sentinel = %q", got)
 	}
-	if got := currentPrices().mkmIDs.Resolve("200"); got != "uuid-bbb" {
-		t.Errorf("Resolve(200) = %q, want uuid-bbb", got)
+	if got := currentPrices().mkmIDs["200"]; !slices.Equal(got, []string{"uuid-bbb"}) {
+		t.Errorf("200 is filed under %q, want uuid-bbb", got)
 	}
-	if got := currentPrices().mkmIDs.Resolve("100"); got != "" {
+	if got := currentPrices().mkmIDs["100"]; got != nil {
 		t.Errorf("the replaced shelf's id still resolves: %q", got)
 	}
 

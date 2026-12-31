@@ -2,8 +2,9 @@
 //
 // The Cardmarket scrapers publish inventories keyed by uuid, with the
 // product each entry priced carried alongside it. An upload carrying a
-// Cardmarket id column asks the other direction, so Build reads the shelves
-// the other way round, once, into an Index the upload resolves from.
+// Cardmarket id column, and an API request naming a card by one, ask the
+// other direction, so Build reads the shelves the other way round, once,
+// into an Index both resolve from.
 //
 // The Index is built wherever the sellers are published, beside the other
 // indexes over them, so it always describes the shelves published with it:
@@ -16,14 +17,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
-// Index is, for each product id the Cardmarket shelves price, the card it
-// names: the base uuid, or "" where the shelves file the id under two
-// cards. A nil Index resolves nothing, which is what a game Cardmarket does
-// not sell has.
-type Index map[string]string
+// Index is, for each product id the Cardmarket shelves price, the uuids they
+// price under it. A nil Index resolves nothing, which is what a game
+// Cardmarket does not sell has.
+type Index map[string][]string
 
 // shelfNames are the Cardmarket scrapers that publish the product they
 // priced, which is what makes this direction possible at all.
@@ -49,18 +50,8 @@ func Sellers(sellers []mtgban.Seller) []mtgban.Seller {
 }
 
 // Build walks the Cardmarket shelves among sellers once and records, for
-// each product id they price, the card it names. Every other seller is
-// left alone: only the shelves publish the product they priced.
-//
-// One product is routinely several uuids, and which ones decides whether
-// the id names a card at all. Cardmarket sells a printing's finishes as one
-// product, so the foil and the plain entry answer to the same id and differ
-// only by the suffix the datastore files a finish under: half of the
-// 103,611 ids on the Magic shelves are shared that way, and the upload's
-// own foil column says which finish is meant. Those agree, and the base
-// uuid is the answer - the finish is re-resolved from the flag, not from
-// which shelf was read first. Only a disagreement about the card itself -
-// 1,525 ids, where the base uuids differ - names nothing.
+// each product id they price, the uuids it is filed under. Every other
+// seller is left alone: only the shelves publish the product they priced.
 func Build(sellers []mtgban.Seller) Index {
 	shelves := Sellers(sellers)
 	if len(shelves) == 0 {
@@ -70,45 +61,40 @@ func Build(sellers []mtgban.Seller) Index {
 	ids := Index{}
 	for _, seller := range shelves {
 		for uuid, entries := range seller.Inventory() {
-			base := baseUUID(uuid)
 			for _, entry := range entries {
-				if entry.OriginalID == "" {
+				if entry.OriginalID == "" || slices.Contains(ids[entry.OriginalID], uuid) {
 					continue
 				}
-				found, seen := ids[entry.OriginalID]
-				if !seen {
-					ids[entry.OriginalID] = base
-					continue
-				}
-				if found != base {
-					// Names nothing, and stays that way: "" is not a base
-					// uuid, so a later shelf agreeing with either of them
-					// cannot talk it back round.
-					ids[entry.OriginalID] = ""
-				}
+				ids[entry.OriginalID] = append(ids[entry.OriginalID], uuid)
 			}
 		}
 	}
 	return ids
 }
 
-// Resolve answers with the card a Cardmarket product id names, or "" if
+// Resolve answers with the card a Cardmarket product id names in b, or "" if
 // the id is unknown, and "" as well if it names more than one card.
 //
+// Cardmarket sells a printing's finishes as one product, so several uuids
+// under one id still name one card where b has them as finishes of each
+// other. The answer is the first of them b lists, the nonfoil where there is
+// one: which finish is meant is for the caller to say.
+//
 // An id the shelves do not price is unknown, and one they disagree about
-// names more than one card, which is the same answer: the row falls back
-// to its name and edition.
-func (ids Index) Resolve(mkmID string) string {
-	return ids[mkmID]
-}
-
-// baseUUID drops the suffix the datastore files a non-default finish under,
-// so two finishes of one printing are recognised as the one card they are.
-func baseUUID(uuid string) string {
-	for _, suffix := range []string{"_f", "_e"} {
-		if strings.HasSuffix(uuid, suffix) {
-			return strings.TrimSuffix(uuid, suffix)
+// names more than one card, which is the same answer: an upload's row falls
+// back to its name and edition.
+func (ids Index) Resolve(b *matcher.Backend, mkmID string) string {
+	uuids := ids[mkmID]
+	if len(uuids) == 0 {
+		return ""
+	}
+	// A foil filed as a card of its own lists its own finishes first, so the
+	// lowest uuid is asked, whichever order the shelves were read in.
+	siblings := b.FinishSiblings(slices.Min(uuids))
+	for _, uuid := range uuids {
+		if !slices.Contains(siblings, uuid) {
+			return ""
 		}
 	}
-	return uuid
+	return siblings[0]
 }
