@@ -12,8 +12,9 @@ function realListStorage() {
 
 // Runs user-state.js signed in with a local backpack against a server copy,
 // and returns the backpack the reconcile PUT pushes; clean leaves the dirty
-// flag unset; max stands in for the tier's backpack size.
-async function reconcileBackpack(local, server, clean, max, tabs, extra) {
+// flag unset; max stands in for the tier's backpack size; renamed is the
+// server's answer to a page of a new build asking about its card ids.
+async function reconcileBackpack(local, server, clean, max, tabs, extra, renamed) {
     const m = Object.assign(clean ? {} : { mtgban_userstate_dirty: '1' }, extra);
     if (local) m.mtgban_backpack = JSON.stringify(local);
     const storage = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } };
@@ -23,11 +24,17 @@ async function reconcileBackpack(local, server, clean, max, tabs, extra) {
     if (max) window.BAN_BACKPACK_MAX = max;
     if (tabs) window.BAN_BACKPACK_TABS = tabs;
     const document = { documentElement: { dataset: { signedIn: 'true' } }, readyState: 'complete', addEventListener() {} };
+    if (renamed) document.currentScript = { src: 'https://mtgban.com/js/user-state.js?hash=abc123' };
+    const asked = [];
     const state = { version: 3, favorites: [], recents: [], preferences: {}, backpack: server };
     const puts = [];
     const writes = [];
     const encodings = [];
     const fetch = async (url, opts) => {
+        if (url === '/api/card-ids') {
+            asked.push(JSON.parse(opts.body));
+            return renamed === 'down' ? { ok: false, status: 503 } : { ok: true, status: 200, json: () => Promise.resolve(renamed) };
+        }
         if (opts && (opts.method === 'PUT' || opts.method === 'PATCH')) writes.push(opts.method);
         if (opts && opts.method === 'PUT') {
             const gzipped = opts.headers['Content-Encoding'] === 'gzip';
@@ -41,7 +48,7 @@ async function reconcileBackpack(local, server, clean, max, tabs, extra) {
         window, document, storage, session, fetch, realListStorage());
     // A big body is compressed first, which takes a few turns of the loop.
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
-    return { pushed: puts.length ? puts[0].backpack : null, prefs: puts.length ? puts[0].preferences : null, stored: JSON.parse(m.mtgban_backpack), rendered, writes, encodings, m };
+    return { pushed: puts.length ? puts[0].backpack : null, prefs: puts.length ? puts[0].preferences : null, stored: JSON.parse(m.mtgban_backpack), rendered, writes, encodings, asked, m };
 }
 
 const entry = (id, qty, m, extra) => Object.assign({ id, name: 'N ' + id, edition: 'E', set: 'S', number: '1', finishTag: '', finishClass: '', img: '', cw: false, qty, t: m, m }, extra);
@@ -240,4 +247,37 @@ test('a grade changed on another device keeps the card\'s place among cards adde
         [at('a'), at('b'), at('c'), at('d')],
         [at('a'), at('b', { cond: 'SP', m: now - 1 }), at('c'), at('d'), at('b', { m: now - 1, del: now - 1 })]);
     expect(stored.filter((e) => !e.del).map((e) => e.id + (e.cond || ''))).toEqual(['a', 'bSP', 'c', 'd']);
+});
+
+const names = (list) => list.map((e) => e.id + (e.del ? ' gone' : '')).sort();
+
+test('a new build renames the saved cards before the first merge, so none doubles', async () => {
+    const now = Date.now();
+    const { stored, asked, m, writes } = await reconcileBackpack(
+        [entry('a', 2, now - 9), entry('b', 1, now - 5, { del: now - 5 }), entry('foil_f', 1, now - 7)],
+        [entry('a_n', 2, now - 9), entry('b_n', 1, now - 8), entry('foil_f', 1, now - 7)],
+        false, 100, 1, { mtgban_favorites: JSON.stringify([{ id: 'c', t: 1 }]) },
+        { a: 'a_n', b: 'b_n', c: 'c_n' });
+    expect(asked).toEqual([['c', 'a', 'b', 'foil_f']]);
+    expect(names(stored)).toEqual(['a_n', 'b_n gone', 'foil_f']);
+    expect(JSON.parse(m.mtgban_favorites).map((f) => f.id)).toEqual(['c_n']);
+    expect(m.mtgban_card_ids_build).toBe('abc123');
+    expect(writes).toEqual(['PUT']);
+});
+
+test('a list already holding both spellings keeps the newer entry of each card', async () => {
+    const now = Date.now();
+    const { stored } = await reconcileBackpack(
+        [entry('a', 1, now - 9), entry('b', 1, now - 8), entry('a_n', 4, now - 3)], [entry('a_n', 4, now - 3)],
+        false, 100, 1, null, { a: 'a_n', b: 'b_n' });
+    expect(stored.map((e) => [e.id, e.qty]).sort()).toEqual([['a_n', 4], ['b_n', 1]]);
+});
+
+test('the same build asks once, and a server that cannot answer is asked again', async () => {
+    const again = await reconcileBackpack([entry('a', 1, 1)], [], false, 100, 1, { mtgban_card_ids_build: 'abc123' }, { a: 'a_n' });
+    expect(again.asked).toEqual([]);
+    const down = await reconcileBackpack([entry('a', 1, 1)], [], false, 100, 1, null, 'down');
+    expect(down.asked).toHaveLength(1);
+    expect(down.m.mtgban_card_ids_build).toBeUndefined();
+    expect(names(down.stored)).toEqual(['a']);
 });

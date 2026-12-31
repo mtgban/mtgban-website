@@ -8,6 +8,9 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/mtgban/go-mtgban/matcher/magic"
+
+	"github.com/mtgban/mtgban-website/ratelimit"
 	"github.com/mtgban/mtgban-website/userstate"
 )
 
@@ -74,7 +77,7 @@ func backpackTabsFromValues(v url.Values) int {
 
 // UserStateAPI authenticates the caller from their signed cookie/sig, then
 // delegates request handling to the userstate package.
-func UserStateAPI(w http.ResponseWriter, r *http.Request) {
+func (s *site) UserStateAPI(w http.ResponseWriter, r *http.Request) {
 	v := parseSig(verifiedRequestSignature(r))
 	email := v.Get("UserEmail")
 	if email == "" {
@@ -83,5 +86,52 @@ func UserStateAPI(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "not signed in"})
 		return
 	}
-	userstate.ServeAPI(w, r, UserStateDB, userStateIdentity(email), string(Config().Game), backpackMaxFromValues(v), backpackTabsFromValues(v), userstate.Hooks{Observe: requestObserver})
+	b := s.backend()
+	userstate.ServeAPI(w, r, UserStateDB, userStateIdentity(email), string(Config().Game), backpackMaxFromValues(v), backpackTabsFromValues(v), userstate.Hooks{
+		Observe:   requestObserver,
+		CurrentID: func(id string) string { return magic.CurrentID(b, id) },
+	})
+}
+
+// maxCardIDsBody fits the ids of the fullest backpacks, removed cards too.
+const maxCardIDsBody = 1 << 20
+
+// cardIDsLimiter throttles CardIDsAPI per address; a browser asks once a build.
+var cardIDsLimiter = ratelimit.NewLimiter(1, 10)
+
+// CardIDsAPI takes the card ids a browser has saved, as a JSON list, and
+// answers with a map of those the datastore spells another way now.
+func (s *site) CardIDsAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		errorResponse(w, http.StatusMethodNotAllowed, "POST only")
+		return
+	}
+	if !cardIDsLimiter.Allow(sharedClientKey(r)) {
+		observe(r, "ratelimit.reject", "card_ids")
+		errorResponse(w, http.StatusTooManyRequests, "too many requests")
+		return
+	}
+	b := s.backend()
+	// Before the datastore loads no id can be placed, and the browser would
+	// take that for an answer.
+	if len(b.UUIDs) == 0 {
+		errorResponse(w, http.StatusServiceUnavailable, "not ready")
+		return
+	}
+	var ids []string
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCardIDsBody)).Decode(&ids)
+	if err != nil {
+		errorResponse(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	renamed := map[string]string{}
+	for _, id := range ids {
+		current := magic.CurrentID(b, id)
+		if current != id {
+			renamed[id] = current
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(renamed)
 }

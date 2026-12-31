@@ -183,6 +183,100 @@ func TestServeAPIRefusesABackpackThatDropsACard(t *testing.T) {
 	}
 }
 
+// respelled is a datastore that added a suffix to every id not ending in one.
+func respelled(id string) string {
+	if strings.HasSuffix(id, "_n") || strings.HasSuffix(id, "_f") {
+		return id
+	}
+	return id + "_n"
+}
+
+func TestRenameCards(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"an old id", `[{"id":"a","qty":2,"paid":1.50}]`, `[{"id":"a_n","paid":1.50,"qty":2}]`},
+		{"nothing old", `[{"qty":2, "id":"a_f"}]`, `[{"qty":2, "id":"a_f"}]`},
+		{"both spellings, the newer kept in the first's place", `[{"id":"a","m":1},{"id":"b_f"},{"id":"a_n","m":2,"qty":3}]`, `[{"id":"a_n","m":2,"qty":3},{"id":"b_f"}]`},
+		{"a removal beats an older card", `[{"id":"a_n","t":5},{"id":"a","t":1,"m":9,"del":9}]`, `[{"del":9,"id":"a_n","m":9,"t":1}]`},
+		{"grades and backpacks stay apart", `[{"id":"a"},{"id":"a","cond":"SP"},{"id":"a_n","pack":2}]`, `[{"id":"a_n"},{"cond":"SP","id":"a_n"},{"id":"a_n","pack":2}]`},
+		{"entries without an id are kept", `[{"t":1},{"t":2},{"id":"a"}]`, `[{"t":1},{"t":2},{"id":"a_n"}]`},
+		{"not a list", `{"id":"a"}`, `{"id":"a"}`},
+		{"no list", ``, ``},
+	}
+	for _, tc := range cases {
+		got := string(renameCards(json.RawMessage(tc.in), respelled))
+		if got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Between a rename of the stored lists and of a browser's own, each side can
+// hold the older ids: no write is refused over the spelling, none doubles a
+// card, and the reader is always answered with the current ones.
+func TestServeAPIRenamesCards(t *testing.T) {
+	c := testClient(t)
+	freshHash(t, c)
+	email := t.Name() + "@example.com"
+	call := func(hooks Hooks, method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ServeAPI(w, httptest.NewRequest(method, path, strings.NewReader(body)), c, email, "", 2, 1, hooks)
+		return w
+	}
+	ids := func(w *httptest.ResponseRecorder) (State, []string) {
+		t.Helper()
+		var st State
+		err := json.Unmarshal(w.Body.Bytes(), &st)
+		if err != nil {
+			t.Fatalf("%d %s: %v", w.Code, w.Body, err)
+		}
+		var list []backpackEntry
+		_ = json.Unmarshal(st.Backpack, &list)
+		var out []string
+		for _, e := range list {
+			out = append(out, e.key())
+		}
+		return st, out
+	}
+	now := Hooks{CurrentID: respelled}
+
+	w := call(Hooks{}, http.MethodPatch, "/api/userstate/backpack", `{"data":[{"id":"a"},{"id":"b"}],"version":0}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("storing the old ids = %d", w.Code)
+	}
+	st, got := ids(call(now, http.MethodGet, "/api/userstate/", ""))
+	if !slices.Equal(got, []string{"1/a_n|NM", "1/b_n|NM"}) {
+		t.Fatalf("GET = %v", got)
+	}
+	// Stale: answered with the stored list, renamed.
+	w = call(now, http.MethodPatch, "/api/userstate/favorites", `{"data":[],"version":99}`)
+	_, got = ids(w)
+	if w.Code != http.StatusConflict || !slices.Equal(got, []string{"1/a_n|NM", "1/b_n|NM"}) {
+		t.Fatalf("stale PATCH = %d %v", w.Code, got)
+	}
+	// Four live entries over a limit of two, but two cards.
+	v := strconv.FormatInt(st.Version, 10)
+	w = call(now, http.MethodPut, "/api/userstate/", `{"favorites":[{"id":"f"}],"backpack":[{"id":"a"},{"id":"a_n"},{"id":"b"},{"id":"b_n"}],"version":`+v+`}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("doubled PUT = %d %s", w.Code, w.Body)
+	}
+	st, err := c.Get(t.Context(), HashEmail(email))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameBackpack(t, st.Backpack, json.RawMessage(`[{"id":"a_n"},{"id":"b_n"}]`)) || !strings.Contains(string(st.Favorites), `"f_n"`) {
+		t.Fatalf("stored %s, favorites %s", st.Backpack, st.Favorites)
+	}
+	// Leaving a card out is still refused.
+	v = strconv.FormatInt(st.Version, 10)
+	w = call(now, http.MethodPatch, "/api/userstate/backpack", `{"data":[{"id":"a"}],"version":`+v+`}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("dropping PATCH = %d", w.Code)
+	}
+}
+
 // A sync body may come gzipped, and is held to maxBody as sent and to
 // maxDecoded once unpacked; a body past either is refused with 413.
 func TestDecodeBodyTakesGzip(t *testing.T) {

@@ -146,7 +146,9 @@ func (s *site) registerRoutes() {
 	http.Handle("/api/v2/", enforceAPISigning(http.HandlerFunc(s.PriceAPIv2)))
 	http.Handle("/api/suggest", noSigning(http.HandlerFunc(s.SuggestAPI)))
 	http.Handle("/api/settings/modal", noSigning(http.HandlerFunc(s.SettingsModal)))
-	http.Handle("/api/userstate/", noSigning(http.HandlerFunc(UserStateAPI)))
+	http.Handle("/api/userstate/", noSigning(http.HandlerFunc(s.UserStateAPI)))
+	// Unsigned: a reader who never signed in has saved cards too.
+	http.Handle("/api/card-ids", noSigning(http.HandlerFunc(s.CardIDsAPI)))
 	// Stores a results page's rows for a share link; it checks the reader's
 	// own signature for the Upload grant.
 	http.Handle("/api/upload/share", noSigning(http.HandlerFunc(UploadShareAPI)))

@@ -990,7 +990,46 @@
         Promise.resolve(p).then(markReady, markReady);
     }
 
+    // The server may spell a card's id another way than when it was saved
+    // here. IDS_KEY is the build that last checked the ones in this browser:
+    // the first page of another one asks again, before the first sync, or one
+    // card would merge as two. Returns null when there is nothing to ask.
+    var IDS_KEY = 'mtgban_card_ids_build';
+    var build = ((document.currentScript && document.currentScript.src || '').match(/[?&]hash=([^&]+)/) || [])[1];
+    function renameSaved() {
+        if (!build || readLocal(IDS_KEY, '') === build) return null;
+        var saved = {};
+        localFavorites().concat(localBackpack()).forEach(function(e) { if (e && e.id) saved[e.id] = true; });
+        var ids = Object.keys(saved);
+        if (!ids.length) return null;
+        return fetch('/api/card-ids', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids)
+        }).then(function(r) { return r.ok ? r.json() : null; }).then(function(renamed) {
+            if (!renamed) return;
+            // Read again: the lists may have changed since the request
+            var changed = renameList(FAVORITES_KEY, localFavorites(), renamed, function(f) { return f.id; });
+            changed = renameList(BACKPACK_KEY, localBackpack(), renamed, ListStorage.backpackKey) || changed;
+            rawSetItem(IDS_KEY, build);
+            if (changed) rerender();
+        }).catch(function() {});
+    }
+
+    // renameList saves a list under its cards' new ids, in its order. Two
+    // entries that come to name one card merge as in a sync, the newer kept.
+    function renameList(key, list, renamed, idOf) {
+        var changed = false;
+        list.forEach(function(e) {
+            if (!e || !Object.prototype.hasOwnProperty.call(renamed, e.id)) return;
+            e.id = renamed[e.id];
+            changed = true;
+        });
+        if (changed) rawSetItem(key, JSON.stringify(mergeList(list, [], idOf, 0, list.length, 'local')));
+        return changed;
+    }
+
     try { adoptAccount(); } catch (e) {}
+    var renaming = null;
+    try { renaming = renameSaved(); } catch (e) {}
 
     // Anonymous visitors get no sync layer (no shim, listeners, or hydrate).
     if (signedIn) {
@@ -1020,10 +1059,14 @@
             saveBefore(e, function() { e.target.submit(); });
         });
 
+        var start = function() {
+            if (renaming) renaming.then(hydrateAndSettle);
+            else hydrateAndSettle();
+        };
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', hydrateAndSettle);
+            document.addEventListener('DOMContentLoaded', start);
         } else {
-            hydrateAndSettle();
+            start();
         }
     } else {
         markReady();

@@ -172,6 +172,7 @@ var notSettings = []string{
 	"mtgban_userstate_synced", // sync bookkeeping account
 	"mtgban_userstate_fp",     // sync bookkeeping fingerprint
 	"mtgban_userstate_clock",  // sync bookkeeping clock
+	"mtgban_card_ids_build",   // build that last checked the saved card ids
 	"offline_available",       // server flag left
 	"chartAddPending",         // chart modal handoff
 	"uploadTextArea",          // unsent upload draft
