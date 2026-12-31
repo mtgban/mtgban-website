@@ -145,7 +145,7 @@ func newUploadParser(b *matcher.Backend, p *prices) *docparse.Parser {
 		},
 		TCGSkuToUUID:      p.tcgSKUs.Resolve,
 		TCGSkuToCondition: p.tcgSKUs.Condition,
-		MKMIDToUUID:       p.mkmIDs.Resolve,
+		MKMIDToUUID:       func(mkmID string) string { return p.mkmIDs.Resolve(b, mkmID) },
 		PreferredPrinting: func(x, y string) bool { return sortSets(b, x, y) },
 	}
 }

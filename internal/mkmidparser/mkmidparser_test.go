@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
@@ -29,13 +30,34 @@ func elsewhere(shorthand string) mtgban.Seller {
 	})
 }
 
+// backend holds each printing given as its finishes, the first its nonfoil.
+func backend(printings ...[]string) *matcher.Backend {
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{}}
+	for _, uuids := range printings {
+		finishes := map[string]string{matcher.FinishNonfoil: uuids[0]}
+		for _, uuid := range uuids[1:] {
+			finishes[uuid] = uuid
+		}
+		for _, uuid := range uuids {
+			b.UUIDs[uuid] = &matcher.CardObject{Card: matcher.Card{UUID: uuid, FoilUUIDs: finishes}}
+		}
+	}
+	return b
+}
+
 func TestResolve(t *testing.T) {
+	b := backend(
+		[]string{"uuid-aaa"}, []string{"uuid-bbb"}, []string{"uuid-ccc"}, []string{"uuid-box"},
+		[]string{"uuid-ddd", "uuid-ddd_f"}, []string{"uuid-eee", "uuid-eee_e"},
+		[]string{"uuid-fff_nonfoil", "uuid-fff_coldfoil"},
+	)
 	ids := Build([]mtgban.Seller{
 		shelf("MKMTrend", map[string]string{
-			"uuid-aaa": "265854",
-			"uuid-bbb": "300001",
-			"uuid-ddd": "400001",
-			"uuid-eee": "400002",
+			"uuid-aaa":  "265854",
+			"uuid-bbb":  "300001",
+			"uuid-ddd":  "400001",
+			"uuid-eee":  "400002",
+			"uuid-gone": "600001",
 		}),
 		shelf("MKMLow", map[string]string{
 			// The same card priced by the other index: an agreement, not
@@ -51,6 +73,9 @@ func TestResolve(t *testing.T) {
 			// Etched is filed under its own suffix too, and is the same
 			// card for the same reason.
 			"uuid-eee_e": "400002",
+			// Lorcana and Pokemon file every finish under a suffix.
+			"uuid-fff_nonfoil":  "400003",
+			"uuid-fff_coldfoil": "400003",
 		}),
 		shelf("MKMSealed", map[string]string{
 			// Published by the sealed scraper rather than either singles
@@ -68,12 +93,14 @@ func TestResolve(t *testing.T) {
 		{"a product two printings answer to", "300001", ""},
 		{"a product's two finishes", "400001", "uuid-ddd"},
 		{"a product's etched twin", "400002", "uuid-eee"},
+		{"a product whose finishes all carry a suffix", "400003", "uuid-fff_nonfoil"},
 		{"a sealed product", "500001", "uuid-box"},
+		{"a card the datastore lacks", "600001", ""},
 		{"unknown product", "999999", ""},
 		{"empty id", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ids.Resolve(tc.mkmID); got != tc.want {
+			if got := ids.Resolve(b, tc.mkmID); got != tc.want {
 				t.Errorf("Resolve(%q) = %q, want %q", tc.mkmID, got, tc.want)
 			}
 		})
@@ -91,7 +118,7 @@ func TestBuildWithNoShelves(t *testing.T) {
 	if got := Build([]mtgban.Seller{elsewhere("CK")}); got != nil {
 		t.Errorf("Build with no shelf = %v, want nil", got)
 	}
-	if got := Index(nil).Resolve("265854"); got != "" {
+	if got := Index(nil).Resolve(backend(), "265854"); got != "" {
 		t.Errorf("a nil Index resolved %q, want empty string", got)
 	}
 }
@@ -104,7 +131,7 @@ func TestBuildReadsOnlyTheShelves(t *testing.T) {
 		elsewhere("CK"),
 		shelf("MKMTrend", map[string]string{"uuid-mkm": "265854"}),
 	})
-	if got := ids.Resolve("265854"); got != "uuid-mkm" {
+	if got := ids.Resolve(backend([]string{"uuid-mkm"}), "265854"); got != "uuid-mkm" {
 		t.Errorf("Resolve = %q, want uuid-mkm", got)
 	}
 }
@@ -127,7 +154,7 @@ func BenchmarkBuild(b *testing.B) {
 	}
 	b.ResetTimer()
 	for range b.N {
-		if Build(sellers).Resolve("800000") != "uuid-000000" {
+		if len(Build(sellers)["800000"]) != 1 {
 			b.Fatal("build resolved nothing")
 		}
 	}
