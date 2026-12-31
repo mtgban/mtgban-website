@@ -376,7 +376,7 @@ func TestArbitRunningLow(t *testing.T) {
 	}
 
 	b := backend()
-	const bolt = "78380203-7623-50bc-ab48-577cd655ee9a"
+	bolt := magic.CurrentID(b, "78380203-7623-50bc-ab48-577cd655ee9a")
 	excluded := map[string]string{}
 	for _, id := range b.GetUUIDs() {
 		co, err := b.GetUUID(id)
@@ -516,11 +516,9 @@ func TestArbitMedianSales(t *testing.T) {
 		t.Fatal("no sealed products to list")
 	}
 	box, bundle := boxes[0], boxes[1]
-	const (
-		bolt   = "78380203-7623-50bc-ab48-577cd655ee9a"
-		memory = "091c88e3-0ea6-5d37-b3f7-7fa01e86da5d" // Selective Memory, Worldwake
-		kiora  = "0b922fe8-0130-5a97-bea1-141f9e6705f4" // Kiora Bests the Sea God, Theros Beyond Death
-	)
+	bolt := magic.CurrentID(backend(), "78380203-7623-50bc-ab48-577cd655ee9a")
+	memory := magic.CurrentID(backend(), "091c88e3-0ea6-5d37-b3f7-7fa01e86da5d") // Selective Memory, Worldwake
+	kiora := magic.CurrentID(backend(), "0b922fe8-0130-5a97-bea1-141f9e6705f4")  // Kiora Bests the Sea God, Theros Beyond Death
 	at := uint32(time.Now().Add(-time.Hour).Unix())
 	sold := func(grade int, cents uint32) *salesvelocity.Recent {
 		r := &salesvelocity.Recent{}

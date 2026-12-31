@@ -1244,8 +1244,10 @@ func TestSearchAPIReadsANumberAsAnID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, rec.Body.String())
 	}
-	if got := slices.Sorted(maps.Keys(out.Retail)); !slices.Equal(got, []string{uuid}) {
-		t.Errorf("API %s reaches %v, want the TCGplayer id's %s", tcgID, got, uuid)
+	co, _ := ds.backend.GetUUID(uuid)
+	want := getIDFromMode(ds.backend, currentPrices(), "mtgjson", "", co)
+	if got := slices.Sorted(maps.Keys(out.Retail)); !slices.Equal(got, []string{want}) {
+		t.Errorf("API %s reaches %v, want the TCGplayer id's %s", tcgID, got, want)
 	}
 
 	sig := signedAs(t, url.Values{"SearchDownloadCSV": {"true"}}, time.Now().Add(time.Hour))
