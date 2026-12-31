@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 
 globalThis.self = globalThis;
+// Another file's document stand-in may be here, with no addEventListener.
+const standIn = globalThis.document;
+delete globalThis.document;
 await import('../js/search-folds.js');
+if (standIn) globalThis.document = standIn;
 const { onToggle } = globalThis.SearchFolds;
 
 // fold is a details of the page, counting the times it is scrolled to.
