@@ -119,6 +119,7 @@ func TestAPITermsStateTheDeal(t *testing.T) {
 			"Do not distribute your keys.",
 			"We monitor how the API is used, to prevent abuse",
 			"at any time, for any reason, and with or without notice",
+			"governed by the laws of the State of Delaware",
 		} {
 			if !strings.Contains(page, want) {
 				t.Errorf("mobile=%v: API terms lack %q", mobile, want)
