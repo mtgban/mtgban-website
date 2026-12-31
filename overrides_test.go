@@ -20,7 +20,7 @@ func TestApplyOverridesByKind(t *testing.T) {
 
 	// Retail overrides apply to a seller's inventory.
 	inv := mtgban.InventoryRecord{"wrongR": {{Price: 1}}, "wrongB": {{Price: 9}}}
-	seller := applyInventoryOverrides(mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: "CK"}))
+	seller := applyInventoryOverrides(respelledBackend(), mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: "CK"}))
 	got := seller.Inventory()
 	if _, ok := got["wrongR"]; ok {
 		t.Error("retail wrong key should have been remapped away")
@@ -35,7 +35,7 @@ func TestApplyOverridesByKind(t *testing.T) {
 
 	// Buylist overrides apply to a vendor's buylist.
 	bl := mtgban.BuylistRecord{"wrongB": {{}}, "wrongR": {{}}}
-	vendor := applyBuylistOverrides(mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{Shorthand: "CK"}))
+	vendor := applyBuylistOverrides(respelledBackend(), mtgban.NewVendorFromBuylist(bl, mtgban.ScraperInfo{Shorthand: "CK"}))
 	gotbl := vendor.Buylist()
 	if _, ok := gotbl["wrongB"]; ok {
 		t.Error("buylist wrong key should have been remapped away")
@@ -45,6 +45,21 @@ func TestApplyOverridesByKind(t *testing.T) {
 	}
 	if _, ok := gotbl["wrongR"]; !ok {
 		t.Error("retail override leaked into buylist apply")
+	}
+}
+
+// An override written before the datastore respelled its ids still applies.
+func TestOverridesAreRespelled(t *testing.T) {
+	keyOverridesStore.Set(KeyOverrides{"CK": {overrideKindRetail: {"card_n": "foil_f"}}})
+	t.Cleanup(func() { keyOverridesStore.Set(KeyOverrides{}) })
+	inv := mtgban.InventoryRecord{"card": {{Price: 1}}}
+	b := respelledBackend()
+	got := applyInventoryOverrides(b, mtgban.NewSellerFromInventory(inv, mtgban.ScraperInfo{Shorthand: "CK"})).Inventory()
+	if len(got) != 1 || len(got["foil"]) != 1 {
+		t.Errorf("inventory = %v, want the entry under foil", got)
+	}
+	if bad := validateKeyOverrides(b, GetKeyOverrides()); len(bad) != 0 {
+		t.Errorf("refused on save: %v", bad)
 	}
 }
 

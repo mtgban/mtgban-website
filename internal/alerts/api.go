@@ -64,10 +64,12 @@ type Caller struct {
 type APIDeps struct {
 	Store APIStore
 	// Identity reads the caller; a status other than 200 is the refusal.
-	Identity   func(r *http.Request) (Caller, int, string)
-	Allowance  func(v url.Values) int
-	Prices     func(cardID string, side Side, v url.Values) []StorePrice
-	Resolve    func(cardID string) (Card, bool, bool)
+	Identity  func(r *http.Request) (Caller, int, string)
+	Allowance func(v url.Values) int
+	Prices    func(cardID string, side Side, v url.Values) []StorePrice
+	Resolve   func(cardID string) (Card, bool, bool)
+	// CurrentID is a card id as the datastore spells it now; nil keeps it.
+	CurrentID  func(cardID string) string
 	StoreLabel func(shorthand string) string
 	// Game is the site's game, read at call time.
 	Game    func() string
@@ -441,6 +443,9 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, c Caller) {
 	}
 	if req.Delivery == "" {
 		req.Delivery = DeliveryDiscord
+	}
+	if a.deps.CurrentID != nil {
+		req.CardID = a.deps.CurrentID(req.CardID)
 	}
 	card, sealed, found := a.deps.Resolve(req.CardID)
 	if !found {

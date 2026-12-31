@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/simplecloud"
 
@@ -86,7 +87,7 @@ func validateKeyOverrides(b *matcher.Backend, overrides KeyOverrides) []string {
 				if correct == "" {
 					continue // "" means drop the listing, always valid
 				}
-				if _, err := b.GetUUID(correct); err != nil {
+				if _, err := b.GetUUID(magic.CurrentID(b, correct)); err != nil {
 					bad = append(bad, fmt.Sprintf("%s/%s: %s → %s (unknown card)", shorthand, kind, wrong, correct))
 				}
 			}
@@ -159,9 +160,11 @@ func (s *site) reloadOverriddenScrapers(shorthands map[string]struct{}) {
 
 // remapRecord moves entries from each wrong UUID to its correct UUID in place,
 // merging into any entries already there. A correct UUID of "" drops the wrong
-// entries. It is generic over the inventory and buylist record element types.
-func remapRecord[E any](record map[string][]E, remap map[string]string) {
+// entries. The overrides may spell an id as an older datastore did. It is
+// generic over the inventory and buylist record element types.
+func remapRecord[E any](b *matcher.Backend, record map[string][]E, remap map[string]string) {
 	for wrong, correct := range remap {
+		wrong, correct = magic.CurrentID(b, wrong), magic.CurrentID(b, correct)
 		entries, ok := record[wrong]
 		if !ok {
 			continue
@@ -177,23 +180,23 @@ func remapRecord[E any](record map[string][]E, remap map[string]string) {
 // applyInventoryOverrides returns a seller whose inventory has had this seller's
 // wrong->correct UUID remappings applied. The seller is returned untouched when
 // it has no configured overrides.
-func applyInventoryOverrides(seller mtgban.Seller) mtgban.Seller {
+func applyInventoryOverrides(b *matcher.Backend, seller mtgban.Seller) mtgban.Seller {
 	remap := GetKeyOverrides()[seller.Info().Shorthand][overrideKindRetail]
 	if len(remap) == 0 {
 		return seller
 	}
 	inv := seller.Inventory()
-	remapRecord(inv, remap)
+	remapRecord(b, inv, remap)
 	return mtgban.NewSellerFromInventory(inv, seller.Info())
 }
 
 // applyBuylistOverrides is the buylist counterpart of applyInventoryOverrides.
-func applyBuylistOverrides(vendor mtgban.Vendor) mtgban.Vendor {
+func applyBuylistOverrides(b *matcher.Backend, vendor mtgban.Vendor) mtgban.Vendor {
 	remap := GetKeyOverrides()[vendor.Info().Shorthand][overrideKindBuylist]
 	if len(remap) == 0 {
 		return vendor
 	}
 	bl := vendor.Buylist()
-	remapRecord(bl, remap)
+	remapRecord(b, bl, remap)
 	return mtgban.NewVendorFromBuylist(bl, vendor.Info())
 }

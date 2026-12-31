@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/ratelimit"
 	"github.com/mtgban/mtgban-website/userstate"
 )
@@ -165,6 +166,7 @@ func sharedRows(b *matcher.Backend, p *prices, raw json.RawMessage) []sharedFavo
 		if jsonTruthy(e.Del) {
 			continue
 		}
+		e.ID = magic.CurrentID(b, e.ID)
 		_, err := b.GetUUID(e.ID)
 		if err != nil {
 			continue

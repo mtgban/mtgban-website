@@ -30,10 +30,23 @@ import (
 	"github.com/mtgban/mtgban-website/internal/siteorigin"
 )
 
+// currentIDs puts each of a list's card ids as the datastore spells it now.
+func currentIDs(b *matcher.Backend, ids []string) {
+	for i, id := range ids {
+		ids[i] = magic.CurrentID(b, id)
+	}
+}
+
 // externalUUID resolves an outside identifier without knowing which id space
 // it lives in, the way matcher.ExternalUUID used to: the spaces in their
-// historical order, first hit wins.
+// historical order, first hit wins. An id of ours spelled another way, as an
+// old link has it, comes first: in the other spaces it can name another
+// finish.
 func externalUUID(b *matcher.Backend, id string) string {
+	current := magic.CurrentID(b, id)
+	if current != id {
+		return current
+	}
 	for _, space := range []matcher.IDSpace{
 		matcher.IDSpaceMTGJSON,
 		matcher.IDSpaceScryfall,

@@ -60,6 +60,9 @@ func resolveBackpacks(ctx context.Context, sig string, b *matcher.Backend, confi
 		log.Printf("search: reading the backpacks failed: %v", err)
 		return nil
 	}
+	for _, pack := range backpacks {
+		currentIDs(b, pack.Cards)
+	}
 	packs := backpackMembers(backpacks)
 	applyBackpacks(b, config, packs)
 	return packs

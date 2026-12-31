@@ -561,6 +561,22 @@ func TestAlertsAPICSRF(t *testing.T) {
 	}
 }
 
+// An open page can still name a card by an older id; the alert keeps the
+// current one.
+func TestAlertsAPICreateKeepsTheCurrentID(t *testing.T) {
+	store := newFakeAlertStore()
+	api := testAlertsAPI(store)
+	api.deps.CurrentID = func(id string) string { return strings.TrimSuffix(id, "_n") }
+	hash := testHash("a@b.com")
+	store.contacts[hash] = Contact{UserHash: hash, DiscordUserID: "1", Tier: "Legacy"}
+	body := `{"card_id":"card-1_n","side":"buylist","condition":"NM","above":{"kind":"abs","value":15},"delivery":"discord"}`
+	w := httptest.NewRecorder()
+	api.ServeHTTP(w, alertsRequest("POST", "/api/alerts/", body, testCaller("a@b.com", "Legacy")))
+	if w.Code != http.StatusCreated || store.rows[1].CardID != "card-1" {
+		t.Fatalf("create = %d %s, stored %q", w.Code, w.Body, store.rows[1].CardID)
+	}
+}
+
 func TestAlertsAPICreateListEditDelete(t *testing.T) {
 	store := newFakeAlertStore()
 	api := testAlertsAPI(store)

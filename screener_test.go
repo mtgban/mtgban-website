@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
@@ -478,9 +479,9 @@ func TestMoverCardIdResolvesTCGRows(t *testing.T) {
 
 	// A token sheet's row still filed under the id the matcher gave it
 	// before resolves by its alias uuid, which is the sheet's id now
-	sheet := "7ed91f61-e5a7-54fb-8b3f-d3fc604a2fc4"
+	sheet := magic.CurrentID(backend(), "7ed91f61-e5a7-54fb-8b3f-d3fc604a2fc4")
 	stored := "915356b7-202a-5619-b003-e613d245d5bb_tp_a1b995bd-aec0-5b7f-8db9-65b77d465558"
-	uuid, isFoil, ok = moverCardID(backend(), timeseries.MoverRow{MtgjsonUUID: sheet, BanUUID: stored, IsFoil: true})
+	uuid, isFoil, ok = moverCardID(backend(), timeseries.MoverRow{MtgjsonUUID: timeseries.NormalizeUUID(sheet), BanUUID: stored, IsFoil: true})
 	if !ok || uuid != sheet || !isFoil {
 		t.Errorf("sheet row = %q/%v/%v, want %s/true/true", uuid, isFoil, ok, sheet)
 	}

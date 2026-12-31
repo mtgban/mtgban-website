@@ -662,6 +662,7 @@ func (s *site) Upload(w http.ResponseWriter, r *http.Request) {
 	if shared != nil {
 		in = withSharedRows(in, shared.Rows)
 	}
+	currentIDs(b, in.hashes)
 	if in.fileErr != nil && in.remoteURL == "" && in.textArea == "" && len(in.hashes) == 0 {
 		// A GET is someone arriving at the uploader, which is this page. A
 		// POST that carries nothing is a request that went wrong on the way -
@@ -860,6 +861,7 @@ func serveUploadTag(w http.ResponseWriter, r *http.Request, b *matcher.Backend, 
 	hashes := r.Form[hashTag+"hashes"]
 	hashesQtys := r.Form[hashTag+"hashesQtys"]
 	hashesCond := r.Form[hashTag+"hashesCond"]
+	currentIDs(b, hashes)
 	if hashes == nil {
 		return true, errTagWithoutCards
 	}

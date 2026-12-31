@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/timeseries"
 )
 
@@ -131,8 +132,8 @@ func hasMagicID(target *chartTarget) bool {
 // doesn't know the id it falls back to our own price history: a retired Magic
 // uuid, or a non-Magic TCGplayer product id.
 func matcherTarget(ctx context.Context, b *matcher.Backend, id string) (*chartTarget, error) {
-	searchID := id
-	co, err := b.GetUUID(id)
+	searchID := magic.CurrentID(b, id)
+	co, err := b.GetUUID(searchID)
 	if err != nil {
 		// Not a direct matcher id; try the external id map (Scryfall/TCGplayer).
 		if matched, merr := b.MatchID(id); merr == nil {
@@ -356,7 +357,7 @@ func magicTarget(b *matcher.Backend, banID int64, vi timeseries.VariantInfo) *ch
 		BanID:   banID,
 		BanUUID: vi.BanUUID,
 		// The printing the ban_id names, on its finish.
-		SearchID: vi.BanUUID,
+		SearchID: magic.CurrentID(b, vi.BanUUID),
 	}
 	// Display name comes from matcher, read off the finish's own id so
 	// the label names it (the chart uses BanID for data).

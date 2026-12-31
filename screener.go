@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/internal/salesvelocity"
 	"github.com/mtgban/mtgban-website/timeseries"
 	"golang.org/x/sync/singleflight"
@@ -362,13 +363,14 @@ var screenerFetch = func(ctx context.Context, metric, window int, minPrice, minP
 // finish.
 func moverCardID(b *matcher.Backend, row timeseries.MoverRow) (string, bool, bool) {
 	if row.BanUUID != "" {
-		_, err := b.GetUUID(row.BanUUID)
+		id := magic.CurrentID(b, row.BanUUID)
+		_, err := b.GetUUID(id)
 		if err == nil {
-			return row.BanUUID, row.IsFoil, true
+			return id, row.IsFoil, true
 		}
 	}
 	if row.MtgjsonUUID != "" {
-		return row.MtgjsonUUID, row.IsFoil, true
+		return magicFinishSearchID(b, row.MtgjsonUUID, row.IsFoil, row.IsEtched), row.IsFoil, true
 	}
 	if row.TCGProductID == 0 {
 		return "", false, false

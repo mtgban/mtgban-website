@@ -18,6 +18,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher"
 	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
+	"github.com/mtgban/mtgban-website/timeseries"
 )
 
 func TestBlocklistsFromValues(t *testing.T) {
@@ -1483,5 +1484,50 @@ func TestOfflineFlagsMatchTheSite(t *testing.T) {
 	}
 	if got := strings.Count(table, ": '"); got != len(Country2flag) {
 		t.Errorf("FLAGS has %d flags, Country2flag %d", got, len(Country2flag))
+	}
+}
+
+// respelledBackend holds a nonfoil and a foil, which older links and lists
+// name as "card_n" and "foil_f".
+func respelledBackend() *matcher.Backend {
+	b := &matcher.Backend{UUIDs: map[string]*matcher.CardObject{}}
+	for id, finish := range map[string]string{"card": matcher.FinishNonfoil, "foil": matcher.FinishFoil} {
+		b.UUIDs[id] = &matcher.CardObject{Card: matcher.Card{UUID: id, Name: id, Finish: finish}, Foil: finish == matcher.FinishFoil}
+	}
+	return b
+}
+
+// Every place an id reaches the site from outside reads another spelling of
+// it as the card it names.
+func TestOutsideIDsAreRespelled(t *testing.T) {
+	b := respelledBackend()
+	got := map[string]string{
+		"/go/ link":    externalUUID(b, "foil_f"),
+		"id: search":   strings.Join(fixupIDs(b, "card_n,foil_f"), ","),
+		"API path":     strings.Join(finishUUIDs(b, "card_n"), ","),
+		"chart target": magicTarget(b, 1, timeseries.VariantInfo{BanUUID: "foil_f"}).SearchID,
+	}
+	got["price mover"], _, _ = moverCardID(b, timeseries.MoverRow{BanUUID: "card_n"})
+	got["chart row"], _ = chartSearchID(b, "foil_f", nil)
+	card, _, _ := alertCardSnapshot(b, "foil_f")
+	got["alert"] = card.Name
+	for _, row := range sharedRows(b, emptyPrices, json.RawMessage(`[{"id":"card_n"}]`)) {
+		got["shared favorites"] += row.ID
+	}
+	hashes := []string{"card_n", "foil", "unknown_f"}
+	currentIDs(b, hashes)
+	got["upload"] = strings.Join(hashes, ",")
+
+	want := map[string]string{
+		"/go/ link": "foil", "id: search": "card,foil", "API path": "card", "chart target": "foil", "price mover": "card",
+		"chart row": "foil", "alert": "foil", "shared favorites": "card", "upload": "card,foil,unknown_f",
+	}
+	for place, id := range want {
+		if got[place] != id {
+			t.Errorf("%s: %q, want %q", place, got[place], id)
+		}
+	}
+	if !isValidChartID(b, "card_n") {
+		t.Error("the other spelling is not a chart id")
 	}
 }

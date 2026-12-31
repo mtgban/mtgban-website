@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
@@ -643,6 +644,7 @@ func apiPathCards(b *matcher.Backend, urlPath string) (string, []string) {
 
 // finishUUIDs is FinishSiblings with the id first when it is one of the matcher's uuids.
 func finishUUIDs(b *matcher.Backend, id string) []string {
+	id = magic.CurrentID(b, id)
 	siblings := b.FinishSiblings(id)
 	if i := slices.Index(siblings, id); i > 0 {
 		return slices.Concat([]string{id}, siblings[:i], siblings[i+1:])

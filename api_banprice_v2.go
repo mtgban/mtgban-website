@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
@@ -94,6 +95,7 @@ func v2SystemUUID(b *matcher.Backend, p *prices, system, id string) string {
 		}
 		return b.ConvertID(matcher.IDSpaceCardmarket, id)
 	}
+	id = magic.CurrentID(b, id)
 	_, err := b.GetUUID(id)
 	if err != nil {
 		return ""
