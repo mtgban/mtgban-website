@@ -140,7 +140,7 @@ func nearestTags(p Params, value string, tags []string) []string {
 func Name(p Params) string {
 	name := strings.TrimRight(p.RawQuery, "&*~`")
 	for _, field := range slices.Concat(p.UnknownSets, p.AppliedFilters) {
-		name = replaceField(name, field, "")
+		name = ReplaceField(name, field, "")
 	}
 	return strings.Trim(collapseSpaces(name), `"`)
 }
@@ -235,17 +235,17 @@ func rewrites(raw string, fields []string, nearest [][][]string) []string {
 				values = append(values, near[min(n, len(near)-1)])
 			}
 			key, _, _ := strings.Cut(field, ":")
-			query = replaceField(query, field, key+":"+strings.Join(values, ","))
+			query = ReplaceField(query, field, key+":"+strings.Join(values, ","))
 		}
 		out = append(out, query)
 	}
 	return out
 }
 
-// replaceField replaces the first field in query that stands as a term of
+// ReplaceField replaces the first field in query that stands as a term of
 // its own, not inside a longer one, with value: in "s:atw s:at", s:at is
 // the second term, not the start of the first.
-func replaceField(query, field, value string) string {
+func ReplaceField(query, field, value string) string {
 	for from := 0; ; {
 		at := strings.Index(query[from:], field)
 		if at < 0 {

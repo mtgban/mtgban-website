@@ -87,9 +87,9 @@ func TestReplaceField(t *testing.T) {
 		{"bolt s:atw&", "s:atw", "s:atq", "bolt s:atq&"},
 		{"bolt s:lea", "s:m10", "", "bolt s:lea"},
 	} {
-		got := replaceField(tt.query, tt.field, tt.value)
+		got := ReplaceField(tt.query, tt.field, tt.value)
 		if got != tt.want {
-			t.Errorf("replaceField(%q, %q, %q) = %q, want %q", tt.query, tt.field, tt.value, got, tt.want)
+			t.Errorf("ReplaceField(%q, %q, %q) = %q, want %q", tt.query, tt.field, tt.value, got, tt.want)
 		}
 	}
 	got := rewrites("s:atw s:at", []string{"s:atw", "s:at"}, [][][]string{{{"atq"}}, {{"ath"}}})
