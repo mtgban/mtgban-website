@@ -249,10 +249,10 @@ func TestLoadScraperRespellsAnotherReleasesIDs(t *testing.T) {
 	now := time.Now()
 	info := mtgban.ScraperInfo{Name: "Card Kingdom", Shorthand: "CK", InventoryTimestamp: &now, BuylistTimestamp: &now}
 	writeSellerDump(t, filepath.Join("magic", "cardkingdom", "retail", "CK.json.xz"), mtgban.NewSellerFromInventory(mtgban.InventoryRecord{
-		"foil_f": {{Price: 3}}, "wrong_nf": {{Price: 1}}, "card_f": {{Price: 9}},
+		"foil_f": {{Price: 3}}, "wrong_n": {{Price: 1}}, "card_f": {{Price: 9}},
 	}, info))
 	writeVendorDump(t, filepath.Join("magic", "cardkingdom", "buylist", "CK.json.xz"), mtgban.NewVendorFromBuylist(mtgban.BuylistRecord{
-		"foil_f": {{BuyPrice: 2}}, "wrong_nf": {{BuyPrice: 1}},
+		"foil_f": {{BuyPrice: 2}}, "wrong_n": {{BuyPrice: 1}},
 	}, info))
 
 	for _, kind := range []string{"retail", "buylist"} {
