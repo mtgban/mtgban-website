@@ -409,16 +409,17 @@ func TestOptimizerTCGRemoveForm(t *testing.T) {
 }
 
 // TestOptimizerBuyLimit marks a row with what its store's buylist takes of the
-// card, and shows it where the row has more copies.
+// card, and shows it where the row has more copies, or the line's copies where
+// the limit sent some to another store.
 func TestOptimizerBuyLimit(t *testing.T) {
 	for _, tc := range []struct {
-		qty, limit    int
-		marked, shown bool
-	}{{12, 8, true, true}, {8, 8, true, false}, {12, 0, false, false}} {
+		qty, limit, line     int
+		marked, shown, split bool
+	}{{12, 8, 12, true, true, false}, {8, 8, 8, true, false, false}, {8, 8, 12, true, false, true}, {12, 0, 12, false, false, false}} {
 		out := renderUpload(t, PageVars{UploadVars: UploadVars{
 			IsBuylist: true,
 			Optimized: map[string][]OptimizedUploadEntry{"CK": {
-				{CardID: "a", Condition: "NM", Quantity: tc.qty, BuyLimit: tc.limit, OfferID: "77"},
+				{CardID: "a", Condition: "NM", Quantity: tc.qty, LineQty: tc.line, BuyLimit: tc.limit, OfferID: "77"},
 			}},
 			OptimizedKeys:   []string{"CK"},
 			OptimizedTotals: map[string]float64{"CK": 1},
@@ -428,6 +429,9 @@ func TestOptimizerBuyLimit(t *testing.T) {
 		}
 		if got := strings.Contains(out, `buys up to 8">max 8</span>`); got != tc.shown {
 			t.Errorf("%d of %d: limit shown %v, want %v", tc.qty, tc.limit, got, tc.shown)
+		}
+		if got := strings.Contains(out, `elsewhere">of 12</span>`); got != tc.split {
+			t.Errorf("%d of a line of %d: line shown %v, want %v", tc.qty, tc.line, got, tc.split)
 		}
 	}
 }

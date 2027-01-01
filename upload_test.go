@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/csv"
@@ -1634,42 +1635,100 @@ func moveRows(t *testing.T, entries []UploadEntry, st uploadSettings) uploadRows
 	return priceUploadRows(backend(), true, st, prices, uploadIndexes{}, nil, entries)
 }
 
-// A buylist's limit holds for a card's conditions together where they share
-// an offer: the totals count the copies it takes, the rows list them all.
+// A buylist's limit holds for a card's conditions together where they share an
+// offer. The copies past it go to the next best store with room, past the bulk
+// shelf when it pays less, and to Not bought or Filtered out when none takes
+// them; a row the reader moved stays whole. CK pays 5 for NM and 4 for SP, SCG
+// 3 for either.
 func TestOptimizerHoldsBuyLimit(t *testing.T) {
-	entries := []UploadEntry{
-		{CardID: "card", OriginalCondition: mtgban.NM, Quantity: 6, HasQuantity: true},
-		{CardID: "card", OriginalCondition: mtgban.SP, Quantity: 4, HasQuantity: true},
+	lines := []UploadEntry{
+		{CardID: "card", OriginalCondition: mtgban.NM, OriginalPrice: 10, Quantity: 6, HasQuantity: true},
+		{CardID: "card", OriginalCondition: mtgban.SP, OriginalPrice: 10, Quantity: 4, HasQuantity: true},
 	}
+	opened := []UploadEntry{
+		{CardID: "card", OriginalCondition: mtgban.NM, Quantity: 3, HasQuantity: true, UnpackedFrom: "deck1"},
+		{CardID: "card", OriginalCondition: mtgban.NM, Quantity: 3, HasQuantity: true, UnpackedFrom: "deck2"},
+	}
+	fours := []UploadEntry{
+		{CardID: "card", OriginalCondition: mtgban.NM, Quantity: 4, HasQuantity: true, UnpackedFrom: "deck1"},
+		{CardID: "card", OriginalCondition: mtgban.NM, Quantity: 4, HasQuantity: true, UnpackedFrom: "deck2"},
+	}
+	toCK := map[string]string{"cardNM": "CK"}
 	for _, tc := range []struct {
-		name       string
-		limit      int
-		nmID, spID string
-		total      float64
-		qty        int
+		name     string
+		entries  []UploadEntry
+		st       uploadSettings
+		ck, scg  int
+		spID     string
+		want     string
+		total    float64
+		ckTotal  float64
+		scgTotal float64
 	}{
-		{"shared", 8, "77", "77", 6*5 + 2*4, 8},
-		{"one row past it", 5, "77", "77", 5 * 5, 5},
-		{"an offer each", 5, "77", "78", 5*5 + 4*4, 9},
-		{"none stated", 0, "77", "77", 6*5 + 4*4, 10},
+		{"none stated", lines, uploadSettings{}, 0, 0, "77", "CK NM 6/6, CK SP 4/4", 46, 46, 0},
+		{"shared", lines, uploadSettings{}, 8, 0, "77", "CK NM 6/6, CK SP 2/4, SCG SP 2/4", 44, 38, 6},
+		{"one row past it", lines, uploadSettings{}, 5, 0, "77", "CK NM 5/6, SCG NM 1/6, SCG SP 4/4", 40, 25, 15},
+		{"an offer each", lines, uploadSettings{}, 5, 0, "78", "CK NM 5/6, CK SP 4/4, SCG NM 1/6", 44, 41, 3},
+		{"no store with room", lines, uploadSettings{}, 5, 2, "77", "CK NM 5/6, SCG NM 1/6, SCG SP 1/4, not bought SP 3/4", 31, 25, 6},
+		{"next store filtered", lines, uploadSettings{skipLowValueAbs: true, minLowVal: 3.5}, 8, 0, "77", "CK NM 6/6, CK SP 2/4, filtered SP 2/4", 38, 38, 0},
+		{"moved", lines, uploadSettings{moves: toCK}, 5, 0, "77", "CK NM 6/6, SCG SP 4/4", 37, 25, 12},
+		// SCG is within the margin of CK, so it lists every copy too
+		{"within the margin", lines[:1], uploadSettings{percMargin: 0.5}, 4, 0, "77", "CK NM 4/6, SCG NM 6/6", 26, 20, 18},
+		{"opened copies", opened, uploadSettings{maxQty: 5}, 2, 0, "77", "CK NM 2, SCG NM 3", 19, 10, 9},
+		{"opened cap below the limit", fours, uploadSettings{maxQty: 5}, 6, 0, "77", "CK NM 5", 25, 25, 0},
+		{"opened cap past the limit", fours, uploadSettings{maxQty: 5}, 4, 0, "77", "CK NM 4, SCG NM 1", 23, 20, 3},
 	} {
 		prices := uploadPrices{
-			results: map[string]map[string]*BanPrice{"card": {"CK": {
-				Regular: 5, Cond: "NM", Conditions: &BanConditions{NM: 5, SP: 4},
-			}}},
-			buylists: map[string]mtgban.BuylistRecord{"CK": {"card": {
-				{Conditions: mtgban.NM, Quantity: tc.limit, InstanceID: tc.nmID},
-				{Conditions: mtgban.SP, Quantity: tc.limit, InstanceID: tc.spID},
-			}}},
-			enabledStores: []string{"CK"},
+			results: map[string]map[string]*BanPrice{"card": {
+				"CK":  {Regular: 5, Cond: "NM", Conditions: &BanConditions{NM: 5, SP: 4}},
+				"SCG": {Regular: 3, Cond: "NM", Conditions: &BanConditions{NM: 3, SP: 3}},
+			}},
+			buylists: map[string]mtgban.BuylistRecord{
+				"CK": {"card": {
+					{Conditions: mtgban.NM, Quantity: tc.ck, InstanceID: "77"},
+					{Conditions: mtgban.SP, Quantity: tc.ck, InstanceID: tc.spID},
+				}},
+				"SCG": {"card": {
+					{Conditions: mtgban.NM, Quantity: tc.scg, InstanceID: "9"},
+					{Conditions: mtgban.SP, Quantity: tc.scg, InstanceID: "9"},
+				}},
+			},
+			enabledStores: []string{"CK", "SCG"},
 		}
-		rows := priceUploadRows(backend(), true, uploadSettings{percMargin: 1, multiplier: 1}, prices, uploadIndexes{}, nil, entries)
-		if rows.optimizedTotals["CK"] != tc.total || rows.highestTotal != tc.total || rows.optimizedQtys["CK"] != tc.qty {
-			t.Errorf("%s: total %v, highest %v, %d copies, want %v, and %d copies", tc.name, rows.optimizedTotals["CK"], rows.highestTotal, rows.optimizedQtys["CK"], tc.total, tc.qty)
+		tc.st.percMargin = cmp.Or(tc.st.percMargin, 1)
+		tc.st.multiplier = 1
+		rows := priceUploadRows(backend(), true, tc.st, prices, uploadIndexes{}, nil, tc.entries)
+
+		var got []string
+		list := func(where string, cond mtgban.Condition, qty, line int) {
+			entry := fmt.Sprintf("%s %s %d", where, cond, qty)
+			if line > 0 {
+				entry += fmt.Sprintf("/%d", line)
+			}
+			got = append(got, entry)
 		}
-		listed := rows.optimizedResults["CK"]
-		if len(listed) != 2 || listed[0].Quantity != 6 || listed[1].Quantity != 4 || listed[1].BuyLimit != tc.limit || listed[1].OfferID != tc.spID {
-			t.Errorf("%s: listed %+v, want 6 and 4 copies with their limit", tc.name, listed)
+		for _, store := range prices.enabledStores {
+			for _, e := range rows.optimizedResults[store] {
+				list(store, e.Condition, e.Quantity, e.LineQty)
+				if e.PastLimit != (store == "SCG" && tc.st.percMargin == 1) {
+					t.Errorf("%s: past a limit %v at %s", tc.name, e.PastLimit, store)
+				}
+			}
+		}
+		for _, e := range rows.notBought.rows {
+			list("not bought", e.Condition, e.Quantity, e.LineQty)
+		}
+		for _, e := range rows.filteredOut.rows {
+			list("filtered", e.Condition, e.Quantity, e.LineQty)
+		}
+		if strings.Join(got, ", ") != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, strings.Join(got, ", "), tc.want)
+		}
+		if rows.highestTotal != tc.total || rows.optimizedTotals["CK"] != tc.ckTotal || rows.optimizedTotals["SCG"] != tc.scgTotal {
+			t.Errorf("%s: highest %v, totals %v, want %v, CK %v and SCG %v", tc.name, rows.highestTotal, rows.optimizedTotals, tc.total, tc.ckTotal, tc.scgTotal)
+		}
+		if tc.name == "opened copies" && (rows.tallies["deck1"].Highest != 13 || rows.tallies["deck2"].Highest != 9) {
+			t.Errorf("sections count %v and %v, want 13 and 9", rows.tallies["deck1"].Highest, rows.tallies["deck2"].Highest)
 		}
 	}
 }
@@ -2259,21 +2318,22 @@ func TestUploadTiebreakNeedsMultiSelectOff(t *testing.T) {
 // best offer, that is the next one it kept.
 func TestOptimizerCountsTheStoreItKept(t *testing.T) {
 	rows := uploadRows{
-		resultPrices:     map[string]map[string]float64{"card": {"CK": 55, "SCG": 49.6}},
+		resultPrices:     map[string]map[string]float64{"card": {"CK": 55, "SCG": 49.5}},
 		optimizedResults: map[string][]OptimizedUploadEntry{},
 		optimizedAt:      map[optimizedKey]int{},
+		openedListed:     map[string]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
 	}
 	row := uploadRow{UploadEntry: &UploadEntry{CardID: "card"}, priceKey: "card", qty: 3}
 	st := uploadSettings{skipHighValueAbs: true, maxHighVal: 50}
-	rows.optimizeRow(row, map[string]float64{"CK": 55, "SCG": 49.6}, []string{"CK", "SCG"}, st, uploadPrices{}, uploadIndexes{})
+	rows.optimizeRow(row, []string{"CK", "SCG"}, st, uploadPrices{}, uploadIndexes{})
 
 	if len(rows.optimizedResults["CK"]) != 0 || len(rows.optimizedResults["SCG"]) != 1 {
 		t.Fatalf("listed under %v, want SCG alone", rows.optimizedResults)
 	}
-	if rows.highestTotal != 49.6 || rows.singlesHighest != 49.6 {
-		t.Errorf("highest %v, singles %v, want SCG's 49.6 in both", rows.highestTotal, rows.singlesHighest)
+	if rows.highestTotal != 148.5 || rows.singlesHighest != 148.5 {
+		t.Errorf("highest %v, singles %v, want SCG's 148.5 in both", rows.highestTotal, rows.singlesHighest)
 	}
 	if rows.optimizedQtys["CK"] != 0 || rows.optimizedQtys["SCG"] != 3 {
 		t.Errorf("quantities %v, want SCG's 3 alone", rows.optimizedQtys)
@@ -2288,6 +2348,7 @@ func TestOptimizerKeepsWhatTheRowLoaded(t *testing.T) {
 		resultPrices:     map[string]map[string]float64{"card": {"CK": 2}},
 		optimizedResults: map[string][]OptimizedUploadEntry{},
 		optimizedAt:      map[optimizedKey]int{},
+		openedListed:     map[string]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
 	}
@@ -2300,7 +2361,7 @@ func TestOptimizerKeepsWhatTheRowLoaded(t *testing.T) {
 	indexes := uploadIndexes{results: map[string]map[string]*BanPrice{
 		"card": {"TCGLow": {Regular: 9}},
 	}}
-	rows.optimizeRow(row, map[string]float64{"CK": 2}, []string{"CK"}, st, uploadPrices{}, indexes)
+	rows.optimizeRow(row, []string{"CK"}, st, uploadPrices{}, indexes)
 
 	got := rows.optimizedResults["CK"]
 	if len(got) != 1 {
@@ -2322,6 +2383,7 @@ func TestOptimizerMergesOpenedCopies(t *testing.T) {
 		resultPrices:     map[string]map[string]float64{"card": {"CK": 2}},
 		optimizedResults: map[string][]OptimizedUploadEntry{},
 		optimizedAt:      map[optimizedKey]int{},
+		openedListed:     map[string]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
 		tallies:          map[string]*unpackedTally{},
@@ -2330,7 +2392,7 @@ func TestOptimizerMergesOpenedCopies(t *testing.T) {
 	for _, deck := range []string{"deck1", "deck2", "deck3", "deck4"} {
 		entry := &UploadEntry{CardID: "card", Notes: deck, UnpackedFrom: deck}
 		row := uploadRow{UploadEntry: entry, priceKey: "card", qty: 1}
-		rows.optimizeRow(row, map[string]float64{"CK": 2}, []string{"CK"}, st, uploadPrices{}, uploadIndexes{})
+		rows.optimizeRow(row, []string{"CK"}, st, uploadPrices{}, uploadIndexes{})
 	}
 
 	got := rows.optimizedResults["CK"]
@@ -2434,6 +2496,7 @@ func TestOptimizerKeepsUploadedCopiesApart(t *testing.T) {
 		resultPrices:     map[string]map[string]float64{"card": {"CK": 2}},
 		optimizedResults: map[string][]OptimizedUploadEntry{},
 		optimizedAt:      map[optimizedKey]int{},
+		openedListed:     map[string]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
 		tallies:          map[string]*unpackedTally{},
@@ -2444,7 +2507,7 @@ func TestOptimizerKeepsUploadedCopiesApart(t *testing.T) {
 		{CardID: "card", UnpackedFrom: "deck2"},
 	} {
 		row := uploadRow{UploadEntry: entry, priceKey: "card", qty: 1}
-		rows.optimizeRow(row, map[string]float64{"CK": 2}, []string{"CK"}, uploadSettings{}, uploadPrices{}, uploadIndexes{})
+		rows.optimizeRow(row, []string{"CK"}, uploadSettings{}, uploadPrices{}, uploadIndexes{})
 	}
 
 	got := rows.optimizedResults["CK"]
@@ -2719,6 +2782,7 @@ func TestMergedCopiesKeepOnlyACommonOffer(t *testing.T) {
 			resultPrices:     map[string]map[string]float64{"card": {"CK": 2}},
 			optimizedResults: map[string][]OptimizedUploadEntry{},
 			optimizedAt:      map[optimizedKey]int{},
+			openedListed:     map[string]int{},
 			optimizedTotals:  map[string]float64{},
 			optimizedQtys:    map[string]int{},
 			tallies:          map[string]*unpackedTally{},
@@ -2727,7 +2791,7 @@ func TestMergedCopiesKeepOnlyACommonOffer(t *testing.T) {
 		for i, note := range tc.notes {
 			entry := &UploadEntry{CardID: "card", Notes: note, UnpackedFrom: fmt.Sprint("deck", i)}
 			row := uploadRow{UploadEntry: entry, priceKey: "card", qty: 1}
-			rows.optimizeRow(row, map[string]float64{"CK": 2}, []string{"CK"}, uploadSettings{maxQty: 10}, uploadPrices{}, uploadIndexes{})
+			rows.optimizeRow(row, []string{"CK"}, uploadSettings{maxQty: 10}, uploadPrices{}, uploadIndexes{})
 			l.add(row, LeftoverEntry{CardID: "card", Quantity: 1, Notes: note})
 		}
 		got := rows.optimizedResults["CK"]

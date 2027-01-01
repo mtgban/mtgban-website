@@ -299,7 +299,8 @@ type OptimizedUploadEntry struct {
 	// first, as "store:offer" pairs joined by commas
 	MoveTo string
 	// MoveNoLoss is whether one of them pays as much as this store or
-	// more, or at retail asks as little or less, to the cent
+	// more, or at retail asks as little or less, to the cent; never for a
+	// row past a better store's limit
 	MoveNoLoss bool
 
 	// Condition as found in the source data
@@ -332,6 +333,12 @@ type OptimizedUploadEntry struct {
 	// OfferID the offer's id
 	BuyLimit int
 	OfferID  string
+
+	// LineQty is the copies of the loaded line this row is part of, more than
+	// Quantity where a buylist's limit sent the others elsewhere
+	LineQty int
+	// PastLimit is whether a store paying more has no room for the row
+	PastLimit bool
 
 	// Price used to display a visual indicator
 	VisualPrice float64
@@ -1130,7 +1137,7 @@ func (v *UploadVars) fillCarts(p *prices, stores []string) {
 		for i := range entries {
 			offerKey := entries[i].CardID + string(entries[i].Condition)
 			entries[i].MoveTo = moveOptions(stores, key, v.ResultPrices[offerKey], v.IsBuylist)
-			entries[i].MoveNoLoss = moveNoLoss(stores, key, v.ResultPrices[offerKey], v.IsBuylist)
+			entries[i].MoveNoLoss = !entries[i].PastLimit && moveNoLoss(stores, key, v.ResultPrices[offerKey], v.IsBuylist)
 		}
 	}
 	for _, leftovers := range [][]LeftoverEntry{v.FilteredOut, v.NotBought} {
@@ -1258,6 +1265,7 @@ type uploadRows struct {
 	optimizedResults map[string][]OptimizedUploadEntry
 	optimizedAt      map[optimizedKey]int
 	openedCounted    map[optimizedKey]int
+	openedListed     map[string]int
 	optimizedTotals  map[string]float64
 	optimizedQtys    map[string]int
 	offersFilled     map[filledOffer]int
@@ -1300,6 +1308,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 		optimizedResults: map[string][]OptimizedUploadEntry{},
 		optimizedAt:      map[optimizedKey]int{},
 		openedCounted:    map[optimizedKey]int{},
+		openedListed:     map[string]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
 		offersFilled:     map[filledOffer]int{},
@@ -1368,30 +1377,57 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 			bestStores = nil
 		}
 
-		// The bulk shelf takes the row from the stores when it pays more
-		tier, bulkTakes := bulkOffer(bulk, blMode, st, row, rows.resultPrices[row.priceKey], bestStores, movedOut || offers[moved] > 0)
-		if bulkTakes {
-			bestStores = nil
-		}
+		// Copies past a buylist's limit go on, as a row of their own, to the
+		// best of the stores with room for them
+		row.lineQty = row.qty
+		open := pr.open
+		for {
+			// The bulk shelf takes the row from the stores when it pays more
+			tier, bulkTakes := bulkOffer(bulk, blMode, st, row, rows.resultPrices[row.priceKey], bestStores, movedOut || offers[moved] > 0)
+			if bulkTakes {
+				bestStores = nil
+			}
 
-		listed := rows.optimizeRow(row, offers, bestStores, st, prices, indexes)
-		if blMode && !listed {
+			row.qty = rows.optimizeRow(row, bestStores, st, prices, indexes)
+			if !blMode || row.qty == 0 {
+				break
+			}
+			full := rows.fullStores(row, bestStores, prices)
+			if len(full) > 0 {
+				row.pastLimit = true
+				open = lessStores(open, full)
+				bestStores = bestOffers(open, blMode, st.percMargin, tie)
+				continue
+			}
+
+			// Copies past the cap are in no list, this one included
+			if row.UnpackedFrom != "" {
+				row.qty = rows.openedFits(row, st.maxQty)
+				if row.qty == 0 {
+					break
+				}
+			}
+
 			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, Excluded: strings.Join(optExcluded(st.excluded, row), ","), LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition), Notes: row.Notes}
+			if row.UnpackedFrom == "" {
+				e.LineQty = row.lineQty
+			}
 			if len(bestStores) == 0 && !bulkTakes {
 				rows.notBought.add(row, e)
-			} else {
-				if bulkTakes {
-					e.Bulk = tier
-					e.Price = tier.Each()
-				} else {
-					e.Store = bestStores[0]
-					e.Price = rows.resultPrices[row.priceKey][e.Store]
-				}
-				if e.Loaded != 0 {
-					e.Spread = e.Price / e.Loaded * 100
-				}
-				rows.filteredOut.add(row, e)
+				break
 			}
+			if bulkTakes {
+				e.Bulk = tier
+				e.Price = tier.Each()
+			} else {
+				e.Store = bestStores[0]
+				e.Price = rows.resultPrices[row.priceKey][e.Store]
+			}
+			if e.Loaded != 0 {
+				e.Spread = e.Price / e.Loaded * 100
+			}
+			rows.filteredOut.add(row, e)
+			break
 		}
 		rows.anyCounted = true
 	}
@@ -1495,6 +1531,8 @@ type LeftoverEntry struct {
 	MoveTo string
 	// Moved is whether the reader moved the row to Not bought
 	Moved bool
+	// LineQty is the loaded line's copies, as OptimizedUploadEntry's
+	LineQty int
 	// Excluded is the stores the reader kept the row from, as
 	// OptimizedUploadEntry's
 	Excluded string
@@ -1536,17 +1574,42 @@ func (l *leftovers) add(row uploadRow, e LeftoverEntry) {
 	l.rows = append(l.rows, e)
 }
 
-// optimizeRow files the row under each of its best stores that the
-// optimizer's filters keep, with its spread and profitability against the
-// comparison price, adds the best offer it kept to the highest totals, and
-// reports whether any store kept it. The totals leave out the copies past a
-// buylist's limit, which the row still lists.
-func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, bestStores []string, st uploadSettings, prices uploadPrices, indexes uploadIndexes) bool {
-	counted := false
-	for _, bestStore := range bestStores {
-		bestPrice := offers[bestStore]
-		comparePrice := rowComparePrice(row, st, indexes)
+// openedFits is how many of an opened row's copies are within the cap its card
+// shares across products.
+func (rows *uploadRows) openedFits(row uploadRow, maxQty int) int {
+	listed := rows.openedListed[row.priceKey]
+	return adjustQty(listed+row.qty, 1, maxQty) - listed
+}
 
+// fullStores are the stores whose buylist has no room left for the row's card.
+func (rows *uploadRows) fullStores(row uploadRow, stores []string, prices uploadPrices) []string {
+	var full []string
+	for _, store := range stores {
+		limit, offerID := prices.buyLimit(store, row.CardID, row.conds)
+		if limit > 0 && rows.offersFilled[filledOffer{store, row.CardID, offerID, limit}] >= limit {
+			full = append(full, store)
+		}
+	}
+	return full
+}
+
+// optimizeRow files the row under each of its best stores that the
+// optimizer's filters keep, as many copies as the store's buylist has room
+// for, with its spread and profitability against the comparison price, adds
+// the best offer for each copy to the highest totals, and returns the copies
+// no store took. A row the reader moved lists whole at their store, and the
+// totals leave out what is past its limit.
+func (rows *uploadRows) optimizeRow(row uploadRow, bestStores []string, st uploadSettings, prices uploadPrices, indexes uploadIndexes) int {
+	comparePrice := rowComparePrice(row, st, indexes)
+	opened := row.UnpackedFrom != ""
+	// Copies of a card opened from different products are capped as one
+	// card's: fits is how many of the row's are within the cap
+	fits := row.qty
+	if opened {
+		fits = rows.openedFits(row, st.maxQty)
+	}
+	left, leftFits := row.qty, fits
+	for _, bestStore := range bestStores {
 		// Load the single item priceprice
 		price := rows.resultPrices[row.priceKey][bestStore]
 
@@ -1572,29 +1635,43 @@ func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, be
 			}
 		}
 
-		// Copies of a card opened from different products are one row here,
-		// as a store's list takes them, capped as one card; the sections
-		// keep them apart. added is what this copy adds within the cap.
-		// Opened copies carry no price of their own, so they all compare
-		// alike; an uploaded row is judged on its own and stays its own.
-		added, qty := bestPrice, row.qty
 		limit, offerID := prices.buyLimit(bestStore, row.CardID, row.conds)
-		opened := row.UnpackedFrom != ""
+		offer := filledOffer{bestStore, row.CardID, offerID, limit}
+		taken := row.qty
+		if limit > 0 {
+			taken = min(taken, limit-rows.offersFilled[offer])
+		}
+		if taken <= 0 && !moved {
+			continue
+		}
+		sold := min(taken, fits)
+		listed := sold
+		if moved {
+			listed = fits
+		}
+		if limit > 0 {
+			rows.offersFilled[offer] += sold
+		}
+
+		// Opened copies are one row here, as a store's list takes them; the
+		// sections keep them apart. They carry no price of their own, so they
+		// all compare alike; an uploaded row is judged on its own and stays
+		// its own.
 		key := optimizedKey{bestStore, row.priceKey}
 		at, seen := rows.optimizedAt[key]
 		if opened && seen {
 			entry := &rows.optimizedResults[bestStore][at]
-			qty = adjustQty(entry.Quantity+row.qty, 1, st.maxQty) - entry.Quantity
-			added = price * float64(qty)
-			entry.Quantity += qty
+			entry.Quantity += listed
 			entry.Profitability = mtgban.Profitability(entry.BestPrice, entry.Price, entry.Quantity, 0)
 			if entry.Notes != row.Notes {
 				entry.Notes = ""
 			}
-		} else {
+		} else if listed > 0 {
 			// Break down by store
+			lineQty := row.lineQty
 			if opened {
 				rows.optimizedAt[key] = len(rows.optimizedResults[bestStore])
+				lineQty = 0
 			}
 			rows.optimizedResults[bestStore] = append(rows.optimizedResults[bestStore], OptimizedUploadEntry{
 				CardID:          row.CardID,
@@ -1608,44 +1685,43 @@ func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, be
 				Excluded:        strings.Join(optExcluded(st.excluded, row), ","),
 				Spread:          factor,
 				BestPrice:       price,
-				Quantity:        row.qty,
+				Quantity:        listed,
+				LineQty:         lineQty,
+				PastLimit:       row.pastLimit,
 				BuyLimit:        limit,
 				OfferID:         offerID,
 				VisualPrice:     comparePrice * st.visualPerc / 100.0,
-				Profitability:   mtgban.Profitability(price, comparePrice, row.qty, 0),
+				Profitability:   mtgban.Profitability(price, comparePrice, listed, 0),
 				Notes:           row.Notes,
 			})
 		}
 
-		if limit > 0 {
-			offer := filledOffer{bestStore, row.CardID, offerID, limit}
-			sold := min(qty, limit-rows.offersFilled[offer])
-			rows.offersFilled[offer] += sold
-			if sold < qty {
-				added, qty = price*float64(sold), sold
-			}
-		}
-
 		// Save totals
-		rows.optimizedTotals[bestStore] += added
-		rows.optimizedQtys[bestStore] += qty
-		// The first store kept, which a high-value filter may have moved
-		// off the best: the row is listed there, so it counts there. Its
-		// product's section is read a box at a time, so it counts whole.
-		if !counted {
-			counted = true
-			rows.highestTotal += added
-			if row.isSealed {
-				rows.sealedHighest += added
-			} else {
-				rows.singlesHighest += added
-			}
-			if row.UnpackedFrom != "" {
-				rows.tallyFor(row.UnpackedFrom).Highest += bestPrice
-			}
+		rows.optimizedTotals[bestStore] += price * float64(sold)
+		rows.optimizedQtys[bestStore] += sold
+		// Each copy counts once, at the first store that kept it, which a
+		// high-value filter may have moved off the best. Its product's
+		// section is read a box at a time, so it counts past the cap.
+		best := price * float64(min(sold, leftFits))
+		rows.highestTotal += best
+		if row.isSealed {
+			rows.sealedHighest += best
+		} else {
+			rows.singlesHighest += best
+		}
+		if opened {
+			rows.tallyFor(row.UnpackedFrom).Highest += price * float64(min(taken, left))
+		}
+		left -= min(taken, left)
+		leftFits -= min(sold, leftFits)
+		if moved {
+			left = 0
 		}
 	}
-	return counted
+	if opened {
+		rows.openedListed[row.priceKey] += fits - leftFits
+	}
+	return left
 }
 
 // rowComparePrice is the price a row's offers are compared against, either
@@ -1802,7 +1878,8 @@ func (rows *uploadRows) tallyMissing(row uploadRow, prices uploadPrices, indexes
 
 // uploadRow is one matched row and what its tallies share: whether it is a
 // sealed product, the condition it is priced in, the key its prices are filed
-// under, its quantity after the multiplier and cap, and whether it counts.
+// under, its quantity after the multiplier and cap, its line's where a
+// buylist's limit split it, and whether it counts.
 type uploadRow struct {
 	*UploadEntry
 	// co is the row's card, nil when the datastore lacks it
@@ -1811,7 +1888,10 @@ type uploadRow struct {
 	conds    mtgban.Condition
 	priceKey string
 	qty      int
-	counts   bool
+	lineQty  int
+	// pastLimit is whether a better store has no room for the row
+	pastLimit bool
+	counts    bool
 }
 
 // newUploadRow reads what pricing the entry needs to know about it.
