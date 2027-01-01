@@ -6414,11 +6414,11 @@ func TestSellerSearchEntryKeepsAStoresFields(t *testing.T) {
 		want       SearchEntry
 	}{
 		"a retail store with a credit rate": {
-			info:       mtgban.ScraperInfo{Name: "Shop", Shorthand: "ZZSHOP", CreditMultiplier: 0.8, CountryFlag: "EU"},
+			info:       mtgban.ScraperInfo{Name: "Shop", Shorthand: "ZZSHOP", CreditMultiplier: 0.8, CountryFlag: "EU", DomesticOnly: true},
 			restricted: true,
 			want: SearchEntry{
 				ScraperName: "Shop Name", Shorthand: "ZZSHOP", Price: 12.5, Credit: 12.5 / 0.8, Quantity: 3, URL: "https://shop.example/x",
-				Country: Country2flag["EU"], BundleIcon: "zzshop.png", PriceUnit: PriceUnitDollar, Restricted: true,
+				Country: Country2flag["EU"], BundleIcon: "zzshop.png", PriceUnit: PriceUnitDollar, Restricted: true, DomesticOnly: true,
 			},
 		},
 		"a store with no stock count that counts copies": {
@@ -6437,7 +6437,7 @@ func TestSellerSearchEntryKeepsAStoresFields(t *testing.T) {
 				"Price": got.Price == w.Price, "Credit": got.Credit == w.Credit, "Quantity": got.Quantity == w.Quantity,
 				"URL": got.URL == w.URL, "Country": got.Country == w.Country, "BundleIcon": got.BundleIcon == w.BundleIcon,
 				"PriceUnit": got.PriceUnit == w.PriceUnit, "NoQuantity": got.NoQuantity == w.NoQuantity,
-				"Restricted": got.Restricted == w.Restricted,
+				"Restricted": got.Restricted == w.Restricted, "DomesticOnly": got.DomesticOnly == w.DomesticOnly,
 			} {
 				if !ok {
 					t.Errorf("%s differs: got %+v, want %+v", field, got, w)

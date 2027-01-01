@@ -435,7 +435,11 @@
     padding-right: 0.15em;
     font-style: italic;
 }
-.price-row .store-name .store-flag { font-style: normal; }
+.price-row .store-name :is(.store-flag, .store-domestic) { font-style: normal; }
+/* Only its tooltip says what the lock means, and touch has none */
+@media (hover: none) {
+    .price-row .store-domestic { display: none; }
+}
 /* A store the search's store:, seller: or vendor: filter names. */
 .price-row .store-name.store-selected { font-weight: bold; }
 

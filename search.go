@@ -94,6 +94,9 @@ type SearchEntry struct {
 	PriceUnit PriceUnit
 
 	Country string
+	// DomesticOnly marks a seller that ships only within Country, or the US
+	// where that is empty.
+	DomesticOnly bool
 
 	Secondary float64
 	// SecondaryTip says what Secondary is, where the row does not say it.
@@ -2639,6 +2642,8 @@ func sellerSearchEntry(info mtgban.ScraperInfo, name string, restricted bool, en
 		Restricted:  restricted,
 		Grade:       entry.Conditions,
 		Slab:        entry.Slab,
+
+		DomesticOnly: info.DomesticOnly,
 	}
 	if info.CreditMultiplier > 0 {
 		res.Credit = entry.Price / info.CreditMultiplier
