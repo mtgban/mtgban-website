@@ -1,7 +1,8 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 
-const optimizer = readFileSync(new URL('../js/upload-optimizer.js', import.meta.url), 'utf8');
+const optimizer = 'var needsRebuild = () => false, cappedRows = () => [], loadListRows = () => [];\n' +
+    readFileSync(new URL('../js/upload-optimizer.js', import.meta.url), 'utf8');
 const exportsSource = readFileSync(new URL('../js/upload-exports.js', import.meta.url), 'utf8');
 
 // An optimizer row as templates/upload.html draws it: its card, condition,

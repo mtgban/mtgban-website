@@ -1599,6 +1599,9 @@ body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 .opt-loaded .opt-icons a.ures-offer-link:hover { color: var(--ainfo); }
 .ures-offer-link svg { width: 12px; height: 12px; }
 .opt-loaded .loaded-qty { display: inline-block; min-width: 2.5em; text-align: left; padding-left: 6px; color: var(--text-dim); font-size: var(--text-sm); }
+/* Under the copies, where it moves nothing else in the row */
+.opt-loaded .loaded-qty { position: relative; }
+.opt-buy-limit { position: absolute; top: calc(50% + 0.7em); left: 6px; color: var(--awarning); font-size: var(--text-xs); white-space: nowrap; }
 .opt-offer .opt-icons { display: inline-block; width: 2em; text-align: left; padding-left: 6px; }
 /* ⚠️, 🔗 and the offer link each keep a slot, so they line up row to row */
 .opt-loaded .opt-icons { display: inline-grid; grid-template-columns: 1.4em 1.1em 1.1em; align-items: center; vertical-align: middle; text-align: left; padding-left: 6px; }
@@ -1902,8 +1905,10 @@ body:not(:has(#panel-optimizer.active)) .res-sort-btn { display: none; }
 }
 
 /* ── Optimizer row removal ── */
-tr.opt-removed td { opacity: 0.45; }
-tr.opt-removed td:last-child { opacity: 1; }
+tr.opt-removed td,
+tr.load-full td { opacity: 0.45; }
+tr.opt-removed td:last-child,
+tr.load-full td:last-child { opacity: 1; }
 tr.opt-removed .opt-name a { text-decoration: line-through; }
 tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
 .opt-row-check { cursor: pointer; }
@@ -2049,6 +2054,7 @@ tr.opt-removed { background-color: rgba(255, 0, 0, 0.06) !important; }
 .opt-cards .opt-loaded .loaded,
 .opt-cards .opt-loaded .opt-icons { display: none; }
 .opt-cards .opt-loaded .loaded-qty { min-width: 0; }
+.opt-cards .opt-buy-limit { left: 2px; }
 /* The box and the buttons beside it, right of the offer */
 .opt-cards .opt-table tbody td:last-child { display: flex; align-items: center; gap: 4px; grid-row: 2; grid-column: 2; align-self: center; }
 .opt-cards .opt-move-btn { margin: 0; }

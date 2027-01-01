@@ -7,16 +7,17 @@
 // every row is ticked in the server's order. A link opened by middle click
 // or from its menu is current too.
 //
-// A buylist's limit holds for a card in every condition together, and an
-// arbit table lists each condition as a row asking for its own copies. The
+// A buylist's limit holds for a card in every condition together, and a
+// table lists each condition as a row asking for its own copies. The
 // ticked rows sharing an offer fill it in the order they stand, and the ones
-// past it are left out of every list. A section where that matters, or where
+// past it are left out of every list, the one taking copies off a TCGplayer
+// inventory included. A section where that matters, or where
 // Card Kingdom's list names a product twice, is rebuilt as the page loads.
 //
 // Each row carries data-load-idx, its place in the server's lists, and the
 // fields a list is built from (data-load-qty, -name, -ckid, -tcgid, -set,
 // -number). One a buylist limits also carries data-load-limit and, with
-// data-arb-id, the offer it sells into, data-load-offer. An input or link holding a list names its format in
+// data-arb-id or data-opt-id, the offer it sells into, data-load-offer. An input or link holding a list names its format in
 // data-load-list; a form without one lists rows as hashes inputs, one group
 // per row, moved to follow the rows, and the groups of unticked rows are
 // disabled.
@@ -69,7 +70,7 @@ var loadListGroups = new WeakMap();
 // loadOffer names the offer a limited row sells into. Conditions a buylist
 // limits apart, under no id of their own, are told apart by the limit.
 function loadOffer(tr) {
-    return [tr.dataset.arbId, tr.dataset.loadOffer, tr.dataset.loadLimit].join(' ');
+    return [tr.dataset.arbId || tr.dataset.optId, tr.dataset.loadOffer, tr.dataset.loadLimit].join(' ');
 }
 
 function loadListRows(section, removedClass) {
@@ -212,7 +213,9 @@ function rebuildLoadLists(section, removedClass) {
         if (!r.limit) return;
         var full = left.has(r.idx);
         r.tr.classList.toggle('load-full', full);
-        r.tr.title = full ? 'The rows above fill the ' + r.limit + ' this buylist takes in all conditions' : '';
+        var sent = loaded.get(r.idx);
+        r.tr.title = full ? 'The rows above fill the ' + r.limit + ' this buylist takes in all conditions'
+            : sent && parseInt(sent, 10) < parseInt(r.qty, 10) ? 'Only ' + sent + ' of these fit the ' + r.limit + ' this buylist takes in all conditions' : '';
     });
 
     section.querySelectorAll('form').forEach(function(form) {
@@ -240,7 +243,8 @@ function rebuildLoadLists(section, removedClass) {
             (groups[r.idx] || []).forEach(function(input) {
                 input.disabled = !loaded.has(r.idx);
                 if (r.limit && loaded.has(r.idx) && /hashesQtys$/.test(input.name)) {
-                    input.value = loaded.get(r.idx);
+                    // Copies to take off an inventory are negative
+                    input.value = (input.value.charAt(0) === '-' ? '-' : '') + loaded.get(r.idx);
                 }
                 parent.insertBefore(input, after);
             });
@@ -249,12 +253,14 @@ function rebuildLoadLists(section, removedClass) {
 }
 
 // needsRebuild tells whether the lists the server built for a section say
-// other than its rows do, which only a repeated offer or product can do.
+// other than its rows do, which only a repeated offer or product, or a row
+// past its limit, can do.
 function needsRebuild(section) {
     var seen = new Set();
     var ck = section.querySelector('[data-load-list="ckbuylist"]');
     return Array.prototype.some.call(section.querySelectorAll('tr[data-load-idx]'), function(tr) {
         var keys = [];
+        if (parseInt(tr.dataset.loadQty, 10) > parseInt(tr.dataset.loadLimit, 10)) return true;
         if (tr.dataset.loadLimit) keys.push('offer ' + loadOffer(tr));
         if (ck && tr.dataset.loadCkid) keys.push('ck ' + tr.dataset.loadCkid);
         var repeated = keys.some(function(key) { return seen.has(key); });

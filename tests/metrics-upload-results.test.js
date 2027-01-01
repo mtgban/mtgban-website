@@ -215,7 +215,7 @@ function optimizer(window) {
     };
     const section = { id: 'opt-CK', querySelectorAll: () => [], querySelector: () => null };
     const thead = {};
-    const fns = new Function('window', 'document', 'wireLoadLists', optimizerSource + '\nreturn {toggleAllOptRows};')(window, document, () => {});
+    const fns = new Function('window', 'document', 'wireLoadLists', 'var needsRebuild = () => false, cappedRows = () => [], loadListRows = () => [];\n' + optimizerSource + '\nreturn {toggleAllOptRows};')(window, document, () => {});
     const rowBox = (n) => ({ checked: true, closest: (sel) => (sel === 'tr' ? { classList: { add() {}, remove() {} } } : null), n });
     const rows = [rowBox(0), rowBox(1), rowBox(2)];
     const box = (cls) => ({

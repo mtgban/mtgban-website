@@ -327,6 +327,12 @@ type OptimizedUploadEntry struct {
 	// Quantity as found in the source data
 	Quantity int
 
+	// BuyLimit is how many copies the store's buylist takes of the card, in
+	// every condition its offer covers together, 0 where it states none, and
+	// OfferID the offer's id
+	BuyLimit int
+	OfferID  string
+
 	// Price used to display a visual indicator
 	VisualPrice float64
 
@@ -1252,6 +1258,7 @@ type uploadRows struct {
 	openedCounted    map[optimizedKey]int
 	optimizedTotals  map[string]float64
 	optimizedQtys    map[string]int
+	offersFilled     map[filledOffer]int
 	notBought        leftovers
 	filteredOut      leftovers
 	highestTotal     float64
@@ -1271,6 +1278,13 @@ type optimizedKey struct {
 	priceKey string
 }
 
+// filledOffer names a buylist's offer for a card, which its conditions share
+// where they state one id and limit, as js/load-lists.js tells them apart.
+type filledOffer struct {
+	store, cardID, offerID string
+	limit                  int
+}
+
 // priceUploadRows prices each matched row at the stores and indexes fetched,
 // adds up the totals, and picks the best stores for the optimizer. On a
 // buylist, a row the bulk shelf pays more for than any store goes to
@@ -1286,6 +1300,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 		openedCounted:    map[optimizedKey]int{},
 		optimizedTotals:  map[string]float64{},
 		optimizedQtys:    map[string]int{},
+		offersFilled:     map[filledOffer]int{},
 		tallies:          map[string]*unpackedTally{},
 	}
 
@@ -1357,7 +1372,7 @@ func priceUploadRows(b *matcher.Backend, blMode bool, st uploadSettings, prices 
 			bestStores = nil
 		}
 
-		listed := rows.optimizeRow(row, offers, bestStores, st, indexes)
+		listed := rows.optimizeRow(row, offers, bestStores, st, prices, indexes)
 		if blMode && !listed {
 			e := LeftoverEntry{CardID: row.CardID, Condition: row.conds, Quantity: row.qty, Loaded: rowComparePrice(row, st, indexes), CompareSource: st.altPriceSource, Moved: movedOut, Excluded: strings.Join(optExcluded(st.excluded, row), ","), LoadedPrice: row.OriginalPrice, LoadedIsMarket: row.PriceIsMarket, LoadedCondition: cmp.Or(row.OriginalCondition, row.IgnoredCondition), Notes: row.Notes}
 			if len(bestStores) == 0 && !bulkTakes {
@@ -1522,8 +1537,9 @@ func (l *leftovers) add(row uploadRow, e LeftoverEntry) {
 // optimizeRow files the row under each of its best stores that the
 // optimizer's filters keep, with its spread and profitability against the
 // comparison price, adds the best offer it kept to the highest totals, and
-// reports whether any store kept it.
-func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, bestStores []string, st uploadSettings, indexes uploadIndexes) bool {
+// reports whether any store kept it. The totals leave out the copies past a
+// buylist's limit, which the row still lists.
+func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, bestStores []string, st uploadSettings, prices uploadPrices, indexes uploadIndexes) bool {
 	counted := false
 	for _, bestStore := range bestStores {
 		bestPrice := offers[bestStore]
@@ -1560,6 +1576,7 @@ func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, be
 		// Opened copies carry no price of their own, so they all compare
 		// alike; an uploaded row is judged on its own and stays its own.
 		added, qty := bestPrice, row.qty
+		limit, offerID := prices.buyLimit(bestStore, row.CardID, row.conds)
 		opened := row.UnpackedFrom != ""
 		key := optimizedKey{bestStore, row.priceKey}
 		at, seen := rows.optimizedAt[key]
@@ -1590,10 +1607,21 @@ func (rows *uploadRows) optimizeRow(row uploadRow, offers map[string]float64, be
 				Spread:          factor,
 				BestPrice:       price,
 				Quantity:        row.qty,
+				BuyLimit:        limit,
+				OfferID:         offerID,
 				VisualPrice:     comparePrice * st.visualPerc / 100.0,
 				Profitability:   mtgban.Profitability(price, comparePrice, row.qty, 0),
 				Notes:           row.Notes,
 			})
+		}
+
+		if limit > 0 {
+			offer := filledOffer{bestStore, row.CardID, offerID, limit}
+			sold := min(qty, limit-rows.offersFilled[offer])
+			rows.offersFilled[offer] += sold
+			if sold < qty {
+				added, qty = price*float64(sold), sold
+			}
 		}
 
 		// Save totals
@@ -2776,13 +2804,27 @@ func splitUploadIDs(b *matcher.Backend, uploadedData []UploadEntry, st uploadSet
 
 // uploadPrices are the prices an upload is priced at, the credit each store
 // gives, and the stores it is priced against, the custom buylist included
-// when one was built.
+// when one was built. buylists, by store, are for the limits they state: the
+// custom buylist has none, and neither has retail.
 type uploadPrices struct {
+	buylists            map[string]mtgban.BuylistRecord
 	results             map[string]map[string]*BanPrice
 	credits             map[string]float64
 	enabledStores       []string
 	enabledSealedStores []string
 	customTips          map[string]string
+}
+
+// buyLimit is how many copies store's buylist takes of a card in cond, and
+// the id of the offer that says so, from the entry that priced it; 0 where it
+// states no limit.
+func (u uploadPrices) buyLimit(store, cardID string, cond mtgban.Condition) (int, string) {
+	entries := u.buylists[store][cardID]
+	i := pricedEntry(entries, cond)
+	if i < 0 {
+		return 0, ""
+	}
+	return entries[i].Quantity, entries[i].InstanceID
 }
 
 // fetchUploadPrices looks up the upload's singles and sealed products in the
@@ -2796,8 +2838,16 @@ func fetchUploadPrices(r *http.Request, b *matcher.Backend, p *prices, blMode bo
 	var results map[string]map[string]*BanPrice
 	var credits map[string]float64
 	var customTips map[string]string
+	buylists := map[string]mtgban.BuylistRecord{}
 
 	if blMode {
+		for _, store := range slices.Concat(enabledStores, enabledSealedStores) {
+			buylist, err := p.vendorBuylist(store)
+			if err == nil {
+				buylists[store] = buylist
+			}
+		}
+
 		// Only fetch singles prices when the upload actually has singles. A nil
 		// or empty hash list is the "dump the whole inventory" signal to
 		// getSellerPrices/getVendorPrices, so a sealed-only upload would
@@ -2863,6 +2913,7 @@ func fetchUploadPrices(r *http.Request, b *matcher.Backend, p *prices, blMode bo
 	}
 
 	return uploadPrices{
+		buylists:            buylists,
 		results:             results,
 		credits:             credits,
 		enabledStores:       enabledStores,
