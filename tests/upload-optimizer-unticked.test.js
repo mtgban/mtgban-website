@@ -54,7 +54,7 @@ function loadOptimizer(sections, stored, reload) {
     };
     const window = { BAN_UPLOAD_RELOAD: reload };
     class Event { constructor(type) { this.type = type; } }
-    new Function('window', 'document', 'wireLoadLists', 'sessionStorage', 'Event', optimizer)(
+    new Function('window', 'document', 'wireLoadLists', 'sessionStorage', 'Event', 'var needsRebuild = () => false, cappedRows = () => [], loadListRows = () => [];\n' + optimizer)(
         window, document, () => {}, sessionStorage, Event);
     const fire = (type, e) => (handlers[type] || []).forEach((fn) => fn(e));
     return { store, fire };

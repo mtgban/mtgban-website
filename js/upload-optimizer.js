@@ -37,16 +37,22 @@ function toggleAllOptRows(masterCheckbox, invert) {
 
 // updateOptTotals recounts a store's cards, copies and total from the rows
 // still ticked, in its header and in its entry in the list above the stores,
-// and takes its share button away when none is left to share. Not bought
-// and Filtered out count their cards alone, as the page draws them.
+// and takes its share button away when none is left to share. Copies past a
+// buylist's limit are not counted. Not bought and Filtered out count their
+// cards alone, as the page draws them.
 function updateOptTotals(section) {
     var cards = 0;
     var qty = 0;
     var total = 0;
+    var sold = new Map();
+    cappedRows(loadListRows(section, 'opt-removed').filter(function(r) { return !r.removed; })).forEach(function(r) {
+        sold.set(r.tr, parseInt(r.qty, 10));
+    });
     section.querySelectorAll('tr[data-opt-id]').forEach(function(tr) {
         if (tr.classList.contains('opt-removed')) return;
-        var q = parseInt(tr.dataset.loadQty, 10) || 1;
         cards++;
+        var q = parseInt(tr.dataset.loadQty, 10) || 1;
+        if (tr.dataset.loadLimit) q = sold.get(tr) || 0;
         qty += q;
         total += (parseFloat(tr.dataset.optPrice) || 0) * q;
     });
@@ -85,6 +91,16 @@ document.addEventListener('change', function(e) {
 });
 
 wireLoadLists({section: '.opt-store', removed: 'opt-removed'});
+
+// The order the rows stand in picks which copies a limit leaves out, and so
+// what the rest add up to
+document.querySelectorAll('.opt-store').forEach(function(section) {
+    if (needsRebuild(section)) updateOptTotals(section);
+});
+document.addEventListener('rowsmoved', function(e) {
+    var section = e.target.closest('.opt-store');
+    if (section && needsRebuild(section)) updateOptTotals(section);
+});
 
 // The unticked rows, by card, condition, store and price, are kept in the
 // tab's session so a reload of the page (a move, a store dropped or added,

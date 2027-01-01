@@ -408,6 +408,30 @@ func TestOptimizerTCGRemoveForm(t *testing.T) {
 	}
 }
 
+// TestOptimizerBuyLimit marks a row with what its store's buylist takes of the
+// card, and shows it where the row has more copies.
+func TestOptimizerBuyLimit(t *testing.T) {
+	for _, tc := range []struct {
+		qty, limit    int
+		marked, shown bool
+	}{{12, 8, true, true}, {8, 8, true, false}, {12, 0, false, false}} {
+		out := renderUpload(t, PageVars{UploadVars: UploadVars{
+			IsBuylist: true,
+			Optimized: map[string][]OptimizedUploadEntry{"CK": {
+				{CardID: "a", Condition: "NM", Quantity: tc.qty, BuyLimit: tc.limit, OfferID: "77"},
+			}},
+			OptimizedKeys:   []string{"CK"},
+			OptimizedTotals: map[string]float64{"CK": 1},
+		}})
+		if got := strings.Contains(out, `data-load-limit="8" data-load-offer="77"`); got != tc.marked {
+			t.Errorf("%d of %d: limit on the row %v, want %v", tc.qty, tc.limit, got, tc.marked)
+		}
+		if got := strings.Contains(out, `buys up to 8">max 8</span>`); got != tc.shown {
+			t.Errorf("%d of %d: limit shown %v, want %v", tc.qty, tc.limit, got, tc.shown)
+		}
+	}
+}
+
 // TestOptimizerIntroCountsFilteredOut names the cards the filters dropped
 // beside the maximum, linked to their section, and nothing when none were.
 func TestOptimizerIntroCountsFilteredOut(t *testing.T) {

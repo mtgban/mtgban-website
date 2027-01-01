@@ -222,7 +222,7 @@ describe('load lists', () => {
     // A /upload form as the server writes it: its tag and mode, a group of
     // hashes inputs per row (the same card twice, in two conditions), and the
     // link that submits it, with insertBefore moving a child as a form's does
-    function hashesForm() {
+    function hashesForm(qty = '1') {
         const children = [];
         const form = {
             querySelectorAll: (selector) => (selector === 'input[type="hidden"]'
@@ -241,7 +241,7 @@ describe('load lists', () => {
         add({name: 'mode', value: 'false'});
         for (const [id, cond] of [['card-a', 'NM'], ['card-a', 'SP'], ['card-b', 'NM']]) {
             add({name: 'SCGRetailhashes', value: id + '/' + cond});
-            add({name: 'SCGRetailhashesQtys', value: '1'});
+            add({name: 'SCGRetailhashesQtys', value: qty});
             add({name: 'SCGRetailhashesCond', value: cond});
         }
         add({link: 'Load at SCG'});
@@ -314,6 +314,20 @@ describe('load lists', () => {
         const f = hashesForm();
         loadPage({forms: [f.form], cards: GRADED.slice(0, 3).map((r) => ({...r, qty: '2'}))});
         expect(f.sent()).toEqual(['SCGRetail', 'false', 'card-a/NM', '2', 'NM', 'card-a/SP', '1', 'SP']);
+    });
+
+    test('a removal form takes off only the copies the limit leaves a row', () => {
+        const f = hashesForm('-2');
+        const page = loadPage({forms: [f.form], cards: GRADED.slice(0, 3).map((r) => ({...r, qty: '2'}))});
+        expect(f.sent()).toEqual(['SCGRetail', 'false', 'card-a/NM', '-2', 'NM', 'card-a/SP', '-1', 'SP']);
+        page.untick(0);
+        expect(f.sent()).toEqual(['SCGRetail', 'false', 'card-a/SP', '-2', 'SP', 'card-b/NM', '-1', 'NM']);
+    });
+
+    test('a single row past its limit is held to it as the page loads', () => {
+        const ck = listInput('ckbuylist', 'server');
+        loadPage({lists: [ck], cards: [{...GRADED[0], qty: '12', limit: '8'}]});
+        expect(JSON.parse(ck.value)).toEqual({contents: [{id: 21, qty: 8}, {}]});
     });
 
     test('a hashes form disables only the unticked row, even for a repeated card', () => {
