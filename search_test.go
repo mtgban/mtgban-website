@@ -6180,6 +6180,39 @@ func TestDidYouMeanRekeyBounds(t *testing.T) {
 	}
 }
 
+// A pinned filter is rekeyed for the query typed beside it, and the rest of
+// the bar stays as it was; one that finds cards, or that no key would make
+// find any, is left alone.
+func TestDidYouMeanRekeysTheScope(t *testing.T) {
+	skipWithoutDatastore(t)
+	ds := testSite.datastore()
+	p := currentPrices()
+
+	tests := []struct{ query, scope, want string }{
+		{"Abu Ja'far", "is:arn", "s:arn"},
+		{"", "is:arn", "s:arn"},
+		{"Abu Ja'far r:u", "is:arn t:human", "s:arn t:human"},
+		{"Abu Ja'far f:nonfoil", "f:foil is:arn", "f:foil s:arn"},
+		{"Abu Ja'far", "f:foil is:arn", ""},
+		{"Abu Ja'far", "is:lea", ""},
+		{"Abu Ja'far", "s:lea", ""},
+		{"Abu Ja'far r:m", "is:arn", ""},
+		{"Abu Ja'far", "", ""},
+	}
+	for _, tt := range tests {
+		config := parseSearchPage(ds, p, tt.query, false, false, nil, nil, nil)
+		pinned := scopeConfig(ds, p, tt.scope, false, false)
+		tokens := pinned.AppliedFilters
+		if len(applySearchScope(&config, pinned)) > 0 {
+			tokens = appliedPinnedTokens(ds, p, tokens, false)
+		}
+		got := rekeyScope(ds, p, tt.scope, tokens, config, nil, false)
+		if got != tt.want {
+			t.Errorf("%q pinned to %q: rekeyed to %q, want %q", tt.query, tt.scope, got, tt.want)
+		}
+	}
+}
+
 // A store filter naming a store stays one, though a set shares its code.
 func TestDidYouMeanKeepsAStore(t *testing.T) {
 	skipWithoutDatastore(t)

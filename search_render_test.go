@@ -1000,6 +1000,23 @@ func TestScopeGoIsDrawnOnlyWithTheBar(t *testing.T) {
 	}
 }
 
+// A did-you-mean for the pinned bar links to the corrected bar and names it.
+func TestDidYouMeanLinksTheRekeyedScope(t *testing.T) {
+	for _, mobile := range []bool{false, true} {
+		v := PageVars{UserNav: &NavElem{Short: "b"}, Metadata: map[string]GenericCard{}}
+		v.CanScope, v.SearchRan = true, true
+		v.Notices = []string{NoResultsMessage}
+		v.SearchQuery, v.SearchScope = "Ornithopter", "is:arn"
+		v.DidYouMean, v.DidYouMeanScope = []string{"Ornithopter"}, "s:arn"
+		out := renderPage(t, "search.html", mobile, v)
+		for _, want := range []string{`<a href="?q=Ornithopter&scope=s%3aarn"`, `>Ornithopter s:arn</a>?`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("mobile=%v: page is missing %s", mobile, want)
+			}
+		}
+	}
+}
+
 // An empty bar stays out of every url the page draws: no bare scope= on
 // the links, and a disabled field so the search form does not send one.
 func TestEmptyScopeStaysOutOfTheURL(t *testing.T) {
