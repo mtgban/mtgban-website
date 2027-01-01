@@ -1223,7 +1223,8 @@ holds `maxUploadColumns` columns, and posted-back rows stop at
 price by store credit or market credit (`credit`, `marketCredit`);
 `nocond`, `noprice`, `multiplier` and `maxqty` change how rows are read.
 A row the reader moved (`readOptMoves`) stays with the store it was moved
-to, and rows no store takes go to Not bought or Filtered out. A row the
+to, and rows no store takes go to Not bought or Filtered out. Copies past a
+buylist's limit go on to the next best store with room (`fullStores`). A row the
 reader excluded from stores (a `!store` line, `readOptExcluded`, by the
 line's price or the card's) goes to the best store left; on buylist, one
 excluded from every store goes to Not bought with its exclusions, while

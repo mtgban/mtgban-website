@@ -822,9 +822,11 @@ state the same limit:
 `js/load-lists.js` (`cappedRows`) fills it from the ticked rows in the order
 they stand, in every list the section sends, and dims a row any of them left out,
 as a `data-load-qtys` cart does sooner, its first condition asking for the
-whole limit. The upload optimizer's buylist splits are held the same way
-(`buyLimit`), Remove from TCG CSV and the split's total with them, and a row
-of more copies than the limit shows both.
+whole limit. The upload optimizer fills the limit itself (`buyLimit`,
+`optimizeRow`), in the order the rows were loaded: a split lists the copies
+the store takes, and the rest of the line goes to the next best store with
+room, or to Not bought. A row the reader moved stays whole at its store, shows
+the limit, and is held to it as on the arbit page.
 The global page compares two
 stores' listings and sells nowhere, so a section gets only "Load at", for
 the store whose copies its rows are: the page's own store, or on sealed
