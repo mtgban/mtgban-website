@@ -452,7 +452,7 @@
             {{end}}
             {{if or .DidYouMean .AltSearches}}
                 {{if .DidYouMean}}
-                    <p class="m-no-results-hint">Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}</a>{{end}}?</p>
+                    <p class="m-no-results-hint">Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with or $.DidYouMeanScope $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}{{with $.DidYouMeanScope}} {{.}}{{end}}</a>{{end}}?</p>
                 {{end}}
                 {{if .AltSearches}}
                     <p class="m-no-results-hint">Try one of these:</p>

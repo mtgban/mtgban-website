@@ -208,6 +208,34 @@ func poolsByOffers(filters []FilterElem) bool {
 	})
 }
 
+// rekeyScope is the pinned bar with its filters read under the keys that
+// find cards for the typed query (see rekeyFilters), or empty where none
+// is. config is the typed query's parse and tokens the bar's filters that
+// apply to it, without a finish the query overrode.
+func rekeyScope(ds *datastore, p *prices, scope string, tokens []string, config SearchConfig, packs map[string]map[string]bool, sealed bool) string {
+	if config.SearchMode == "hashing" || config.SearchMode == "scryfall" {
+		return ""
+	}
+	var query []string
+	if config.CleanQuery != "" {
+		query = append(query, quoteIfFilter(config.CleanQuery))
+	}
+	if config.NumberTerms != "" {
+		query = append(query, config.NumberTerms)
+	}
+	query = append(query, config.AppliedFilters...)
+	filters, rekeyed := rekeyFilters(ds, p, query, tokens, nil, packs, sealed, map[string]bool{})
+	if !rekeyed {
+		return ""
+	}
+	for i, token := range tokens {
+		if filters[i] != token {
+			scope = suggest.ReplaceField(scope, token, filters[i])
+		}
+	}
+	return scope
+}
+
 // droppedBy counts the filters tried that drop a card, and names the last
 // of them; a store filter drops no card.
 func droppedBy(b *matcher.Backend, p *prices, tries []rekeyTry, co *matcher.CardObject) (dropped, by int) {

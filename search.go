@@ -802,6 +802,7 @@ type SearchVars struct {
 
 	// Suggestions shown when a search returns no results
 	DidYouMean         []string
+	DidYouMeanScope    string // the pinned bar DidYouMean's links carry, where not the reader's own
 	AltSearches        []suggest.AltSearch
 	CanDownloadCSV     bool
 	VelocityOpen       bool
@@ -1048,14 +1049,14 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	pageVars.CleanSearchQuery = config.CleanQuery
 	pageVars.ShowAllQuery = quoteIfFilter(config.CleanQuery)
 	pageVars.SearchSort = readSearchSort(r, config)
+	pinnedTokens := pinnedConfig.AppliedFilters
+	if pageVars.ScopeOverridden {
+		pinnedTokens = appliedPinnedTokens(ds, p, pinnedTokens, pageVars.IsSealed)
+	}
 	// Only a search that will be counted reads what it ran with.
 	counting := FeatureCounter != nil && isPageView(r)
 	var run searchRun
 	if counting {
-		pinnedTokens := pinnedConfig.AppliedFilters
-		if pageVars.ScopeOverridden {
-			pinnedTokens = appliedPinnedTokens(ds, p, pinnedTokens, pageVars.IsSealed)
-		}
 		run = buildSearchRun(r, b, config, pinnedTokens, scope, pageVars.ScopeIgnored, pageVars.ListingLocked, roster, packs)
 	}
 	// A sort the reader may not use leaves the pills up, its own greyed out.
@@ -1067,7 +1068,14 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(result.keys) == 0 {
 		pageVars.PopularSearches = getPopularSearches(ds, p)
-		pageVars.DidYouMean, pageVars.AltSearches = searchSuggestions(ds, p, query, config, pinned, packs, pageVars.IsSealed)
+		// A pinned filter under the wrong key finds nothing whatever is
+		// typed, so its fix is the only suggestion worth following.
+		pageVars.DidYouMeanScope = rekeyScope(ds, p, scope, pinnedTokens, config, packs, pageVars.IsSealed)
+		if pageVars.DidYouMeanScope != "" {
+			pageVars.DidYouMean = []string{query}
+		} else {
+			pageVars.DidYouMean, pageVars.AltSearches = searchSuggestions(ds, p, query, config, pinned, packs, pageVars.IsSealed)
+		}
 		if counting {
 			// The mobile empty page draws no popular list.
 			observeSearch(r, run, searchOutcome{
