@@ -860,7 +860,13 @@ func serveUploadTag(w http.ResponseWriter, r *http.Request, b *matcher.Backend, 
 	if hashTag == "SCGRetail" {
 		return true, redirectToSCGMassEntry(w, r, b, p, hashes, hashesQtys, hashesCond)
 	}
-	return true, writeTagCSV(w, b, p, hashTag, hashes, hashesQtys, hashesCond)
+	var loaded []float64
+	for _, value := range r.Form[hashTag+"hashesPrice"] {
+		// One that does not parse counts as no price
+		price, _ := strconv.ParseFloat(value, 64)
+		loaded = append(loaded, price)
+	}
+	return true, writeTagCSV(w, b, p, hashTag, hashes, hashesQtys, hashesCond, loaded)
 }
 
 // fillUploadStoreKeys fills the store lists the page offers and ticks.
@@ -1844,9 +1850,10 @@ func redirectToSCGMassEntry(w http.ResponseWriter, r *http.Request, b *matcher.B
 }
 
 // writeTagCSV answers with the CSV the store hashTag names (CK, SCG or TCG)
-// imports, listing the cards hashes names. When it fails it drops the
-// download headers, so the caller can answer with a page instead.
-func writeTagCSV(w http.ResponseWriter, b *matcher.Backend, p *prices, hashTag string, hashes, hashesQtys, hashesCond []string) error {
+// imports, listing the cards hashes names; loaded is their loaded prices, which
+// TCG's alone carries. When it fails it drops the download headers, so the
+// caller can answer with a page instead.
+func writeTagCSV(w http.ResponseWriter, b *matcher.Backend, p *prices, hashTag string, hashes, hashesQtys, hashesCond []string, loaded []float64) error {
 	setCSVDownloadHeaders(w, "ban_"+strings.ToLower(hashTag)+".csv")
 	csvWriter := csv.NewWriter(w)
 
@@ -1857,7 +1864,7 @@ func writeTagCSV(w http.ResponseWriter, b *matcher.Backend, p *prices, hashTag s
 	case "SCG":
 		err = UUID2SCGCSV(p, csvWriter, hashes, hashesQtys)
 	case "TCG":
-		err = UUID2TCGCSV(b, p, csvWriter, hashes, hashesQtys, hashesCond, nil)
+		err = UUID2TCGCSV(b, p, csvWriter, hashes, hashesQtys, hashesCond, loaded)
 	}
 	if err != nil {
 		dropDownloadHeaders(w)

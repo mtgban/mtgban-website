@@ -1324,7 +1324,8 @@ from `TCGPlayer` (`TCGSealed` for sealed product), and TCG Low Price from
 `TCGItemLow`. It writes a row's loaded price to both seller columns, and
 the market price to TCG Marketplace Price alone where none was loaded (the
 lowest listing with shipping where there is no market price, as for sealed
-product).
+product). The optimizer's Remove from TCG CSV is the same file with negative
+quantities, each row in the condition it was loaded in.
 
 ### 5.3 Arbitrage (`arbit.go`) and Sleepers (`sleep.go`)
 

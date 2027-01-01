@@ -495,6 +495,41 @@ func TestWriteTCGplayerCSV(t *testing.T) {
 	}
 }
 
+// The optimizer's Remove from TCG CSV takes copies off at the loaded price: a
+// price the page posts is in both price columns, and a card with none, or one
+// that does not parse, takes the market's in TCG Marketplace Price alone.
+func TestServeUploadTagTCGPrices(t *testing.T) {
+	b, p := decklistCSVFixture(t)
+	for _, tc := range []struct {
+		name               string
+		price              []string
+		store, marketplace string
+	}{
+		{"loaded", []string{"9.99"}, "9.99", "9.99"},
+		{"none loaded", []string{"0"}, "", "1.60"},
+		{"not a number", []string{"x"}, "", "1.60"},
+		{"no field", nil, "", "1.60"},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/upload", nil)
+		r.Form = url.Values{
+			"TCGhashes": {"FIXTUREA-1"}, "TCGhashesQtys": {"-3"}, "TCGhashesCond": {"NM"}, "TCGhashesPrice": tc.price,
+		}
+		rec := httptest.NewRecorder()
+		served, err := serveUploadTag(rec, r, b, p, "TCG")
+		if !served || err != nil {
+			t.Fatalf("%s: served %v, %v", tc.name, served, err)
+		}
+		records, err := csv.NewReader(rec.Body).ReadAll()
+		if err != nil || len(records) != 2 {
+			t.Fatalf("%s: got %v, %v, want one row", tc.name, records, err)
+		}
+		row := records[1]
+		if row[13] != "-3" || row[14] != tc.store || row[15] != tc.marketplace {
+			t.Errorf("%s: quantity %q, My Store Price %q, TCG Marketplace Price %q, want -3, %q and %q", tc.name, row[13], row[14], row[15], tc.store, tc.marketplace)
+		}
+	}
+}
+
 // bulkCase is a printing and the bulk row that takes it, "" for none.
 type bulkCase struct {
 	id   string
