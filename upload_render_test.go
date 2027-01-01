@@ -387,6 +387,27 @@ func TestOptimizerCardCount(t *testing.T) {
 	}
 }
 
+// TestOptimizerTCGRemoveForm posts each row's copies to take off, in the
+// condition it was loaded in, even one the settings ignore, at its own price.
+func TestOptimizerTCGRemoveForm(t *testing.T) {
+	out := renderUpload(t, PageVars{UploadVars: UploadVars{
+		Optimized: map[string][]OptimizedUploadEntry{"CK": {
+			{CardID: "a", Quantity: 3, Price: 1.5, LoadedPrice: 9.99, LoadedCondition: "SP"},
+		}},
+		OptimizedKeys:   []string{"CK"},
+		OptimizedTotals: map[string]float64{"CK": 1},
+	}})
+	for _, want := range []string{
+		`name="TCGhashesQtys" value="-3"`,
+		`name="TCGhashesCond" value="SP"`,
+		`name="TCGhashesPrice" value="9.99"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+}
+
 // TestOptimizerIntroCountsFilteredOut names the cards the filters dropped
 // beside the maximum, linked to their section, and nothing when none were.
 func TestOptimizerIntroCountsFilteredOut(t *testing.T) {
