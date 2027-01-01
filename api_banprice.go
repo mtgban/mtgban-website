@@ -373,7 +373,7 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	if strings.Contains(urlPath, "/") {
 		// v2 can name the id system between the endpoint and the id
 		_, card, _ := strings.Cut(strings.TrimSuffix(strings.TrimSuffix(urlPath, ".json"), ".csv"), "/")
-		system, id, named := strings.Cut(card, "/")
+		system, ids, named := strings.Cut(card, "/")
 		if version == APIVersionV2 && named {
 			err := checkV2System(system)
 			if err != nil {
@@ -381,12 +381,11 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 				json.NewEncoder(w).Encode(&out)
 				return
 			}
-			filterByEdition, filterByHash = v2SystemCards(b, p, system, id)
+			filterByEdition, filterByHash = v2PathCards(b, p, system, ids)
+		} else if version == APIVersionV2 {
+			filterByEdition, filterByHash = v2PathCards(b, p, "", card)
 		} else {
 			filterByEdition, filterByHash = apiPathCards(b, urlPath)
-			if version == APIVersionV2 && filterByHash != nil {
-				filterByHash = v2SystemFinishes(b, p, "", card)
-			}
 		}
 
 		if filterByEdition == "" && filterByHash == nil {
@@ -410,11 +409,12 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	}
 
 	if keyless {
-		daily := keylessSets
+		daily, asked := keylessSets, int64(1)
 		if filterByHash != nil {
-			daily = keylessCards
+			// Each card of a list is one of the day's
+			daily, asked = keylessCards, int64(1+strings.Count(urlPath, ","))
 		}
-		if daily.For(time.Now()).Take(limitedAddress(r), "", 1) == 0 {
+		if !daily.For(time.Now()).TakeAll(limitedAddress(r), "", asked) {
 			refuseKeyless(w, r, http.StatusTooManyRequests, fmt.Sprintf("the daily limit without an API key is %d cards and %d sets", keylessCardsPerDay, keylessSetsPerDay))
 			return
 		}

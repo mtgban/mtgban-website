@@ -63,7 +63,9 @@ paths:
       summary: Prices for one edition or one card
       description: >-
         setOrId is a set code for an edition snapshot, or a card id
-        (BAN, MTGJSON, Scryfall, or TCGplayer) for a single card. A BAN id
+        (BAN, MTGJSON, Scryfall, or TCGplayer) for a single card, or
+        several card ids with commas and no spaces between them; an id
+        naming no card is left out. A BAN id
         is one finish of a card; any other is every finish that carries it.
         An id that is both, as a Magic nonfoil's BAN id is its card's
         MTGJSON id, is read as the other system's;
@@ -97,7 +99,9 @@ paths:
         cards, so a Cardmarket id is read here only. A BAN id is one finish
         of a card, and any other id every finish that carries it: a
         product that sells only the etched one returns the etched one
-        alone. An id that names no card, or more than one, is not found. id still picks the ids the response is keyed by.
+        alone. cardId can be several ids with commas between them. An id
+        that names no card, or more than one, is left out, and a request
+        naming none is not found. id still picks the ids the response is keyed by.
         Replace .json with .csv as for /{mode}/{setOrId}.json.
       parameters:
         - name: mode

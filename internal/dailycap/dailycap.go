@@ -29,20 +29,24 @@ func (s *sketch) cells(seed maphash.Seed, key string) (at [sketchRows]uint32) {
 	return at
 }
 
+// room returns how much key may still add under limit.
+func (s *sketch) room(seed maphash.Seed, key string, limit int64) int64 {
+	est := uint32(limit)
+	for i, j := range s.cells(seed, key) {
+		est = min(est, s[i][j].Load())
+	}
+	return limit - int64(est)
+}
+
 // take returns how much of n key may still add under limit, and counts it.
 // Each concurrent take reads the estimate before the others add to it, so k at once
 // can each pass and the total can go over limit by up to k times n.
 func (s *sketch) take(seed maphash.Seed, key string, n, limit int64) int64 {
-	at := s.cells(seed, key)
-	est := uint32(limit)
-	for i, j := range at {
-		est = min(est, s[i][j].Load())
-	}
-	n = min(n, limit-int64(est))
+	n = min(n, s.room(seed, key, limit))
 	if n <= 0 {
 		return 0
 	}
-	for i, j := range at {
+	for i, j := range s.cells(seed, key) {
 		s[i][j].Add(uint32(n))
 	}
 	return n
@@ -100,6 +104,16 @@ func (c *Caps) For(now time.Time) *Day {
 // Concurrent calls can pass the cap by up to their own n each.
 func (a *Day) Take(address, name string, n int64) int64 {
 	return a.names.take(a.seed, address+"\x00"+name, n, a.perName)
+}
+
+// TakeAll reports whether the address may still add all of n to name today,
+// and counts it only then. Concurrent calls can pass the cap as Take's can.
+func (a *Day) TakeAll(address, name string, n int64) bool {
+	if a.names.room(a.seed, address+"\x00"+name, a.perName) < n {
+		return false
+	}
+	a.Take(address, name, n)
+	return true
 }
 
 // MayAddErrorRow reports whether the address may add to an error row today: a row it already

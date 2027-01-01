@@ -56,6 +56,19 @@ func TestHoldsUnderConcurrentTakes(t *testing.T) {
 	}
 }
 
+// A take that does not fit whole is refused and counts nothing.
+func TestTakeAllCountsOnlyWhatItGrants(t *testing.T) {
+	a := New(5, 0).For(time.Now())
+	for i, tc := range []struct {
+		n    int64
+		want bool
+	}{{6, false}, {3, true}, {3, false}, {2, true}, {1, false}} {
+		if got := a.TakeAll("192.0.2.1", "", tc.n); got != tc.want {
+			t.Errorf("call %d, TakeAll(%d) = %v, want %v", i+1, tc.n, got, tc.want)
+		}
+	}
+}
+
 // A new UTC day starts a new Day; the same day keeps it.
 func TestTurnsAtMidnightUTC(t *testing.T) {
 	c := New(perName, errorRows)
