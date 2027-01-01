@@ -12,5 +12,6 @@
   {"id": 11, "shorthand": "ABUBuylist", "public_name": "ABU Games Buylist", "kind": "buylist", "currency": "USD", "history_key": "ABUGames"},
   {"id": 12, "shorthand": "CSIBuylist", "public_name": "Cool Stuff Inc Buylist", "kind": "buylist", "currency": "USD", "history_key": "CSI"},
   {"id": 13, "shorthand": "SealedEV", "public_name": "Sealed EV (TCG Low)", "kind": "derived", "currency": "USD", "history_key": "TCGLowEV"},
-  {"id": 14, "shorthand": "HABuylist", "public_name": "Hareruya Buylist", "kind": "buylist", "currency": "USD", "history_key": "HA"}
+  {"id": 14, "shorthand": "HABuylist", "public_name": "Hareruya Buylist", "kind": "buylist", "currency": "USD", "history_key": "HA"},
+  {"id": 15, "shorthand": "MKMMarket", "public_name": "Cardmarket", "kind": "retail", "currency": "USD", "history_key": "MKM"}
 ]
