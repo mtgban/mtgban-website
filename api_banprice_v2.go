@@ -149,18 +149,31 @@ func v2SystemFinishes(b *matcher.Backend, p *prices, system, id string) []string
 	return out
 }
 
-// v2SystemCards is apiPathCards for a path naming the id system its card id
-// is in: the edition the card is in, and the finishes the id names.
-func v2SystemCards(b *matcher.Backend, p *prices, system, id string) (string, []string) {
-	uuids := v2SystemFinishes(b, p, system, id)
+// v2PathCards is apiPathCards for a v2 path, whose ids are in system, "" for
+// none named, and can be several with commas between them. An id naming no card
+// is left out. The edition is "" where the cards are in more than one.
+func v2PathCards(b *matcher.Backend, p *prices, system, ids string) (string, []string) {
+	if system == "" {
+		set, err := b.GetSet(ids)
+		if err == nil {
+			return set.Code, nil
+		}
+	}
+	var uuids []string
+	for _, id := range strings.Split(ids, ",") {
+		uuids = append(uuids, v2SystemFinishes(b, p, system, strings.TrimSpace(id))...)
+	}
 	if len(uuids) == 0 {
 		return "", nil
 	}
-	co, err := b.GetUUID(uuids[0])
-	if err != nil {
-		return "", nil
+	uuids = dedupeKeys(uuids)
+	edition := b.UUIDs[uuids[0]].SetCode
+	for _, uuid := range uuids {
+		if b.UUIDs[uuid].SetCode != edition {
+			return "", uuids
+		}
 	}
-	return co.SetCode, uuids
+	return edition, uuids
 }
 
 // v2CardmarketShelves are the Cardmarket shelves v2 reads a card's product

@@ -1675,6 +1675,11 @@ with an error. A Cardmarket id resolves through the shelves' index
 (`prices.mkmIDs`), then the datastore's ids; one naming several cards names
 none.
 
+Price paths take several ids with commas between them, as history's do
+(`retail/a,b.json`, `retail/cm/a,b.json`, `v2PathCards`): an id naming no card
+is left out, and a list naming none is not found. Without a key, each id
+counts toward the day's cards. v1 takes one id.
+
 What a v2 id returns is decided by `v2SystemFinishes`, for prices and history
 alike: a BAN id is one finish of a card, and any other id is every finish that
 carries it. The etched Karmic Guide of MH2 is a TCGplayer and a Cardmarket

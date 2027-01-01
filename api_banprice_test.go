@@ -551,7 +551,7 @@ func TestPriceAPIv2IDSystemPaths(t *testing.T) {
 	finishes["each"].Identifiers["tcgplayerProductId"] = "500"
 	finishes["each_foil"].Identifiers["tcgplayerProductId"] = "501"
 	b := &matcher.Backend{
-		AllUUIDs:       []string{"card-a", "card-b", "card-c", "both", "both_foil", "each", "each_foil", "part", "part_foil"},
+		AllUUIDs:       []string{"card-a", "card-b", "card-c", "both", "both_foil", "each", "each_foil", "part", "part_foil", "other"},
 		AllSealedUUIDs: []string{"box", "pack-a", "pack-b"},
 		UUIDs: map[string]*matcher.CardObject{
 			"card-a": card("card-a"), "card-b": card("card-b"), "card-c": card("card-c"),
@@ -565,6 +565,8 @@ func TestPriceAPIv2IDSystemPaths(t *testing.T) {
 		},
 	}
 	maps.Copy(b.UUIDs, finishes)
+	b.UUIDs["other"] = card("other")
+	b.UUIDs["other"].SetCode = "OTH"
 	s := newSite()
 	s.ds.Store(&datastore{backend: b})
 
@@ -639,6 +641,14 @@ func TestPriceAPIv2IDSystemPaths(t *testing.T) {
 		{"retail/both", "both,both_foil", ""},
 		{"retail/both_foil", "both_foil", ""},
 		{"retail/each_foil", "each_foil", ""},
+		// A list answers each of its ids once, and leaves out an unknown one
+		{"retail/200,501", "card-b,each_foil", ""},
+		{"retail/both_foil,each_foil,both_foil", "both_foil,each_foil", ""},
+		{"retail/both,both_foil", "both,both_foil", ""},
+		{"retail/cm/200,611,nope", "card-a,each_foil", ""},
+		{"retail/card-a,other", "card-a,other", ""},
+		{"retail/SYS,card-a", "card-a", ""},
+		{"retail/nope,", "", "Not found"},
 		// Priced on no shelf, the datastore's id answers
 		{"retail/cm/900", "card-c", ""},
 		// Two cards share the product
@@ -895,6 +905,22 @@ func TestPriceAPIKeylessDailyLimit(t *testing.T) {
 			if code != http.StatusOK {
 				t.Errorf("%s from another address: status %d, want 200", path, code)
 			}
+		}
+	}
+	// A list spends one card for each of its ids, and none when refused
+	const third = "198.51.100.3:1"
+	for i, tc := range []struct {
+		ids  string
+		want int
+	}{
+		{"lor-1,lor-2,lor-3", http.StatusOK},
+		{"lor-1,lor-2,lor-3", http.StatusTooManyRequests},
+		{"lor-1,lor-2", http.StatusOK},
+		{"lor-1", http.StatusTooManyRequests},
+	} {
+		code := get(third, "/api/v2/retail/"+tc.ids+".json")
+		if code != tc.want {
+			t.Errorf("request %d, %s: status %d, want %d", i+1, tc.ids, code, tc.want)
 		}
 	}
 	code := get(first, "/api/v2/stores.json")
