@@ -172,6 +172,31 @@ func trackPage() PageVars {
 	}
 }
 
+// A seller that ships only at home carries a lock beside its flag, or alone
+// for a US store, which has no flag; the same store's buylist carries none.
+func TestDomesticOnlySellerLock(t *testing.T) {
+	pv := trackPage()
+	pv.FoundSellers["card"] = map[mtgban.Condition][]SearchEntry{"NM": {
+		{ScraperName: "Home CA", Shorthand: "ZZCA", URL: "https://example.test/ca", Price: 1, Quantity: 1, Country: "🇨🇦", DomesticOnly: true},
+		{ScraperName: "Home US", Shorthand: "ZZUS", URL: "https://example.test/us", Price: 1, Quantity: 1, DomesticOnly: true},
+		{ScraperName: "Abroad", Shorthand: "ZZEU", URL: "https://example.test/eu", Price: 1, Quantity: 1, Country: "🇪🇺"},
+	}}
+	pv.FoundVendors["card"] = map[mtgban.Condition][]SearchEntry{"NM": {
+		{ScraperName: "Home CA", Shorthand: "ZZCA", URL: "https://example.test/ca", Price: 1, Quantity: 1, Country: "🇨🇦"},
+	}}
+	out := renderPage(t, "search.html", false, pv)
+
+	const lock = ` <span class="store-domestic" role="img" aria-label="Only ships domestically" title="Only ships domestically">🔒</span></a>`
+	for _, want := range []string{`Home CA <span class="store-flag">🇨🇦</span>` + lock, `Home US ` + lock} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if got := strings.Count(out, `class="store-domestic"`); got != 2 {
+		t.Errorf("%d locks drawn, want 2", got)
+	}
+}
+
 func TestResultHeaderTracks(t *testing.T) {
 	desktop := renderPage(t, "search.html", false, trackPage())
 	want := map[string]int{

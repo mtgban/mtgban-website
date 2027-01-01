@@ -42,9 +42,9 @@
                             {{end}}
                         </span>
                     {{else if eq .URL ""}}
-                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{end}}</a>
+                        <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{if .DomesticOnly}}{{template "domestic-lock"}}{{end}}{{end}}</a>
                     {{else}}
-                        <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow"{{with .ClickCents}} data-track-price="{{.}}"{{end}} data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{end}}</a>
+                        <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow"{{with .ClickCents}} data-track-price="{{.}}"{{end}} data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{if .DomesticOnly}}{{template "domestic-lock"}}{{end}}{{end}}</a>
                     {{end}}
                     {{if not .Locked}}
                     {{if and (eq $conditions "INDEX") $card.Sealed}}
@@ -96,9 +96,9 @@
                     {{else}}
                         <span class="store-cell">
                         {{if eq .URL ""}}
-                            <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{end}}</a>
+                            <a class="store-name dim{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{if .DomesticOnly}}{{template "domestic-lock"}}{{end}}{{end}}</a>
                         {{else}}
-                            <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow"{{with .ClickCents}} data-track-price="{{.}}"{{end}} data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{end}}</a>
+                            <a class="store-name{{if .Restricted}} store-restricted{{end}}{{if .Selected}} store-selected{{end}}" href="{{.URL}}" target="_blank" rel="nofollow"{{with .ClickCents}} data-track-price="{{.}}"{{end}} data-track="ui.row.store" data-track-value="{{or .Shorthand "other"}}" data-track-scope="seller">{{.ScraperName}}{{if ne $conditions "INDEX"}} {{with .Country}}<span class="store-flag">{{.}}</span>{{end}}{{if .DomesticOnly}}{{template "domestic-lock"}}{{end}}{{end}}</a>
                         {{end}}
                         {{with .SlabName}}{{if ne . (print $conditions)}}<span class="slab-name" title="{{.}}">{{.}}</span>{{end}}{{end}}
                         {{if and .BundleIcon .Price (not .Secondary)}}<img class="bundle-icon" src="{{.BundleIcon}}" alt="">{{end}}
@@ -152,6 +152,9 @@
     </div>
 </div>
 {{end}}
+
+{{/* The lock beside the flag of a seller that ships only within its country. */}}
+{{define "domestic-lock"}} <span class="store-domestic" role="img" aria-label="Only ships domestically" title="Only ships domestically">🔒</span>{{end}}
 
 {{/* The Graded page's Live Auctions column: the auction houses' lots of the
      card still open, under the slab headers the Sellers use, each its bid,
