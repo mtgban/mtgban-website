@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 )
 
@@ -632,7 +633,7 @@ func (p *Parser) ParseRow(indexMap map[string]int, record []string) (Entry, erro
 
 	idx, found = indexMap["id"]
 	if found && idx < len(record) {
-		res.Card.ID = wholeNumber(record[idx])
+		res.Card.ID = magic.CurrentID(p.backend(), wholeNumber(record[idx]))
 	}
 
 	// A TCGplayer id is looked up before the normal Match, or name matching

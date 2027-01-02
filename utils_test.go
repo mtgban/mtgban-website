@@ -19,6 +19,7 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/mtgban-website/internal/tmplparse"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/mtgban-website/userstate"
 )
 
 func TestBlocklistsFromValues(t *testing.T) {
@@ -1517,10 +1518,19 @@ func TestOutsideIDsAreRespelled(t *testing.T) {
 	hashes := []string{"card_n", "foil", "unknown_f"}
 	currentIDs(b, hashes)
 	got["upload"] = strings.Join(hashes, ",")
+	roster, _ := parseChartIDs(b, "card,card_n,foil_f,foil")
+	got["chart roster"] = strings.Join(roster, ",")
+	row, _ := newUploadParser(b, emptyPrices).ParseRow(map[string]int{"id": 0}, []string{"foil_f"})
+	got["uploaded file"] = row.Card.ID
+	preview := uploadSharePreview(b, userstate.UploadShare{Rows: "card_n\t2\n"})
+	if preview == nil {
+		t.Error("a share of the other spelling has no link preview")
+	}
 
 	want := map[string]string{
 		"/go/ link": "foil", "id: search": "card,foil", "API path": "card", "chart target": "foil", "price mover": "card",
 		"chart row": "foil", "alert": "foil", "shared favorites": "card", "upload": "card,foil,unknown_f",
+		"chart roster": "card,foil", "uploaded file": "foil",
 	}
 	for place, id := range want {
 		if got[place] != id {

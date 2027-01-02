@@ -722,7 +722,7 @@ func chartSearchID(b *matcher.Backend, id string, target *chartTarget) (string, 
 }
 
 // parseChartIDs splits a chart=... param (comma-separated UUIDs) into a
-// validated, de-duplicated list. Pieces that don't resolve via matcher are
+// validated, de-duplicated list, each as the datastore spells it now. Pieces that don't resolve via matcher are
 // dropped silently, mirroring how single-UUID chart= used to be handled.
 //
 // The roster is capped at the palette size: the multi-card chart can only
@@ -743,6 +743,7 @@ func parseChartIDs(b *matcher.Backend, chartParam string) (ids []string, truncat
 		if !isValidChartID(b, part) {
 			continue
 		}
+		part = magic.CurrentID(b, part)
 		if slices.Contains(ids, part) {
 			continue
 		}
