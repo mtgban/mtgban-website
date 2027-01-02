@@ -230,6 +230,11 @@ func TestArbitSpellsTheCustomBuylistRule(t *testing.T) {
 	if !strings.Contains(page, `<a class="arb-section-name" href="#top" data-track="ui.arbit.row" data-track-value="section_nav">Session ZZV</a>`) {
 		t.Error("another store's section has lost its plain name")
 	}
+	// The browser takes #top to the head of the page only while no element
+	// goes by that name.
+	if strings.Contains(page, `name="top"`) || strings.Contains(page, `id="top"`) {
+		t.Error("an element named top catches the back to top links")
+	}
 }
 
 // The arbitrage pages list sellers of slabs in a section of their own, after
