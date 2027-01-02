@@ -56,3 +56,16 @@ func TestRawCardAPIUnknownId(t *testing.T) {
 		t.Errorf("code = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
+
+func TestRawCardAPIOlderID(t *testing.T) {
+	skipWithoutDatastore(t)
+	withSigMode(t, true, false)
+
+	for _, id := range []string{"78380203-7623-50bc-ab48-577cd655ee9a", "78380203-7623-50bc-ab48-577cd655ee9a_n"} {
+		w := httptest.NewRecorder()
+		testSite.RawCardAPI(w, httptest.NewRequest("GET", "/search/raw/"+id, nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: code = %d, want %d", id, w.Code, http.StatusOK)
+		}
+	}
+}
