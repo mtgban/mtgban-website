@@ -2679,6 +2679,7 @@ func loadUploadShare(ctx context.Context, rd uploadShareReader, key string) (use
 // uploadSharePreview is share's link preview, or nil.
 func uploadSharePreview(b *matcher.Backend, share userstate.UploadShare) *embed.SharePreview {
 	hashes, qtys, _, _, _, _, _, _ := splitRows(share.Rows)
+	currentIDs(b, hashes)
 	preview := embed.UploadShare(b, hashes, qtys, share.Buylist, share.ExpiresAt)
 	if preview.Title == "" {
 		return nil

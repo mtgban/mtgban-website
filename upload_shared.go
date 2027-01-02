@@ -164,6 +164,7 @@ func priceSharedRows(w http.ResponseWriter, r *http.Request, b *matcher.Backend,
 	run := sharedRun{st: st}
 	run.selected = selectUploadStores(w, pub, p, false, st)
 	run.in = withSharedRows(uploadInput{}, share.Rows)
+	currentIDs(b, run.in.hashes)
 	rows, _, err := loadUploadEntries(pub, b, p, run.in, MaxUploadTotalEntries)
 	if err != nil {
 		log.Println("public share:", err)
