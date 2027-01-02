@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mtgban/go-mtgban/matcher/magic"
+
 	"github.com/mtgban/mtgban-website/internal/alerts"
 )
 
@@ -105,7 +107,7 @@ func (s *site) Alerts(w http.ResponseWriter, r *http.Request) {
 		vars.FormCardID = cur.CardID
 		return
 	}
-	card := r.FormValue("card")
+	card := magic.CurrentID(s.backend(), r.FormValue("card"))
 	if card != "" && vars.Allowed {
 		_, status, msg := api.OptionsFor(ctx, c, card, side, nil)
 		if status != http.StatusOK {

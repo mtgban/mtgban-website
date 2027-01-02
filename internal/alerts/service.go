@@ -44,6 +44,9 @@ type Service struct {
 // serving them through an API on apiDeps, whose Store defaults to store.
 func NewService(store *Store, deps EvalDeps, apiDeps APIDeps) *Service {
 	s := &Service{store: store, signal: make(chan struct{}, 1)}
+	if store != nil {
+		store.currentID = apiDeps.CurrentID
+	}
 	if apiDeps.Store == nil && store != nil {
 		apiDeps.Store = store
 	}
@@ -88,6 +91,7 @@ func (s *Service) SetStore(store *Store) {
 	s.store = store
 	s.deps.Store, s.api.deps.Store = nil, nil
 	if store != nil {
+		store.currentID = s.api.deps.CurrentID
 		s.deps.Store, s.api.deps.Store = store, store
 		if s.api.deps.Limiter == nil {
 			s.api.deps.Limiter = ratelimit.NewLimiter(apiRate, apiBurst)
