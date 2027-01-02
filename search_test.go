@@ -6198,6 +6198,9 @@ func TestDidYouMeanRekeysTheScope(t *testing.T) {
 		{"Abu Ja'far", "s:lea", ""},
 		{"Abu Ja'far r:m", "is:arn", ""},
 		{"Abu Ja'far", "", ""},
+		{"Lightning Bolt", "s:borderless", "is:borderless"},
+		{"Lightning Bolt f:nonfoil", "r:u s:modern", "r:u legal:modern"},
+		{"Lightning Bolt", "s:zzq", ""},
 	}
 	for _, tt := range tests {
 		config := parseSearchPage(ds, p, tt.query, false, false, nil, nil, nil)
@@ -6206,7 +6209,7 @@ func TestDidYouMeanRekeysTheScope(t *testing.T) {
 		if len(applySearchScope(&config, pinned)) > 0 {
 			tokens = appliedPinnedTokens(ds, p, tokens, false)
 		}
-		got := rekeyScope(ds, p, tt.scope, tokens, config, nil, false)
+		got := rekeyText(ds, p, tt.scope, append(tokens, unknownSets(ds.backend, tt.scope)...), config, nil, nil, false)
 		if got != tt.want {
 			t.Errorf("%q pinned to %q: rekeyed to %q, want %q", tt.query, tt.scope, got, tt.want)
 		}
@@ -6232,8 +6235,8 @@ func TestDidYouMeanKeepsAStore(t *testing.T) {
 	}
 }
 
-// A set filter naming no set is read as the nearest set the query's name
-// is printed in, by code or by name.
+// A set filter naming no set is read under the key that takes its value,
+// or as the nearest set the query's name is printed in, by code or by name.
 func TestDidYouMeanNearestSet(t *testing.T) {
 	skipWithoutDatastore(t)
 	ds := testSite.datastore()
@@ -6251,6 +6254,12 @@ func TestDidYouMeanNearestSet(t *testing.T) {
 		{`s:"Warhammer 40,000 Comander"`, "s:40k"},
 		{"urza's mine s:atw&", "urza's mine s:atq&"},
 		{`"urza's mine s:atw"`, ""},
+		{"lightning bolt s:borderless", "lightning bolt is:borderless"},
+		{"lightning bolt e:foil r:u", "lightning bolt f:foil r:u"},
+		{"lightning bolt s:modern&", "lightning bolt legal:modern&"},
+		{"lightning bolt s:red", "lightning bolt c:red"},
+		{"lightning bolt s:common,atw", ""},
+		{"abu ja'far s:borderless", ""},
 	}
 	for _, tt := range tests {
 		config := parseSearchPage(ds, currentPrices(), tt.query, false, false, nil, nil, nil)

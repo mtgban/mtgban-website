@@ -62,6 +62,11 @@
 {{end}}
 {{- end}}
 
+{{/* The did-you-mean line of a search page, desktop and phone alike. */}}
+{{define "did-you-mean" -}}
+Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with or $.DidYouMeanScope $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}{{with $.DidYouMeanScope}} {{.}}{{end}}</a>{{end}}?
+{{- end}}
+
 {{/* The display currency's rates and the script that applies them. The
      offline shell reads the copy an online page kept in localStorage. */}}
 {{define "base-currency" -}}

@@ -1017,6 +1017,26 @@ func TestDidYouMeanLinksTheRekeyedScope(t *testing.T) {
 	}
 }
 
+// A pinned set filter naming no set leaves every result up, and the page
+// offers the bar that narrows them.
+func TestDidYouMeanOverResults(t *testing.T) {
+	skipWithoutDatastore(t)
+	readyToRender(t)
+	for _, mobile := range []bool{false, true} {
+		for scope, want := range map[string]bool{"s:borderless": true, "is:borderless": false, "s:zzq": false} {
+			r := httptest.NewRequest(http.MethodGet, "/search?q=Lightning+Bolt&scope="+scope, nil)
+			if mobile {
+				r.AddCookie(&http.Cookie{Name: "MobileView", Value: "true"})
+			}
+			w := httptest.NewRecorder()
+			testSite.Search(w, r)
+			if got := strings.Contains(w.Body.String(), `<a href="?q=Lightning%20Bolt&scope=is%3aborderless"`); got != want {
+				t.Errorf("mobile=%v: pinned %s: link shown %v, want %v", mobile, scope, got, want)
+			}
+		}
+	}
+}
+
 // An empty bar stays out of every url the page draws: no bare scope= on
 // the links, and a disabled field so the search form does not send one.
 func TestEmptyScopeStaysOutOfTheURL(t *testing.T) {

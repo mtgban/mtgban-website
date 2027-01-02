@@ -690,6 +690,11 @@ body.has-scope .m-page:has(.m-search-bar-sticky) {
     font-size: 0.85rem;
 }
 
+.m-did-you-mean {
+    padding: 0.5em 1em;
+    text-align: center;
+}
+
 .m-search-notices {
     margin: 0;
     padding: 0 1.5em 1.5em;

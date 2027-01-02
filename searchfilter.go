@@ -274,6 +274,13 @@ func setFilterNamesNothing(b *matcher.Backend, field string) bool {
 	return true
 }
 
+// unknownSets are the query's set filters that name no set.
+func unknownSets(b *matcher.Backend, query string) []string {
+	return slices.DeleteFunc(re.FindAllString(filterText(query), -1), func(field string) bool {
+		return !setFilterNamesNothing(b, field)
+	})
+}
+
 // poolSpan is one in: term lifted out of a query before the filter regexp
 // reads it.
 type poolSpan struct {
