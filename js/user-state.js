@@ -446,6 +446,28 @@
     function reconcile(serverState, attempt) {
         attempt = attempt || 0;
         if (!serverState) return Promise.resolve(false);
+        if (!mayDouble(serverState)) return mergeState(serverState, attempt);
+        return checkSaved().then(function(ok) { return ok && mergeState(serverState, attempt); });
+    }
+
+    // mayDouble says whether a card saved here could be one the server has
+    // under another spelling of its id, which a merge would keep as two.
+    function mayDouble(serverState) {
+        function respelled(local, server) {
+            var ids = {}, plain = {};
+            (server || []).forEach(function(e) {
+                if (!e || !e.id) return;
+                ids[e.id] = true;
+                plain[plainID(e.id)] = true;
+            });
+            return local.some(function(e) { return e && e.id && !ids[e.id] && plain[plainID(e.id)]; });
+        }
+        return respelled(localFavorites(), serverState.favorites) || respelled(localBackpack(), serverState.backpack);
+    }
+    // plainID is a card id without the suffix naming its finish or copy.
+    function plainID(id) { return String(id).replace(/_[a-z]+$/, ''); }
+
+    function mergeState(serverState, attempt) {
         // Favorites keep the order they were dragged to: the one here when
         // they changed since the last sync, else the server's.
         var favsJSON = JSON.stringify(payloadForSection('favorites'));
@@ -897,6 +919,8 @@
             if (this === window.localStorage) {
                 var section = sectionForKey(key);
                 if (section) { markDirty(); schedule(section); }
+                // A page older than the last check can save an id from before it
+                if ((section === 'favorites' || section === 'backpack') && readLocal(IDS_KEY, build) !== build) this.removeItem(IDS_KEY);
             }
         };
         // Remove the stray "setItem" key the old instance assignment stored in
@@ -971,15 +995,11 @@
             var hasLocal = localFavorites().length > 0 || localRecents().length > 0 ||
                 localBackpack().some(function(e) { return e && !e.del; });
             rawSetItem(SYNCED_KEY, account || readLocal(SYNCED_KEY, '1'));
-            var done = null;
-            if (isDirty() || (firstSync ? hasLocal : hasUnsent())) {
-                done = reconcile(state);
-            } else {
-                applyState(state);
-                rerender();
-            }
+            // A merge leaves the marker itself, once it has landed
+            if (isDirty() || (firstSync ? hasLocal : hasUnsent())) return reconcile(state);
+            applyState(state);
+            rerender();
             writeMarker(typeof state.version === 'number' ? state.version : version);
-            return done;
         }).catch(function() {});
     }
 
@@ -998,20 +1018,30 @@
     var build = ((document.currentScript && document.currentScript.src || '').match(/[?&]hash=([^&]+)/) || [])[1];
     function renameSaved() {
         if (!build || readLocal(IDS_KEY, '') === build) return null;
+        if (!savedIDs().length) return null;
+        return checkSaved();
+    }
+
+    function savedIDs() {
         var saved = {};
         localFavorites().concat(localBackpack()).forEach(function(e) { if (e && e.id) saved[e.id] = true; });
-        var ids = Object.keys(saved);
-        if (!ids.length) return null;
+        return Object.keys(saved);
+    }
+
+    // checkSaved renames the saved cards whose id the server spells another
+    // way now, and resolves whether it could ask.
+    function checkSaved() {
         return fetch('/api/card-ids', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids)
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(savedIDs())
         }).then(function(r) { return r.ok ? r.json() : null; }).then(function(renamed) {
-            if (!renamed) return;
+            if (!renamed) return false;
             // Read again: the lists may have changed since the request
             var changed = renameList(FAVORITES_KEY, localFavorites(), renamed, function(f) { return f.id; });
             changed = renameList(BACKPACK_KEY, localBackpack(), renamed, ListStorage.backpackKey) || changed;
-            rawSetItem(IDS_KEY, build);
+            if (build) rawSetItem(IDS_KEY, build);
             if (changed) rerender();
-        }).catch(function() {});
+            return true;
+        }).catch(function() { return false; });
     }
 
     // renameList saves a list under its cards' new ids, in its order. Two
