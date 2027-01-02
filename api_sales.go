@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mtgban/go-mtgban/matcher"
+	"github.com/mtgban/go-mtgban/matcher/magic"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
 
@@ -53,12 +54,15 @@ func (s *site) SalesPaneAPI(w http.ResponseWriter, r *http.Request) {
 		if len(panes) == salesPaneMaxIDs {
 			break
 		}
-		orders := recent.For(cardID)
-		groups := orders.Groups(recent.Medians[cardID], d, func(market salesvelocity.Market, grade string) string {
+		// A page opened before an id change asks by the older one, and finds
+		// its pane by it.
+		current := magic.CurrentID(b, cardID)
+		orders := recent.For(current)
+		groups := orders.Groups(recent.Medians[current], d, func(market salesvelocity.Market, grade string) string {
 			if market != salesvelocity.ManaPool {
 				return ""
 			}
-			return manaPoolSalesLink(b, cardID, orders.Page, grade)
+			return manaPoolSalesLink(b, current, orders.Page, grade)
 		})
 		var buf bytes.Buffer
 		err := t.ExecuteTemplate(&buf, "sales-pane", groups)

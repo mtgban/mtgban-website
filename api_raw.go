@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/mtgban/go-mtgban/matcher/magic"
 )
 
 // RawCardAPI serves the record behind one card id exactly as the backend
@@ -23,7 +25,8 @@ func (s *site) RawCardAPI(w http.ResponseWriter, r *http.Request) {
 	observe(r, "export.raw", "")
 
 	cardID := strings.TrimPrefix(r.URL.Path, "/search/raw/")
-	co, err := s.backend().GetUUID(cardID)
+	b := s.backend()
+	co, err := b.GetUUID(magic.CurrentID(b, cardID))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return

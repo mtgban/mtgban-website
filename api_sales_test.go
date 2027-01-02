@@ -248,6 +248,12 @@ func TestSalesPaneAPI(t *testing.T) {
 	if strings.Count(pane, "<a ") != 1 || !strings.Contains(pane, `href="https://manapool.com/card?`) || strings.Contains(strings.ToLower(pane), "tcgplayer") {
 		t.Errorf("want one link, Mana Pool's, and no other store:\n%s", pane)
 	}
+	// Under another spelling of its id the card has the same pane.
+	for _, id := range []string{"78380203-7623-50bc-ab48-577cd655ee9a", "78380203-7623-50bc-ab48-577cd655ee9a_n"} {
+		if got := get("/data/sales/"+id, "")[id]; got != pane {
+			t.Errorf("%s draws another pane:\n%s", id, got)
+		}
+	}
 }
 
 // TestSalesPaneLinks checks each Mana Pool row carries its line's link, the
