@@ -21,7 +21,7 @@ var ConditionOrder = []string{"NM", "SP", "MP", "HP", "PO"}
 // best of their prices; on a buylist, the copies it buys. Available is
 // every copy in the condition on sale there at any price, where a source
 // counts them. An empty Qty or Available is unknown, not zero, and an empty
-// Qty on a buylist is no limit.
+// Qty on a buylist is no limit. Price is in the response's one currency.
 type Entry struct {
 	Condition string  `json:"condition,omitempty"`
 	Grader    string  `json:"grader,omitempty"`
@@ -76,7 +76,11 @@ type Store struct {
 	Shorthand string `json:"shorthand"`
 	Name      string `json:"name"`
 	Country   string `json:"country,omitempty"`
-	Sealed    bool   `json:"sealed,omitempty"`
+
+	// Currency is the one the store quotes, where that is not US dollars.
+	Currency string `json:"currency,omitempty"`
+
+	Sealed bool `json:"sealed,omitempty"`
 
 	// Graded marks a store of slabs, which the graded endpoints alone price.
 	Graded bool `json:"graded,omitempty"`

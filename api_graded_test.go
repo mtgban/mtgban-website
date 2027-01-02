@@ -17,6 +17,7 @@ import (
 
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // gradedAPIStores loads a raw seller and a slab one of a plain card, and
@@ -72,6 +73,85 @@ func getBody(mux *http.ServeMux, host int, target string) string {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec.Body.String()
+}
+
+// Every v2 price request answers in the currency it asks for: a store quoting
+// it gives its own price, any other its dollars at the site's rate. What it
+// cannot answer in that currency is an error.
+func TestAPICurrency(t *testing.T) {
+	cardID := gradedAPIStores(t)
+	withSigMode(t, true, false)
+	saved := testSite.rates.Load()
+	t.Cleanup(func() { testSite.rates.Store(saved) })
+	rates, err := currency.FromFeed(map[string]float64{"cad": 0.8, "eur": 1.1, "gbp": 1.3, "jpy": 0.007}, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The same dollars at a store quoting none, and at one whose run took
+	// 12.34 Canadian dollars at another rate than the site's
+	const cad = 0.7213
+	local := mtgban.ScraperInfo{Name: "RAWSHOP", Shorthand: "RAWSHOP", Currency: "CAD", CurrencyRate: cad}
+	other := mtgban.ScraperInfo{Name: "SLABSHOP", Shorthand: "SLABSHOP"}
+	slabs := local
+	slabs.Name, slabs.Shorthand, slabs.GradedMode = "CADSLABS", "CADSLABS", true
+	inventory := mtgban.InventoryRecord{cardID: {{Conditions: "NM", Price: 12.34 * cad, URL: "u"}}}
+	buylist := mtgban.BuylistRecord{cardID: {{Conditions: "NM", BuyPrice: 12.34 * cad, URL: "u"}}}
+	graded := mtgban.InventoryRecord{cardID: {{Conditions: "NM", Price: 12.34 * cad, URL: "u", Slab: &mtgban.Slab{Grader: "PSA", Score: 9}}}}
+	withPrices(t, []mtgban.Seller{
+		mtgban.NewSellerFromInventory(inventory, local),
+		mtgban.NewSellerFromInventory(inventory, other),
+		mtgban.NewSellerFromInventory(graded, slabs),
+	}, []mtgban.Vendor{
+		mtgban.NewVendorFromBuylist(buylist, local),
+		mtgban.NewVendorFromBuylist(buylist, other),
+	})
+
+	mux := gradedAPIMux()
+	host := 10
+	for _, path := range []string{"retail/", "buylist/", "singles/", "graded/", "search/retail/", "search/buylist/", "search/retail/graded/"} {
+		target := "/api/v2/" + path + cardID
+		for _, tc := range []struct {
+			option, code  string
+			quoted, other string
+		}{
+			{"", "USD", "8.9", "8.9"},
+			{"&currency=USD", "USD", "8.9", "8.9"},
+			{"&currency=cad", "CAD", "12.34", "11.13"},
+			{"&currency=EUR", "EUR", "8.09", "8.09"},
+			{"&currency=JPY", "JPY", "1272", "1272"},
+		} {
+			testSite.rates.Store(rates)
+			host++
+			body := getBody(mux, host, target+".json?id=ban"+tc.option)
+			if !strings.Contains(body, `"currency":"`+tc.code+`"`) || !strings.Contains(body, `"price":`+tc.quoted) {
+				t.Errorf("%s%s: want %s of %s: %s", target, tc.option, tc.quoted, tc.code, body)
+			}
+			if !strings.Contains(path, "graded") && !strings.Contains(body, `"SLABSHOP":[{"condition":"NM","price":`+tc.other) {
+				t.Errorf("%s%s: want the dollar store at %s: %s", target, tc.option, tc.other, body)
+			}
+		}
+		host++
+		body := getBody(mux, host, target+".json?id=ban&currency=AUD")
+		if !strings.Contains(body, `unknown currency \"AUD\"`) || strings.Contains(body, `"price"`) {
+			t.Errorf("%s answers in AUD: %s", target, body)
+		}
+		testSite.rates.Store(nil)
+		host++
+		body = getBody(mux, host, target+".json?id=ban&currency=CAD")
+		if !strings.Contains(body, "no exchange rate for CAD") || strings.Contains(body, `"price"`) {
+			t.Errorf("%s answers in CAD without a rate: %s", target, body)
+		}
+	}
+	testSite.rates.Store(rates)
+	body := getBody(mux, 9, "/api/v2/retail/"+cardID+".csv?currency=CAD")
+	if !strings.Contains(body, "currency applies to JSON alone") {
+		t.Errorf("the CSV takes a currency: %s", body)
+	}
+	body = getBody(mux, 9, "/api/v2/stores.json")
+	if !strings.Contains(body, `"currency":"CAD"`) {
+		t.Errorf("stores.json does not name RAWSHOP's currency: %s", body)
+	}
 }
 
 // Every price endpoint and search but graded's leaves the slab seller out,

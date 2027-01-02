@@ -1638,12 +1638,20 @@ absent for sealed, and for an index store unless `api_only_stores` names
 it, so a client reads it per entry rather than from `index`. A printing's
 whole stock is the sum of `available` over its conditions, where every
 condition has one.
+`currency` (USD, CAD, EUR, GBP or JPY) picks the currency of every JSON
+price, search and slabs included, and `meta.currency` names it. A store that
+quotes it gives its own price back, its dollars divided by the rate its run
+used (`currency.Display.For`), and any other is converted at the site's rate;
+both from the dollars the dump holds, then rounded to the cent or the yen
+(`showIn`). An unknown currency, one with no rate, and any but USD on v2's
+`.csv` are errors (`apiCurrency`): unlike a page, a response never falls back
+to dollars.
 v2's JSON reads neither `qty` nor `conds`: the list always carries both.
 v2's `.csv` is v1's output and reads both as v1 does.
 v2's `stores.json` lists the caller's stores as objects, sellers and
-vendors apart (`banprice.Stores`): shorthand, name, country, and whether a
-store is sealed, an index (its prices quote a market, with or without a
-`condition`) or carries `qty`,
+vendors apart (`banprice.Stores`): shorthand, name, country, the currency it
+quotes where that is not US dollars, and whether a store is sealed, an index
+(its prices quote a market, with or without a `condition`) or carries `qty`,
 a vendor's credit multiplier, and when its prices were collected.
 `finishes.json` (v2 only) lists the finish keys the game's prices use with
 a label and a count, commonest first; `filter=singles|sealed` narrows both.

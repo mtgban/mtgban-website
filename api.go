@@ -30,6 +30,8 @@ import (
 	"github.com/mtgban/go-mtgban/matcher/sealed"
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/go-mtgban/tcgplayer"
+
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 var ErrMissingTCGId = errors.New("tcg id not found")
@@ -785,6 +787,16 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 		json.NewEncoder(w).Encode(&out)
 		return
 	}
+	var shown currency.Display
+	if isV2 {
+		shown, err = s.apiCurrency(r, isJSON)
+		if err != nil {
+			out.Meta.Version = APIVersionV2
+			out.Error = err.Error()
+			json.NewEncoder(w).Encode(&out)
+			return
+		}
+	}
 	explicitID := idOpt != ""
 	if !explicitID {
 		idOpt = "scryfall"
@@ -899,6 +911,8 @@ func (s *site) searchPrices(w http.ResponseWriter, r *http.Request, isAPI bool) 
 
 	if isV2JSON {
 		out.Meta.Version = APIVersionV2
+		out.Meta.Currency = string(shown.Code())
+		showIn(shown, retailV2, buylistV2)
 		w.Header().Set("Content-Type", "application/json")
 		err := writeV2Response(w, b, p, out.Meta, retailV2, buylistV2)
 		if err != nil {

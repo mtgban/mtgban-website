@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mtgban/mtgban-website/apisig"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/observability"
 	"github.com/mtgban/mtgban-website/ratelimit"
 )
@@ -156,6 +157,21 @@ func TestAPIOptionsAreCounted(t *testing.T) {
 			wantRow(t, got, "", "api.option", "quantities", 1)
 			wantRow(t, got, "", "api.option", "conditions", 1)
 		})
+	}
+
+	rates, err := currency.FromFeed(map[string]float64{"cad": 0.8, "eur": 1.1, "gbp": 1.3, "jpy": 0.007}, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.rates.Store(rates)
+	for option, counted := range map[string]bool{"": false, "&currency=USD": false, "&currency=CAD": true} {
+		rows := withFeatureCounter(t)
+		s.PriceAPIv2(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v2/retail.json?vendor=CT"+option, nil))
+		if counted {
+			wantRow(t, rows.rows(), "", "api.option", "currency", 1)
+		} else {
+			wantNoRow(t, rows.rows(), "api.option")
+		}
 	}
 }
 

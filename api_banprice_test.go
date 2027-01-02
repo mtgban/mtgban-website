@@ -25,6 +25,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 	"github.com/mtgban/mtgban-website/apisig"
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/dailycap"
 	"github.com/mtgban/mtgban-website/ratelimit"
 	"github.com/mtgban/mtgban-website/timeseries"
@@ -754,7 +755,7 @@ func TestWriteV2Response(t *testing.T) {
 	section := func(records ...mtgban.InventoryRecord) *v2Section {
 		s := &v2Section{keyOf: func(co *matcher.CardObject) string { return co.UUID }}
 		for i, record := range records {
-			s.stores = append(s.stores, newV2Store([]string{"CK", "MKMTrend"}[i], record, true, i == 0, false, nil))
+			s.stores = append(s.stores, newV2Store(mtgban.ScraperInfo{Shorthand: []string{"CK", "MKMTrend"}[i]}, record, true, i == 0, false, nil))
 		}
 		return s
 	}
@@ -1037,7 +1038,7 @@ func TestPriceAPISkipsNonFinitePrices(t *testing.T) {
 		{Conditions: "MP", Price: 0.5, Quantity: 2},
 	}}
 
-	v2 := newV2Store("CT", record, true, true, false, nil).file(nil, "lor-1", co)
+	v2 := newV2Store(mtgban.ScraperInfo{Shorthand: "CT"}, record, true, true, false, nil).file(nil, "lor-1", co, currency.Display{})
 	if len(v2) != 1 || v2[0].Condition != "MP" {
 		t.Errorf("v2 entries %+v, want MP's alone", v2)
 	}

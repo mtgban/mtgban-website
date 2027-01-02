@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/csv"
 	"fmt"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // The v2 price maps are built straight from the stores' records, not from
@@ -247,15 +247,33 @@ type v2Section struct {
 type v2Store struct {
 	name  string
 	cards func(yield func(string) bool)
-	file  func(list []banprice.Entry, cardID string, co *matcher.CardObject) []banprice.Entry
+	file  func(list []banprice.Entry, cardID string, co *matcher.CardObject, d currency.Display) []banprice.Entry
+
+	info    mtgban.ScraperInfo
+	display currency.Display
+}
+
+// showIn prices the sections a request reads in d, each store at its own
+// rate where it quotes that currency.
+func showIn(d currency.Display, sections ...*v2Section) {
+	for _, section := range sections {
+		if section == nil {
+			continue
+		}
+		for i := range section.stores {
+			store := &section.stores[i]
+			store.display = d.For(store.info.Currency, store.info.CurrencyRate)
+		}
+	}
 }
 
 // newV2Store reads a store's record: every priced entry it has for a card,
 // with Available from stock where that is not nil, once per condition since
 // the stock covers every entry of it, and otherwise from the entry.
-func newV2Store[T mtgban.GenericEntry](name string, record map[string][]T, withQty, withCondition, buying bool, stock func(string, mtgban.Condition) (int, bool)) v2Store {
+func newV2Store[T mtgban.GenericEntry](info mtgban.ScraperInfo, record map[string][]T, withQty, withCondition, buying bool, stock func(string, mtgban.Condition) (int, bool)) v2Store {
 	return v2Store{
-		name: name,
+		name: info.Shorthand,
+		info: info,
 		cards: func(yield func(string) bool) {
 			for cardID := range record {
 				if !yield(cardID) {
@@ -263,12 +281,12 @@ func newV2Store[T mtgban.GenericEntry](name string, record map[string][]T, withQ
 				}
 			}
 		},
-		file: func(list []banprice.Entry, cardID string, co *matcher.CardObject) []banprice.Entry {
+		file: func(list []banprice.Entry, cardID string, co *matcher.CardObject, d currency.Display) []banprice.Entry {
 			entries := record[cardID]
 			var stocked mtgban.Condition
 			for i := range entries {
 				// To the cent, dropping the offers too small to make one
-				price := math.Round(entries[i].Pricing()*100) / 100
+				price := d.Round(entries[i].Pricing())
 				if unpriced(price) {
 					continue
 				}
@@ -317,7 +335,7 @@ func sellerSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 			continue
 		}
 		withQty := !info.MetadataOnly && !info.NoQuantityInventory
-		section.stores = append(section.stores, newV2Store(info.Shorthand, seller.Inventory(), withQty, pricesByCondition(info), false, v2Stock(info.Shorthand)))
+		section.stores = append(section.stores, newV2Store(info, seller.Inventory(), withQty, pricesByCondition(info), false, v2Stock(info.Shorthand)))
 	}
 	return section
 }
@@ -332,7 +350,7 @@ func vendorSectionV2(b *matcher.Backend, p *prices, mode, lang string, enabledSt
 		}
 		// An index vendor's quantity is a want-count where it says so
 		withQty := !info.MetadataOnly || info.QuantityPriority
-		section.stores = append(section.stores, newV2Store(info.Shorthand, vendor.Buylist(), withQty, pricesByCondition(info), true, nil))
+		section.stores = append(section.stores, newV2Store(info, vendor.Buylist(), withQty, pricesByCondition(info), true, nil))
 	}
 	return section
 }
@@ -366,7 +384,7 @@ func sellerSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []
 			continue
 		}
 		withQty := !info.MetadataOnly && !info.NoQuantityInventory
-		section.stores = append(section.stores, newV2Store(info.Shorthand, found, withQty, pricesByCondition(info), false, v2Stock(info.Shorthand)))
+		section.stores = append(section.stores, newV2Store(info, found, withQty, pricesByCondition(info), false, v2Stock(info.Shorthand)))
 	}
 	return section
 }
@@ -392,7 +410,7 @@ func vendorSearchV2(b *matcher.Backend, p *prices, mode, lang string, cardIDs []
 			continue
 		}
 		withQty := !info.MetadataOnly || info.QuantityPriority
-		section.stores = append(section.stores, newV2Store(info.Shorthand, found, withQty, pricesByCondition(info), true, nil))
+		section.stores = append(section.stores, newV2Store(info, found, withQty, pricesByCondition(info), true, nil))
 	}
 	return section
 }
@@ -469,7 +487,7 @@ func (section *v2Section) walk(b *matcher.Backend, p *prices, emit func(id strin
 				if stores != nil {
 					list = stores[store.name]
 				}
-				list = store.file(list, p.cardID, p.co)
+				list = store.file(list, p.cardID, p.co, store.display)
 				if list == nil {
 					continue
 				}
@@ -593,6 +611,7 @@ func v2StoreList(p *prices, enabledSellers, enabledVendors []string, filter stri
 			Shorthand: info.Shorthand,
 			Name:      v2StoreName(info),
 			Country:   info.CountryFlag,
+			Currency:  info.Currency,
 			Sealed:    info.SealedMode,
 			Graded:    info.GradedMode,
 			Index:     info.MetadataOnly,
@@ -646,7 +665,7 @@ func writeV2FinishesCSV(w http.ResponseWriter, finishes []banprice.Finish) {
 func writeV2StoresCSV(w http.ResponseWriter, stores banprice.Stores) {
 	w.Header().Set("Content-Type", "text/csv")
 	csvWriter := csv.NewWriter(w)
-	csvWriter.Write([]string{"Kind", "Shorthand", "Name", "Country", "Sealed", "Index", "Quantities", "Credit Multiplier", "Updated", "Graded"})
+	csvWriter.Write([]string{"Kind", "Shorthand", "Name", "Country", "Sealed", "Index", "Quantities", "Credit Multiplier", "Updated", "Graded", "Currency"})
 	for _, side := range []struct {
 		kind   string
 		stores []banprice.Store
@@ -661,7 +680,7 @@ func writeV2StoresCSV(w http.ResponseWriter, stores banprice.Stores) {
 			}
 			csvWriter.Write([]string{side.kind, store.Shorthand, store.Name, store.Country,
 				strconv.FormatBool(store.Sealed), strconv.FormatBool(store.Index), strconv.FormatBool(store.Quantities),
-				credit, updated, strconv.FormatBool(store.Graded)})
+				credit, updated, strconv.FormatBool(store.Graded), store.Currency})
 		}
 	}
 	csvWriter.Flush()
