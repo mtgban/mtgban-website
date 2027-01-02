@@ -97,6 +97,43 @@ func TestResolveAndFormat(t *testing.T) {
 	}
 }
 
+// A store's own price comes back whole for a reader in its currency, and
+// every other pairing keeps the site's rate.
+func TestDisplayFor(t *testing.T) {
+	rates, err := FromFeed(feed, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cad, jpy = 0.6911849506144205, 0.0061357656914524505
+	cases := []struct {
+		name   string
+		reader string
+		code   string
+		toUSD  float64
+		usd    float64
+		want   string
+	}{
+		{"cad", "CAD", "CAD", cad, 1234.99 * cad, "C$ 1234.99"},
+		{"jpy", "JPY", "JPY", jpy, 15001 * jpy, "¥ 15001"},
+		{"another currency", "CAD", "EUR", 1.05, 10, "C$ 12.50"},
+		{"dollar reader", "USD", "CAD", cad, 10, "$ 10.00"},
+		{"dollar store", "CAD", "", 0, 10, "C$ 12.50"},
+		{"no rate", "CAD", "CAD", 0, 10, "C$ 12.50"},
+		{"absurd rate", "CAD", "CAD", 0.006, 10, "C$ 12.50"},
+		{"nan rate", "CAD", "CAD", math.NaN(), 10, "C$ 12.50"},
+	}
+	for _, c := range cases {
+		got := Resolve(c.reader, rates).For(c.code, c.toUSD).Format(c.usd)
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	var zero Display
+	if zero.For("CAD", cad).Format(1) != "$ 1.00" {
+		t.Error("the zero display left dollars")
+	}
+}
+
 func TestZeroDisplayIsDollars(t *testing.T) {
 	var d Display
 	if d.Format(1.5) != "$ 1.50" || d.Code() != USD || d.Symbol() != "$" || d.Convert(2) != 2 {

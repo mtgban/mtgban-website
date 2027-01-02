@@ -703,6 +703,15 @@ func TestCollapseIndex(t *testing.T) {
 		},
 	}
 
+	// The two prices of a merged row are one store's only at one rate
+	euros := storeCurrency{"EUR", 1.05}
+	for market, want := range map[storeCurrency]storeCurrency{euros: euros, {"EUR", 1.06}: {}, {}: {}} {
+		row, _ := collapseIndex([]SearchEntry{{Shorthand: "MKMLow", Price: 1, Quoted: euros}, {Shorthand: "MKMTrend", Price: 2, Quoted: market}}, "MKMLow", "MKMTrend", "", "", "CM")
+		if row.Quoted != want {
+			t.Errorf("low in %v with trend in %v: row in %v, want %v", euros, market, row.Quoted, want)
+		}
+	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := collapseIndex(tt.entries, tt.lowShort, tt.marketShort, tt.lowSolo, tt.marketSolo, tt.merged)

@@ -2621,7 +2621,12 @@ Plumbing:
   `DisplayCurrency` cookie picks one of `currency.Codes`. `genPageNav` puts
   `currency.Resolve(cookie, rates)` in `PageVars.Currency` for the templates
   and the table in `window.BAN_CURRENCY` for `js/currency.js`, which mirrors
-  the package; §2.1 has the rates job.
+  the package; §2.1 has the rates job. A search row of a store quoting the
+  reader's currency (`SearchEntry.Quoted`, from the half's own
+  `ScraperInfo`) prints the store's own price instead, its dollars turned
+  back with the rate its run used (`Display.For`). Ranking and filters stay
+  in dollars, and arbitrage, uploads, charts and offline mode convert every
+  price with the site's rate.
 - **JS** (`js/`): all vanilla, no framework, no bundler, with the vendored
   files under `js/vendor/`: `fflate.min.js` (gzip, used by the offline sync
   worker) and `chart.umd.min.js` (the admin Metrics charts). Notable modules:

@@ -94,6 +94,10 @@ type SearchEntry struct {
 	// it; IsOffer says whether it belongs in the ranking at all.
 	PriceUnit PriceUnit
 
+	// Quoted is the currency the store quotes its prices in, zero for
+	// dollars and for a row no one store's dump made.
+	Quoted storeCurrency
+
 	Country string
 	// DomesticOnly marks a seller that ships only within Country, or the US
 	// where that is empty.
@@ -139,6 +143,25 @@ type SearchEntry struct {
 	Bids       int
 	EndsAt     time.Time
 	PremiumPct float64
+}
+
+// storeCurrency is the currency a store quotes, and the rate that turned its
+// prices into dollars.
+type storeCurrency struct {
+	code  string
+	toUSD float64
+}
+
+// quotedIn reads a store's currency off the half of it that is listed: its
+// retail and its buylist can come from runs at different rates.
+func quotedIn(info mtgban.ScraperInfo) storeCurrency {
+	return storeCurrency{info.Currency, info.CurrencyRate}
+}
+
+// Display is d for this row's dollar amounts: the store's own prices for a
+// reader in its currency. Anything a row compares them to keeps d.
+func (e SearchEntry) Display(d currency.Display) currency.Display {
+	return d.For(e.Quoted.code, e.Quoted.toUSD)
 }
 
 // SlabName is what the row says of its slab, empty on a raw row.
@@ -239,7 +262,7 @@ func (e SearchEntry) PriceAmount(d currency.Display) string {
 		if e.Price == 0 {
 			return ""
 		}
-		return d.Amount(e.Price)
+		return e.Display(d).Amount(e.Price)
 	}
 }
 
@@ -2470,6 +2493,9 @@ func collapseIndex(entries []SearchEntry, lowShort, marketShort, lowSolo, market
 		row := *low
 		row.Secondary = market.Price
 		row.ScraperName = merged
+		if low.Quoted != market.Quoted {
+			row.Quoted = storeCurrency{}
+		}
 		return row, true
 	case low != nil:
 		row := *low
@@ -2665,6 +2691,7 @@ func sellerSearchEntry(info mtgban.ScraperInfo, name string, restricted bool, en
 		NoQuantity:  info.NoQuantityInventory || info.MetadataOnly,
 		BundleIcon:  Config().ScraperConfig.Icons[info.Shorthand],
 		PriceUnit:   quantityUnit(info.QuantityPriority),
+		Quoted:      quotedIn(info),
 		Country:     Country2flag[info.CountryFlag],
 		ExtraValues: entry.ExtraValues,
 		Restricted:  restricted,
@@ -2758,6 +2785,7 @@ func searchVendors(p *prices, cardIDs []string, config SearchConfig) (foundVendo
 					URL:          entry.URL,
 					BundleIcon:   icon,
 					PriceUnit:    quantityUnit(info.QuantityPriority),
+					Quoted:       quotedIn(info),
 					Country:      Country2flag[info.CountryFlag],
 					Restricted:   restricted,
 					Selected:     selected,

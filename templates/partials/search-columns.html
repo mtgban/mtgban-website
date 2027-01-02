@@ -59,7 +59,7 @@
                         </span>
                         {{$iqr := 0.0}}{{if .Secondary}}{{$iqr = index .ExtraValues "iqr"}}{{end}}
                         <span class="price{{if gt $iqr 150.0}} price-warn{{end}}" {{if gt $iqr 150.0}}title="High Simulation IQR: {{printf "%.2f" $iqr}}"{{end}}>
-                            {{if .Secondary}}<span class="cur">{{cur $currency}}</span><span class="amt">{{amt $currency .Secondary}}</span>
+                            {{if .Secondary}}<span class="cur">{{cur $currency}}</span><span class="amt">{{amt (.Display $currency) .Secondary}}</span>
                             {{else if not .BundleIcon}}n/a{{end}}
                         </span>
                         <span class="price">
@@ -133,7 +133,7 @@
                             {{end}}
                         </span>
                         {{if .Secondary}}
-                            <span class="secondary"{{with .SecondaryTip}} title="{{.}}"{{end}}><span class="cur">{{cur $currency}}</span><span class="amt">{{amt $currency .Secondary}}</span></span>
+                            <span class="secondary"{{with .SecondaryTip}} title="{{.}}"{{end}}><span class="cur">{{cur $currency}}</span><span class="amt">{{amt (.Display $currency) .Secondary}}</span></span>
                         {{else}}
                             <span class="qty">
                                 {{if and .BundleIcon .Price}}
@@ -320,7 +320,7 @@
             {{end}}
         {{end}}
         {{range $entries}}
-            <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{else}}title='{{if and .Ratio (eq $conditions "NM")}}Ratio: {{printf "%.02f%%\n" .Ratio}}{{end}}{{if .Credit}}Credit: {{money $currency .Credit}}{{"\n"}}{{end}}{{if .OrigCredit}}Credit at face: {{money $currency .OrigCredit}}{{"\n"}}{{end}}{{if .MarketCredit}}Market: {{money $currency .MarketCredit}}{{"\n"}}{{end}}'{{end}}>
+            <div class="price-row{{if .Locked}} price-row-locked{{end}}" {{if .Locked}}title="Join BAN to unlock additional buylists and tools!"{{else}}title='{{if and .Ratio (eq $conditions "NM")}}Ratio: {{printf "%.02f%%\n" .Ratio}}{{end}}{{if .Credit}}Credit: {{money (.Display $currency) .Credit}}{{"\n"}}{{end}}{{if .OrigCredit}}Credit at face: {{money (.Display $currency) .OrigCredit}}{{"\n"}}{{end}}{{if .MarketCredit}}Market: {{money (.Display $currency) .MarketCredit}}{{"\n"}}{{end}}'{{end}}>
                 {{if .Locked}}
                     <span class="store-name dim">{{.ScraperName}} {{.Country}}</span>
                     <span class="locked-cta">
@@ -357,8 +357,8 @@
                 <span class="buylist-extra">{{$pausePill}}</span>
                 {{else}}
                 <span class="buylist-extra{{if .OrigCredit}} adjusted{{end}}">
-                    {{- if eq $secondary "marketCredit"}}{{if .MarketCredit}}{{money $currency .MarketCredit}}{{end}}
-                    {{- else if eq $secondary "creditPrice"}}{{if .Credit}}{{money $currency .Credit}}{{end}}
+                    {{- if eq $secondary "marketCredit"}}{{if .MarketCredit}}{{money (.Display $currency) .MarketCredit}}{{end}}
+                    {{- else if eq $secondary "creditPrice"}}{{if .Credit}}{{money (.Display $currency) .Credit}}{{end}}
                     {{- else if and .Ratio (eq $conditions "NM")}}{{printf "%.02f" .Ratio}} %{{end -}}
                 </span>
                 {{end}}
