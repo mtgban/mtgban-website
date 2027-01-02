@@ -239,7 +239,7 @@
                 <div class="search-suggestions">
                     {{if .DidYouMean}}
                         <p class="search-suggestion-didyoumean">
-                            Did you mean {{range $i, $q := .DidYouMean}}{{if $i}} or {{end}}<a href="?q={{$q}}{{with or $.DidYouMeanScope $.SearchScope}}&scope={{.}}{{end}}{{with $.SearchStore.Shorthand}}&store={{.}}{{end}}" data-track="ui.search.suggestion" data-track-value="did_you_mean">{{$q}}{{with $.DidYouMeanScope}} {{.}}{{end}}</a>{{end}}?
+                            {{template "did-you-mean" .}}
                         </p>
                     {{end}}
                     {{if .AltSearches}}
@@ -340,6 +340,8 @@
                 </div>
 
                 <div class="search-results"{{if .CanGrid}} data-view="{{.ResultsView}}"{{end}}>
+                    {{- if .DidYouMean}}
+                    <p class="search-suggestion-didyoumean">{{template "did-you-mean" .}}</p>{{end}}
                     {{if and .PatreonLogin .AllKeys (not .ChartID)}}
                         <p class="search-results-blurb">Compare prices and availability for {{game_title}} {{if .IsGraded}}graded cards{{else if .IsSealed}}sealed products{{else}}singles{{end}} across markets below.<span class="search-results-blurb-sidebar"> On the left sidebar you can refine your search{{if not .IsGraded}} or expand it looking for products containing your search results{{end}}.</span> You may tweak sorting as needed.</p>
                     {{end}}

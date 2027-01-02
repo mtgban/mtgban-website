@@ -22,7 +22,8 @@ import (
 // a short value matches by chance. A filter whose own key reads its value
 // somewhere is left as typed: c:r keeps no Counterspell, but it is no typo.
 // Neither is a comparison, nor a filter that parses into no card filter,
-// region:jp or sort:chrono, unless it is a store filter naming no store.
+// region:jp or sort:chrono, unless it is a store filter naming no store or
+// a set filter naming no set.
 // name is what the query searches by name and pinned the scope bar's
 // filters; the cards are looked up once for every key. An on: naming one
 // of the reader's backpacks, packs, stays as typed and the rest of the
@@ -72,10 +73,11 @@ func rekeyFilters(ds *datastore, p *prices, name, filters []string, pinned []Fil
 		}
 		// A filter that is no card filter reads its value its own way,
 		// region:jp or sort:chrono, and stays as typed; a store filter
-		// naming no store is the one read under another key.
+		// naming no store and a set filter naming no set are the ones
+		// read under another key.
 		elem, ok := cardFilterOf(ds, p, filter, sealed, plainMode)
 		store := key == "store" || key == "seller" || key == "vendor"
-		if !ok && (!store || namesStores(p, value)) {
+		if !ok && (!store || namesStores(p, value)) && !setFilterNamesNothing(ds.backend, filter) {
 			others = append(others, filter)
 			continue
 		}
@@ -208,11 +210,13 @@ func poolsByOffers(filters []FilterElem) bool {
 	})
 }
 
-// rekeyScope is the pinned bar with its filters read under the keys that
-// find cards for the typed query (see rekeyFilters), or empty where none
-// is. config is the typed query's parse and tokens the bar's filters that
-// apply to it, without a finish the query overrode.
-func rekeyScope(ds *datastore, p *prices, scope string, tokens []string, config SearchConfig, packs map[string]map[string]bool, sealed bool) string {
+// rekeyText is a search bar's text with tokens, filters in it, read under
+// the keys that find cards for the rest of the search (see rekeyFilters),
+// or empty where none is. config is the parse of the typed query without
+// them, and pinned the filters of the scope bar it is narrowed by. For the
+// scope bar's own text, tokens are its filters that apply to the query,
+// without a finish the query overrode.
+func rekeyText(ds *datastore, p *prices, text string, tokens []string, config SearchConfig, pinned []FilterElem, packs map[string]map[string]bool, sealed bool) string {
 	if config.SearchMode == "hashing" || config.SearchMode == "scryfall" {
 		return ""
 	}
@@ -224,16 +228,16 @@ func rekeyScope(ds *datastore, p *prices, scope string, tokens []string, config 
 		query = append(query, config.NumberTerms)
 	}
 	query = append(query, config.AppliedFilters...)
-	filters, rekeyed := rekeyFilters(ds, p, query, tokens, nil, packs, sealed, map[string]bool{})
+	filters, rekeyed := rekeyFilters(ds, p, query, tokens, pinned, packs, sealed, map[string]bool{})
 	if !rekeyed {
 		return ""
 	}
 	for i, token := range tokens {
 		if filters[i] != token {
-			scope = suggest.ReplaceField(scope, token, filters[i])
+			text = suggest.ReplaceField(text, token, filters[i])
 		}
 	}
-	return scope
+	return text
 }
 
 // droppedBy counts the filters tried that drop a card, and names the last

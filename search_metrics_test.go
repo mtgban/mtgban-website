@@ -433,8 +433,8 @@ func TestSearchResultFacts(t *testing.T) {
 		{"a decklist's repeats", searchOutcome{Unique: 60, Total: 100}, map[string][]string{
 			"search.results": {"100-999"},
 		}},
-		{"suggestions are an empty page's", searchOutcome{Unique: 3, DidYouMean: true}, map[string][]string{
-			"search.suggestion_shown": nil,
+		{"a did-you-mean over results", searchOutcome{Unique: 3, DidYouMean: true, TryOneOf: true}, map[string][]string{
+			"search.suggestion_shown": {"did_you_mean"},
 		}},
 		{"other spellings to try", searchOutcome{TryOneOf: true}, map[string][]string{
 			"search.suggestion_shown": {"try_one_of"},

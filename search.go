@@ -492,20 +492,27 @@ func searchSuggestions(ds *datastore, p *prices, rawQuery string, config SearchC
 		Sealed:         sealed,
 		Backend:        b,
 		PromoAliases:   isKnownPromo,
-	}
-	for _, field := range re.FindAllString(filterText(rawQuery), -1) {
-		if setFilterNamesNothing(b, field) {
-			params.UnknownSets = append(params.UnknownSets, field)
-		}
+		UnknownSets:    unknownSets(b, rawQuery),
 	}
 	alts := suggest.Build(params)
 
 	// A set filter naming no set sits in the name's words, so no name is
-	// close until it is read as a set.
+	// close until it is read as a set, or under the key that takes its
+	// value: "s:foil" names no set, "f:foil" a finish.
+	var sets []string
 	if len(params.UnknownSets) != 0 {
+		rest := rawQuery
+		for _, field := range params.UnknownSets {
+			rest = suggest.ReplaceField(rest, field, "")
+		}
+		named := parseSearchPage(ds, p, rest, sealed, false, nil, nil, nil)
+		rekeyed := rekeyText(ds, p, rawQuery, params.UnknownSets, named, pinned, packs, sealed)
+		if rekeyed != "" {
+			sets = append(sets, rekeyed)
+		}
 		params.Printings = rewriteFrom(ds, p, config, params)
 	}
-	sets := suggest.Sets(params)
+	sets = append(sets, suggest.Sets(params)...)
 	if len(sets) != 0 {
 		return sets, alts
 	}
@@ -1070,7 +1077,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		pageVars.PopularSearches = getPopularSearches(ds, p)
 		// A pinned filter under the wrong key finds nothing whatever is
 		// typed, so its fix is the only suggestion worth following.
-		pageVars.DidYouMeanScope = rekeyScope(ds, p, scope, pinnedTokens, config, packs, pageVars.IsSealed)
+		pageVars.DidYouMeanScope = rekeyText(ds, p, scope, pinnedTokens, config, nil, packs, pageVars.IsSealed)
 		if pageVars.DidYouMeanScope != "" {
 			pageVars.DidYouMean = []string{query}
 		} else {
@@ -1089,6 +1096,15 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 		}
 		render(w, "search.html", pageVars)
 		return
+	}
+	// A pinned set filter naming no set narrows nothing, so the page shows
+	// cards it was meant to leave out.
+	noSets := unknownSets(b, scope)
+	if len(noSets) != 0 {
+		pageVars.DidYouMeanScope = rekeyText(ds, p, scope, noSets, config, pinned, packs, pageVars.IsSealed)
+		if pageVars.DidYouMeanScope != "" {
+			pageVars.DidYouMean = []string{query}
+		}
 	}
 	fillResultLinks(&pageVars, ds, config, result)
 
@@ -1136,7 +1152,7 @@ func (s *site) Search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if counting {
-		observeSearch(r, run, searchOutcome{Unique: len(result.keys), Total: result.total, Took: time.Since(start)})
+		observeSearch(r, run, searchOutcome{Unique: len(result.keys), Total: result.total, DidYouMean: len(pageVars.DidYouMean) > 0, Took: time.Since(start)})
 	}
 	notifyFromSearch(r, query, roster, start)
 

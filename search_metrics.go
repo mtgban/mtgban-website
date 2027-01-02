@@ -416,7 +416,7 @@ func observeSearch(r *http.Request, run searchRun, out searchOutcome) {
 // searchOutcome is how one search ended.
 type searchOutcome struct {
 	Unique, Total                                  int  // cards shown once each; all that matched when cut or repeated
-	DidYouMean, TryOneOf, Popular, Unpin, AnyStore bool // what the empty page offered
+	DidYouMean, TryOneOf, Popular, Unpin, AnyStore bool // what the page offered: all but DidYouMean on an empty one alone
 	Took                                           time.Duration
 }
 
@@ -436,10 +436,10 @@ func searchResultFacts(page string, out searchOutcome) []fact {
 		newFact(page, "search.result", result),
 		newFact(page, "search.results", observability.Bucket(searchResultEdges, int64(max(out.Unique, out.Total)))),
 	}
+	if out.DidYouMean {
+		facts = append(facts, newFact(page, "search.suggestion_shown", "did_you_mean"))
+	}
 	if out.Unique == 0 {
-		if out.DidYouMean {
-			facts = append(facts, newFact(page, "search.suggestion_shown", "did_you_mean"))
-		}
 		if out.TryOneOf {
 			facts = append(facts, newFact(page, "search.suggestion_shown", "try_one_of"))
 		}
