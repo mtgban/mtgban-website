@@ -14,6 +14,16 @@ import (
 // evaluator share with user_state; its 5-connection default covers all.
 type Store struct {
 	db *sql.DB
+	// currentID is APIDeps.CurrentID, put on the card of each alert the
+	// user's reads return; nil keeps the id stored.
+	currentID func(cardID string) string
+}
+
+// respell puts a's card id as the datastore spells it now.
+func (s *Store) respell(a *Alert) {
+	if s.currentID != nil {
+		a.CardID = s.currentID(a.CardID)
+	}
 }
 
 // alertsSchemaLockID is the pg_advisory_xact_lock key that serialises the
@@ -935,7 +945,7 @@ func (s *Store) CreateWithin(ctx context.Context, a Alert, allowance int) (Alert
 	if err != nil {
 		return Alert{}, 0, err
 	}
-	existing, err := listByUser(ctx, tx, a.UserHash, a.Game)
+	existing, err := s.listByUser(ctx, tx, a.UserHash, a.Game)
 	if err != nil {
 		return Alert{}, 0, err
 	}
@@ -982,10 +992,10 @@ func createAlert(ctx context.Context, db querier, a Alert) (Alert, error) {
 
 // ListByUser is one user's alerts for one game, newest first.
 func (s *Store) ListByUser(ctx context.Context, userHash, game string) ([]Alert, error) {
-	return listByUser(ctx, s.db, userHash, game)
+	return s.listByUser(ctx, s.db, userHash, game)
 }
 
-func listByUser(ctx context.Context, db querier, userHash, game string) ([]Alert, error) {
+func (s *Store) listByUser(ctx context.Context, db querier, userHash, game string) ([]Alert, error) {
 	rows, err := db.QueryContext(ctx, `SELECT `+alertColumns+` FROM alerts
 		WHERE user_hash = $1 AND game = $2 ORDER BY created_at DESC, id DESC`, userHash, game)
 	if err != nil {
@@ -998,6 +1008,7 @@ func listByUser(ctx context.Context, db querier, userHash, game string) ([]Alert
 		if err != nil {
 			return nil, err
 		}
+		s.respell(&a)
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -1076,6 +1087,7 @@ func (s *Store) Get(ctx context.Context, id int64, userHash string) (Alert, bool
 	if err != nil {
 		return Alert{}, false, err
 	}
+	s.respell(&a)
 	return a, true, nil
 }
 

@@ -2356,3 +2356,33 @@ func TestAdminTotalsAndListRecentAcrossUsers(t *testing.T) {
 		t.Fatalf("empty game totals = %+v, %v", empty, err)
 	}
 }
+
+// An alert stored under another spelling of its card's id is listed and
+// fetched under the current one, and refuses a second like it.
+func TestStoredAlertsAreRespelled(t *testing.T) {
+	s := testStore(t)
+	h := freshUser(t, s)
+	seedContact(t, s, h)
+	ctx := context.Background()
+	old, err := s.Create(ctx, sample(h))
+	must(t, err)
+	s.currentID = func(id string) string { return strings.TrimSuffix(id, "_n") + "_n" }
+
+	list, err := s.ListByUser(ctx, h, "magic")
+	must(t, err)
+	if len(list) != 1 || list[0].CardID != "card-1_n" {
+		t.Errorf("listed %+v, want card-1_n alone", list)
+	}
+	got, _, err := s.Get(ctx, old.ID, h)
+	must(t, err)
+	if got.CardID != "card-1_n" {
+		t.Errorf("fetched %q, want card-1_n", got.CardID)
+	}
+	again := sample(h)
+	again.CardID = "card-1_n"
+	_, dup, err := s.CreateWithin(ctx, again, 5)
+	must(t, err)
+	if dup != old.ID {
+		t.Errorf("dup = %d, want %d", dup, old.ID)
+	}
+}
