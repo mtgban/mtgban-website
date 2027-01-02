@@ -522,7 +522,7 @@ function fakeServer(state, max = 100) {
 // openTab loads user-state.js on a page over the browser's localStorage, the
 // plain object m; fire runs the debounced flush, as often as one is queued.
 // cookies collects the ones the script writes.
-async function openTab(m, server, { signedIn = true, session = {}, user, cookies = [] } = {}) {
+async function openTab(m, server, { signedIn = true, session = {}, user, cookies = [], build } = {}) {
     class Storage {
         getItem(k) { return k in m ? m[k] : null; }
         setItem(k, v) { m[k] = String(v); }
@@ -535,6 +535,7 @@ async function openTab(m, server, { signedIn = true, session = {}, user, cookies
     const listeners = {};
     if (user) dataset.user = user;
     const document = { documentElement: { dataset }, readyState: 'complete', addEventListener: (type, fn) => { listeners[type] = fn; }, set cookie(c) { cookies.push(c.split(';')[0]); } };
+    if (build) document.currentScript = { src: 'https://mtgban.com/js/user-state.js?hash=' + build };
     let timer = null;
     new Function('window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'ListStorage', 'setTimeout', 'clearTimeout', source)(
         window, document, storage, sessionStorage, server.fetch, realListStorage(), (fn) => { timer = fn; return 1; }, () => { timer = null; });
@@ -871,4 +872,13 @@ test('a change whose write failed is sent by the next page, the server unchanged
     expect(live(server.state.backpack)).toEqual(['unsent', 'kept']);
     expect(server.state.preferences).toEqual({ theme: 'light' });
     expect(m.mtgban_userstate_dirty).toBe('0');
+});
+
+test('a tab from before another build checked the saved ids has them checked again once it saves one', async () => {
+    const m = { mtgban_card_ids_build: 'newer' };
+    const tab = await openTab(m, fakeServer({}), { build: 'older' });
+    tab.save('theme', 'dark');
+    expect(m.mtgban_card_ids_build).toBe('newer');
+    tab.save('mtgban_backpack', [card('a', 1)]);
+    expect(m.mtgban_card_ids_build).toBeUndefined();
 });

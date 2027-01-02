@@ -13,7 +13,8 @@ function realListStorage() {
 // Runs user-state.js signed in with a local backpack against a server copy,
 // and returns the backpack the reconcile PUT pushes; clean leaves the dirty
 // flag unset; max stands in for the tier's backpack size; renamed is the
-// server's answer to a page of a new build asking about its card ids.
+// server's answer to a page of a new build asking about its card ids, or a
+// list of its answers in turn.
 async function reconcileBackpack(local, server, clean, max, tabs, extra, renamed) {
     const m = Object.assign(clean ? {} : { mtgban_userstate_dirty: '1' }, extra);
     if (local) m.mtgban_backpack = JSON.stringify(local);
@@ -33,7 +34,8 @@ async function reconcileBackpack(local, server, clean, max, tabs, extra, renamed
     const fetch = async (url, opts) => {
         if (url === '/api/card-ids') {
             asked.push(JSON.parse(opts.body));
-            return renamed === 'down' ? { ok: false, status: 503 } : { ok: true, status: 200, json: () => Promise.resolve(renamed) };
+            const answer = Array.isArray(renamed) ? renamed.shift() : renamed;
+            return answer === 'down' ? { ok: false, status: 503 } : { ok: true, status: 200, json: () => Promise.resolve(answer) };
         }
         if (opts && (opts.method === 'PUT' || opts.method === 'PATCH')) writes.push(opts.method);
         if (opts && opts.method === 'PUT') {
@@ -280,4 +282,23 @@ test('the same build asks once, and a server that cannot answer is asked again',
     expect(down.asked).toHaveLength(1);
     expect(down.m.mtgban_card_ids_build).toBeUndefined();
     expect(names(down.stored)).toEqual(['a']);
+});
+
+test('a card the server holds under a new id is not merged until its name is settled', async () => {
+    const now = Date.now();
+    const local = [entry('a', 2, now - 9)], server = [entry('a_n', 2, now - 9), entry('z', 1, now - 4)];
+    const down = await reconcileBackpack(local, server, false, 100, 1, null, 'down');
+    expect(names(down.stored)).toEqual(['a']);
+    expect(down.writes).toEqual([]);
+    const late = await reconcileBackpack(local, server, false, 100, 1, null, ['down', { a: 'a_n' }]);
+    expect(late.asked).toHaveLength(2);
+    expect(names(late.stored)).toEqual(['a_n', 'z']);
+});
+
+test('a card held in two finishes merges after asking', async () => {
+    const now = Date.now();
+    const { stored } = await reconcileBackpack(
+        [entry('a', 1, now - 9), entry('a_f', 1, now - 2)], [entry('a', 1, now - 9)],
+        false, 100, 1, { mtgban_card_ids_build: 'abc123' }, {});
+    expect(names(stored)).toEqual(['a', 'a_f']);
 });
