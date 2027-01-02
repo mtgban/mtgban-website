@@ -174,6 +174,7 @@ func (e SearchEntry) Adjusted() bool {
 
 // AdjustTip quotes the store's own number beside an adjusted one.
 func (e SearchEntry) AdjustTip(d currency.Display) string {
+	d = e.Display(d)
 	switch {
 	case e.OrigPrice > 0:
 		return fmt.Sprintf("Store price %s, your %d%% discount applied", d.Format(e.OrigPrice), e.DiscountPct)
@@ -191,7 +192,7 @@ func (e SearchEntry) RetailTip(d currency.Display) string {
 		lines = append(lines, e.PriceTip)
 	}
 	if e.Credit > 0 {
-		lines = append(lines, "Equivalent price if paid with credit: "+d.Format(e.Credit))
+		lines = append(lines, "Equivalent price if paid with credit: "+e.Display(d).Format(e.Credit))
 	}
 	if tip := e.AdjustTip(d); tip != "" {
 		lines = append(lines, tip)

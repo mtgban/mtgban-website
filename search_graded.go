@@ -835,6 +835,7 @@ const slabShowcaseSize = 24
 type showcaseSlab struct {
 	cardID    string
 	shorthand string
+	quoted    storeCurrency
 	entry     mtgban.InventoryEntry
 }
 
@@ -858,7 +859,7 @@ func slabShowcase(sellers []mtgban.Seller) []showcaseSlab {
 				}
 			}
 			if best >= 0 {
-				dearest = append(dearest, showcaseSlab{cardID, info.Shorthand, entries[best]})
+				dearest = append(dearest, showcaseSlab{cardID, info.Shorthand, quotedIn(info), entries[best]})
 			}
 		}
 		slices.SortFunc(dearest, compareShowcase)
@@ -964,6 +965,7 @@ func fillSlabShowcase(pageVars *PageVars, b *matcher.Backend, p *prices, blocked
 				ScraperName: p.scraperName(slab.shorthand),
 				Shorthand:   slab.shorthand,
 				Price:       slab.entry.Price,
+				Quoted:      slab.quoted,
 				URL:         slab.entry.URL,
 				Grade:       slab.entry.Conditions,
 				Slab:        slab.entry.Slab,
