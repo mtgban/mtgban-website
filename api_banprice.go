@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -21,6 +22,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/currency"
 	"github.com/mtgban/mtgban-website/internal/dailycap"
 	"github.com/mtgban/mtgban-website/observability"
 )
@@ -46,6 +48,9 @@ type PriceAPIMeta struct {
 	Date    time.Time `json:"date"`
 	Version string    `json:"version"`
 	BaseURL string    `json:"base_url"`
+
+	// Currency is the one every price of a v2 response is in.
+	Currency string `json:"currency,omitempty"`
 }
 
 type PriceAPIOutput struct {
@@ -326,6 +331,15 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 	}
 	// v2 serves v1's CSV, which already has one row per uuid with its finish
 	isV2 := version == APIVersionV2 && strings.HasSuffix(urlPath, ".json")
+	var shown currency.Display
+	if version == APIVersionV2 {
+		shown, err = s.apiCurrency(r, isV2)
+		if err != nil {
+			out.Error = err.Error()
+			json.NewEncoder(w).Encode(&out)
+			return
+		}
+	}
 	// Both options apply where v1's output is served: v1, and v2's CSV. v2's
 	// JSON always carries both, so it reads neither and refuses no value.
 	var qty, conds bool
@@ -496,6 +510,8 @@ func (s *site) priceAPI(w http.ResponseWriter, r *http.Request, prefix, version 
 
 	// v2 builds its prices as it writes them, so it is timed once written
 	if isV2 {
+		out.Meta.Currency = string(shown.Code())
+		showIn(shown, retailV2, buylistV2)
 		err := writeV2Response(w, b, p, out.Meta, retailV2, buylistV2)
 		if err != nil {
 			log.Println("API v2 write:", err)
@@ -756,6 +772,29 @@ func apiLanguage(v string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("unknown language %q", v)
+}
+
+// apiCurrency reads the currency a v2 request wants its prices in, dollars
+// where it names none. One the site has no rate for is refused rather than
+// answered in dollars, and so is any but dollars on a CSV, which has no
+// place to name it.
+func (s *site) apiCurrency(r *http.Request, isJSON bool) (currency.Display, error) {
+	code := strings.ToUpper(r.FormValue("currency"))
+	if code == "" || code == string(currency.USD) {
+		return currency.Display{}, nil
+	}
+	if !slices.Contains(currency.Codes, currency.Code(code)) {
+		return currency.Display{}, fmt.Errorf("unknown currency %q", r.FormValue("currency"))
+	}
+	if !isJSON {
+		return currency.Display{}, errors.New("currency applies to JSON alone")
+	}
+	d := currency.Resolve(code, s.rates.Load())
+	if string(d.Code()) != code {
+		return currency.Display{}, fmt.Errorf("no exchange rate for %s, try again later", code)
+	}
+	observe(r, "api.option", "currency")
+	return d, nil
 }
 
 // apiFlag reads an on/off option of a request: none is off; on/off, as a

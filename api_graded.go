@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"math"
 	"slices"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/mtgban/go-mtgban/mtgban"
 
 	"github.com/mtgban/mtgban-website/banprice"
+	"github.com/mtgban/mtgban-website/internal/currency"
 )
 
 // The graded endpoints: v2's prices of slabs, which every other price
@@ -66,6 +66,7 @@ func mergeSlab(entries []banprice.Entry, e banprice.Entry) []banprice.Entry {
 func newGradedStore(info mtgban.ScraperInfo, record map[string][]mtgban.InventoryEntry) v2Store {
 	return v2Store{
 		name: info.Shorthand,
+		info: info,
 		cards: func(yield func(string) bool) {
 			for cardID := range record {
 				if !yield(cardID) {
@@ -73,9 +74,9 @@ func newGradedStore(info mtgban.ScraperInfo, record map[string][]mtgban.Inventor
 				}
 			}
 		},
-		file: func(list []banprice.Entry, cardID string, co *matcher.CardObject) []banprice.Entry {
+		file: func(list []banprice.Entry, cardID string, co *matcher.CardObject, d currency.Display) []banprice.Entry {
 			for _, listed := range record[cardID] {
-				price := math.Round(listed.Price*100) / 100
+				price := d.Round(listed.Price)
 				if unpriced(price) {
 					continue
 				}

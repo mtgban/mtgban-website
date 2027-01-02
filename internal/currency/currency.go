@@ -137,6 +137,23 @@ func Resolve(code string, rates *Rates) Display {
 	return Display{code: c, symbol: u.symbol, decimals: u.decimals, rate: rate}
 }
 
+// For is the display for the prices of a store that quotes code, toUSD being
+// the rate its dollar prices were made with: where the reader sees that
+// currency, one that turns them back into the store's own. Any other store,
+// or a rate outside the currency's range, keeps d.
+func (d Display) For(code string, toUSD float64) Display {
+	u := units[d.code]
+	if d.code == USD || string(d.code) != code || !(toUSD > 0) {
+		return d
+	}
+	rate := 1 / toUSD
+	if rate < u.lo || rate > u.hi {
+		return d
+	}
+	d.rate = rate
+	return d
+}
+
 func (d Display) orDollars() Display {
 	if d.rate == 0 {
 		return dollars
@@ -157,6 +174,16 @@ func (d Display) Symbol() string {
 // Convert turns a USD amount into the display currency.
 func (d Display) Convert(usd float64) float64 {
 	return usd * d.orDollars().rate
+}
+
+// Round turns a USD amount into the display currency, to its smallest coin.
+func (d Display) Round(usd float64) float64 {
+	d = d.orDollars()
+	scale := 1.0
+	for range d.decimals {
+		scale *= 10
+	}
+	return math.Round(usd*d.rate*scale) / scale
 }
 
 // Amount prints a USD amount converted, without its sign.

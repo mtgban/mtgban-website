@@ -86,6 +86,7 @@ paths:
         - $ref: "#/components/parameters/language"
         - $ref: "#/components/parameters/vendor"
         - $ref: "#/components/parameters/finish"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -117,6 +118,7 @@ paths:
         - $ref: "#/components/parameters/language"
         - $ref: "#/components/parameters/vendor"
         - $ref: "#/components/parameters/finish"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -130,6 +132,7 @@ paths:
         - $ref: "#/components/parameters/language"
         - $ref: "#/components/parameters/vendor"
         - $ref: "#/components/parameters/finish"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -149,6 +152,7 @@ paths:
           schema: { type: string }
         - $ref: "#/components/parameters/id"
         - $ref: "#/components/parameters/language"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -175,6 +179,7 @@ paths:
           schema: { type: string }
         - $ref: "#/components/parameters/id"
         - $ref: "#/components/parameters/language"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -197,6 +202,7 @@ paths:
           schema: { type: string }
         - $ref: "#/components/parameters/id"
         - $ref: "#/components/parameters/language"
+        - $ref: "#/components/parameters/currency"
       responses:
         "200": { $ref: "#/components/responses/Prices" }
         default: { $ref: "#/components/responses/Error" }
@@ -430,6 +436,15 @@ components:
         Comma-separated finishes, spelled as the finish keys. Singles only:
         a sealed request ignores it
       schema: { type: string }
+    currency:
+      name: currency
+      in: query
+      description: >-
+        The currency of every price. A store that quotes it gives its own
+        price, and any other is converted from US dollars at the site's
+        rate. An unknown currency, or one with no rate to hand, is an
+        error. JSON only
+      schema: { type: string, enum: [USD, CAD, EUR, GBP, JPY], default: USD }
     filter:
       name: filter
       in: query
@@ -652,6 +667,7 @@ components:
             date: { type: string, format: date-time }
             version: { type: string }
             base_url: { type: string, description: "Prefix for store redirects: base_url + tag + id" }
+            currency: { type: string, description: The currency of every price in the response }
         retail: { $ref: "#/components/schemas/CardMap" }
         buylist: { $ref: "#/components/schemas/CardMap" }
     CardMap:
@@ -691,7 +707,7 @@ components:
         price:
           type: number
           format: float
-          description: Best price in the condition, lowest retail or highest buylist, to the cent
+          description: Best price in the condition, lowest retail or highest buylist, in meta.currency, to the cent or the yen
         qty:
           type: integer
           description: >-
@@ -714,6 +730,7 @@ components:
         shorthand: { type: string, description: The store's key in price lists }
         name: { type: string, description: The store's display name }
         country: { type: string }
+        currency: { type: string, description: "The currency the store quotes; absent is US dollars, or more than one" }
         sealed: { type: boolean, description: The store prices sealed products }
         graded: { type: boolean, description: The store prices slabs, read from the graded endpoints }
         index: { type: boolean, description: The store's prices index a market and carry no condition }
